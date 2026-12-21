@@ -34,7 +34,9 @@ jobs:
           path: ReTzar
 
   linux:
-    runs-on: ubuntu-latest
+    # An older system, so that the program also starts on older Linux
+    # (glibc is only forward compatible).
+    runs-on: ubuntu-22.04
     steps:
       - uses: actions/checkout@v4
       - name: Libraries
