@@ -15,6 +15,7 @@ use crate::{Result, assets::legacy_text, invalid};
 use serde::{Deserialize, Serialize};
 
 pub mod audit;
+pub mod edit;
 pub mod expr;
 
 /// Objects a selector designates (parse 0x4b9270, evaluation 0x4b9670).
@@ -492,6 +493,299 @@ impl Script {
                 Action::Story { text, .. } if !text.is_empty() => Some(text.as_str()),
                 _ => None,
             })
+    }
+}
+
+/// The fields of a record, written as the readers above expect them.
+#[derive(Default)]
+struct Writer {
+    out: Vec<u8>,
+}
+impl Writer {
+    fn u8(&mut self, v: u8) {
+        self.out.push(v);
+    }
+    fn u16(&mut self, v: u16) {
+        self.out.extend_from_slice(&v.to_le_bytes());
+    }
+    fn u32(&mut self, v: u32) {
+        self.out.extend_from_slice(&v.to_le_bytes());
+    }
+    fn text(&mut self, s: &str) {
+        self.out.extend(
+            crate::assets::legacy_bytes(s)
+                .into_iter()
+                .filter(|&b| b != 0),
+        );
+        self.out.push(0);
+    }
+    fn selector(&mut self, s: &Selector) {
+        self.u8(s.by_class as u8);
+        self.u8(s.at_most as u8);
+        self.u16(s.class);
+        self.u16(s.kingdoms);
+        self.u8(s.all as u8);
+        self.u8(0);
+        self.u16(s.ids.len() as u16);
+        for &id in &s.ids {
+            self.u16(id);
+        }
+        self.text(&s.count);
+    }
+    fn area(&mut self, a: &Area) {
+        self.u8(a.around as u8);
+        for &r in &a.rect {
+            self.u32(r as i32 as u32);
+        }
+        self.u16(a.object);
+        self.text(&a.radius);
+    }
+    fn holder(&mut self, h: &Holder) {
+        self.u8(h.by_class as u8);
+        self.u16(h.class);
+        self.u16(h.object);
+        self.u16(h.kingdoms);
+    }
+}
+
+/// The record kind of an event (1000–1007).
+pub fn event_kind(e: &Event) -> u16 {
+    match e {
+        Event::Exists(_) => 1000,
+        Event::Destroyed(_) => 1001,
+        Event::Entered(..) => 1002,
+        Event::Left => 1003,
+        Event::InArea(..) => 1004,
+        Event::Defeated(_) => 1005,
+        Event::Won(_) => 1006,
+        Event::Expression(..) => 1007,
+    }
+}
+
+/// The record kind of an action (0–27).
+pub fn action_kind(a: &Action) -> u16 {
+    match a {
+        Action::AddQuest { .. } => 0,
+        Action::RemoveQuest(_) => 1,
+        Action::Diplomacy { .. } => 2,
+        Action::Owner(..) => 3,
+        Action::SetProperty(..) => 4,
+        Action::Expression(_) => 5,
+        Action::SetTimer { .. } => 6,
+        Action::StopTimer(_) => 7,
+        Action::Lose(..) => 8,
+        Action::Win(..) => 9,
+        Action::KeepRule => 10,
+        Action::LoadMap(_) => 11,
+        Action::LockView(..) => 12,
+        Action::Chat(_) => 13,
+        Action::Story { .. } => 14,
+        Action::Message { .. } => 15,
+        Action::Spawn { .. } => 16,
+        Action::UnlockView => 17,
+        Action::Order(..) => 18,
+        Action::ScrollView(..) => 19,
+        Action::Conversation(_) => 20,
+        Action::Destroy(_) => 21,
+        Action::Explore(..) => 22,
+        Action::Appear(_) => 23,
+        Action::Status { .. } => 24,
+        Action::Lock(..) => 25,
+        Action::Erase(_) => 26,
+        Action::Delay(_) => 27,
+    }
+}
+
+fn event_body(e: &Event) -> Vec<u8> {
+    let mut w = Writer::default();
+    match e {
+        Event::Exists(s) | Event::Destroyed(s) => w.selector(s),
+        Event::Entered(s, h) => {
+            w.selector(s);
+            w.holder(h);
+        }
+        Event::Left => {
+            w.selector(&Selector::default());
+            w.holder(&Holder::default());
+        }
+        Event::InArea(s, a) => {
+            w.selector(s);
+            w.area(a);
+        }
+        Event::Defeated(k) | Event::Won(k) => w.u16(*k),
+        Event::Expression(s, x) => {
+            w.selector(s);
+            w.text(x);
+        }
+    }
+    w.out
+}
+
+fn action_body(a: &Action) -> Vec<u8> {
+    let mut w = Writer::default();
+    match a {
+        Action::AddQuest { text, portrait } => {
+            w.text(text);
+            w.text(portrait);
+        }
+        Action::RemoveQuest(t)
+        | Action::Expression(t)
+        | Action::StopTimer(t)
+        | Action::LoadMap(t)
+        | Action::Conversation(t)
+        | Action::Delay(t) => w.text(t),
+        Action::Diplomacy { from, to, flags } => {
+            w.u8(*from);
+            w.u8(*to);
+            w.u32(*flags);
+        }
+        Action::Owner(s, k) => {
+            w.selector(s);
+            w.u8(*k);
+        }
+        Action::SetProperty(s, x) => {
+            w.selector(s);
+            w.text(x);
+        }
+        Action::SetTimer { init, countdown } => {
+            w.text(init);
+            w.u8(*countdown as u8);
+        }
+        Action::Lose(k, t) | Action::Win(k, t) => {
+            w.u16(*k);
+            w.text(t);
+        }
+        Action::KeepRule | Action::UnlockView => {}
+        Action::LockView(t, area) => {
+            w.text(t);
+            w.area(area);
+        }
+        Action::Chat(t) => {
+            w.text(t);
+            w.u16(0);
+        }
+        Action::Story {
+            text,
+            image,
+            sound,
+            music,
+            time,
+            close,
+        } => {
+            for t in [text, image, sound, music, time] {
+                w.text(t);
+            }
+            w.u8(*close as u8);
+        }
+        Action::Message { text, image, title } => {
+            w.text(text);
+            w.text(image);
+            w.text(title);
+        }
+        Action::Spawn {
+            class,
+            count,
+            owner,
+            area,
+            civilization,
+        } => {
+            w.u16(*class);
+            w.text(count);
+            w.u8(*owner);
+            w.area(area);
+            w.u8(*civilization);
+        }
+        Action::Order(s, area, order) => {
+            w.selector(s);
+            w.area(area);
+            w.u8(*order);
+        }
+        Action::ScrollView(a, b) => {
+            w.area(a);
+            w.area(b);
+        }
+        Action::Destroy(s) | Action::Appear(s) | Action::Erase(s) => w.selector(s),
+        Action::Explore(area, time) => {
+            w.area(area);
+            w.text(time);
+            w.u8(0);
+        }
+        Action::Status {
+            kingdom,
+            cannot_win,
+            cannot_lose,
+        } => {
+            w.u8(*kingdom);
+            w.u8(*cannot_win as u8);
+            w.u8(*cannot_lose as u8);
+        }
+        Action::Lock(s, unlock) => {
+            w.selector(s);
+            w.u8(*unlock as u8);
+        }
+    }
+    w.out
+}
+
+fn record_bytes(out: &mut Vec<u8>, name: &str, kind: u16, body: &[u8]) {
+    let mut head = [0u8; 36];
+    let name = crate::assets::legacy_bytes(name);
+    // 32 bytes; a name of 32 characters has no terminator.
+    let n = name.len().min(32);
+    head[..n].copy_from_slice(&name[..n]);
+    head[32..34].copy_from_slice(&kind.to_le_bytes());
+    head[34..36].copy_from_slice(&(body.len() as u16).to_le_bytes());
+    out.extend_from_slice(&head);
+    out.extend_from_slice(body);
+}
+
+/// The three script entries of a map and the counts of its header.
+pub struct Written {
+    pub events: Vec<u8>,
+    pub actions: Vec<u8>,
+    pub rules: Vec<u8>,
+    /// Header words 0x0c–0x12: rules, actions, events, largest data length.
+    pub counts: [u16; 4],
+}
+
+impl Script {
+    /// The entries `.events`, `.actions` and `.rules` that [`Script::parse`]
+    /// reads back.
+    pub fn write(&self) -> Written {
+        let mut largest = 0usize;
+        let mut events = Vec::new();
+        for e in &self.events {
+            let body = event_body(&e.value);
+            largest = largest.max(body.len());
+            record_bytes(&mut events, &e.name, event_kind(&e.value), &body);
+        }
+        let mut actions = Vec::new();
+        for a in &self.actions {
+            let body = action_body(&a.value);
+            largest = largest.max(body.len());
+            record_bytes(&mut actions, &a.name, action_kind(&a.value), &body);
+        }
+        let mut rules = Vec::new();
+        for r in &self.rules {
+            let mut w = Writer::default();
+            w.text(&r.condition);
+            for name in &r.actions {
+                w.text(name);
+            }
+            largest = largest.max(w.out.len());
+            record_bytes(&mut rules, &r.name, r.actions.len() as u16, &w.out);
+        }
+        Written {
+            events,
+            actions,
+            rules,
+            counts: [
+                self.rules.len() as u16,
+                self.actions.len() as u16,
+                self.events.len() as u16,
+                largest.min(u16::MAX as usize) as u16,
+            ],
+        }
     }
 }
 

@@ -41,6 +41,13 @@ pub enum EditOp {
     },
     Erase(usize),
     EraseSelected,
+    /// A copy of the object put at the cell.
+    Duplicate {
+        from: usize,
+        cell: [u16; 2],
+    },
+    /// The selected units turned by one eighth (1 clockwise, -1 back).
+    Rotate(i8),
     Clear,
     Save,
 }
@@ -130,7 +137,12 @@ pub fn start(world: &mut World) {
     // A map of the player's own `Maps` folder, beside a portable pack, is
     // saved again into its own file.
     let menu = world.resource::<MenuState>();
-    let saved = match world.resource::<Loaded>().scene.as_ref().map(|s| &s.selection) {
+    let saved = match world
+        .resource::<Loaded>()
+        .scene
+        .as_ref()
+        .map(|s| &s.selection)
+    {
         Some(retzar::menu::Selection::Scenario {
             campaign: None,
             mission,
@@ -380,6 +392,43 @@ fn apply(
             scene.mission.simulation = Some(sim);
             if result.is_err() {
                 return Err(retzar::lang::t("Qui non c'è posto.").into());
+            }
+        }
+        EditOp::Duplicate { from, cell } => {
+            let Some(o) = scene.mission.objects.get(from).cloned() else {
+                return Ok(());
+            };
+            let Some(mut sim) = scene.mission.simulation.take() else {
+                return Ok(());
+            };
+            let facing = retzar::gameplay::cheats::direction(&sim, from);
+            let result = retzar::gameplay::cheats::editor_place(
+                &mut sim,
+                &mut scene.mission,
+                &scene.grid,
+                &scene.library,
+                &world.resource::<Game>().gameplay,
+                o.class,
+                o.civilization,
+                o.owner,
+                cell,
+            );
+            if let Ok(j) = result {
+                retzar::gameplay::cheats::editor_turn(&mut sim, &mut scene.mission, j, facing);
+            }
+            scene.mission.simulation = Some(sim);
+            if result.is_err() {
+                return Err(retzar::lang::t("Qui non c'è posto.").into());
+            }
+        }
+        EditOp::Rotate(step) => {
+            let selected = world.resource::<MissionUi>().hud.selected.clone();
+            if let Some(sim) = scene.mission.simulation.as_mut() {
+                for j in selected {
+                    let d = retzar::gameplay::cheats::direction(sim, j);
+                    let d = (d as i8 + step).rem_euclid(8) as u8;
+                    retzar::gameplay::cheats::editor_turn(sim, &mut scene.mission, j, d);
+                }
             }
         }
         EditOp::Erase(j) => remove(session, scene, j),

@@ -120,6 +120,8 @@ pub struct MissionUi {
     pub editor_ops: Vec<super::editor::EditOp>,
     pub editor_last: Option<[f32; 2]>,
     pub editor_painting: bool,
+    /// The object a Shift drag of the map editor copies.
+    pub editor_drag: Option<usize>,
 }
 /// A story screen on (0x4c34c0): when it opened, in milliseconds of real
 /// time (GetTickCount, +0x64), its time and whether it then closes (+0x5c,
@@ -1238,6 +1240,12 @@ pub fn mission_input(
         view.frame = ui.hud.frame();
         menu.dirty = true;
     }
+    // The map editor turns the selected units: R one way, Shift+R back.
+    if ui.hud.editor.on && ui.hud.panel.is_none() && !chatting && keys.just_pressed(KeyCode::KeyR) {
+        ui.editor_ops
+            .push(super::editor::EditOp::Rotate(if shift { -1 } else { 1 }));
+        menu.dirty = true;
+    }
     if ui.hud.panel.is_none() && hit("delete") {
         // The map editor takes the selection off the map.
         if ui.hud.editor.on {
@@ -1489,6 +1497,42 @@ pub fn mission_input(
         return;
     }
 
+    // The map editor: Shift and a drag from an object puts a copy of it
+    // where the button comes up.
+    if ui.hud.editor.on && ui.hud.panel.is_none() && ui.hud.editor.tool.is_none() {
+        if shift
+            && over_map
+            && mouse.just_pressed(MouseButton::Left)
+            && let Some(p) = cursor
+            && let Some(j) = object_at(scene, view.world(surface, p))
+        {
+            ui.editor_drag = Some(j);
+            ui.select_start = None;
+            ui.click_start = None;
+            return;
+        }
+        if let Some(j) = ui.editor_drag {
+            if mouse.pressed(MouseButton::Left) {
+                return;
+            }
+            ui.editor_drag = None;
+            if let Some(p) = cursor {
+                let w = view.world(surface, p);
+                let at = [w.x / 32., -w.y / 32.];
+                let o = &scene.mission.objects[j];
+                let cell = [at[0].max(0.) as u16, at[1].max(0.) as u16];
+                if over_map && at.iter().all(|&v| v >= 0. && v < side as f32) && cell != [o.x, o.y]
+                {
+                    ui.editor_ops
+                        .push(super::editor::EditOp::Duplicate { from: j, cell });
+                }
+            }
+            ui.select_start = None;
+            ui.click_start = None;
+            menu.dirty = true;
+            return;
+        }
+    }
     // The map editor's tools: the left button paints, plants, puts or
     // takes away; the right one ends the tool.
     ui.editor_painting = false;

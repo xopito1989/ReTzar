@@ -2399,6 +2399,12 @@ fn sync(sim: &mut Simulation, m: &mut MissionWorld, lib: &ObjectLibrary) {
     // 0x4ec190: a spy starts with all its energy.
     for k in first..m.objects.len() {
         sim.gameplay.actors[k].born = sim.ticks;
+        // A unit of the map faces as its variant says: 0–7 a direction,
+        // higher a column of the 24-column sheet.
+        if class::is_unit(m.objects[k].class) {
+            let v = m.objects[k].variant;
+            sim.gameplay.actors[k].direction = if v < 8 { v as u8 } else { (v / 3 % 8) as u8 };
+        }
         if m.objects[k].class == 14 {
             sim.gameplay.actors[k].spy_energy = 100;
         }

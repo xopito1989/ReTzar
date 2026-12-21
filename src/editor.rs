@@ -540,6 +540,10 @@ pub fn write(m: &MapFile) -> Result<Vec<u8>> {
         data[12] = if o.owner == 0 { 0xff } else { o.owner };
         data[13] = o.civilization;
         data[14..16].copy_from_slice(&o.id.to_le_bytes());
+        // A unit's direction, which the editor turns.
+        if class::is_unit(o.class) {
+            data[16..18].copy_from_slice(&o.variant.to_le_bytes());
+        }
         let word0 = u16::from_le_bytes([data[0], data[1]]) as usize;
         if word0 < 56 || word0 > len {
             data[0..2].copy_from_slice(&56u16.to_le_bytes());
@@ -631,6 +635,23 @@ pub fn write(m: &MapFile) -> Result<Vec<u8>> {
     put_text(&mut header, 0xd6, 0x40, m.biome);
     header[0x51a..0x51e].copy_from_slice(&10u32.to_le_bytes());
     put_text(&mut header, 0x51e, 0x100, &format!("MAPS\\{stem}"));
+    // The rules, actions and events: written again unless the map came
+    // with scripts this game could not read (then kept as they were).
+    let script = &m.mission.script;
+    let empty = script.events.is_empty() && script.actions.is_empty() && script.rules.is_empty();
+    if !(empty && m.source.is_some()) {
+        let w = script.write();
+        files.retain(|k, _| {
+            let k = k.to_ascii_lowercase();
+            !(k.ends_with(".events") || k.ends_with(".actions") || k.ends_with(".rules"))
+        });
+        files.insert(format!("{base}.events"), w.events);
+        files.insert(format!("{base}.actions"), w.actions);
+        files.insert(format!("{base}.rules"), w.rules);
+        for (i, c) in w.counts.iter().enumerate() {
+            header[12 + 2 * i..14 + 2 * i].copy_from_slice(&c.to_le_bytes());
+        }
+    }
     let tail = header.len() - 4;
     header[tail..].copy_from_slice(&(last_id as u32 + 1).to_le_bytes());
     files.insert(format!("{base}.header"), header);

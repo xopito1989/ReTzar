@@ -440,6 +440,22 @@ pub fn editor_place(
     Ok(j)
 }
 
+/// The map editor turns a unit to one of the eight directions (S, SE, E,
+/// NE, N, NW, W, SW); the map keeps it as the unit's variant.
+pub fn editor_turn(sim: &mut Simulation, m: &mut MissionWorld, j: usize, direction: u8) {
+    if j < m.objects.len() && class::is_unit(m.objects[j].class) {
+        m.objects[j].variant = (direction & 7) as u16;
+        if let Some(a) = sim.gameplay.actors.get_mut(j) {
+            a.direction = direction & 7;
+        }
+    }
+}
+
+/// The direction a unit faces now.
+pub fn direction(sim: &Simulation, j: usize) -> u8 {
+    sim.gameplay.actors.get(j).map_or(0, |a| a.direction)
+}
+
 /// The map editor takes an object away, and whatever it holds.
 pub fn editor_remove(sim: &mut Simulation, m: &mut MissionWorld, j: usize) {
     if j < m.objects.len() {
