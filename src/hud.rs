@@ -1018,6 +1018,10 @@ pub struct HudState {
     pub cheats: bool,
     #[serde(skip)]
     pub cheat: CheatChoices,
+    /// The map editor's choices: on while a map is being edited, when the
+    /// cheat panel is the editor's.
+    #[serde(skip)]
+    pub editor: cheat_panel::EditorChoices,
 }
 /// A window saved by an older version that no longer has it opens as none.
 fn panel_or_none<'de, D: serde::Deserializer<'de>>(
@@ -2419,7 +2423,11 @@ pub fn widgets(
     if cheats_button(state) && taken < COMMANDS_PER_PAGE {
         add(
             layout.command(taken),
-            "Trucchi\nApre la finestra dei trucchi di questa partita".into(),
+            if state.editor.on {
+                "Editor\nApre la finestra dell'editor di mappe (F7)".into()
+            } else {
+                "Trucchi\nApre la finestra dei trucchi di questa partita".into()
+            },
             HudAction::OpenCheats,
             false,
         );
@@ -2591,7 +2599,11 @@ pub fn widgets(
                 }
                 add(
                     at(39, 318, 189, 27),
-                    "Usato un trucco, la partita resta segnata come partita con trucchi".into(),
+                    if state.editor.on {
+                        "Il nome della mappa".into()
+                    } else {
+                        "Usato un trucco, la partita resta segnata come partita con trucchi".into()
+                    },
                     HudAction::Inert,
                     false,
                 );

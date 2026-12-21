@@ -1220,3 +1220,162 @@ pl: Nie znaleziono adresu
 
 it: Ti manca la mappa «{}»: mettila nella cartella Maps accanto a ReTzar
 pl: Brakuje ci mapy «{}»: umieść ją w folderze Maps obok ReTzar
+
+it: + Nuova mappa…
+pl: + Nowa mapa…
+
+it: Alberi, oro, pietra e animali
+pl: Drzewa, złoto, kamień i zwierzęta
+
+it: Cambia nome
+pl: Zmień nazwę
+
+it: Cancella oggetti
+pl: Usuń obiekty
+
+it: Caselle per lato
+pl: Pola na bok
+
+it: Clicca un terreno, poi dipingilo sulla mappa tenendo premuto il tasto sinistro. Tasto destro per finire.
+pl: Kliknij teren, a potem maluj go na mapie, trzymając lewy przycisk. Prawy przycisk kończy.
+
+it: Clicca {}, poi i punti della mappa dove metterlo. Tasto destro per finire.
+pl: Kliknij {}, a potem miejsca na mapie, gdzie ma stanąć. Prawy przycisk kończy.
+
+it: Copre tutta la mappa di un solo terreno e toglie alberi e oggetti
+pl: Pokrywa całą mapę jednym terenem i usuwa drzewa oraz obiekty
+
+it: Dimensione
+pl: Rozmiar
+
+it: Dipingi il terreno della mappa: acqua, prato, deserto, rocce…
+pl: Maluj teren mapy: woda, trawa, pustynia, skały…
+
+it: Dipingi «{}» sulla mappa
+pl: Maluj «{}» na mapie
+
+it: EDITOR DI MAPPE
+pl: EDYTOR MAP
+
+it: Editor\nApre la finestra dell'editor di mappe (F7)
+pl: Edytor\nOtwiera okno edytora map (F7)
+
+it: Fatto
+pl: Gotowe
+
+it: I regni che giocano su questa mappa
+pl: Królestwa grające na tej mapie
+
+it: Il nome della mappa
+pl: Nazwa mapy
+
+it: Il nome della mappa e il salvataggio
+pl: Nazwa mapy i zapis
+
+it: Il nome della mappa nell'elenco delle mappe
+pl: Nazwa mapy na liście map
+
+it: Il regno a cui vanno gli animali da allevare
+pl: Królestwo, do którego należą zwierzęta hodowlane
+
+it: La mappa non è ancora salvata. Per uscire dall'editor: Esc, poi Esci.
+pl: Mapa nie jest jeszcze zapisana. Aby wyjść z edytora: Esc, potem Wyjdź.
+
+it: MODIFICA
+pl: EDYTUJ
+
+it: Metti un edificio già costruito di qualunque regno nel punto della mappa che scegli
+pl: Postaw gotowy budynek dowolnego królestwa w wybranym miejscu mapy
+
+it: Metti un'unità di qualunque regno nel punto della mappa che scegli
+pl: Postaw jednostkę dowolnego królestwa w wybranym miejscu mapy
+
+it: Natura
+pl: Natura
+
+it: Nome
+pl: Nazwa
+
+it: Pennello
+pl: Pędzel
+
+it: Pennello più grande
+pl: Większy pędzel
+
+it: Pennello più piccolo
+pl: Mniejszy pędzel
+
+it: Pianta alberi
+pl: Sadź drzewa
+
+it: Pianta alberi dove passi col tasto sinistro
+pl: Sadzi drzewa tam, gdzie przesuwasz z lewym przyciskiem
+
+it: Quante caselle tocca il pennello
+pl: Ile pól obejmuje pędzel
+
+it: Regni
+pl: Królestwa
+
+it: Salva la mappa
+pl: Zapisz mapę
+
+it: Salva la mappa nella cartella Maps: apparirà fra le mappe personalizzate e nelle partite in rete
+pl: Zapisuje mapę w folderze Maps: pojawi się wśród własnych map i w grach sieciowych
+
+it: Salvata in {}. Per uscire dall'editor: Esc, poi Esci.
+pl: Zapisano w {}. Aby wyjść z edytora: Esc, potem Wyjdź.
+
+it: Scrivi il nome della mappa; Invio per finire
+pl: Wpisz nazwę mapy; Enter kończy
+
+it: Svuota la mappa
+pl: Wyczyść mapę
+
+it: Terreno
+pl: Teren
+
+it: Togli alberi
+pl: Usuń drzewa
+
+it: Toglie dalla mappa gli oggetti che clicchi: unità, edifici, oro, pietra… (anche il tasto Canc toglie quelli selezionati)
+pl: Usuwa z mapy klikane obiekty: jednostki, budynki, złoto, kamień… (klawisz Delete też usuwa zaznaczone)
+
+it: Toglie gli alberi dove passi col tasto sinistro
+pl: Usuwa drzewa tam, gdzie przesuwasz z lewym przyciskiem
+
+it: {}: clicca, poi il punto della mappa dove metterlo
+pl: {}: kliknij, a potem miejsce na mapie, gdzie ma stanąć
+
+it: Nuova mappa
+pl: Nowa mapa
+
+it: Tasto destro per finire.
+pl: Prawy przycisk kończy.
+
+it: Dipingi «{}» tenendo premuto il tasto sinistro.
+pl: Maluj «{}», trzymając lewy przycisk.
+
+it: Pianta alberi tenendo premuto il tasto sinistro.
+pl: Sadź drzewa, trzymając lewy przycisk.
+
+it: Togli alberi tenendo premuto il tasto sinistro.
+pl: Usuwaj drzewa, trzymając lewy przycisk.
+
+it: Clicca gli oggetti da togliere dalla mappa.
+pl: Kliknij obiekty do usunięcia z mapy.
+
+it: Clicca i punti della mappa dove metterlo.
+pl: Kliknij miejsca na mapie, gdzie ma stanąć.
+
+it: Qui non c'è posto.
+pl: Tu nie ma miejsca.
+
+it: Mappa salvata: {}
+pl: Mapa zapisana: {}
+
+it: Nessuna scheda video Metal trovata. ReTzar richiede una scheda video compatibile con Metal su macOS.
+pl: Nie znaleziono karty graficznej Metal. ReTzar wymaga na macOS karty graficznej zgodnej z Metal.
+
+it: Benvenuto in ReTzar! Scegli la cartella della tua copia di Tzar (GOG, Steam o CD). ReTzar leggerà i suoi file e ricorderà la cartella per i prossimi avvii.
+pl: Witaj w ReTzar! Wybierz folder ze swoją kopią Tzara (GOG, Steam lub CD). ReTzar odczyta jego pliki i zapamięta folder na kolejne uruchomienia.

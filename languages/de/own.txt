@@ -1220,3 +1220,162 @@ de: Adresse nicht gefunden
 
 it: Ti manca la mappa «{}»: mettila nella cartella Maps accanto a ReTzar
 de: Dir fehlt die Karte «{}»: Lege sie in den Ordner Maps neben ReTzar
+
+it: + Nuova mappa…
+de: + Neue Karte…
+
+it: Alberi, oro, pietra e animali
+de: Bäume, Gold, Stein und Tiere
+
+it: Cambia nome
+de: Umbenennen
+
+it: Cancella oggetti
+de: Objekte löschen
+
+it: Caselle per lato
+de: Felder pro Seite
+
+it: Clicca un terreno, poi dipingilo sulla mappa tenendo premuto il tasto sinistro. Tasto destro per finire.
+de: Klicke ein Gelände an und male es mit gedrückter linker Maustaste auf die Karte. Rechte Maustaste zum Beenden.
+
+it: Clicca {}, poi i punti della mappa dove metterlo. Tasto destro per finire.
+de: Klicke {} an, dann die Stellen der Karte, wo es hin soll. Rechte Maustaste zum Beenden.
+
+it: Copre tutta la mappa di un solo terreno e toglie alberi e oggetti
+de: Bedeckt die ganze Karte mit einem Gelände und entfernt Bäume und Objekte
+
+it: Dimensione
+de: Größe
+
+it: Dipingi il terreno della mappa: acqua, prato, deserto, rocce…
+de: Male das Gelände der Karte: Wasser, Gras, Wüste, Felsen…
+
+it: Dipingi «{}» sulla mappa
+de: «{}» auf die Karte malen
+
+it: EDITOR DI MAPPE
+de: KARTENEDITOR
+
+it: Editor\nApre la finestra dell'editor di mappe (F7)
+de: Editor\nÖffnet das Fenster des Karteneditors (F7)
+
+it: Fatto
+de: Fertig
+
+it: I regni che giocano su questa mappa
+de: Die Königreiche, die auf dieser Karte spielen
+
+it: Il nome della mappa
+de: Der Name der Karte
+
+it: Il nome della mappa e il salvataggio
+de: Der Name der Karte und das Speichern
+
+it: Il nome della mappa nell'elenco delle mappe
+de: Der Name der Karte in der Kartenliste
+
+it: Il regno a cui vanno gli animali da allevare
+de: Das Königreich, dem die Nutztiere gehören
+
+it: La mappa non è ancora salvata. Per uscire dall'editor: Esc, poi Esci.
+de: Die Karte ist noch nicht gespeichert. Editor verlassen: Esc, dann Beenden.
+
+it: MODIFICA
+de: BEARBEITEN
+
+it: Metti un edificio già costruito di qualunque regno nel punto della mappa che scegli
+de: Setze ein fertiges Gebäude eines beliebigen Königreichs an die gewählte Stelle der Karte
+
+it: Metti un'unità di qualunque regno nel punto della mappa che scegli
+de: Setze eine Einheit eines beliebigen Königreichs an die gewählte Stelle der Karte
+
+it: Natura
+de: Natur
+
+it: Nome
+de: Name
+
+it: Pennello
+de: Pinsel
+
+it: Pennello più grande
+de: Größerer Pinsel
+
+it: Pennello più piccolo
+de: Kleinerer Pinsel
+
+it: Pianta alberi
+de: Bäume pflanzen
+
+it: Pianta alberi dove passi col tasto sinistro
+de: Pflanzt Bäume, wo du mit gedrückter linker Maustaste entlangfährst
+
+it: Quante caselle tocca il pennello
+de: Wie viele Felder der Pinsel berührt
+
+it: Regni
+de: Königreiche
+
+it: Salva la mappa
+de: Karte speichern
+
+it: Salva la mappa nella cartella Maps: apparirà fra le mappe personalizzate e nelle partite in rete
+de: Speichert die Karte im Ordner Maps: Sie erscheint bei den eigenen Karten und in Netzwerkspielen
+
+it: Salvata in {}. Per uscire dall'editor: Esc, poi Esci.
+de: Gespeichert in {}. Editor verlassen: Esc, dann Beenden.
+
+it: Scrivi il nome della mappa; Invio per finire
+de: Gib den Namen der Karte ein; Eingabetaste zum Beenden
+
+it: Svuota la mappa
+de: Karte leeren
+
+it: Terreno
+de: Gelände
+
+it: Togli alberi
+de: Bäume entfernen
+
+it: Toglie dalla mappa gli oggetti che clicchi: unità, edifici, oro, pietra… (anche il tasto Canc toglie quelli selezionati)
+de: Entfernt die angeklickten Objekte von der Karte: Einheiten, Gebäude, Gold, Stein… (auch die Entf-Taste entfernt die ausgewählten)
+
+it: Toglie gli alberi dove passi col tasto sinistro
+de: Entfernt Bäume, wo du mit gedrückter linker Maustaste entlangfährst
+
+it: {}: clicca, poi il punto della mappa dove metterlo
+de: {}: anklicken, dann die Stelle der Karte, wo es hin soll
+
+it: Nuova mappa
+de: Neue Karte
+
+it: Tasto destro per finire.
+de: Rechte Maustaste zum Beenden.
+
+it: Dipingi «{}» tenendo premuto il tasto sinistro.
+de: Male «{}» mit gedrückter linker Maustaste.
+
+it: Pianta alberi tenendo premuto il tasto sinistro.
+de: Pflanze Bäume mit gedrückter linker Maustaste.
+
+it: Togli alberi tenendo premuto il tasto sinistro.
+de: Entferne Bäume mit gedrückter linker Maustaste.
+
+it: Clicca gli oggetti da togliere dalla mappa.
+de: Klicke die Objekte an, die von der Karte sollen.
+
+it: Clicca i punti della mappa dove metterlo.
+de: Klicke die Stellen der Karte an, wo es hin soll.
+
+it: Qui non c'è posto.
+de: Hier ist kein Platz.
+
+it: Mappa salvata: {}
+de: Karte gespeichert: {}
+
+it: Nessuna scheda video Metal trovata. ReTzar richiede una scheda video compatibile con Metal su macOS.
+de: Keine Metal-Grafikkarte gefunden. ReTzar braucht unter macOS eine Metal-fähige Grafikkarte.
+
+it: Benvenuto in ReTzar! Scegli la cartella della tua copia di Tzar (GOG, Steam o CD). ReTzar leggerà i suoi file e ricorderà la cartella per i prossimi avvii.
+de: Willkommen bei ReTzar! Wähle den Ordner deiner Tzar-Kopie (GOG, Steam oder CD). ReTzar liest ihre Dateien und merkt sich den Ordner für die nächsten Starts.

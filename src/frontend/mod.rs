@@ -1,6 +1,7 @@
 //! Bevy front end. The menu, the mission view and the presentation are
 //! separate systems ordered in one chain; game data lives in resources.
 mod crt;
+mod editor;
 mod effects;
 mod environment;
 mod filters;
@@ -530,9 +531,15 @@ impl Plugin for FrontendPlugin {
                     (apply_pending, net::update).chain(),
                     menu_ui::finish_load.run_if(menu_ui::loading),
                     menu_ui::finish_save,
-                    gameplay::update
-                        .run_if(in_state(Mode::Mission))
-                        .run_if(movie::inactive),
+                    (
+                        editor::update
+                            .run_if(in_state(Mode::Mission))
+                            .run_if(resource_exists::<editor::EditorSession>),
+                        gameplay::update
+                            .run_if(in_state(Mode::Mission))
+                            .run_if(movie::inactive),
+                    )
+                        .chain(),
                     (effects::update, lightning::update)
                         .chain()
                         .run_if(in_state(Mode::Mission))
@@ -937,8 +944,9 @@ fn present(
             let base = presented.hud_background.as_ref().unwrap().1.clone();
             // While the cheat panel waits for a click on the map, the line at
             // the bottom says what it waits for.
-            let waiting =
-                hud::cheat_panel::waiting(&game.classic, &s.library, ui.spawning, ui.pointing);
+            let waiting = editor::waiting(&ui).unwrap_or_else(|| {
+                hud::cheat_panel::waiting(&game.classic, &s.library, ui.spawning, ui.pointing)
+            });
             let record = shown.hd_text;
             let draw = |base| {
                 hud::render(

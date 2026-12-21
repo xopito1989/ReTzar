@@ -958,6 +958,136 @@ pub const ENGLISH: &[(&str, &str)] = &[
         "Ti manca la mappa «{}»: mettila nella cartella Maps accanto a ReTzar",
         "You are missing the map «{}»: put it in the Maps folder next to ReTzar",
     ),
+    // The map editor (`editor.rs`, `frontend/editor.rs`, the cheat panel's editor pages).
+    ("+ Nuova mappa…", "+ New map…"),
+    (
+        "Alberi, oro, pietra e animali",
+        "Trees, gold, stone and animals",
+    ),
+    ("Cambia nome", "Rename"),
+    ("Cancella oggetti", "Erase objects"),
+    ("Caselle per lato", "Tiles per side"),
+    (
+        "Clicca un terreno, poi dipingilo sulla mappa tenendo premuto il tasto sinistro. Tasto destro per finire.",
+        "Click a terrain, then paint it on the map holding the left button. Right button to finish.",
+    ),
+    (
+        "Clicca {}, poi i punti della mappa dove metterlo. Tasto destro per finire.",
+        "Click {}, then the spots on the map where to put it. Right button to finish.",
+    ),
+    (
+        "Copre tutta la mappa di un solo terreno e toglie alberi e oggetti",
+        "Covers the whole map with one terrain and removes trees and objects",
+    ),
+    ("Dimensione", "Size"),
+    (
+        "Dipingi il terreno della mappa: acqua, prato, deserto, rocce…",
+        "Paint the map's terrain: water, grass, desert, rocks…",
+    ),
+    ("Dipingi «{}» sulla mappa", "Paint «{}» on the map"),
+    ("EDITOR DI MAPPE", "MAP EDITOR"),
+    (
+        "Editor\nApre la finestra dell'editor di mappe (F7)",
+        "Editor\nOpens the map editor window (F7)",
+    ),
+    ("Fatto", "Done"),
+    (
+        "I regni che giocano su questa mappa",
+        "The kingdoms that play on this map",
+    ),
+    ("Il nome della mappa", "The map's name"),
+    (
+        "Il nome della mappa e il salvataggio",
+        "The map's name and saving",
+    ),
+    (
+        "Il nome della mappa nell'elenco delle mappe",
+        "The map's name in the list of maps",
+    ),
+    (
+        "Il regno a cui vanno gli animali da allevare",
+        "The kingdom the farm animals belong to",
+    ),
+    (
+        "La mappa non è ancora salvata. Per uscire dall'editor: Esc, poi Esci.",
+        "The map is not saved yet. To leave the editor: Esc, then Quit.",
+    ),
+    ("MODIFICA", "EDIT"),
+    (
+        "Metti un edificio già costruito di qualunque regno nel punto della mappa che scegli",
+        "Put a finished building of any kingdom on the spot of the map you choose",
+    ),
+    (
+        "Metti un'unità di qualunque regno nel punto della mappa che scegli",
+        "Put a unit of any kingdom on the spot of the map you choose",
+    ),
+    ("Natura", "Nature"),
+    ("Nome", "Name"),
+    ("Pennello", "Brush"),
+    ("Pennello più grande", "Bigger brush"),
+    ("Pennello più piccolo", "Smaller brush"),
+    ("Pianta alberi", "Plant trees"),
+    (
+        "Pianta alberi dove passi col tasto sinistro",
+        "Plants trees where you pass with the left button",
+    ),
+    (
+        "Quante caselle tocca il pennello",
+        "How many tiles the brush covers",
+    ),
+    ("Regni", "Kingdoms"),
+    ("Salva la mappa", "Save the map"),
+    (
+        "Salva la mappa nella cartella Maps: apparirà fra le mappe personalizzate e nelle partite in rete",
+        "Saves the map in the Maps folder: it will show among the custom maps and in network games",
+    ),
+    (
+        "Salvata in {}. Per uscire dall'editor: Esc, poi Esci.",
+        "Saved in {}. To leave the editor: Esc, then Quit.",
+    ),
+    (
+        "Scrivi il nome della mappa; Invio per finire",
+        "Type the map's name; Enter to finish",
+    ),
+    ("Svuota la mappa", "Clear the map"),
+    ("Terreno", "Terrain"),
+    ("Togli alberi", "Remove trees"),
+    (
+        "Toglie dalla mappa gli oggetti che clicchi: unità, edifici, oro, pietra… (anche il tasto Canc toglie quelli selezionati)",
+        "Removes from the map the objects you click: units, buildings, gold, stone… (the Delete key also removes the selected ones)",
+    ),
+    (
+        "Toglie gli alberi dove passi col tasto sinistro",
+        "Removes trees where you pass with the left button",
+    ),
+    (
+        "{}: clicca, poi il punto della mappa dove metterlo",
+        "{}: click, then the spot of the map where to put it",
+    ),
+    ("Nuova mappa", "New map"),
+    ("Tasto destro per finire.", "Right button to finish."),
+    (
+        "Dipingi «{}» tenendo premuto il tasto sinistro.",
+        "Paint «{}» holding the left button.",
+    ),
+    (
+        "Pianta alberi tenendo premuto il tasto sinistro.",
+        "Plant trees holding the left button.",
+    ),
+    (
+        "Togli alberi tenendo premuto il tasto sinistro.",
+        "Remove trees holding the left button.",
+    ),
+    (
+        "Clicca gli oggetti da togliere dalla mappa.",
+        "Click the objects to remove from the map.",
+    ),
+    (
+        "Clicca i punti della mappa dove metterlo.",
+        "Click the spots on the map where to put it.",
+    ),
+    ("Qui non c'è posto.", "There is no room here."),
+    ("Mappa salvata: {}", "Map saved: {}"),
 ];
 
 /// The catalog of ReTzar's own texts in a language translated by this

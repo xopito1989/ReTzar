@@ -796,6 +796,7 @@ pub fn install_prepared(world: &mut World, mut prepared: PreparedScene, camera: 
         scene::release(world, old);
         super::effects::release(world);
     }
+    world.remove_resource::<super::editor::EditorSession>();
     let mut overlay = std::mem::take(&mut *world.resource_mut::<Overlay>());
     overlay.clear(&mut world.commands());
     world.flush();
@@ -886,11 +887,16 @@ pub fn install_prepared(world: &mut World, mut prepared: PreparedScene, camera: 
     menu.selection = Some(selection);
     menu.notice = restore_notice;
     menu.dirty = true;
+    let editing = menu.editing && !is_snapshot;
     world.resource_mut::<NextState<Mode>>().set(Mode::Mission);
+    if editing {
+        super::editor::start(world);
+    }
 }
 
 /// Close the open mission and free its resources.
 pub fn close_scene(world: &mut World) {
+    world.remove_resource::<super::editor::EditorSession>();
     let old = world.resource_mut::<Loaded>().scene.take();
     if let Some(old) = old {
         scene::release(world, old);

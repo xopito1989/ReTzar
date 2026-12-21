@@ -1220,3 +1220,162 @@ pt: Endereço não encontrado
 
 it: Ti manca la mappa «{}»: mettila nella cartella Maps accanto a ReTzar
 pt: Falta-te o mapa «{}»: coloca-o na pasta Maps junto ao ReTzar
+
+it: + Nuova mappa…
+pt: + Novo mapa…
+
+it: Alberi, oro, pietra e animali
+pt: Árvores, ouro, pedra e animais
+
+it: Cambia nome
+pt: Mudar nome
+
+it: Cancella oggetti
+pt: Apagar objetos
+
+it: Caselle per lato
+pt: Casas por lado
+
+it: Clicca un terreno, poi dipingilo sulla mappa tenendo premuto il tasto sinistro. Tasto destro per finire.
+pt: Clique num terreno e pinte-o no mapa mantendo o botão esquerdo premido. Botão direito para terminar.
+
+it: Clicca {}, poi i punti della mappa dove metterlo. Tasto destro per finire.
+pt: Clique em {} e depois nos pontos do mapa onde o pôr. Botão direito para terminar.
+
+it: Copre tutta la mappa di un solo terreno e toglie alberi e oggetti
+pt: Cobre todo o mapa com um só terreno e tira árvores e objetos
+
+it: Dimensione
+pt: Tamanho
+
+it: Dipingi il terreno della mappa: acqua, prato, deserto, rocce…
+pt: Pinte o terreno do mapa: água, relva, deserto, rochas…
+
+it: Dipingi «{}» sulla mappa
+pt: Pintar «{}» no mapa
+
+it: EDITOR DI MAPPE
+pt: EDITOR DE MAPAS
+
+it: Editor\nApre la finestra dell'editor di mappe (F7)
+pt: Editor\nAbre a janela do editor de mapas (F7)
+
+it: Fatto
+pt: Feito
+
+it: I regni che giocano su questa mappa
+pt: Os reinos que jogam neste mapa
+
+it: Il nome della mappa
+pt: O nome do mapa
+
+it: Il nome della mappa e il salvataggio
+pt: O nome do mapa e a gravação
+
+it: Il nome della mappa nell'elenco delle mappe
+pt: O nome do mapa na lista de mapas
+
+it: Il regno a cui vanno gli animali da allevare
+pt: O reino a que pertencem os animais de criação
+
+it: La mappa non è ancora salvata. Per uscire dall'editor: Esc, poi Esci.
+pt: O mapa ainda não está gravado. Para sair do editor: Esc e depois Sair.
+
+it: MODIFICA
+pt: EDITAR
+
+it: Metti un edificio già costruito di qualunque regno nel punto della mappa che scegli
+pt: Ponha um edifício já construído de qualquer reino no ponto do mapa que escolher
+
+it: Metti un'unità di qualunque regno nel punto della mappa che scegli
+pt: Ponha uma unidade de qualquer reino no ponto do mapa que escolher
+
+it: Natura
+pt: Natureza
+
+it: Nome
+pt: Nome
+
+it: Pennello
+pt: Pincel
+
+it: Pennello più grande
+pt: Pincel maior
+
+it: Pennello più piccolo
+pt: Pincel mais pequeno
+
+it: Pianta alberi
+pt: Plantar árvores
+
+it: Pianta alberi dove passi col tasto sinistro
+pt: Planta árvores por onde passa com o botão esquerdo
+
+it: Quante caselle tocca il pennello
+pt: Quantas casas o pincel toca
+
+it: Regni
+pt: Reinos
+
+it: Salva la mappa
+pt: Gravar o mapa
+
+it: Salva la mappa nella cartella Maps: apparirà fra le mappe personalizzate e nelle partite in rete
+pt: Grava o mapa na pasta Maps: aparecerá entre os mapas personalizados e nos jogos em rede
+
+it: Salvata in {}. Per uscire dall'editor: Esc, poi Esci.
+pt: Gravado em {}. Para sair do editor: Esc e depois Sair.
+
+it: Scrivi il nome della mappa; Invio per finire
+pt: Escreva o nome do mapa; Enter para terminar
+
+it: Svuota la mappa
+pt: Esvaziar o mapa
+
+it: Terreno
+pt: Terreno
+
+it: Togli alberi
+pt: Tirar árvores
+
+it: Toglie dalla mappa gli oggetti che clicchi: unità, edifici, oro, pietra… (anche il tasto Canc toglie quelli selezionati)
+pt: Tira do mapa os objetos em que clicar: unidades, edifícios, ouro, pedra… (a tecla Delete também tira os selecionados)
+
+it: Toglie gli alberi dove passi col tasto sinistro
+pt: Tira as árvores por onde passa com o botão esquerdo
+
+it: {}: clicca, poi il punto della mappa dove metterlo
+pt: {}: clique e depois no ponto do mapa onde o pôr
+
+it: Nuova mappa
+pt: Novo mapa
+
+it: Tasto destro per finire.
+pt: Botão direito para terminar.
+
+it: Dipingi «{}» tenendo premuto il tasto sinistro.
+pt: Pinte «{}» mantendo o botão esquerdo premido.
+
+it: Pianta alberi tenendo premuto il tasto sinistro.
+pt: Plante árvores mantendo o botão esquerdo premido.
+
+it: Togli alberi tenendo premuto il tasto sinistro.
+pt: Tire árvores mantendo o botão esquerdo premido.
+
+it: Clicca gli oggetti da togliere dalla mappa.
+pt: Clique nos objetos a tirar do mapa.
+
+it: Clicca i punti della mappa dove metterlo.
+pt: Clique nos pontos do mapa onde o pôr.
+
+it: Qui non c'è posto.
+pt: Aqui não há espaço.
+
+it: Mappa salvata: {}
+pt: Mapa gravado: {}
+
+it: Nessuna scheda video Metal trovata. ReTzar richiede una scheda video compatibile con Metal su macOS.
+pt: Nenhuma placa gráfica Metal encontrada. O ReTzar precisa de uma placa gráfica compatível com Metal no macOS.
+
+it: Benvenuto in ReTzar! Scegli la cartella della tua copia di Tzar (GOG, Steam o CD). ReTzar leggerà i suoi file e ricorderà la cartella per i prossimi avvii.
+pt: Bem-vindo ao ReTzar! Escolha a pasta da sua cópia de Tzar (GOG, Steam ou CD). O ReTzar lerá os seus ficheiros e lembrará a pasta para os próximos arranques.
