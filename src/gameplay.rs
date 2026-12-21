@@ -34,7 +34,8 @@ pub use movement::{
     motion_offset, walk_progress,
 };
 pub use scripting::{
-    END_DELAY_MS, Hero, ScriptState, Show, Trace, answer, close_window, heroes, restore_heroes,
+    END_DELAY_MS, Hero, ScriptState, Show, Trace, answer, close_window, heroes, network_outcome,
+    restore_heroes,
 };
 #[derive(Clone, Debug, Default)]
 pub struct Stats {
@@ -1475,7 +1476,8 @@ impl Runtime {
             })
     }
 }
-#[derive(Clone, Debug, Default)]
+#[derive(Clone, Debug, Default, Serialize, Deserialize)]
+#[serde(default)]
 pub struct Request {
     pub order: String,
     pub selected: Vec<usize>,
@@ -2113,7 +2115,7 @@ fn target_known(sim: &Simulation, m: &MissionWorld, observer: u8, j: usize) -> b
     alive(o)
         && sim.objects[j].holder.is_none()
         && (o.owner == observer || sim.gameplay.actors[j].effect_until <= sim.ticks)
-        && (observer != m.player() || o.owner == observer || m.game_rules.no_fog || sim.visible(o))
+        && (!m.fog_bound(observer) || o.owner == observer || m.game_rules.no_fog || sim.visible(o))
 }
 /// Native peon work procedures return the selected animation's cycle duration.
 fn action_ticks(lib: &ObjectLibrary, o: &MapObject, property: &str) -> u32 {
@@ -3314,6 +3316,31 @@ fn point(req: &Request, g: &MapGrid) -> std::result::Result<[u16; 2], String> {
         .ok_or_else(|| "Scegli un punto della mappa".into())
 }
 
+/// A fingerprint of the state every computer of a network game must share:
+/// the clock, the objects and the kingdoms' stocks.
+pub fn fingerprint(sim: &Simulation, m: &MissionWorld) -> u64 {
+    let mut h = blake3::Hasher::new();
+    h.update(&sim.ticks.to_le_bytes());
+    h.update(&(m.objects.len() as u64).to_le_bytes());
+    for o in &m.objects {
+        h.update(&(o.class as u32).to_le_bytes());
+        h.update(&o.flags.to_le_bytes());
+        h.update(&[o.owner]);
+        h.update(&o.x.to_le_bytes());
+        h.update(&o.y.to_le_bytes());
+        h.update(&o.health.to_le_bytes());
+    }
+    for k in &m.kingdoms {
+        for r in k.resources {
+            h.update(&r.to_le_bytes());
+        }
+    }
+    h.update(&sim.gameplay.game_rng.0.to_le_bytes());
+    h.update(&sim.gameplay.aux_rng.0.to_le_bytes());
+    let bytes = h.finalize();
+    u64::from_le_bytes(bytes.as_bytes()[..8].try_into().unwrap())
+}
+
 /// Commands are checked again in the simulation, including ownership, menus,
 /// dependencies, resources and placement. The HUD is not the authority.
 pub fn issue(
@@ -3589,7 +3616,7 @@ fn issue_as(
                     probe.flags = 0;
                     probe.data = vec![0; 77];
                     if !site_test(sim, m, g, lib, &probe)
-                        || (o.owner == m.player() && !explored(sim, lib, &probe))
+                        || (m.fog_bound(o.owner) && !explored(sim, lib, &probe))
                     {
                         return Err("Spazio non edificabile o occupato".into());
                     }
@@ -4953,7 +4980,7 @@ pub fn refused_cells(
 }
 pub fn can_place(g: &MapGrid, m: &MissionWorld, lib: &ObjectLibrary, o: &MapObject) -> bool {
     match m.simulation.as_ref() {
-        Some(s) => site_test(s, m, g, lib, o) && (o.owner != m.player() || explored(s, lib, o)),
+        Some(s) => site_test(s, m, g, lib, o) && (!m.fog_bound(o.owner) || explored(s, lib, o)),
         None => placement(g, m, lib, o, None, true),
     }
 }
@@ -6459,7 +6486,7 @@ fn shoot_ground(
     sound(sim, i, "sound_attack", category);
     let end = [cell[0] as i32 * 32 + 16, cell[1] as i32 * 32 + 16];
     let start = shot_start(lib, m, i, end, sim.gameplay.actors[i].direction);
-    let pixels = ((end[0] - start[0]) as f64).hypot((end[1] - start[1]) as f64);
+    let pixels = exact_hypot((end[0] - start[0]) as f64, (end[1] - start[1]) as f64);
     let ms = pixels.trunc() as u64 * 1000 / speed as u64;
     if sim.gameplay.projectiles.len() < 4096 {
         sim.gameplay.projectiles.push(Projectile {
@@ -6595,7 +6622,7 @@ fn blow(
             let cell = [m.objects[j].x, m.objects[j].y];
             // 0x4314d3: flight time = trunc(distance in pixels) × 1000 / speed.
             let (start, end) = shot_points(lib, m, i, j, sim.gameplay.actors[i].direction);
-            let pixels = ((end[0] - start[0]) as f64).hypot((end[1] - start[1]) as f64);
+            let pixels = exact_hypot((end[0] - start[0]) as f64, (end[1] - start[1]) as f64);
             let ms = pixels.trunc() as u64 * 1000 / speed as u64;
             if sim.gameplay.projectiles.len() < 4096 {
                 sim.gameplay.projectiles.push(Projectile {
@@ -6782,7 +6809,7 @@ fn shot_start(
         25 | 39..=41 => [(o.x as i32 + 1) * 32, (o.y as i32 + 1) * 32],
         23 | 24 => {
             let d = [end[0] - centre[0], end[1] - centre[1]];
-            let len = (d[0] as f64).hypot(d[1] as f64);
+            let len = exact_hypot(d[0] as f64, d[1] as f64);
             if len > 0. {
                 [
                     centre[0] + (d[0] as f64 * 48. / len) as i32,
@@ -6991,6 +7018,11 @@ fn random(sim: &mut Simulation, n: u64) -> u64 {
 fn random_aux(sim: &mut Simulation, n: u64) -> u64 {
     let hi = n.clamp(1, i32::MAX as u64) as i32 - 1;
     sim.gameplay.aux_rng.range(0, hi) as u64
+}
+/// The length of a vector, correctly rounded on every computer (unlike
+/// `hypot`, which each system's library computes its own way).
+fn exact_hypot(x: f64, y: f64) -> f64 {
+    (x * x + y * y).sqrt()
 }
 /// Missiles that reach their target this tick.
 fn land_projectiles(
@@ -7210,7 +7242,7 @@ fn launch(
             o.y as i32 * 32 + h as i32 * 16,
         ]
     };
-    let pixels = ((goal[0] - pos[0]) as f64).hypot((goal[1] - pos[1]) as f64);
+    let pixels = exact_hypot((goal[0] - pos[0]) as f64, (goal[1] - pos[1]) as f64);
     let ms = (pixels * 1000. / speed as f64) as u64;
     let lands = if kind == missile::FLAME {
         // The flame ball lands when its steps reach the goal.
@@ -7341,7 +7373,7 @@ fn fly_flames(
         }
         let step = 700 * TICK_MS as i32 / 1000;
         let (dx, dy) = (p.goal[0] - p.pos[0], p.goal[1] - p.pos[1]);
-        let left = (dx as f64).hypot(dy as f64);
+        let left = exact_hypot(dx as f64, dy as f64);
         let before = [p.pos[0].div_euclid(32), p.pos[1].div_euclid(32)];
         let arrived = left <= step as f64;
         if arrived {
@@ -12643,7 +12675,7 @@ fn automatic_gates(sim: &mut Simulation, m: &mut MissionWorld, g: &MapGrid, lib:
         let passage = gate_passage(gate);
         let raised = gate.byte(57) != 0;
         // Units the gate's kingdom sees (0x44dcd0 → 0x502270).
-        let watched = gate.owner == m.player() && !m.game_rules.no_fog;
+        let watched = m.fog_bound(gate.owner) && !m.game_rules.no_fog;
         let found = (0..m.objects.len()).any(|j| {
             let x = &m.objects[j];
             crate::selection::unit(x)
@@ -12784,6 +12816,30 @@ pub fn accept_diplomacy(m: &MissionWorld, relations: &[u32]) -> Vec<u32> {
         }
     }
     next.diplomacy
+}
+/// A network game's change of diplomacy: kingdom `from` takes the
+/// attitudes `row` toward the others, the computer players answer as in
+/// [`accept_diplomacy`], and the end test follows.
+pub fn change_diplomacy(sim: &mut Simulation, m: &mut MissionWorld, from: u8, row: [u32; 8]) {
+    if !(1..=8).contains(&from) || m.diplomacy.len() != 64 {
+        return;
+    }
+    let a = from as usize - 1;
+    let mut next = MissionWorld {
+        diplomacy: m.diplomacy.clone(),
+        kingdoms: m.kingdoms.clone(),
+        ..Default::default()
+    };
+    for (b, &word) in row.iter().enumerate() {
+        if b != a && next.diplomacy[a * 8 + b] != word {
+            next.diplomacy[a * 8 + b] = word;
+            ai::reciprocate(sim, &mut next, from, b as u8 + 1);
+        }
+    }
+    if next.diplomacy != m.diplomacy {
+        m.diplomacy = next.diplomacy;
+        sim.gameplay.script.end_due = true;
+    }
 }
 pub fn advance_with_diplomacy(
     sim: &mut Simulation,

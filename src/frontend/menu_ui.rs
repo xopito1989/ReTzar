@@ -56,7 +56,7 @@ pub fn menu_input(
     // The keys page waits for a key; the player-name field takes the
     // keyboard while it is being written.
     let capturing = menu.capturing.is_some();
-    let editing = menu.editing_name || menu.editing_fps.is_some();
+    let editing = menu.editing_name || menu.editing_fps.is_some() || menu.net.editing.is_some();
     let naming = menu.screen == retzar::menu::Screen::Save;
     // Alt+Enter belongs to the window (`input::logical_navigation`).
     let alt = keys.pressed(KeyCode::AltLeft) || keys.pressed(KeyCode::AltRight);
@@ -103,6 +103,22 @@ pub fn menu_input(
                     }
                 }
             }
+            continue;
+        }
+        // The fields of the network screens: Enter sends a chat line or
+        // leaves the field, Esc leaves it.
+        if menu.net.editing.is_some() {
+            match &e.logical_key {
+                Key::Enter => menu.net.enter(),
+                Key::Escape => menu.net.editing = None,
+                Key::Backspace => menu.net.erase(),
+                _ => {
+                    if let Some(t) = &e.text {
+                        menu.net.type_text(t);
+                    }
+                }
+            }
+            menu.dirty = true;
             continue;
         }
         if !menu.editing_name {
@@ -185,10 +201,17 @@ pub fn menu_input(
             pointer.dialog_grab = Some((q.x.floor() as i32 - d.x, q.y.floor() as i32 - d.y));
         }
         if editing
-            && press_hover
-                .is_none_or(|i| !matches!(widgets[i].action, Action::EditName | Action::EditFps))
+            && press_hover.is_none_or(|i| {
+                !matches!(
+                    widgets[i].action,
+                    Action::EditName
+                        | Action::EditFps
+                        | Action::Net(retzar::menu::NetAction::Edit(_))
+                )
+            })
         {
             menu.stop_editing();
+            menu.net.editing = None;
         }
         pointer.scroll_drag = None;
         if let Some(i) = press_hover {
@@ -777,6 +800,7 @@ pub fn install_prepared(world: &mut World, mut prepared: PreparedScene, camera: 
     overlay.clear(&mut world.commands());
     world.flush();
     let mut scene = scene::install(world, prepared);
+    super::net::prepare_scene(world, &mut scene);
     let surface = world
         .query_filtered::<&Window, With<PrimaryWindow>>()
         .single(world)

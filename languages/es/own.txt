@@ -1082,3 +1082,141 @@ es: Imágenes en alta definición en lugar de las originales, de la carpeta hd-p
 
 it: Anche il terreno del pacchetto HD, se ne ha uno.
 es: También el terreno del paquete HD, si tiene uno.
+
+it: Scegli una partita dell'elenco
+es: Elige una partida de la lista
+
+it: Scegli prima la mappa
+es: Elige antes el mapa
+
+it: Mappa casuale {}×{}
+es: Mapa aleatorio {}×{}
+
+it: {} regni
+es: {} reinos
+
+it: SERVER ATTIVO
+es: SERVIDOR ACTIVO
+
+it: SERVER IN QUESTO PC
+es: SERVIDOR EN ESTE PC
+
+it: in corso
+es: en curso
+
+it: privata
+es: privada
+
+it: aperta
+es: abierta
+
+it: Server (indirizzo IP o nome)
+es: Servidor (dirección IP o nombre)
+
+it: Password (vuota: stanza aperta)
+es: Contraseña (vacía: sala abierta)
+
+it: Server in questo PC: porta {}
+es: Servidor en este PC: puerto {}
+
+it: Nessuna partita: creane una
+es: No hay partidas: crea una
+
+it: Scrivi il server e premi CERCA
+es: Escribe el servidor y pulsa BUSCAR
+
+it: Ospite: {}
+es: Anfitrión: {}
+
+it: Giocatori: {}
+es: Jugadores: {}
+
+it: Con password
+es: Con contraseña
+
+it: Senza password
+es: Sin contraseña
+
+it: Ospite della stanza
+es: Anfitrión de la sala
+
+it: Scegli la mappa con i pulsanti qui sotto
+es: Elige el mapa con los botones de abajo
+
+it: L'ospite sta scegliendo la mappa
+es: El anfitrión está eligiendo el mapa
+
+it: Per giocare in rete apri l'impostazione della missione e scegli i regni
+es: Para jugar en red, abre la configuración de la misión y elige los reinos
+
+it: Scrivi l'indirizzo del server
+es: Escribe la dirección del servidor
+
+it: Connessione a {}…
+es: Conectando con {}…
+
+it: Impossibile collegarsi a {}: {}
+es: No se pudo conectar con {}: {}
+
+it: Partita di {}
+es: Partida de {}
+
+it: Server di questo PC fermato
+es: Servidor de este PC detenido
+
+it: Server avviato: gli altri scrivono l'IP di questo PC (anche di Hamachi o Radmin VPN)
+es: Servidor iniciado: los demás escriben la IP de este PC (también la de Hamachi o Radmin VPN)
+
+it: Impossibile avviare il server: {}
+es: No se pudo iniciar el servidor: {}
+
+it: La mappa ha {} regni per {} giocatori: scegline un'altra
+es: El mapa tiene {} reinos para {} jugadores: elige otro
+
+it: Connesso al server
+es: Conectado al servidor
+
+it: {} è entrato nella stanza
+es: {} ha entrado en la sala
+
+it: {} ha lasciato la partita
+es: {} ha abandonado la partida
+
+it: Connessione persa: {}
+es: Conexión perdida: {}
+
+it: Partita non valida: avete la stessa versione del gioco?
+es: Partida no válida: ¿tenéis la misma versión del juego?
+
+it: Versione del gioco diversa da quella del server: aggiorna il gioco o il server.
+es: La versión del juego no es la del servidor: actualiza el juego o el servidor.
+
+it: Il server ha troppe stanze aperte
+es: El servidor tiene demasiadas salas abiertas
+
+it: La stanza non esiste più
+es: La sala ya no existe
+
+it: La partita di questa stanza è già cominciata
+es: La partida de esta sala ya ha empezado
+
+it: La stanza è piena
+es: La sala está llena
+
+it: Password sbagliata
+es: Contraseña incorrecta
+
+it: L'ospite ha un'altra versione del gioco: dovete avere la stessa.
+es: El anfitrión tiene otra versión del juego: debéis tener la misma.
+
+it: Il server è pieno
+es: El servidor está lleno
+
+it: Connessione chiusa dal server
+es: El servidor ha cerrado la conexión
+
+it: Indirizzo non trovato
+es: Dirección no encontrada
+
+it: Ti manca la mappa «{}»: mettila nella cartella Maps accanto a ReTzar
+es: Te falta el mapa «{}»: ponlo en la carpeta Maps junto a ReTzar

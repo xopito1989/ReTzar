@@ -560,6 +560,19 @@ pub struct MissionWorld {
     /// The map's sounds placed with the editor (`<map>.sounds`).
     #[serde(default)]
     pub sounds: Vec<SoundSource>,
+    /// A network game: several kingdoms are played by people, each on a
+    /// computer of their own that runs the whole simulation.
+    #[serde(skip)]
+    pub network: bool,
+    /// In a network game, the kingdom of this computer, which the interface
+    /// shows and commands ([`Self::player`] while the interface runs). The
+    /// simulation runs without it, so that it is the same everywhere.
+    #[serde(skip)]
+    pub viewer: Option<u8>,
+    /// The kingdom whose order is being carried out ([`Self::player`]
+    /// while it is).
+    #[serde(skip)]
+    pub acting: Option<u8>,
 }
 /// A sound of the map, placed with the editor: no original map has one.
 /// The map loader (0x440dba) reads records of 112 bytes; each gives its
@@ -731,6 +744,10 @@ pub struct GameSetup {
     /// game, for the random map screen's computer kingdoms (0x4c7ae5).
     #[serde(default)]
     pub heroes_taken: usize,
+    /// A network game: the kingdom records people play, each on their own
+    /// computer; the others are computer players. `human` is one of them.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub humans: Vec<usize>,
 }
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 pub struct KingdomChoice {
@@ -881,7 +898,7 @@ impl MissionWorld {
             // 0x4402c3: the kingdoms of a game set up on a screen take their
             // computer players from it, in full mode.
             for (i, k) in self.kingdoms.iter_mut().enumerate() {
-                k.computer = i != human;
+                k.computer = i != human && !setup.humans.contains(&i);
                 k.ai_mode = if k.computer { 3 } else { 0 };
             }
         }
@@ -894,9 +911,14 @@ impl MissionWorld {
         self.heroes_taken[..setup.heroes_taken].fill(true);
         if let Some(count) = setup.players {
             let human = self.player() as usize - 1;
-            let mut remaining = count.clamp(1, 8) - 1;
+            // The other people of a network game keep their kingdoms.
+            let people = |i: usize| i != human && setup.humans.contains(&i);
+            let kept = (0..self.kingdoms.len())
+                .filter(|&i| people(i) && self.kingdoms[i].active)
+                .count();
+            let mut remaining = (count.clamp(1, 8) - 1).saturating_sub(kept);
             for (i, k) in self.kingdoms.iter_mut().enumerate() {
-                if i == human || !k.active {
+                if i == human || !k.active || people(i) {
                     continue;
                 }
                 k.active = remaining > 0;
@@ -1098,11 +1120,23 @@ impl MissionWorld {
     /// Owner number of the human player: the first active kingdom the
     /// computer does not play (the Gengis Khan campaign starts as kingdom 2).
     pub fn player(&self) -> u8 {
+        if let Some(p) = self.acting.or(self.viewer) {
+            return p;
+        }
         self.kingdoms
             .iter()
             .position(|k| k.active && !k.computer)
             .or_else(|| self.kingdoms.iter().position(|k| k.active))
             .map_or(1, |i| i as u8 + 1)
+    }
+    /// Whether the fog of the player's kingdom limits what kingdom `owner`
+    /// sees and targets. A network game has the fog of one kingdom in its
+    /// simulation, so it limits nobody there, as for the computer players.
+    /// The interface of a network game has its own kingdom's fog, so the
+    /// tests it makes before giving an order are limited as usual.
+    pub fn fog_bound(&self, owner: u8) -> bool {
+        owner == self.player()
+            && (!self.network || (self.viewer.is_some() && self.acting.is_none()))
     }
     /// Kingdoms that take part in the scenario, with their owner numbers.
     pub fn active_kingdoms(&self) -> impl Iterator<Item = (u8, &Kingdom)> {

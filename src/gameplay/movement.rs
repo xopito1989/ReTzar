@@ -967,9 +967,30 @@ fn picture_step_ms(lib: &ObjectLibrary, section: &str) -> u32 {
 /// The ninja's jump picture (0x4ef278, 0xc97cf8).
 pub const JUMP_PICTURE: &str = "a_ninja_jump";
 /// The direction of a step (0x4fd450): S 0, SE 1, E 2, NE 3, N 4, …
+///
+/// The eighth of a turn nearest to the step's angle, `atan2` rounded to a
+/// multiple of 45°, worked out on integers: every computer of a network
+/// game must find the same one, whatever its mathematics library.
 fn direction(from: [u16; 2], to: [u16; 2]) -> u8 {
-    let (dx, dy) = (to[0] as f64 - from[0] as f64, to[1] as f64 - from[1] as f64);
-    (2 - (dy.atan2(dx) / std::f64::consts::FRAC_PI_4).round() as i32).rem_euclid(8) as u8
+    let (dx, dy) = (to[0] as i64 - from[0] as i64, to[1] as i64 - from[1] as i64);
+    let (ax, ay) = (dx.abs(), dy.abs());
+    // The eighth from the x axis: under 22.5° (tan = √2 − 1), over 67.5°
+    // (tan = √2 + 1), or between them.
+    let eighth: i32 = if dx == 0 && dy == 0 {
+        0
+    } else if (ay + ax) * (ay + ax) < 2 * ax * ax {
+        if dx > 0 { 0 } else { 4 }
+    } else if ay > ax && (ay - ax) * (ay - ax) > 2 * ax * ax {
+        if dy > 0 { 2 } else { -2 }
+    } else {
+        match (dx > 0, dy > 0) {
+            (true, true) => 1,
+            (false, true) => 3,
+            (true, false) => -1,
+            (false, false) => -3,
+        }
+    };
+    (2 - eighth).rem_euclid(8) as u8
 }
 
 /// The path request of the unit's class (vt+0x2b4): land 0x4df540, air
@@ -1667,6 +1688,17 @@ mod tests {
         assert!(!arrived(at(2, 0), rect, 0));
     }
 
+    #[test]
+    fn directions_match_the_rounded_angle() {
+        for x in 0..40u16 {
+            for y in 0..40u16 {
+                let (dx, dy) = (x as f64 - 20., y as f64 - 20.);
+                let angle = (2 - (dy.atan2(dx) / std::f64::consts::FRAC_PI_4).round() as i32)
+                    .rem_euclid(8) as u8;
+                assert_eq!(direction([20, 20], [x, y]), angle, "{x} {y}");
+            }
+        }
+    }
     #[test]
     fn steps_take_the_time_of_the_walking_picture() {
         assert_eq!((32000 / 50) >> 5, 20);

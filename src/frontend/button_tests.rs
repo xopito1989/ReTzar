@@ -802,7 +802,12 @@ fn the_help_ball_of_the_windows_shows_their_hints_and_holds_them() {
             .unwrap()
             .rect;
         // Without the mode its hint shows nowhere: not on the map's line.
-        let bottom = hud::play_rect(layout.width, layout.height, layout.left, hud::MapFrame::Panels);
+        let bottom = hud::play_rect(
+            layout.width,
+            layout.height,
+            layout.left,
+            hud::MapFrame::Panels,
+        );
         let line = |b: &retzar::bitmap::Bitmap| {
             let y = bottom.y + bottom.h - 62;
             b.crop(bottom.x as u32, y as u32, bottom.w as u32, 62)
@@ -1202,7 +1207,10 @@ fn f12_lays_the_map_over_the_screen_and_alt_enter_switches_the_window() {
     assert_eq!(frame(&app), hud::MapFrame::Whole);
     assert_eq!(alpha(&app), 0, "il pannello resta");
     assert!(on_map(&app), "la mappa non prende il posto del pannello");
-    assert!(shown(&app, window).is_empty(), "i pulsanti dei pannelli restano");
+    assert!(
+        shown(&app, window).is_empty(),
+        "i pulsanti dei pannelli restano"
+    );
     tap(&mut app, KeyCode::F12);
     app.update();
     assert_eq!(frame(&app), hud::MapFrame::Panels);
@@ -1266,7 +1274,10 @@ fn f12_lays_the_map_over_the_screen_and_alt_enter_switches_the_window() {
         matches!(full(&app), bevy::window::WindowMode::Windowed),
         !before
     );
-    assert!(app.world().resource::<MissionUi>().hud.panel.is_none(), "Invio apre la chat");
+    assert!(
+        app.world().resource::<MissionUi>().hud.panel.is_none(),
+        "Invio apre la chat"
+    );
     alt_enter(&mut app);
     assert_eq!(
         app.world().resource::<MenuState>().settings.fullscreen,

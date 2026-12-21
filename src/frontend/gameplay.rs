@@ -599,6 +599,10 @@ fn game_speed(world: &World) -> Option<u8> {
 /// level (0x43f154).
 pub(super) fn change_speed(world: &mut World, speed: u8) {
     let mut loaded = world.resource_mut::<Loaded>();
+    // A network game keeps its room's speed.
+    if loaded.scene.as_ref().is_some_and(|s| s.mission.network) {
+        return;
+    }
     let Some(sim) = loaded
         .scene
         .as_mut()
@@ -684,8 +688,15 @@ pub fn update(world: &mut World) {
             moved
         });
     let paused = world.resource::<MissionUi>().hud.panel.is_some() || !focused;
+    // A network game runs by the server's turns, at the speed of its room.
+    let network = world
+        .resource::<Loaded>()
+        .scene
+        .as_ref()
+        .is_some_and(|s| s.mission.network);
     let key = world.resource_mut::<MissionUi>().speed_key.take();
     if let Some(speed) = game_speed(world)
+        .filter(|_| !network)
         .zip(key)
         .and_then(|(speed, key)| retzar::simulation::speed_after(speed, key))
     {
@@ -726,9 +737,29 @@ pub fn update(world: &mut World) {
         return;
     }
     let transparent = world.resource::<MissionUi>().transparent_trees;
-    let diplomacy = world.resource::<MissionUi>().hud.diplomacy.clone();
+    let mut diplomacy = world.resource::<MissionUi>().hud.diplomacy.clone();
     let requests = std::mem::take(&mut world.resource_mut::<MissionUi>().requests);
-    let said = std::mem::take(&mut world.resource_mut::<MissionUi>().said);
+    let mut said = std::mem::take(&mut world.resource_mut::<MissionUi>().said);
+    if network {
+        // The orders go to every computer through the server, and the game
+        // runs as far as its turns allow.
+        super::net::send_orders(world, &requests, &said, diplomacy.as_deref());
+        if diplomacy.is_some() {
+            world.resource_mut::<MissionUi>().hud.diplomacy = None;
+        }
+        diplomacy = None;
+        said.clear();
+        super::net::step(world, dt);
+        let lines = super::net::take_lines(world);
+        if !lines.is_empty() {
+            let now = world.resource::<Time>().elapsed_secs();
+            let mut ui = world.resource_mut::<MissionUi>();
+            for line in lines {
+                super::mission::post(&mut ui, line, now);
+            }
+            world.resource_mut::<MenuState>().dirty = true;
+        }
+    }
     let selected: BTreeSet<usize> = world
         .resource::<MissionUi>()
         .hud
@@ -744,7 +775,9 @@ pub fn update(world: &mut World) {
         let Some(mut sim) = scene.mission.simulation.take() else {
             return;
         };
-        sim.gameplay.selected = selected;
+        if !network {
+            sim.gameplay.selected = selected;
+        }
         if let Some(relations) = diplomacy.as_ref().filter(|relations| relations.len() == 64) {
             scene.mission.diplomacy.clone_from(relations);
         }
@@ -753,14 +786,20 @@ pub fn update(world: &mut World) {
         }
         world.resource_scope(|world, game: Mut<Game>| {
             for request in requests {
-                let result = retzar::gameplay::issue(
-                    &mut sim,
-                    &mut scene.mission,
-                    &scene.grid,
-                    &scene.library,
-                    &game.gameplay,
-                    &request,
-                );
+                // In a network game the order is carried out at its turn;
+                // the marker and the voice answer at once.
+                let result = if network {
+                    Ok(String::new())
+                } else {
+                    retzar::gameplay::issue(
+                        &mut sim,
+                        &mut scene.mission,
+                        &scene.grid,
+                        &scene.library,
+                        &game.gameplay,
+                        &request,
+                    )
+                };
                 // The cheat panel's commands have no marker and no voice.
                 if result.is_ok() && request.order != "cheat" {
                     if let Some(f) = order_marker(&sim, &scene.mission, &request) {
@@ -812,7 +851,7 @@ pub fn update(world: &mut World) {
             }
             script_reply(world, scene, &mut sim, &game);
             let old = sim.ticks;
-            if !paused {
+            if !paused && !network {
                 let speed = sim.speed;
                 retzar::gameplay::advance_with_diplomacy(
                     &mut sim,
@@ -838,6 +877,11 @@ pub fn update(world: &mut World) {
                     continue;
                 };
                 if event.channel != retzar::audio::Channel::Effect {
+                    // A network game's notices are those of the player's
+                    // own kingdom.
+                    if network && object.is_some_and(|o| Some(o.owner) != scene.mission.viewer) {
+                        continue;
+                    }
                     // 0x4931e0: the player's own notices go straight to the
                     // voices of units or buildings, from where they happened.
                     if heard(&settings, event.channel)
@@ -950,6 +994,17 @@ pub fn update(world: &mut World) {
                 }
                 world.resource_mut::<MenuState>().dirty = true;
             }
+            if network {
+                // Only the player's own objects join their selection.
+                let viewer = scene.mission.viewer;
+                let objects = &scene.mission.objects;
+                sim.gameplay.script.outbox.0.retain(|show| match show {
+                    retzar::gameplay::Show::Select(i) | retzar::gameplay::Show::Unselect(i) => {
+                        objects.get(*i).is_some_and(|o| Some(o.owner) == viewer)
+                    }
+                    _ => true,
+                });
+            }
             script_shows(world, scene, &mut sim, &game);
             scene.mission.simulation = Some(sim);
             scene.mission.refresh_walls(&scene.library, scene.side);
@@ -1004,6 +1059,10 @@ fn script_reply(
         Some(retzar::hud::Panel::Story | retzar::hud::Panel::Narration | retzar::hud::Panel::Say)
     );
     if !sim.gameplay.script.modal || (open && answer.is_none()) {
+        return;
+    }
+    if scene.mission.network {
+        super::net::reply(world, answer.unwrap_or(0));
         return;
     }
     if sim.gameplay.script.conversation.is_some() {
@@ -1324,7 +1383,17 @@ fn script_shows(
     {
         ui.hud.set_panel(None);
     }
-    if let Some((won, at)) = sim.gameplay.script.over
+    // A network game ends for this computer's kingdom alone.
+    let over = if scene.mission.network {
+        scene
+            .mission
+            .viewer
+            .and_then(|v| retzar::gameplay::network_outcome(&sim.gameplay.script, v))
+            .map(|won| (won, 0))
+    } else {
+        sim.gameplay.script.over
+    };
+    if let Some((won, at)) = over
         && !ui.ended
         && sim.ticks * retzar::gameplay::TICK_MS >= at + retzar::gameplay::END_DELAY_MS
     {

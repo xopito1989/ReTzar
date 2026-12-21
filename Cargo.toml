@@ -73,6 +73,10 @@ path = "src/main.rs"
 required-features = ["game"]
 
 [[bin]]
+name = "retzar-server"
+path = "src/bin/retzar-server.rs"
+
+[[bin]]
 name = "retzar-arena"
 path = "src/bin/retzar-arena.rs"
 required-features = ["arena"]

@@ -30,9 +30,9 @@ mod missions;
 mod overlay;
 mod own;
 
+pub use fonts::get as chinese_font;
 #[cfg(test)]
 pub(crate) use missions::written_in;
-pub use fonts::get as chinese_font;
 pub use missions::{localize_mission, mission_language, mission_text, translate};
 pub use overlay::{Mode, merge, names as overlay_names, overlays};
 
@@ -390,7 +390,9 @@ mod tests {
         // The Latin editions name it «Tzar: …»; the Chinese one keeps the
         // name its own release had, without the Latin word before it.
         assert!(
-            titles.iter().all(|t| t.starts_with("Tzar") || *t == "王冠之争"),
+            titles
+                .iter()
+                .all(|t| t.starts_with("Tzar") || *t == "王冠之争"),
             "{titles:?}"
         );
     }

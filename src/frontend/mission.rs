@@ -875,7 +875,8 @@ pub fn mission_input(
             Key::Enter => {
                 let text = std::mem::take(&mut ui.hud.chat.text);
                 // 0x42572a: «AI …» is the AI command, not a message.
-                if retzar::gameplay::ai::chat_command(&text) {
+                // In a network game every line goes to the other players.
+                if retzar::gameplay::ai::chat_command(&text) || menu.net.playing {
                     ui.said.push(text);
                 } else if !text.trim().is_empty() {
                     let name = menu.current_settings().player_name.clone();

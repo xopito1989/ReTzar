@@ -1082,3 +1082,141 @@ pl: Obrazy w wysokiej rozdzielczości zamiast oryginalnych, z folderu hd-packs. 
 
 it: Anche il terreno del pacchetto HD, se ne ha uno.
 pl: Także teren pakietu HD, jeśli go ma.
+
+it: Scegli una partita dell'elenco
+pl: Wybierz grę z listy
+
+it: Scegli prima la mappa
+pl: Najpierw wybierz mapę
+
+it: Mappa casuale {}×{}
+pl: Losowa mapa {}×{}
+
+it: {} regni
+pl: {} królestw
+
+it: SERVER ATTIVO
+pl: SERWER DZIAŁA
+
+it: SERVER IN QUESTO PC
+pl: SERWER NA TYM PC
+
+it: in corso
+pl: w toku
+
+it: privata
+pl: prywatna
+
+it: aperta
+pl: otwarta
+
+it: Server (indirizzo IP o nome)
+pl: Serwer (adres IP lub nazwa)
+
+it: Password (vuota: stanza aperta)
+pl: Hasło (puste: pokój otwarty)
+
+it: Server in questo PC: porta {}
+pl: Serwer na tym PC: port {}
+
+it: Nessuna partita: creane una
+pl: Brak gier: utwórz nową
+
+it: Scrivi il server e premi CERCA
+pl: Wpisz serwer i naciśnij SZUKAJ
+
+it: Ospite: {}
+pl: Gospodarz: {}
+
+it: Giocatori: {}
+pl: Gracze: {}
+
+it: Con password
+pl: Z hasłem
+
+it: Senza password
+pl: Bez hasła
+
+it: Ospite della stanza
+pl: Gospodarz pokoju
+
+it: Scegli la mappa con i pulsanti qui sotto
+pl: Wybierz mapę przyciskami poniżej
+
+it: L'ospite sta scegliendo la mappa
+pl: Gospodarz wybiera mapę
+
+it: Per giocare in rete apri l'impostazione della missione e scegli i regni
+pl: Aby grać w sieci, otwórz ustawienia misji i wybierz królestwa
+
+it: Scrivi l'indirizzo del server
+pl: Wpisz adres serwera
+
+it: Connessione a {}…
+pl: Łączenie z {}…
+
+it: Impossibile collegarsi a {}: {}
+pl: Nie można połączyć się z {}: {}
+
+it: Partita di {}
+pl: Gra gracza {}
+
+it: Server di questo PC fermato
+pl: Serwer na tym PC zatrzymany
+
+it: Server avviato: gli altri scrivono l'IP di questo PC (anche di Hamachi o Radmin VPN)
+pl: Serwer uruchomiony: pozostali wpisują IP tego PC (także z Hamachi lub Radmin VPN)
+
+it: Impossibile avviare il server: {}
+pl: Nie można uruchomić serwera: {}
+
+it: La mappa ha {} regni per {} giocatori: scegline un'altra
+pl: Mapa ma {} królestw dla {} graczy: wybierz inną
+
+it: Connesso al server
+pl: Połączono z serwerem
+
+it: {} è entrato nella stanza
+pl: {} dołączył do pokoju
+
+it: {} ha lasciato la partita
+pl: {} opuścił grę
+
+it: Connessione persa: {}
+pl: Utracono połączenie: {}
+
+it: Partita non valida: avete la stessa versione del gioco?
+pl: Nieprawidłowa gra: czy macie tę samą wersję gry?
+
+it: Versione del gioco diversa da quella del server: aggiorna il gioco o il server.
+pl: Wersja gry różni się od wersji serwera: zaktualizuj grę lub serwer.
+
+it: Il server ha troppe stanze aperte
+pl: Serwer ma zbyt wiele otwartych pokojów
+
+it: La stanza non esiste più
+pl: Pokój już nie istnieje
+
+it: La partita di questa stanza è già cominciata
+pl: Gra w tym pokoju już się zaczęła
+
+it: La stanza è piena
+pl: Pokój jest pełny
+
+it: Password sbagliata
+pl: Złe hasło
+
+it: L'ospite ha un'altra versione del gioco: dovete avere la stessa.
+pl: Gospodarz ma inną wersję gry: musicie mieć tę samą.
+
+it: Il server è pieno
+pl: Serwer jest pełny
+
+it: Connessione chiusa dal server
+pl: Serwer zamknął połączenie
+
+it: Indirizzo non trovato
+pl: Nie znaleziono adresu
+
+it: Ti manca la mappa «{}»: mettila nella cartella Maps accanto a ReTzar
+pl: Brakuje ci mapy «{}»: umieść ją w folderze Maps obok ReTzar
