@@ -1217,3 +1217,6 @@ es: El servidor ha cerrado la conexión
 
 it: Indirizzo non trovato
 es: Dirección no encontrada
+
+it: Ti manca la mappa «{}»: mettila nella cartella Maps accanto a ReTzar
+es: Te falta el mapa «{}»: ponlo en la carpeta Maps junto a ReTzar

@@ -38,6 +38,13 @@ Hay tres maneras, de la más cómoda a la más sencilla:
 Todos los jugadores deben tener la misma versión de ReTzar; el servidor
 rechaza versiones distintas.
 
+## Mapas propios
+
+Pon los mapas (`.wmp`) en una carpeta `Maps` junto a `ReTzar.exe` (al lado
+de `ReTzar.dat`). Salen en **Misión existente**, después de los que trae
+`ReTzar.dat`. Para jugarlos en red, todos los jugadores necesitan el mismo
+archivo en su carpeta `Maps`; a quien le falte, el juego se lo dice.
+
 ## Límites conocidos
 
 - Las partidas en red no se guardan ni se cargan.

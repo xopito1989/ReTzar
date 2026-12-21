@@ -954,6 +954,10 @@ pub const ENGLISH: &[(&str, &str)] = &[
         "The server closed the connection",
     ),
     ("Indirizzo non trovato", "Address not found"),
+    (
+        "Ti manca la mappa «{}»: mettila nella cartella Maps accanto a ReTzar",
+        "You are missing the map «{}»: put it in the Maps folder next to ReTzar",
+    ),
 ];
 
 /// The catalog of ReTzar's own texts in a language translated by this

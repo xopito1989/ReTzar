@@ -1211,3 +1211,6 @@ zh: 服务器关闭了连接
 
 it: Indirizzo non trovato
 zh: 找不到地址
+
+it: Ti manca la mappa «{}»: mettila nella cartella Maps accanto a ReTzar
+zh: 你缺少地图«{}»：请把它放到 ReTzar 旁边的 Maps 文件夹

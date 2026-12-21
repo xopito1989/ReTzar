@@ -336,6 +336,10 @@ pub struct GameStart {
     pub kingdoms: Vec<u8>,
     pub speed: u8,
     pub title: String,
+    /// The id of a single mission ([`crate::scenario::Scenario::id`]): the
+    /// players' own maps make its number differ from computer to computer.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub mission: Option<String>,
 }
 
 /// An order of a player, carried out by every computer at the same turn.

@@ -1217,3 +1217,6 @@ pl: Serwer zamknął połączenie
 
 it: Indirizzo non trovato
 pl: Nie znaleziono adresu
+
+it: Ti manca la mappa «{}»: mettila nella cartella Maps accanto a ReTzar
+pl: Brakuje ci mapy «{}»: umieść ją w folderze Maps obok ReTzar

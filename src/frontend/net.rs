@@ -16,7 +16,7 @@ use super::{
 use bevy::prelude::*;
 use retzar::{
     gameplay,
-    menu::{NetRequest, Screen},
+    menu::{NetRequest, Screen, Selection},
     net::{self, Connection, FromServer, GameStart, Order, ToServer},
     simulation::{Fog, Memory, NativeRng, Simulation},
 };
@@ -300,6 +300,13 @@ fn start(net: &mut Net, menu: &mut retzar::menu::Menu) {
         kingdoms,
         speed: menu.settings.speed,
         title: choice.title.clone(),
+        mission: match choice.selection {
+            Selection::Scenario {
+                campaign: None,
+                mission,
+            } => menu.catalog.missions.get(mission).map(|m| m.id.clone()),
+            _ => None,
+        },
     };
     // The order of the seats the server will give is that of the room:
     // send the kingdoms by player number.
@@ -447,12 +454,33 @@ fn begin(world: &mut World, net: &mut Net, game: serde_json::Value, seats: Vec<n
         .get("by_id")
         .and_then(|v| serde_json::from_value(v.clone()).ok())
         .unwrap_or_default();
-    let Ok(start) = serde_json::from_value::<GameStart>(game) else {
+    let Ok(mut start) = serde_json::from_value::<GameStart>(game) else {
         world.resource_mut::<MenuState>().net.status =
             retzar::lang::t("Partita non valida: avete la stessa versione del gioco?").into();
         net.send(&ToServer::Quit);
         return;
     };
+    // The mission by its id: this computer may number it otherwise.
+    if let Some(id) = &start.mission {
+        let menu = world.resource::<MenuState>();
+        match menu.catalog.missions.iter().position(|m| &m.id == id) {
+            Some(mission) => {
+                start.selection = Selection::Scenario {
+                    campaign: None,
+                    mission,
+                }
+            }
+            None => {
+                let text = retzar::lang::fill(
+                    "Ti manca la mappa «{}»: mettila nella cartella Maps accanto a ReTzar",
+                    &[&start.title],
+                );
+                world.resource_mut::<MenuState>().net.status = text;
+                net.send(&ToServer::Quit);
+                return;
+            }
+        }
+    }
     let seats: Vec<(u32, u8, String)> = seats
         .into_iter()
         .filter_map(|s| {

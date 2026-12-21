@@ -1217,3 +1217,6 @@ fr: Le serveur a fermé la connexion
 
 it: Indirizzo non trovato
 fr: Adresse introuvable
+
+it: Ti manca la mappa «{}»: mettila nella cartella Maps accanto a ReTzar
+fr: Il vous manque la carte «{}» : mettez-la dans le dossier Maps à côté de ReTzar

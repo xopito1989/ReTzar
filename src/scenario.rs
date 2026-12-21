@@ -291,6 +291,30 @@ impl ScenarioCatalog {
                 .missions
                 .push(scenario(&Container::open(&f)?, &f, None, true)?);
         }
+        // Beside a portable pack, a `Maps` folder of the player's own maps:
+        // after the pack's, so that its missions keep their numbers, and a
+        // map the pack already has, or that cannot be read, is left out.
+        if source.is_file()
+            && let Some(dir) = source.parent().map(|d| d.join("Maps"))
+        {
+            let mut extra: Vec<_> = std::fs::read_dir(&dir)
+                .into_iter()
+                .flatten()
+                .filter_map(|e| e.ok().map(|e| e.path()))
+                .filter(|p| p.extension().is_some_and(|e| e.eq_ignore_ascii_case("wmp")))
+                .collect();
+            extra.sort_by_key(|p| p.file_name().map(|n| n.to_ascii_lowercase()));
+            for f in extra {
+                let read = Container::open(&f).and_then(|c| scenario(&c, &f, None, true));
+                match read {
+                    Ok(m) if !result.missions.iter().any(|o| o.id == m.id) => {
+                        result.missions.push(m)
+                    }
+                    Ok(_) => {}
+                    Err(e) => eprintln!("{}: {e}", f.display()),
+                }
+            }
+        }
         // An installation may lack the campaigns' folder.
         let mut files: Vec<_> = crate::vfs::list(&source.join("Campaign"))
             .unwrap_or_default()

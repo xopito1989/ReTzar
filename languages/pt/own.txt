@@ -1217,3 +1217,6 @@ pt: O servidor fechou a ligação
 
 it: Indirizzo non trovato
 pt: Endereço não encontrado
+
+it: Ti manca la mappa «{}»: mettila nella cartella Maps accanto a ReTzar
+pt: Falta-te o mapa «{}»: coloca-o na pasta Maps junto ao ReTzar
