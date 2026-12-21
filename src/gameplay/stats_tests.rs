@@ -69,11 +69,7 @@ fn easy_campaigns_spare_the_players_side() {
         m.objects[k].health = 5000;
         sim.gameplay.actors[k].stance = 2;
     }
-    let def = |sim: &Simulation, k: usize| {
-        sim.effective_attributes(k, &m)
-            .unwrap()
-            .defence
-    };
+    let def = |sim: &Simulation, k: usize| sim.effective_attributes(k, &m).unwrap().defence;
     let (dm, df) = (def(&sim, mine), def(&sim, foe));
     // 0x504990: ×80/100 (at least 1) to the player's side, ×120/100 from it.
     apply_damage(&mut sim, &mut m, &g, &lib, &c, mine, 20, 0, Some(foe));

@@ -23,6 +23,7 @@ pub mod lang;
 pub mod map;
 pub mod media;
 pub mod menu;
+pub mod net;
 pub mod original;
 pub mod pack;
 pub mod packing;

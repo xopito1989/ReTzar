@@ -1082,3 +1082,138 @@ pt: Imagens em alta definição em vez das originais, da pasta hd-packs. Aplica-
 
 it: Anche il terreno del pacchetto HD, se ne ha uno.
 pt: Também o terreno do pacote HD, se tiver um.
+
+it: Scegli una partita dell'elenco
+pt: Escolha um jogo da lista
+
+it: Scegli prima la mappa
+pt: Escolha primeiro o mapa
+
+it: Mappa casuale {}×{}
+pt: Mapa aleatório {}×{}
+
+it: {} regni
+pt: {} reinos
+
+it: SERVER ATTIVO
+pt: SERVIDOR ATIVO
+
+it: SERVER IN QUESTO PC
+pt: SERVIDOR NESTE PC
+
+it: in corso
+pt: em curso
+
+it: privata
+pt: privada
+
+it: aperta
+pt: aberta
+
+it: Server (indirizzo IP o nome)
+pt: Servidor (endereço IP ou nome)
+
+it: Password (vuota: stanza aperta)
+pt: Senha (vazia: sala aberta)
+
+it: Server in questo PC: porta {}
+pt: Servidor neste PC: porta {}
+
+it: Nessuna partita: creane una
+pt: Nenhum jogo: crie um
+
+it: Scrivi il server e premi CERCA
+pt: Escreva o servidor e prima PROCURAR
+
+it: Ospite: {}
+pt: Anfitrião: {}
+
+it: Giocatori: {}
+pt: Jogadores: {}
+
+it: Con password
+pt: Com senha
+
+it: Senza password
+pt: Sem senha
+
+it: Ospite della stanza
+pt: Anfitrião da sala
+
+it: Scegli la mappa con i pulsanti qui sotto
+pt: Escolha o mapa com os botões abaixo
+
+it: L'ospite sta scegliendo la mappa
+pt: O anfitrião está a escolher o mapa
+
+it: Per giocare in rete apri l'impostazione della missione e scegli i regni
+pt: Para jogar em rede, abra a configuração da missão e escolha os reinos
+
+it: Scrivi l'indirizzo del server
+pt: Escreva o endereço do servidor
+
+it: Connessione a {}…
+pt: A ligar a {}…
+
+it: Impossibile collegarsi a {}: {}
+pt: Não foi possível ligar a {}: {}
+
+it: Partita di {}
+pt: Jogo de {}
+
+it: Server di questo PC fermato
+pt: Servidor deste PC parado
+
+it: Server avviato: gli altri scrivono l'IP di questo PC (anche di Hamachi o Radmin VPN)
+pt: Servidor iniciado: os outros escrevem o IP deste PC (também o do Hamachi ou Radmin VPN)
+
+it: Impossibile avviare il server: {}
+pt: Não foi possível iniciar o servidor: {}
+
+it: La mappa ha {} regni per {} giocatori: scegline un'altra
+pt: O mapa tem {} reinos para {} jogadores: escolha outro
+
+it: Connesso al server
+pt: Ligado ao servidor
+
+it: {} è entrato nella stanza
+pt: {} entrou na sala
+
+it: {} ha lasciato la partita
+pt: {} saiu do jogo
+
+it: Connessione persa: {}
+pt: Ligação perdida: {}
+
+it: Partita non valida: avete la stessa versione del gioco?
+pt: Jogo inválido: têm a mesma versão do jogo?
+
+it: Versione del gioco diversa da quella del server: aggiorna il gioco o il server.
+pt: A versão do jogo é diferente da do servidor: atualize o jogo ou o servidor.
+
+it: Il server ha troppe stanze aperte
+pt: O servidor tem demasiadas salas abertas
+
+it: La stanza non esiste più
+pt: A sala já não existe
+
+it: La partita di questa stanza è già cominciata
+pt: O jogo desta sala já começou
+
+it: La stanza è piena
+pt: A sala está cheia
+
+it: Password sbagliata
+pt: Senha errada
+
+it: L'ospite ha un'altra versione del gioco: dovete avere la stessa.
+pt: O anfitrião tem outra versão do jogo: têm de ter a mesma.
+
+it: Il server è pieno
+pt: O servidor está cheio
+
+it: Connessione chiusa dal server
+pt: O servidor fechou a ligação
+
+it: Indirizzo non trovato
+pt: Endereço não encontrado

@@ -16,7 +16,7 @@ use crate::{
 };
 
 /// One command of the panel, with the original's code and word.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub enum Cheat {
     /// 1 «nofog» (0x4424d0): the fog goes for the rest of the game
     /// (0x5877a4 = 0).

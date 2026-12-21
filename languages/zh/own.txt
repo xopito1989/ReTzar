@@ -1076,3 +1076,138 @@ zh: 正在校验数据…
 
 it: Non è stato possibile creare i dati del gioco: {}
 zh: 无法生成游戏数据：{}
+
+it: Scegli una partita dell'elenco
+zh: 请从列表中选择一个游戏
+
+it: Scegli prima la mappa
+zh: 请先选择地图
+
+it: Mappa casuale {}×{}
+zh: 随机地图 {}×{}
+
+it: {} regni
+zh: {} 个王国
+
+it: SERVER ATTIVO
+zh: 服务器运行中
+
+it: SERVER IN QUESTO PC
+zh: 在本机开服务器
+
+it: in corso
+zh: 进行中
+
+it: privata
+zh: 私人
+
+it: aperta
+zh: 公开
+
+it: Server (indirizzo IP o nome)
+zh: 服务器（IP 地址或名称）
+
+it: Password (vuota: stanza aperta)
+zh: 密码（留空：公开房间）
+
+it: Server in questo PC: porta {}
+zh: 本机服务器：端口 {}
+
+it: Nessuna partita: creane una
+zh: 没有游戏：创建一个
+
+it: Scrivi il server e premi CERCA
+zh: 输入服务器后按“搜索”
+
+it: Ospite: {}
+zh: 主机：{}
+
+it: Giocatori: {}
+zh: 玩家：{}
+
+it: Con password
+zh: 有密码
+
+it: Senza password
+zh: 无密码
+
+it: Ospite della stanza
+zh: 房主
+
+it: Scegli la mappa con i pulsanti qui sotto
+zh: 用下方按钮选择地图
+
+it: L'ospite sta scegliendo la mappa
+zh: 房主正在选择地图
+
+it: Per giocare in rete apri l'impostazione della missione e scegli i regni
+zh: 联网游戏请打开任务设置并选择王国
+
+it: Scrivi l'indirizzo del server
+zh: 请输入服务器地址
+
+it: Connessione a {}…
+zh: 正在连接 {}…
+
+it: Impossibile collegarsi a {}: {}
+zh: 无法连接 {}：{}
+
+it: Partita di {}
+zh: {} 的游戏
+
+it: Server di questo PC fermato
+zh: 本机服务器已停止
+
+it: Server avviato: gli altri scrivono l'IP di questo PC (anche di Hamachi o Radmin VPN)
+zh: 服务器已启动：其他人输入本机 IP（也可用 Hamachi 或 Radmin VPN 的 IP）
+
+it: Impossibile avviare il server: {}
+zh: 无法启动服务器：{}
+
+it: La mappa ha {} regni per {} giocatori: scegline un'altra
+zh: 地图只有 {} 个王国，玩家有 {} 人：请换一张
+
+it: Connesso al server
+zh: 已连接服务器
+
+it: {} è entrato nella stanza
+zh: {} 进入了房间
+
+it: {} ha lasciato la partita
+zh: {} 离开了游戏
+
+it: Connessione persa: {}
+zh: 连接中断：{}
+
+it: Partita non valida: avete la stessa versione del gioco?
+zh: 游戏无效：大家的游戏版本相同吗？
+
+it: Versione del gioco diversa da quella del server: aggiorna il gioco o il server.
+zh: 游戏版本与服务器不同：请更新游戏或服务器。
+
+it: Il server ha troppe stanze aperte
+zh: 服务器的房间太多了
+
+it: La stanza non esiste più
+zh: 房间已不存在
+
+it: La partita di questa stanza è già cominciata
+zh: 该房间的游戏已经开始
+
+it: La stanza è piena
+zh: 房间已满
+
+it: Password sbagliata
+zh: 密码错误
+
+it: L'ospite ha un'altra versione del gioco: dovete avere la stessa.
+zh: 房主的游戏版本不同：大家必须使用同一版本。
+
+it: Il server è pieno
+zh: 服务器已满
+
+it: Connessione chiusa dal server
+zh: 服务器关闭了连接
+
+it: Indirizzo non trovato
+zh: 找不到地址

@@ -16,12 +16,30 @@ use super::Language;
 
 /// The fonts, by the name the archives would give them.
 const FONTS: [(&str, &[u8]); 6] = [
-    ("ARIAL10_AA.FNT", include_bytes!("../../languages/zh/fonts/ARIAL10_AA.FNT")),
-    ("ARIAL12B_AA.FNT", include_bytes!("../../languages/zh/fonts/ARIAL12B_AA.FNT")),
-    ("ARIAL14B_AA.FNT", include_bytes!("../../languages/zh/fonts/ARIAL14B_AA.FNT")),
-    ("AV10.FNT", include_bytes!("../../languages/zh/fonts/AV10.FNT")),
-    ("CGB_22B.FNT", include_bytes!("../../languages/zh/fonts/CGB_22B.FNT")),
-    ("SMALL.FNT", include_bytes!("../../languages/zh/fonts/SMALL.FNT")),
+    (
+        "ARIAL10_AA.FNT",
+        include_bytes!("../../languages/zh/fonts/ARIAL10_AA.FNT"),
+    ),
+    (
+        "ARIAL12B_AA.FNT",
+        include_bytes!("../../languages/zh/fonts/ARIAL12B_AA.FNT"),
+    ),
+    (
+        "ARIAL14B_AA.FNT",
+        include_bytes!("../../languages/zh/fonts/ARIAL14B_AA.FNT"),
+    ),
+    (
+        "AV10.FNT",
+        include_bytes!("../../languages/zh/fonts/AV10.FNT"),
+    ),
+    (
+        "CGB_22B.FNT",
+        include_bytes!("../../languages/zh/fonts/CGB_22B.FNT"),
+    ),
+    (
+        "SMALL.FNT",
+        include_bytes!("../../languages/zh/fonts/SMALL.FNT"),
+    ),
 ];
 /// The folder of the fonts, as the engine asks for them.
 const PREFIX: &str = "LOCAL/FONTS/";
@@ -57,8 +75,8 @@ mod tests {
     fn every_font_decodes_with_the_same_glyphs() {
         let mut counts = Vec::new();
         for (name, data) in FONTS {
-            let font = crate::font::BitmapFont::decode(data)
-                .unwrap_or_else(|e| panic!("{name}: {e}"));
+            let font =
+                crate::font::BitmapFont::decode(data).unwrap_or_else(|e| panic!("{name}: {e}"));
             counts.push(font.count());
         }
         assert!(
@@ -67,6 +85,10 @@ mod tests {
         );
         // 256 of the code page, the hanzi after them; never past what
         // `font.rs` accepts (4096).
-        assert!(counts[0] > 2000 && counts[0] <= 4096, "glyphs: {}", counts[0]);
+        assert!(
+            counts[0] > 2000 && counts[0] <= 4096,
+            "glyphs: {}",
+            counts[0]
+        );
     }
 }

@@ -12,10 +12,7 @@ fn native_bonus_matrix_overwrites_overlapping_groups_and_hidden_targets_are_reje
     let mage = new_unit(&mut s, &mut m, &lib, 17, 2, 2, [35, 34]).unwrap();
     // mage is also in magic_creatures; native 0x499ff1 overwrites the
     // earlier direct mage entry, rather than applying both +300% rules.
-    assert_eq!(
-        c.received(&m.objects[priest], &m.objects[mage], 20),
-        80
-    );
+    assert_eq!(c.received(&m.objects[priest], &m.objects[mage], 20), 80);
     assert!(
         issue(
             &mut s,

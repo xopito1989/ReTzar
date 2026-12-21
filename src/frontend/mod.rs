@@ -16,6 +16,7 @@ mod living;
 mod menu_ui;
 mod mission;
 mod movie;
+mod net;
 mod orders;
 mod placement;
 mod scene;
@@ -498,6 +499,7 @@ impl Plugin for FrontendPlugin {
             .init_resource::<hd_text::HdText>()
             .init_resource::<WindowFit>()
             .init_resource::<movie::Movie>()
+            .init_resource::<net::Net>()
             .add_systems(Startup, movie::setup)
             .add_systems(Startup, setup)
             .add_systems(Startup, filters::setup)
@@ -525,7 +527,7 @@ impl Plugin for FrontendPlugin {
                     )
                         .chain()
                         .run_if(in_state(Mode::Mission)),
-                    apply_pending,
+                    (apply_pending, net::update).chain(),
                     menu_ui::finish_load.run_if(menu_ui::loading),
                     menu_ui::finish_save,
                     gameplay::update

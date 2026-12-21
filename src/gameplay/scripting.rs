@@ -56,6 +56,11 @@ pub struct ScriptState {
     /// kingdom that could not win or lose (0x4bc763). Only the time and
     /// score limits test it otherwise; nothing does at the start.
     pub end_due: bool,
+    /// A network game, where the game ends for each person on their own
+    /// computer: the kingdoms that cannot win (bit p), and whether the
+    /// last end test found a winner.
+    pub losers: u16,
+    pub decided: bool,
     pub conversation: Option<Talk>,
     /// `$candelobjects` and `$canusediplomacy`.
     pub no_delete: bool,
@@ -1273,9 +1278,29 @@ impl Ctx<'_> {
             }
         }
         let winner = (1..=8u8).any(|p| self.active(p) && losers & 1 << p == 0);
+        self.st.losers = losers;
+        self.st.decided = winner;
+        if self.m.network {
+            // Each computer of a network game ends it for its own kingdom
+            // ([`network_outcome`]); the simulation goes on for the others.
+            return;
+        }
         if standing(self.st, local).defeated || winner {
             self.end();
         }
+    }
+}
+
+/// How a network game ends for kingdom `p`: lost once defeated, won once
+/// the end test found winners among which it is.
+pub fn network_outcome(st: &ScriptState, p: u8) -> Option<bool> {
+    let k = standing(st, p);
+    if k.defeated || k.lost || k.resigned {
+        Some(false)
+    } else if st.decided && st.losers & 1 << p == 0 {
+        Some(true)
+    } else {
+        None
     }
 }
 

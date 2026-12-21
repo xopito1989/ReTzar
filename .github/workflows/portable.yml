@@ -20,11 +20,13 @@ jobs:
         run: rustup show
       - uses: Swatinem/rust-cache@v2
       - name: ReTzar.exe
-        run: cargo build --release --locked --features standalone --bin retzar
+        run: cargo build --release --locked --features standalone --bin retzar --bin retzar-server
       - name: Folder
         run: |
           New-Item -ItemType Directory ReTzar | Out-Null
           Copy-Item target/release/retzar.exe ReTzar/ReTzar.exe
+          Copy-Item target/release/retzar-server.exe ReTzar/retzar-server.exe
+          Copy-Item docs/multijugador.md ReTzar/MULTIJUGADOR.txt
           Copy-Item LICENSE ReTzar/LICENSE.txt
       - uses: actions/upload-artifact@v4
         with:
@@ -41,11 +43,13 @@ jobs:
         run: rustup show
       - uses: Swatinem/rust-cache@v2
       - name: retzar
-        run: cargo build --release --locked --features standalone --bin retzar
+        run: cargo build --release --locked --features standalone --bin retzar --bin retzar-server
       - name: Folder
         run: |
           mkdir ReTzar
           cp target/release/retzar ReTzar/ReTzar
+          cp target/release/retzar-server ReTzar/retzar-server
+          cp docs/multijugador.md ReTzar/MULTIJUGADOR.txt
           cp LICENSE ReTzar/LICENSE.txt
       - uses: actions/upload-artifact@v4
         with:

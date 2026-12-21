@@ -944,8 +944,8 @@ fn words(paragraph: &str) -> Vec<String> {
 /// `line` with `word` after it: a space between them, but none where a
 /// Chinese character touches.
 fn joined(line: &str, word: &str) -> String {
-    let tight = line.chars().next_back().is_some_and(is_cjk)
-        || word.chars().next().is_some_and(is_cjk);
+    let tight =
+        line.chars().next_back().is_some_and(is_cjk) || word.chars().next().is_some_and(is_cjk);
     if tight {
         format!("{line}{word}")
     } else {

@@ -509,7 +509,7 @@ fn candidates(
     area: [i32; 4],
 ) -> Vec<usize> {
     let owner = side(sim, m, u);
-    let watched = owner == m.player();
+    let watched = m.fog_bound(owner);
     let tower = (39..=43).contains(&m.objects[u].class);
     // The cheap tests first, the object's own cell before anything else (its
     // rect starts there): a building's footprint is looked up only for what

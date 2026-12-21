@@ -150,9 +150,7 @@ pub fn merge(original: &[u8], overlay: &str) -> Vec<u8> {
                     keep += 1;
                 }
                 if utf8 {
-                    out.extend_from_slice(
-                        crate::assets::legacy_text(&body[..keep]).as_bytes(),
-                    );
+                    out.extend_from_slice(crate::assets::legacy_text(&body[..keep]).as_bytes());
                     out.extend_from_slice(value.as_bytes());
                 } else {
                     out.extend_from_slice(&body[..keep]);

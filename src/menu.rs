@@ -18,7 +18,9 @@ use std::{
 };
 
 mod flags;
+mod network;
 mod settings;
+pub use network::{NetAction, NetChoice, NetField, NetMenu, NetRequest};
 pub use settings::SettingsTab;
 
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
@@ -374,7 +376,10 @@ pub enum Screen {
     Random,
     Load,
     Save,
+    /// The search for network games (`S_MULTISETUP`).
     Multiplayer,
+    /// The room of a network game (`S_MULTIPLAYER`).
+    Lobby,
     Credits,
     Help,
     Pause,
@@ -385,7 +390,7 @@ pub enum Screen {
     End,
 }
 impl Screen {
-    pub const ALL: [Screen; 16] = [
+    pub const ALL: [Screen; 17] = [
         Self::Main,
         Self::Single,
         Self::Campaign,
@@ -396,6 +401,7 @@ impl Screen {
         Self::Load,
         Self::Save,
         Self::Multiplayer,
+        Self::Lobby,
         Self::Credits,
         Self::Help,
         Self::Pause,
@@ -520,6 +526,8 @@ pub enum Action {
     AiCancel,
     /// «Resa dell'IA» of the random map screen (`AIRESIGN.BMP`).
     AiResign,
+    /// A control of the network screens.
+    Net(NetAction),
     Scroll {
         target: ScrollTarget,
         delta: i16,
@@ -723,6 +731,10 @@ pub enum Style {
     AiIcon,
     /// «Resa dell'IA» (`IMAGES\AIRESIGN.BMP`): white flag or swords.
     AiResign,
+    /// A button's two-frame plate cut to a narrower widget, its ends
+    /// joined, with the words written on it (the room's «JUGAR»: the
+    /// original pictures there carry English words).
+    Strip(&'static str),
     /// The «?» ball (its art), red while hint mode is on.
     HelpBall(&'static str),
     /// The key of a command on the keys page; `checked` while it waits.
@@ -818,12 +830,7 @@ impl Menu {
     pub fn draggable(screen: Screen) -> bool {
         matches!(
             screen,
-            Screen::Pause
-                | Screen::Quit
-                | Screen::Resign
-                | Screen::Help
-                | Screen::Multiplayer
-                | Screen::End
+            Screen::Pause | Screen::Quit | Screen::Resign | Screen::Help | Screen::End
         )
     }
     /// Where the dialog of the open screen opens: centred.
@@ -1099,6 +1106,8 @@ pub struct Menu {
     /// The ids of the campaign missions reached ([`PROGRESS_FILE`], and
     /// those of the saved games).
     reached: std::collections::BTreeSet<String>,
+    /// The network screens and game.
+    pub net: NetMenu,
 }
 /// What the menus read in the language of the moment.
 struct Texts {
@@ -1302,6 +1311,7 @@ impl Menu {
             root: root.to_path_buf(),
             source: source.to_path_buf(),
             reached: Default::default(),
+            net: NetMenu::load(root),
         };
         menu.load_progress();
         // Rows for a random map started without its screen; opening the
@@ -1682,7 +1692,24 @@ impl Menu {
             .screen
             .is_settings()
             .then(|| self.current_settings().outside());
+        let before_selection = self.selection.clone();
         let effect = self.act(action)?;
+        // The host of a network room chose its game on the usual screens.
+        if self.net.choosing
+            && let Effect::Load(selection) = &effect
+        {
+            let selection = selection.clone();
+            self.selection = before_selection;
+            if self.setup.as_ref().is_none_or(|s| s.human.is_none()) {
+                self.notice = crate::lang::t(
+                    "Per giocare in rete apri l'impostazione della missione e scegli i regni",
+                )
+                .into();
+                return Ok(Effect::None);
+            }
+            self.net_chosen(selection);
+            return Ok(Effect::None);
+        }
         // Back in the game the menu window is gone: it opens centred again.
         if matches!(effect, Effect::Resume) {
             self.moved.clear();
@@ -1784,6 +1811,10 @@ impl Menu {
                 self.open(s);
                 Effect::None
             }
+            Action::Net(a) => {
+                self.net_action(a);
+                Effect::None
+            }
             Action::Back => {
                 if self.screen == Screen::Random {
                     self.save_random()?;
@@ -1795,8 +1826,22 @@ impl Menu {
                         &serde_json::to_vec_pretty(&self.setup_preset)?,
                     )?;
                 }
+                if self.net.editing.take().is_some() {
+                    return Ok(Effect::None);
+                }
+                if self.net.choosing && matches!(self.screen, Screen::Random | Screen::Missions) {
+                    self.net.choosing = false;
+                    self.open(Screen::Lobby);
+                    return Ok(Effect::None);
+                }
+                match self.screen {
+                    Screen::Multiplayer => self.net.requests.push(NetRequest::Disconnect),
+                    Screen::Lobby => self.net.requests.push(NetRequest::Leave),
+                    _ => {}
+                }
                 let to = match self.screen {
                     Screen::Main => Screen::Quit,
+                    Screen::Lobby => Screen::Multiplayer,
                     Screen::Single | Screen::Credits | Screen::Multiplayer | Screen::Quit => {
                         Screen::Main
                     }
@@ -2713,8 +2758,7 @@ impl Menu {
                         Action::Open(to),
                         Style::Button("S_MAIN/BTN"),
                     );
-                    // No network game in this version.
-                    w.enabled = to != Screen::Multiplayer;
+                    let _ = w;
                 }
             }
             Screen::Single => {
@@ -3336,12 +3380,16 @@ impl Menu {
                     ("quit", 246, Action::Open(Screen::Resign)),
                     ("back", 326, Action::Resume),
                 ] {
-                    c.add(
+                    let w = c.add(
                         r(x + 63, y + dy, 150, 25),
                         locale.label("menu", key),
                         action,
                         Style::Button("D_MENU/BTN BACK"),
                     );
+                    // A network game is neither saved, loaded nor restarted.
+                    if self.net.playing && matches!(key, "load" | "save" | "rest") {
+                        w.enabled = false;
+                    }
                 }
             }
             Screen::Quit | Screen::Resign => {
@@ -3363,7 +3411,8 @@ impl Menu {
                     Style::Button("D_MSGWND/BTN"),
                 );
             }
-            Screen::Help | Screen::Multiplayer => {
+            Screen::Multiplayer | Screen::Lobby => self.net_widgets(screen, locale, &mut c),
+            Screen::Help => {
                 let (x, y) = self.dialog_at();
                 c.add(
                     r(x + 155, y + 258, 189, 27),
@@ -3400,7 +3449,8 @@ impl Menu {
                         action,
                         Style::Button("D_ENDGAME/BTN"),
                     )
-                    .enabled = key != "next" || next;
+                    .enabled = (key != "next" || next)
+                        && !(self.net.playing && matches!(key, "restart" | "load"));
                 }
             }
             Screen::Credits => {
@@ -3591,16 +3641,14 @@ impl Menu {
                     centered: false,
                 });
             }
-            Screen::Quit | Screen::Resign | Screen::Help | Screen::Multiplayer => {
+            Screen::Multiplayer | Screen::Lobby => self.net_texts(locale, &mut out),
+            Screen::Quit | Screen::Resign | Screen::Help => {
                 let (x, y) = self.dialog_at();
                 let (title, body) = match self.screen {
                     Screen::Quit => (locale.label("q", "quit_title"), locale.label("q", "quit")),
                     Screen::Resign => (locale.label("menu", "quit"), locale.label("q", "resign")),
                     Screen::Help => (locale.label("menu", "inst"), String::new()),
-                    _ => (
-                        locale.label("mainscr", "multi"),
-                        "La modalità multigiocatore non è disponibile in questa versione.".into(),
-                    ),
+                    _ => (String::new(), String::new()),
                 };
                 out.push(Text {
                     rect: r(x + 44, y + 46, 406, 20),
@@ -3760,6 +3808,14 @@ const BACKGROUNDS: [&str; 9] = [
     "D_OPTIONS",
     "D_MENU",
 ];
+/// The pictures of the network screens; a background is kept under the
+/// name of its folder.
+const NETWORK_ART: [&str; 4] = [
+    "S_MULTISETUP/BACK",
+    "S_MULTIPLAYER/BACK",
+    "S_MULTISETUP/BTN",
+    "S_MULTIPLAYER/ROW NAME",
+];
 const PARTS: [&str; 41] = [
     "D_ENDGAME/BACK",
     "D_ENDGAME/BACK2",
@@ -3824,6 +3880,15 @@ impl MenuSkin {
             }
             let b = Bitmap::decode(&assets.get(&format!("IMAGES/SCREENS/{part}.BMP"))?, true)?;
             art.insert(part.to_owned(), b);
+        }
+        // The network screens: their backgrounds and controls, when the
+        // edition has them (a missing one falls back on plain marble).
+        for key in NETWORK_ART {
+            if let Ok(data) = assets.get(&format!("IMAGES/SCREENS/{key}.BMP")) {
+                let back = key.ends_with("/BACK");
+                let b = Bitmap::decode(&data, !back)?;
+                art.insert(key.trim_end_matches("/BACK").to_owned(), b);
+            }
         }
         // «Resa dell'IA» of the random map screen, outside SCREENS; only
         // the Italian 1.11 has it.
@@ -3903,7 +3968,9 @@ impl MenuSkin {
             return None;
         }
         Some(match menu.screen {
-            Screen::Main | Screen::Quit | Screen::Multiplayer => "S_MAIN",
+            Screen::Main | Screen::Quit => "S_MAIN",
+            Screen::Multiplayer => "S_MULTISETUP",
+            Screen::Lobby => "S_MULTIPLAYER",
             Screen::Single | Screen::Load => "S_SINGLEPLAYER",
             Screen::Campaign => "S_CAMPAIGN",
             Screen::Missions => "S_SINGLECHOOSEMAP",
@@ -3930,7 +3997,7 @@ impl MenuSkin {
             Screen::Pause => Some(("D_MENU", menu.dialog_at())),
             Screen::Load => Some(("D_LOAD/BACK", FILE_AT)),
             Screen::Save => Some(("D_SAVE/BACK", FILE_AT)),
-            Screen::Quit | Screen::Resign | Screen::Help | Screen::Multiplayer => {
+            Screen::Quit | Screen::Resign | Screen::Help => {
                 Some(("D_MSGWND/BACK", menu.dialog_at()))
             }
             Screen::End if menu.ending_text.is_empty() => {
@@ -4116,16 +4183,27 @@ impl MenuSkin {
 
     pub fn render(&self, menu: &Menu) -> Bitmap {
         let mut out = match Self::background(menu) {
-            Some(key) => self.art[key].clone(),
+            // The network screens of an edition without them: plain marble.
+            Some(key) => self.art.get(key).unwrap_or(&self.art["CLEAN"]).clone(),
             None => Bitmap {
                 width: 800,
                 height: 600,
                 rgba: vec![0; 800 * 600 * 4],
             },
         };
+        // The room's players, each on a row of the original.
+        if menu.screen == Screen::Lobby
+            && let (Some(row), Some(room)) =
+                (self.art.get("S_MULTIPLAYER/ROW NAME"), &menu.net.room)
+        {
+            for i in 0..room.members.len() as i32 {
+                let (w, h) = (row.width as i32, row.height as i32);
+                blit(&mut out, row, whole(row), r(70, 40 + 34 * i, w, h));
+            }
+        }
         // The screen a dialog was opened from stays visible around it.
         let beneath = match menu.screen {
-            Screen::Quit | Screen::Multiplayer => Some(Screen::Main),
+            Screen::Quit => Some(Screen::Main),
             Screen::Load if !menu.over_map() => Some(Screen::Single),
             _ => None,
         };
@@ -4438,7 +4516,7 @@ impl MenuSkin {
         let rect = w.rect;
         match w.style {
             Style::Button(key) => {
-                let b = &self.art[key];
+                let b = self.art.get(key).unwrap_or(&self.art["S_SINGLERND/BTN"]);
                 if key == "D_MENU/BTN BACK" {
                     // Four frames (normal, rollover, pressed, disabled), gold
                     // text with a black shadow, white under the pointer.
@@ -4648,6 +4726,37 @@ impl MenuSkin {
                 let (fw, fh) = (b.width as i32 / 2, b.height as i32 / 2);
                 let row = (w.checked != Some(true)) as i32;
                 blit(out, b, r(lit as i32 * fw, row * fh, fw, fh), rect);
+            }
+            Style::Strip(key) => {
+                // The plate of a wider button cut to the widget: its left
+                // and right ends joined, so that the words are our own.
+                let b = self.art.get(key).unwrap_or(&self.art["S_SINGLERND/BTN"]);
+                let frame = strip(b, 2, (w.enabled && pressed) as i32);
+                let left = rect.w.min(frame.w) / 2;
+                let right = rect.w.min(frame.w) - left;
+                blit(out, b, r(frame.x, frame.y, left, frame.h), rect);
+                blit(
+                    out,
+                    b,
+                    r(frame.x + frame.w - right, frame.y, right, frame.h),
+                    r(rect.x + left, rect.y, right, rect.h),
+                );
+                let c = if !w.enabled {
+                    color::DISABLED
+                } else if lit || pressed {
+                    color::GOLD
+                } else {
+                    color::DARK_GOLD
+                };
+                let d = pressed as i32;
+                write(
+                    &self.font,
+                    out,
+                    &w.label,
+                    r(rect.x + d, rect.y + d, rect.w, rect.h),
+                    c,
+                    true,
+                );
             }
             Style::HelpBall(art) => {
                 // 0x41cb20: the column is the state among «ND» (0x41ca27),

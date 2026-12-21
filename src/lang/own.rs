@@ -851,6 +851,109 @@ pub const ENGLISH: &[(&str, &str)] = &[
         "Non è stato possibile creare i dati del gioco: {}",
         "The game's data could not be made: {}",
     ),
+    // Network games (`net.rs`, `menu/network.rs`, `frontend/net.rs`).
+    (
+        "Scegli una partita dell'elenco",
+        "Choose a game from the list",
+    ),
+    ("Scegli prima la mappa", "Choose the map first"),
+    ("Mappa casuale {}×{}", "Random map {}×{}"),
+    ("{} regni", "{} kingdoms"),
+    ("SERVER ATTIVO", "SERVER RUNNING"),
+    ("SERVER IN QUESTO PC", "SERVER ON THIS PC"),
+    ("in corso", "playing"),
+    ("privata", "private"),
+    ("aperta", "open"),
+    (
+        "Server (indirizzo IP o nome)",
+        "Server (IP address or name)",
+    ),
+    (
+        "Password (vuota: stanza aperta)",
+        "Password (empty: open room)",
+    ),
+    (
+        "Server in questo PC: porta {}",
+        "Server on this PC: port {}",
+    ),
+    ("Nessuna partita: creane una", "No games: create one"),
+    (
+        "Scrivi il server e premi CERCA",
+        "Enter the server and press SEARCH",
+    ),
+    ("Ospite: {}", "Host: {}"),
+    ("Giocatori: {}", "Players: {}"),
+    ("Con password", "With password"),
+    ("Senza password", "Without password"),
+    ("Ospite della stanza", "Room host"),
+    (
+        "Scegli la mappa con i pulsanti qui sotto",
+        "Choose the map with the buttons below",
+    ),
+    (
+        "L'ospite sta scegliendo la mappa",
+        "The host is choosing the map",
+    ),
+    (
+        "Per giocare in rete apri l'impostazione della missione e scegli i regni",
+        "To play over the network, open the mission's setup and choose the kingdoms",
+    ),
+    (
+        "Scrivi l'indirizzo del server",
+        "Enter the server's address",
+    ),
+    ("Connessione a {}…", "Connecting to {}…"),
+    (
+        "Impossibile collegarsi a {}: {}",
+        "Cannot connect to {}: {}",
+    ),
+    ("Partita di {}", "{}'s game"),
+    ("Server di questo PC fermato", "Server on this PC stopped"),
+    (
+        "Server avviato: gli altri scrivono l'IP di questo PC (anche di Hamachi o Radmin VPN)",
+        "Server started: the others enter this PC's IP (Hamachi or Radmin VPN ones too)",
+    ),
+    (
+        "Impossibile avviare il server: {}",
+        "Cannot start the server: {}",
+    ),
+    (
+        "La mappa ha {} regni per {} giocatori: scegline un'altra",
+        "The map has {} kingdoms for {} players: choose another",
+    ),
+    ("Connesso al server", "Connected to the server"),
+    ("{} è entrato nella stanza", "{} joined the room"),
+    ("{} ha lasciato la partita", "{} left the game"),
+    ("Connessione persa: {}", "Connection lost: {}"),
+    (
+        "Partita non valida: avete la stessa versione del gioco?",
+        "Invalid game: do you all have the same version of the game?",
+    ),
+    (
+        "Versione del gioco diversa da quella del server: aggiorna il gioco o il server.",
+        "The game's version differs from the server's: update the game or the server.",
+    ),
+    (
+        "Il server ha troppe stanze aperte",
+        "The server has too many open rooms",
+    ),
+    ("La stanza non esiste più", "The room no longer exists"),
+    (
+        "La partita di questa stanza è già cominciata",
+        "This room's game has already started",
+    ),
+    ("La stanza è piena", "The room is full"),
+    ("Password sbagliata", "Wrong password"),
+    (
+        "L'ospite ha un'altra versione del gioco: dovete avere la stessa.",
+        "The host has another version of the game: you must have the same one.",
+    ),
+    ("Il server è pieno", "The server is full"),
+    (
+        "Connessione chiusa dal server",
+        "The server closed the connection",
+    ),
+    ("Indirizzo non trovato", "Address not found"),
 ];
 
 /// The catalog of ReTzar's own texts in a language translated by this

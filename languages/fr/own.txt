@@ -1082,3 +1082,138 @@ fr: Des images en haute définition à la place des originales, depuis le dossie
 
 it: Anche il terreno del pacchetto HD, se ne ha uno.
 fr: Le terrain du pack HD aussi, s'il en a un.
+
+it: Scegli una partita dell'elenco
+fr: Choisissez une partie dans la liste
+
+it: Scegli prima la mappa
+fr: Choisissez d'abord la carte
+
+it: Mappa casuale {}×{}
+fr: Carte aléatoire {}×{}
+
+it: {} regni
+fr: {} royaumes
+
+it: SERVER ATTIVO
+fr: SERVEUR ACTIF
+
+it: SERVER IN QUESTO PC
+fr: SERVEUR SUR CE PC
+
+it: in corso
+fr: en cours
+
+it: privata
+fr: privée
+
+it: aperta
+fr: ouverte
+
+it: Server (indirizzo IP o nome)
+fr: Serveur (adresse IP ou nom)
+
+it: Password (vuota: stanza aperta)
+fr: Mot de passe (vide : salle ouverte)
+
+it: Server in questo PC: porta {}
+fr: Serveur sur ce PC : port {}
+
+it: Nessuna partita: creane una
+fr: Aucune partie : créez-en une
+
+it: Scrivi il server e premi CERCA
+fr: Saisissez le serveur et appuyez sur CHERCHER
+
+it: Ospite: {}
+fr: Hôte : {}
+
+it: Giocatori: {}
+fr: Joueurs : {}
+
+it: Con password
+fr: Avec mot de passe
+
+it: Senza password
+fr: Sans mot de passe
+
+it: Ospite della stanza
+fr: Hôte de la salle
+
+it: Scegli la mappa con i pulsanti qui sotto
+fr: Choisissez la carte avec les boutons ci-dessous
+
+it: L'ospite sta scegliendo la mappa
+fr: L'hôte choisit la carte
+
+it: Per giocare in rete apri l'impostazione della missione e scegli i regni
+fr: Pour jouer en réseau, ouvrez la configuration de la mission et choisissez les royaumes
+
+it: Scrivi l'indirizzo del server
+fr: Saisissez l'adresse du serveur
+
+it: Connessione a {}…
+fr: Connexion à {}…
+
+it: Impossibile collegarsi a {}: {}
+fr: Impossible de se connecter à {} : {}
+
+it: Partita di {}
+fr: Partie de {}
+
+it: Server di questo PC fermato
+fr: Serveur de ce PC arrêté
+
+it: Server avviato: gli altri scrivono l'IP di questo PC (anche di Hamachi o Radmin VPN)
+fr: Serveur lancé : les autres saisissent l'IP de ce PC (aussi celle de Hamachi ou Radmin VPN)
+
+it: Impossibile avviare il server: {}
+fr: Impossible de lancer le serveur : {}
+
+it: La mappa ha {} regni per {} giocatori: scegline un'altra
+fr: La carte a {} royaumes pour {} joueurs : choisissez-en une autre
+
+it: Connesso al server
+fr: Connecté au serveur
+
+it: {} è entrato nella stanza
+fr: {} est entré dans la salle
+
+it: {} ha lasciato la partita
+fr: {} a quitté la partie
+
+it: Connessione persa: {}
+fr: Connexion perdue : {}
+
+it: Partita non valida: avete la stessa versione del gioco?
+fr: Partie non valide : avez-vous la même version du jeu ?
+
+it: Versione del gioco diversa da quella del server: aggiorna il gioco o il server.
+fr: La version du jeu diffère de celle du serveur : mettez à jour le jeu ou le serveur.
+
+it: Il server ha troppe stanze aperte
+fr: Le serveur a trop de salles ouvertes
+
+it: La stanza non esiste più
+fr: La salle n'existe plus
+
+it: La partita di questa stanza è già cominciata
+fr: La partie de cette salle a déjà commencé
+
+it: La stanza è piena
+fr: La salle est pleine
+
+it: Password sbagliata
+fr: Mot de passe incorrect
+
+it: L'ospite ha un'altra versione del gioco: dovete avere la stessa.
+fr: L'hôte a une autre version du jeu : vous devez avoir la même.
+
+it: Il server è pieno
+fr: Le serveur est plein
+
+it: Connessione chiusa dal server
+fr: Le serveur a fermé la connexion
+
+it: Indirizzo non trovato
+fr: Adresse introuvable
