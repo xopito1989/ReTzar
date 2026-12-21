@@ -479,6 +479,8 @@ pub struct MapFile<'a> {
     /// The entries of the map it was opened from, kept unless rewritten:
     /// scripts, conversations, rules.
     pub source: Option<&'a BTreeMap<String, std::sync::Arc<Vec<u8>>>>,
+    /// The rules were changed in the editor: written even when none is left.
+    pub script_edited: bool,
 }
 
 /// A file name for a map's title: letters, digits, spaces, `-` and `_`.
@@ -639,7 +641,7 @@ pub fn write(m: &MapFile) -> Result<Vec<u8>> {
     // with scripts this game could not read (then kept as they were).
     let script = &m.mission.script;
     let empty = script.events.is_empty() && script.actions.is_empty() && script.rules.is_empty();
-    if !(empty && m.source.is_some()) {
+    if m.script_edited || !(empty && m.source.is_some()) {
         let w = script.write();
         files.retain(|k, _| {
             let k = k.to_ascii_lowercase();
@@ -851,6 +853,7 @@ mod tests {
             mission: &mission,
             deleted: &BTreeSet::new(),
             source: None,
+            script_edited: false,
         })
         .unwrap();
         let c = hpfs::Container::from_bytes(bytes).unwrap();

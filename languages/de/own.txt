@@ -1379,3 +1379,456 @@ de: Keine Metal-Grafikkarte gefunden. ReTzar braucht unter macOS eine Metal-fäh
 
 it: Benvenuto in ReTzar! Scegli la cartella della tua copia di Tzar (GOG, Steam o CD). ReTzar leggerà i suoi file e ricorderà la cartella per i prossimi avvii.
 de: Willkommen bei ReTzar! Wähle den Ordner deiner Tzar-Kopie (GOG, Steam oder CD). ReTzar liest ihre Dateien und merkt sich den Ordner für die nächsten Starts.
+
+it: Terreni da dipingere e alberi
+de: Gelände zum Malen und Bäume
+
+it: Edifici già costruiti del regno scelto
+de: Fertige Gebäude des gewählten Reichs
+
+it: Unità del regno scelto
+de: Einheiten des gewählten Reichs
+
+it: Oro, pietra, animali e pesci
+de: Gold, Stein, Tiere und Fische
+
+it: Seleziona
+de: Auswählen
+
+it: Seleziona gli oggetti della mappa. Maiusc e trascina un oggetto per copiarlo; R lo gira
+de: Wählt Objekte auf der Karte. Umschalt und Ziehen kopiert ein Objekt; R dreht es
+
+it: Cancella
+de: Löschen
+
+it: Regno: {}
+de: Reich: {}
+
+it: Il regno a cui va quello che metti sulla mappa
+de: Das Reich, dem gehört, was du auf die Karte setzt
+
+it: Regole
+de: Regeln
+
+it: Regole, eventi e azioni della mappa
+de: Regeln, Ereignisse und Aktionen der Karte
+
+it: Posizione ({}, {})
+de: Position ({}, {})
+
+it: Zona: da ({}, {}) a ({}, {})
+de: Gebiet: von ({}, {}) bis ({}, {})
+
+it: Trascina sulla mappa la zona col tasto sinistro (destro: annulla)
+de: Ziehe das Gebiet mit der linken Taste auf der Karte (rechts: abbrechen)
+
+it: Eventi
+de: Ereignisse
+
+it: Gli eventi: ciò che accade nella partita
+de: Ereignisse: was im Spiel geschieht
+
+it: Azioni
+de: Aktionen
+
+it: Le azioni che le regole eseguono
+de: Die Aktionen, die die Regeln ausführen
+
+it: Nuovo
+de: Neu
+
+it: Una nuova azione
+de: Eine neue Aktion
+
+it: Un nuovo evento
+de: Ein neues Ereignis
+
+it: Cancella quello scelto, anche dalle regole che lo usano
+de: Löscht das Gewählte, auch aus den Regeln, die es nutzen
+
+it: Il nome dell'azione: lettere, numeri, spazi, _ e '
+de: Der Name der Aktion: Buchstaben, Ziffern, Leerzeichen, _ und '
+
+it: Il nome dell'evento, che le condizioni usano: lettere, numeri e _
+de: Der Name des Ereignisses, den die Bedingungen nutzen: Buchstaben, Ziffern und _
+
+it: Tipo
+de: Art
+
+it: Il tipo precedente
+de: Vorherige Art
+
+it: Il tipo: cambiandolo, i campi tornano ai valori di partenza
+de: Die Art: Wenn du sie änderst, werden die Felder zurückgesetzt
+
+it: Il tipo seguente
+de: Nächste Art
+
+it: Nuova
+de: Neu
+
+it: Una nuova regola
+de: Eine neue Regel
+
+it: Cancella la regola scelta
+de: Löscht die gewählte Regel
+
+it: Il nome della regola
+de: Der Name der Regel
+
+it: Condizione
+de: Bedingung
+
+it: Quando è vera (diversa da 0) la regola esegue le sue azioni. Esempio: Evento1 && $oro > 100
+de: Wenn sie wahr ist (nicht 0), führt die Regel ihre Aktionen aus. Beispiel: Evento1 && $oro > 100
+
+it: + Evento
+de: + Ereignis
+
+it: Aggiunge alla condizione il nome dell'evento scelto sopra
+de: Fügt der Bedingung das oben gewählte Ereignis hinzu
+
+it: Azioni della regola
+de: Aktionen der Regel
+
+it: Aggiungi
+de: Hinzufügen
+
+it: Aggiunge alla regola l'azione scelta sopra
+de: Fügt der Regel die oben gewählte Aktion hinzu
+
+it: Toglie dalla regola l'azione scelta (l'azione resta)
+de: Nimmt die gewählte Aktion aus der Regel (die Aktion bleibt)
+
+it: Su
+de: Hoch
+
+it: Esegue prima l'azione scelta
+de: Führt die gewählte Aktion früher aus
+
+it: Giù
+de: Runter
+
+it: Esegue dopo l'azione scelta
+de: Führt die gewählte Aktion später aus
+
+it: Clicca e scrivi; Invio per finire
+de: Klicken und schreiben; Eingabe zum Beenden
+
+it: La classe precedente
+de: Vorherige Klasse
+
+it: La classe seguente
+de: Nächste Klasse
+
+it: Dalla mappa
+de: Von der Karte
+
+it: La classe dell'oggetto selezionato sulla mappa (chiudi questa finestra e selezionalo prima)
+de: Die Klasse des auf der Karte gewählten Objekts (schließe dieses Fenster und wähle es vorher)
+
+it: Questi oggetti
+de: Diese Objekte
+
+it: Oggetti scelti sulla mappa
+de: Auf der Karte gewählte Objekte
+
+it: Per tipo
+de: Nach Art
+
+it: Gli oggetti di una classe e di certi regni
+de: Die Objekte einer Klasse und bestimmter Reiche
+
+it: Almeno quanti
+de: Mindestens wie viele
+
+it: Al massimo quanti
+de: Höchstens wie viele
+
+it: Quanti: un numero o un'espressione
+de: Wie viele: eine Zahl oder ein Ausdruck
+
+it: {} oggetti
+de: {} Objekte
+
+it: Aggiungi selezionati
+de: Auswahl hinzufügen
+
+it: Aggiunge gli oggetti selezionati sulla mappa (chiudi questa finestra e selezionali prima)
+de: Fügt die auf der Karte gewählten Objekte hinzu (schließe dieses Fenster und wähle sie vorher)
+
+it: Svuota
+de: Leeren
+
+it: Toglie tutti gli oggetti dalla lista
+de: Nimmt alle Objekte aus der Liste
+
+it: Tutti (non basta uno)
+de: Alle (eines reicht nicht)
+
+it: Vale quando tutti gli oggetti lo fanno, non uno qualunque
+de: Gilt, wenn alle Objekte es tun, nicht irgendeines
+
+it: Rettangolo
+de: Rechteck
+
+it: Un rettangolo di caselle
+de: Ein Rechteck aus Feldern
+
+it: Intorno a un oggetto
+de: Um ein Objekt
+
+it: Le caselle intorno a un oggetto, dove sarà in quel momento
+de: Die Felder um ein Objekt, wo immer es gerade ist
+
+it: Oggetto {}
+de: Objekt {}
+
+it: L'oggetto selezionato sulla mappa (chiudi questa finestra e selezionalo prima)
+de: Das auf der Karte gewählte Objekt (schließe dieses Fenster und wähle es vorher)
+
+it: Il raggio in caselle intorno all'oggetto
+de: Der Radius in Feldern um das Objekt
+
+it: Segna sulla mappa
+de: Auf der Karte markieren
+
+it: La finestra si chiude: trascina sulla mappa il rettangolo col tasto sinistro
+de: Das Fenster schließt sich: Ziehe das Rechteck mit der linken Taste auf der Karte
+
+it: Un oggetto
+de: Ein Objekt
+
+it: REGOLE
+de: REGELN
+
+it: L'oggetto esiste
+de: Objekt existiert
+
+it: Oggetto distrutto
+de: Objekt zerstört
+
+it: Oggetto entrato
+de: Objekt eingetreten
+
+it: Oggetto uscito
+de: Objekt ausgetreten
+
+it: Oggetto nella zona
+de: Objekt im Gebiet
+
+it: Il giocatore è stato sconfitto
+de: Spieler wurde besiegt
+
+it: Il giocatore ha vinto
+de: Spieler hat gewonnen
+
+it: Espressione dell'oggetto
+de: Ausdruck des Objekts
+
+it: Aggiungi missione
+de: Auftrag hinzufügen
+
+it: Togli missione
+de: Auftrag entfernen
+
+it: Cambia diplomazia
+de: Diplomatie ändern
+
+it: Cambia padrone dell'oggetto
+de: Besitzer des Objekts ändern
+
+it: Imposta proprietà dell'oggetto
+de: Objekteigenschaft setzen
+
+it: Espressione
+de: Ausdruck
+
+it: Avvia tempo
+de: Zeit starten
+
+it: Ferma tempo
+de: Zeit anhalten
+
+it: Il giocatore è sconfitto
+de: Spieler ist besiegt
+
+it: Il giocatore vince
+de: Spieler gewinnt
+
+it: Mantieni la regola
+de: Regel behalten
+
+it: Carica mappa
+de: Karte laden
+
+it: Blocca la visuale
+de: Ansicht sperren
+
+it: Invia messaggio
+de: Nachricht senden
+
+it: Mostra la storia
+de: Geschichte zeigen
+
+it: Mostra messaggio
+de: Nachricht zeigen
+
+it: Genera oggetto
+de: Objekt erzeugen
+
+it: Sblocca la visuale
+de: Ansicht freigeben
+
+it: Ordine all'oggetto
+de: Befehl an Objekt
+
+it: Sposta la visuale
+de: Ansicht bewegen
+
+it: Avvia conversazione
+de: Gespräch starten
+
+it: Distruggi oggetto
+de: Objekt zerstören
+
+it: Esplora zona
+de: Gebiet erkunden
+
+it: Fai apparire l'oggetto
+de: Objekt erscheinen lassen
+
+it: Cambia stato del giocatore
+de: Spielerstatus ändern
+
+it: Blocca o sblocca unità
+de: Einheiten sperren oder freigeben
+
+it: Cancella oggetto
+de: Objekt entfernen
+
+it: Attesa
+de: Warten
+
+it: Predefinito
+de: Standard
+
+it: Muovi
+de: Bewegen
+
+it: Attacca
+de: Angreifen
+
+it: Cattura
+de: Erobern
+
+it: Scarica
+de: Entladen
+
+it: Raccogli
+de: Sammeln
+
+it: Pattuglia
+de: Patrouillieren
+
+it: Avanza
+de: Vorrücken
+
+it: Fai la guardia
+de: Bewachen
+
+it: Qualunque oggetto
+de: Beliebiges Objekt
+
+it: Qualunque unità
+de: Beliebige Einheit
+
+it: Qualunque unità militare
+de: Beliebige Militäreinheit
+
+it: Qualunque edificio
+de: Beliebiges Gebäude
+
+it: Qualunque oggetto importante
+de: Beliebiges wichtiges Objekt
+
+it: Contenitore
+de: Behälter
+
+it: Zona
+de: Gebiet
+
+it: Testo
+de: Text
+
+it: Immagine
+de: Bild
+
+it: Azione della missione
+de: Aktion des Auftrags
+
+it: Verso il regno
+de: Gegenüber Reich
+
+it: Rapporto
+de: Beziehung
+
+it: Nuovo padrone
+de: Neuer Besitzer
+
+it: Valore iniziale
+de: Startwert
+
+it: Conto alla rovescia
+de: Countdown
+
+it: Azione del tempo
+de: Aktion der Zeit
+
+it: Durata (ms)
+de: Dauer (ms)
+
+it: Suono
+de: Ton
+
+it: Chiudi alla fine
+de: Am Ende schließen
+
+it: Titolo
+de: Titel
+
+it: Classe
+de: Klasse
+
+it: Quantità
+de: Anzahl
+
+it: Civiltà
+de: Zivilisation
+
+it: Ordine
+de: Befehl
+
+it: Da
+de: Von
+
+it: Non può vincere
+de: Kann nicht gewinnen
+
+it: Non può perdere
+de: Kann nicht verlieren
+
+it: Sblocca
+de: Freigeben
+
+it: Millisecondi
+de: Millisekunden
+
+it: Azione
+de: Aktion
+
+it: Evento
+de: Ereignis
+
+it: Regola
+de: Regel

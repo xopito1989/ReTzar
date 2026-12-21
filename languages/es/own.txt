@@ -1379,3 +1379,456 @@ es: No se ha encontrado ninguna tarjeta gráfica Metal. ReTzar necesita una tarj
 
 it: Benvenuto in ReTzar! Scegli la cartella della tua copia di Tzar (GOG, Steam o CD). ReTzar leggerà i suoi file e ricorderà la cartella per i prossimi avvii.
 es: ¡Bienvenido a ReTzar! Elige la carpeta de tu copia de Tzar (GOG, Steam o CD). ReTzar leerá sus archivos y recordará la carpeta para las próximas veces.
+
+it: Terreni da dipingere e alberi
+es: Terrenos para pintar y árboles
+
+it: Edifici già costruiti del regno scelto
+es: Edificios ya construidos del reino elegido
+
+it: Unità del regno scelto
+es: Unidades del reino elegido
+
+it: Oro, pietra, animali e pesci
+es: Oro, piedra, animales y peces
+
+it: Seleziona
+es: Seleccionar
+
+it: Seleziona gli oggetti della mappa. Maiusc e trascina un oggetto per copiarlo; R lo gira
+es: Selecciona objetos del mapa. Mayús y arrastra un objeto para copiarlo; R lo gira
+
+it: Cancella
+es: Borrar
+
+it: Regno: {}
+es: Reino: {}
+
+it: Il regno a cui va quello che metti sulla mappa
+es: El reino al que pertenece lo que pones en el mapa
+
+it: Regole
+es: Reglas
+
+it: Regole, eventi e azioni della mappa
+es: Reglas, eventos y acciones del mapa
+
+it: Posizione ({}, {})
+es: Posición ({}, {})
+
+it: Zona: da ({}, {}) a ({}, {})
+es: Zona: de ({}, {}) a ({}, {})
+
+it: Trascina sulla mappa la zona col tasto sinistro (destro: annulla)
+es: Arrastra la zona en el mapa con el botón izquierdo (derecho: cancelar)
+
+it: Eventi
+es: Eventos
+
+it: Gli eventi: ciò che accade nella partita
+es: Los eventos: lo que pasa en la partida
+
+it: Azioni
+es: Acciones
+
+it: Le azioni che le regole eseguono
+es: Las acciones que ejecutan las reglas
+
+it: Nuovo
+es: Nuevo
+
+it: Una nuova azione
+es: Una acción nueva
+
+it: Un nuovo evento
+es: Un evento nuevo
+
+it: Cancella quello scelto, anche dalle regole che lo usano
+es: Borra el elegido, también de las reglas que lo usan
+
+it: Il nome dell'azione: lettere, numeri, spazi, _ e '
+es: El nombre de la acción: letras, números, espacios, _ y '
+
+it: Il nome dell'evento, che le condizioni usano: lettere, numeri e _
+es: El nombre del evento, que usan las condiciones: letras, números y _
+
+it: Tipo
+es: Tipo
+
+it: Il tipo precedente
+es: El tipo anterior
+
+it: Il tipo: cambiandolo, i campi tornano ai valori di partenza
+es: El tipo: al cambiarlo, los campos vuelven a sus valores iniciales
+
+it: Il tipo seguente
+es: El tipo siguiente
+
+it: Nuova
+es: Nueva
+
+it: Una nuova regola
+es: Una regla nueva
+
+it: Cancella la regola scelta
+es: Borra la regla elegida
+
+it: Il nome della regola
+es: El nombre de la regla
+
+it: Condizione
+es: Condición
+
+it: Quando è vera (diversa da 0) la regola esegue le sue azioni. Esempio: Evento1 && $oro > 100
+es: Cuando es verdadera (distinta de 0) la regla ejecuta sus acciones. Ejemplo: Evento1 && $oro > 100
+
+it: + Evento
+es: + Evento
+
+it: Aggiunge alla condizione il nome dell'evento scelto sopra
+es: Añade a la condición el nombre del evento elegido arriba
+
+it: Azioni della regola
+es: Acciones de la regla
+
+it: Aggiungi
+es: Añadir
+
+it: Aggiunge alla regola l'azione scelta sopra
+es: Añade a la regla la acción elegida arriba
+
+it: Toglie dalla regola l'azione scelta (l'azione resta)
+es: Quita de la regla la acción elegida (la acción se conserva)
+
+it: Su
+es: Subir
+
+it: Esegue prima l'azione scelta
+es: Ejecuta antes la acción elegida
+
+it: Giù
+es: Bajar
+
+it: Esegue dopo l'azione scelta
+es: Ejecuta después la acción elegida
+
+it: Clicca e scrivi; Invio per finire
+es: Haz clic y escribe; Intro para terminar
+
+it: La classe precedente
+es: La clase anterior
+
+it: La classe seguente
+es: La clase siguiente
+
+it: Dalla mappa
+es: Del mapa
+
+it: La classe dell'oggetto selezionato sulla mappa (chiudi questa finestra e selezionalo prima)
+es: La clase del objeto seleccionado en el mapa (cierra esta ventana y selecciónalo antes)
+
+it: Questi oggetti
+es: Estos objetos
+
+it: Oggetti scelti sulla mappa
+es: Objetos elegidos en el mapa
+
+it: Per tipo
+es: Por tipo
+
+it: Gli oggetti di una classe e di certi regni
+es: Los objetos de una clase y de ciertos reinos
+
+it: Almeno quanti
+es: Al menos cuántos
+
+it: Al massimo quanti
+es: Como máximo cuántos
+
+it: Quanti: un numero o un'espressione
+es: Cuántos: un número o una expresión
+
+it: {} oggetti
+es: {} objetos
+
+it: Aggiungi selezionati
+es: Añadir seleccionados
+
+it: Aggiunge gli oggetti selezionati sulla mappa (chiudi questa finestra e selezionali prima)
+es: Añade los objetos seleccionados en el mapa (cierra esta ventana y selecciónalos antes)
+
+it: Svuota
+es: Vaciar
+
+it: Toglie tutti gli oggetti dalla lista
+es: Quita todos los objetos de la lista
+
+it: Tutti (non basta uno)
+es: Todos (no basta uno)
+
+it: Vale quando tutti gli oggetti lo fanno, non uno qualunque
+es: Se cumple cuando todos los objetos lo hacen, no uno cualquiera
+
+it: Rettangolo
+es: Rectángulo
+
+it: Un rettangolo di caselle
+es: Un rectángulo de casillas
+
+it: Intorno a un oggetto
+es: Alrededor de un objeto
+
+it: Le caselle intorno a un oggetto, dove sarà in quel momento
+es: Las casillas alrededor de un objeto, donde esté en ese momento
+
+it: Oggetto {}
+es: Objeto {}
+
+it: L'oggetto selezionato sulla mappa (chiudi questa finestra e selezionalo prima)
+es: El objeto seleccionado en el mapa (cierra esta ventana y selecciónalo antes)
+
+it: Il raggio in caselle intorno all'oggetto
+es: El radio en casillas alrededor del objeto
+
+it: Segna sulla mappa
+es: Marcar en el mapa
+
+it: La finestra si chiude: trascina sulla mappa il rettangolo col tasto sinistro
+es: La ventana se cierra: arrastra el rectángulo en el mapa con el botón izquierdo
+
+it: Un oggetto
+es: Un objeto
+
+it: REGOLE
+es: REGLAS
+
+it: L'oggetto esiste
+es: El objeto existe
+
+it: Oggetto distrutto
+es: Objeto destruido
+
+it: Oggetto entrato
+es: Objeto entrado
+
+it: Oggetto uscito
+es: Objeto salido
+
+it: Oggetto nella zona
+es: Objeto en la zona
+
+it: Il giocatore è stato sconfitto
+es: El jugador ha sido derrotado
+
+it: Il giocatore ha vinto
+es: El jugador ha ganado
+
+it: Espressione dell'oggetto
+es: Expresión del objeto
+
+it: Aggiungi missione
+es: Añadir misión
+
+it: Togli missione
+es: Quitar misión
+
+it: Cambia diplomazia
+es: Cambiar diplomacia
+
+it: Cambia padrone dell'oggetto
+es: Cambiar dueño del objeto
+
+it: Imposta proprietà dell'oggetto
+es: Establecer propiedad del objeto
+
+it: Espressione
+es: Expresión
+
+it: Avvia tempo
+es: Iniciar tiempo
+
+it: Ferma tempo
+es: Detener tiempo
+
+it: Il giocatore è sconfitto
+es: El jugador es derrotado
+
+it: Il giocatore vince
+es: El jugador gana
+
+it: Mantieni la regola
+es: Mantener la regla
+
+it: Carica mappa
+es: Cargar mapa
+
+it: Blocca la visuale
+es: Bloquear la vista
+
+it: Invia messaggio
+es: Enviar mensaje
+
+it: Mostra la storia
+es: Mostrar la historia
+
+it: Mostra messaggio
+es: Mostrar mensaje
+
+it: Genera oggetto
+es: Crear objeto
+
+it: Sblocca la visuale
+es: Desbloquear la vista
+
+it: Ordine all'oggetto
+es: Orden al objeto
+
+it: Sposta la visuale
+es: Mover la vista
+
+it: Avvia conversazione
+es: Iniciar conversación
+
+it: Distruggi oggetto
+es: Destruir objeto
+
+it: Esplora zona
+es: Explorar zona
+
+it: Fai apparire l'oggetto
+es: Hacer aparecer el objeto
+
+it: Cambia stato del giocatore
+es: Cambiar estado del jugador
+
+it: Blocca o sblocca unità
+es: Bloquear o desbloquear unidades
+
+it: Cancella oggetto
+es: Eliminar objeto
+
+it: Attesa
+es: Espera
+
+it: Predefinito
+es: Predeterminado
+
+it: Muovi
+es: Mover
+
+it: Attacca
+es: Atacar
+
+it: Cattura
+es: Capturar
+
+it: Scarica
+es: Descargar
+
+it: Raccogli
+es: Recolectar
+
+it: Pattuglia
+es: Patrullar
+
+it: Avanza
+es: Avanzar
+
+it: Fai la guardia
+es: Vigilar
+
+it: Qualunque oggetto
+es: Cualquier objeto
+
+it: Qualunque unità
+es: Cualquier unidad
+
+it: Qualunque unità militare
+es: Cualquier unidad militar
+
+it: Qualunque edificio
+es: Cualquier edificio
+
+it: Qualunque oggetto importante
+es: Cualquier objeto importante
+
+it: Contenitore
+es: Contenedor
+
+it: Zona
+es: Zona
+
+it: Testo
+es: Texto
+
+it: Immagine
+es: Imagen
+
+it: Azione della missione
+es: Acción de la misión
+
+it: Verso il regno
+es: Hacia el reino
+
+it: Rapporto
+es: Relación
+
+it: Nuovo padrone
+es: Nuevo dueño
+
+it: Valore iniziale
+es: Valor inicial
+
+it: Conto alla rovescia
+es: Cuenta atrás
+
+it: Azione del tempo
+es: Acción del tiempo
+
+it: Durata (ms)
+es: Duración (ms)
+
+it: Suono
+es: Sonido
+
+it: Chiudi alla fine
+es: Cerrar al final
+
+it: Titolo
+es: Título
+
+it: Classe
+es: Clase
+
+it: Quantità
+es: Cantidad
+
+it: Civiltà
+es: Civilización
+
+it: Ordine
+es: Orden
+
+it: Da
+es: Desde
+
+it: Non può vincere
+es: No puede ganar
+
+it: Non può perdere
+es: No puede perder
+
+it: Sblocca
+es: Desbloquear
+
+it: Millisecondi
+es: Milisegundos
+
+it: Azione
+es: Accion
+
+it: Evento
+es: Evento
+
+it: Regola
+es: Regla

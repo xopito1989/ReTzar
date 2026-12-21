@@ -2,6 +2,7 @@
 //! separate systems ordered in one chain; game data lives in resources.
 mod crt;
 mod editor;
+mod editor_rules;
 mod effects;
 mod environment;
 mod filters;
@@ -876,18 +877,15 @@ fn present(
         (entities.canvas, !playing),
         (entities.hud, mission),
         // The film framing hides the minimap with the panels (0x4f9990).
-        (
-            entities.minimap,
-            mission && ui.hud.frame() == retzar::hud::MapFrame::Panels,
-        ),
+        (entities.minimap, mission && ui.hud.frame().panels()),
     ]
     .into_iter()
-    .chain(entities.viewport.iter().map(|&e| {
-        (
-            e,
-            mission && ui.hud.frame() == retzar::hud::MapFrame::Panels,
-        )
-    })) {
+    .chain(
+        entities
+            .viewport
+            .iter()
+            .map(|&e| (e, mission && ui.hud.frame().panels())),
+    ) {
         if let Ok((mut v, _, _)) = items.get_mut(entity) {
             v.set_if_neq(show(visible));
         }

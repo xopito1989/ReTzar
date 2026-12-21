@@ -14,11 +14,23 @@ use retzar::{
     hud::{
         Panel,
         cheat_panel::{self as panel, CheatControl as C, CheatTab, EditorChoices},
+        editor_bar::Category,
+        rules_panel::RulesControl,
     },
     terrain::Terrain,
     world::{self, Layer, ObjectVisual},
 };
 use std::collections::{BTreeSet, HashMap};
+
+/// A key for the field being written in the rules window.
+#[derive(Clone, Debug)]
+pub enum Typed {
+    Text(String),
+    Back,
+    Enter,
+    /// Escape: the field is done.
+    Done,
+}
 
 /// A change asked of the map.
 #[derive(Clone, Debug)]
@@ -48,6 +60,12 @@ pub enum EditOp {
     },
     /// The selected units turned by one eighth (1 clockwise, -1 back).
     Rotate(i8),
+    /// A control of the rules window.
+    Rules(RulesControl),
+    /// A key for the rules window's field being written.
+    Type(Typed),
+    /// The rectangle drawn on the map for a field of the rules window.
+    Area(u8, [i16; 4]),
     Clear,
     Save,
 }
@@ -76,6 +94,8 @@ pub struct EditorSession {
     tree_art: HashMap<usize, TreeArt>,
     /// The file this session saved, which a later save may replace.
     saved: Option<std::path::PathBuf>,
+    /// The rules window changed the scripts.
+    script_edited: bool,
 }
 
 /// The map just opened becomes the editor's.
@@ -120,7 +140,7 @@ pub fn start(world: &mut World) {
         ..Default::default()
     };
     ui.hud.cheats = true;
-    ui.hud.cheat.tab = CheatTab::Terrain;
+    ui.hud.cheat.tab = CheatTab::Map;
     ui.hud.cheat.owner = 1;
     // The whole map in sight, as the editor shows it.
     for cheat in [
@@ -133,7 +153,8 @@ pub fn start(world: &mut World) {
             ..Default::default()
         });
     }
-    ui.hud.set_panel(Some(Panel::Cheats));
+    // The bar on the left holds the tools; the window waits for «Mappa».
+    ui.hud.set_panel(None);
     // A map of the player's own `Maps` folder, beside a portable pack, is
     // saved again into its own file.
     let menu = world.resource::<MenuState>();
@@ -170,6 +191,7 @@ pub fn start(world: &mut World) {
         trees: None,
         tree_art: HashMap::new(),
         saved,
+        script_edited: false,
     });
     world.resource_mut::<MenuState>().dirty = true;
 }
@@ -226,6 +248,39 @@ pub(super) fn control(ui: &mut MissionUi, scene: &Scene, control: C) -> bool {
             ui.editor_ops.push(EditOp::Save);
         }
         C::ClearMap => ui.editor_ops.push(EditOp::Clear),
+        C::Select => {
+            ui.hud.editor.tool = None;
+            ui.spawning = None;
+        }
+        C::Category(n) => {
+            ui.hud.editor.category = match n {
+                1 => Category::Buildings,
+                2 => Category::Units,
+                3 => Category::Objects,
+                _ => Category::Terrain,
+            };
+            ui.hud.editor.scroll = 0;
+        }
+        C::Swatch(k) => {
+            ui.hud.cheat.owner = k;
+            if let Some((class, civ, owner)) = ui.spawning
+                && owner != 0
+            {
+                ui.spawning = Some((class, civ, k));
+            }
+        }
+        C::OpenRules => {
+            ui.hud.editor.tool = None;
+            ui.spawning = None;
+            ui.hud.set_panel(Some(Panel::Rules));
+        }
+        C::OpenMap => {
+            ui.hud.editor.tool = None;
+            ui.spawning = None;
+            ui.hud.cheat.tab = CheatTab::Map;
+            ui.hud.set_panel(Some(Panel::Cheats));
+        }
+        C::Rules(rc) => ui.editor_ops.push(EditOp::Rules(rc)),
         _ => return false,
     }
     true
@@ -423,13 +478,26 @@ fn apply(
         }
         EditOp::Rotate(step) => {
             let selected = world.resource::<MissionUi>().hud.selected.clone();
-            if let Some(sim) = scene.mission.simulation.as_mut() {
+            if let Some(mut sim) = scene.mission.simulation.take() {
                 for j in selected {
-                    let d = retzar::gameplay::cheats::direction(sim, j);
+                    let d = retzar::gameplay::cheats::direction(&sim, j);
                     let d = (d as i8 + step).rem_euclid(8) as u8;
-                    retzar::gameplay::cheats::editor_turn(sim, &mut scene.mission, j, d);
+                    retzar::gameplay::cheats::editor_turn(&mut sim, &mut scene.mission, j, d);
                 }
+                scene.mission.simulation = Some(sim);
             }
+        }
+        EditOp::Rules(rc) => {
+            session.script_edited = true;
+            super::editor_rules::apply(world, scene, rc);
+        }
+        EditOp::Type(t) => {
+            session.script_edited = true;
+            super::editor_rules::typed(world, scene, t);
+        }
+        EditOp::Area(f, rect) => {
+            session.script_edited = true;
+            super::editor_rules::area(world, scene, f, rect);
         }
         EditOp::Erase(j) => remove(session, scene, j),
         EditOp::EraseSelected => {
@@ -660,6 +728,7 @@ fn save(world: &mut World, session: &mut EditorSession, scene: &Scene) -> Result
         mission: &mission,
         deleted: &session.deleted,
         source: source_entries,
+        script_edited: session.script_edited,
     })
     .map_err(|e| e.to_string())?;
     retzar::write_atomic(&path, &bytes).map_err(|e| e.to_string())?;

@@ -15,25 +15,68 @@ carpeta `Maps`).
      terreno (hierba, desierto…), número de reinos y recursos, y pulsa
      **EDITAR**. El mapa generado es el punto de partida.
    - O elige un mapa que ya existe y pulsa **EDITAR**.
-3. El juego queda en pausa y se abre la ventana **EDITOR DE MAPAS**. F7 la
-   vuelve a abrir cuando quieras.
+3. El juego queda en pausa. A la izquierda está la barra del editor y
+   abajo la barra de estado (reino elegido y casilla bajo el ratón), como
+   en el editor original.
 
-## Las pestañas
+## La barra de la izquierda
 
-- **Terreno**: elige un terreno (agua, arena, hierba…) y píntalo en el mapa
-  con el botón izquierdo pulsado. **Pincel** cambia el tamaño (1, 2, 3, 5
-  u 8 casillas). El juego arregla solo los bordes entre terrenos.
-- **Naturaleza**: **Plantar árboles** y **Quitar árboles** se pintan igual
-  que el terreno. **Borrar objetos** quita lo que pinches (unidades,
-  edificios, oro, piedra…); la tecla Supr borra lo seleccionado. Los
-  iconos ponen oro, piedra, vacas (del reino elegido) y bancos de peces.
-- **Unidades** y **Edificios**: elige la civilización y el reino, pincha un
-  icono y luego los puntos del mapa. Los edificios salen ya construidos.
-  Los castillos marcan dónde empieza cada reino.
-- **Mapa**: **Cambiar nombre** (escribe y pulsa Intro), **Guardar el mapa**
-  y **Vaciar el mapa** (todo de un terreno, sin árboles ni objetos).
+- Arriba: **Seleccionar** (para elegir objetos del mapa) y **Borrar**
+  (quita lo que pinches; la tecla Supr borra lo seleccionado).
+- **Reino**: los cuadros de colores eligen el reino al que va lo que pones
+  (el gris es la naturaleza).
+- Abajo, las cuatro pestañas cambian la lista:
+  - **Terreno**: elige un terreno y píntalo con el botón izquierdo pulsado.
+    **Pincel** cambia el tamaño. También **Plantar árboles** y **Quitar
+    árboles**.
+  - **Edificios** y **Unidades**: elige la civilización, pincha un icono y
+    luego los puntos del mapa. Los edificios salen ya construidos.
+  - **Objetos**: oro, piedra, vacas y bancos de peces.
+- La rueda del ratón sobre la barra mueve la lista.
+- **Reglas** abre la ventana de reglas; **Mapa** abre la ventana con
+  **Cambiar nombre**, **Guardar el mapa** y **Vaciar el mapa** (F7 también
+  la abre).
 
 El botón derecho del ratón termina la herramienta que estés usando.
+
+## Copiar y girar unidades
+
+- **Copiar**: con **Seleccionar** activo, mantén **Mayús (Shift)**, pincha
+  una unidad (o edificio, oro…) y arrástrala: al soltar aparece una copia
+  donde está el ratón, del mismo reino y mirando hacia el mismo lado.
+- **Girar**: selecciona unidades y pulsa **R** (gira a la derecha) o
+  **Mayús + R** (a la izquierda). Hay 8 direcciones.
+
+## Las reglas
+
+Funcionan como en el editor original: un **evento** es algo que pasa en la
+partida; una **acción** es algo que hace el juego; una **regla** junta una
+**condición** (con los eventos) y la lista de acciones que se hacen cuando
+se cumple.
+
+1. Pulsa **Reglas** en la barra.
+2. Pestaña **Eventos** → **Nuevo**. Escribe el nombre (letras, números y
+   `_`, sin espacios) y elige el **Tipo** con las flechas, por ejemplo
+   *Objeto en la zona*. Rellena sus campos:
+   - **Objetos**: *Estos objetos* (selecciona objetos en el mapa, cierra
+     la ventana, vuelve y pulsa *Añadir seleccionados*) o *Por tipo* (clase,
+     reinos y cuántos).
+   - **Zona**: *Marcar en el mapa* cierra la ventana; arrastra el
+     rectángulo en el mapa con el botón izquierdo y la ventana vuelve.
+3. Pestaña **Acciones** → **Nuevo**. Elige el tipo (por ejemplo *Mostrar
+   mensaje*) y escribe sus textos (clic en el campo, escribe; Intro termina,
+   en textos largos hace salto de línea; Esc termina).
+4. Abajo, **Nueva** crea una regla. En **Condición** escribe la expresión
+   o pulsa **+ Evento** para añadir el evento elegido arriba (ejemplo:
+   `Llegada && $oro > 100`). Con una acción elegida arriba, **Añadir** la
+   pone en la regla; **Quitar**, **Subir** y **Bajar** ordenan la lista.
+5. Guarda el mapa. Al jugarlo, la regla se ejecuta una vez cuando la
+   condición se cumple (añade la acción *Mantener la regla* si quieres que
+   se repita).
+
+Hay los 8 tipos de evento y las 28 acciones del original (misiones,
+diplomacia, victoria y derrota, mensajes, historias, crear unidades,
+órdenes, mover la vista, tiempo, etc.).
 
 ## Salir
 
@@ -44,7 +87,7 @@ sobrescribe su propio archivo.
 
 ## Lo que todavía no hace
 
-- Scripts, eventos y mensajes de misión (los mapas originales que los
-  tienen los conservan al guardarlos, pero no se pueden cambiar).
+- Editar las conversaciones (las de los mapas originales se conservan).
 - Cambiar el tamaño de un mapa que ya existe.
-- Diplomacia y recursos iniciales de cada reino (se usan los del mapa).
+- Diplomacia y recursos iniciales de cada reino (se usan los del mapa;
+  se pueden cambiar con reglas).

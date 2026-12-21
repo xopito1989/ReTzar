@@ -1232,6 +1232,7 @@ fn script_shows(
                     let mut ui = world.resource_mut::<MissionUi>();
                     ui.hud.set_panel(Some(retzar::hud::Panel::Story));
                     ui.hud.scroll = 0;
+                    world.resource_mut::<MenuState>().dirty = true;
                 }
             }
             Show::Line(text) => {

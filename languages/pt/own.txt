@@ -1379,3 +1379,456 @@ pt: Nenhuma placa gráfica Metal encontrada. O ReTzar precisa de uma placa gráf
 
 it: Benvenuto in ReTzar! Scegli la cartella della tua copia di Tzar (GOG, Steam o CD). ReTzar leggerà i suoi file e ricorderà la cartella per i prossimi avvii.
 pt: Bem-vindo ao ReTzar! Escolha a pasta da sua cópia de Tzar (GOG, Steam ou CD). O ReTzar lerá os seus ficheiros e lembrará a pasta para os próximos arranques.
+
+it: Terreni da dipingere e alberi
+pt: Terrenos para pintar e árvores
+
+it: Edifici già costruiti del regno scelto
+pt: Edifícios já construídos do reino escolhido
+
+it: Unità del regno scelto
+pt: Unidades do reino escolhido
+
+it: Oro, pietra, animali e pesci
+pt: Ouro, pedra, animais e peixes
+
+it: Seleziona
+pt: Selecionar
+
+it: Seleziona gli oggetti della mappa. Maiusc e trascina un oggetto per copiarlo; R lo gira
+pt: Seleciona objetos do mapa. Shift e arraste um objeto para copiá-lo; R o gira
+
+it: Cancella
+pt: Apagar
+
+it: Regno: {}
+pt: Reino: {}
+
+it: Il regno a cui va quello che metti sulla mappa
+pt: O reino que recebe o que você coloca no mapa
+
+it: Regole
+pt: Regras
+
+it: Regole, eventi e azioni della mappa
+pt: Regras, eventos e ações do mapa
+
+it: Posizione ({}, {})
+pt: Posição ({}, {})
+
+it: Zona: da ({}, {}) a ({}, {})
+pt: Zona: de ({}, {}) a ({}, {})
+
+it: Trascina sulla mappa la zona col tasto sinistro (destro: annulla)
+pt: Arraste a zona no mapa com o botão esquerdo (direito: cancelar)
+
+it: Eventi
+pt: Eventos
+
+it: Gli eventi: ciò che accade nella partita
+pt: Os eventos: o que acontece na partida
+
+it: Azioni
+pt: Ações
+
+it: Le azioni che le regole eseguono
+pt: As ações que as regras executam
+
+it: Nuovo
+pt: Novo
+
+it: Una nuova azione
+pt: Uma nova ação
+
+it: Un nuovo evento
+pt: Um novo evento
+
+it: Cancella quello scelto, anche dalle regole che lo usano
+pt: Apaga o escolhido, também das regras que o usam
+
+it: Il nome dell'azione: lettere, numeri, spazi, _ e '
+pt: O nome da ação: letras, números, espaços, _ e '
+
+it: Il nome dell'evento, che le condizioni usano: lettere, numeri e _
+pt: O nome do evento, que as condições usam: letras, números e _
+
+it: Tipo
+pt: Tipo
+
+it: Il tipo precedente
+pt: O tipo anterior
+
+it: Il tipo: cambiandolo, i campi tornano ai valori di partenza
+pt: O tipo: ao mudá-lo, os campos voltam aos valores iniciais
+
+it: Il tipo seguente
+pt: O tipo seguinte
+
+it: Nuova
+pt: Nova
+
+it: Una nuova regola
+pt: Uma nova regra
+
+it: Cancella la regola scelta
+pt: Apaga a regra escolhida
+
+it: Il nome della regola
+pt: O nome da regra
+
+it: Condizione
+pt: Condição
+
+it: Quando è vera (diversa da 0) la regola esegue le sue azioni. Esempio: Evento1 && $oro > 100
+pt: Quando é verdadeira (diferente de 0) a regra executa suas ações. Exemplo: Evento1 && $oro > 100
+
+it: + Evento
+pt: + Evento
+
+it: Aggiunge alla condizione il nome dell'evento scelto sopra
+pt: Adiciona à condição o nome do evento escolhido acima
+
+it: Azioni della regola
+pt: Ações da regra
+
+it: Aggiungi
+pt: Adicionar
+
+it: Aggiunge alla regola l'azione scelta sopra
+pt: Adiciona à regra a ação escolhida acima
+
+it: Toglie dalla regola l'azione scelta (l'azione resta)
+pt: Tira da regra a ação escolhida (a ação continua existindo)
+
+it: Su
+pt: Subir
+
+it: Esegue prima l'azione scelta
+pt: Executa antes a ação escolhida
+
+it: Giù
+pt: Descer
+
+it: Esegue dopo l'azione scelta
+pt: Executa depois a ação escolhida
+
+it: Clicca e scrivi; Invio per finire
+pt: Clique e escreva; Enter para terminar
+
+it: La classe precedente
+pt: A classe anterior
+
+it: La classe seguente
+pt: A classe seguinte
+
+it: Dalla mappa
+pt: Do mapa
+
+it: La classe dell'oggetto selezionato sulla mappa (chiudi questa finestra e selezionalo prima)
+pt: A classe do objeto selecionado no mapa (feche esta janela e selecione-o antes)
+
+it: Questi oggetti
+pt: Estes objetos
+
+it: Oggetti scelti sulla mappa
+pt: Objetos escolhidos no mapa
+
+it: Per tipo
+pt: Por tipo
+
+it: Gli oggetti di una classe e di certi regni
+pt: Os objetos de uma classe e de certos reinos
+
+it: Almeno quanti
+pt: Pelo menos quantos
+
+it: Al massimo quanti
+pt: No máximo quantos
+
+it: Quanti: un numero o un'espressione
+pt: Quantos: um número ou uma expressão
+
+it: {} oggetti
+pt: {} objetos
+
+it: Aggiungi selezionati
+pt: Adicionar selecionados
+
+it: Aggiunge gli oggetti selezionati sulla mappa (chiudi questa finestra e selezionali prima)
+pt: Adiciona os objetos selecionados no mapa (feche esta janela e selecione-os antes)
+
+it: Svuota
+pt: Esvaziar
+
+it: Toglie tutti gli oggetti dalla lista
+pt: Tira todos os objetos da lista
+
+it: Tutti (non basta uno)
+pt: Todos (um só não basta)
+
+it: Vale quando tutti gli oggetti lo fanno, non uno qualunque
+pt: Vale quando todos os objetos o fazem, não um qualquer
+
+it: Rettangolo
+pt: Retângulo
+
+it: Un rettangolo di caselle
+pt: Um retângulo de casas
+
+it: Intorno a un oggetto
+pt: Ao redor de um objeto
+
+it: Le caselle intorno a un oggetto, dove sarà in quel momento
+pt: As casas ao redor de um objeto, onde ele estiver naquele momento
+
+it: Oggetto {}
+pt: Objeto {}
+
+it: L'oggetto selezionato sulla mappa (chiudi questa finestra e selezionalo prima)
+pt: O objeto selecionado no mapa (feche esta janela e selecione-o antes)
+
+it: Il raggio in caselle intorno all'oggetto
+pt: O raio em casas ao redor do objeto
+
+it: Segna sulla mappa
+pt: Marcar no mapa
+
+it: La finestra si chiude: trascina sulla mappa il rettangolo col tasto sinistro
+pt: A janela se fecha: arraste o retângulo no mapa com o botão esquerdo
+
+it: Un oggetto
+pt: Um objeto
+
+it: REGOLE
+pt: REGRAS
+
+it: L'oggetto esiste
+pt: O objeto existe
+
+it: Oggetto distrutto
+pt: Objeto destruído
+
+it: Oggetto entrato
+pt: Objeto entrou
+
+it: Oggetto uscito
+pt: Objeto saiu
+
+it: Oggetto nella zona
+pt: Objeto na zona
+
+it: Il giocatore è stato sconfitto
+pt: O jogador foi derrotado
+
+it: Il giocatore ha vinto
+pt: O jogador venceu
+
+it: Espressione dell'oggetto
+pt: Expressão do objeto
+
+it: Aggiungi missione
+pt: Adicionar missão
+
+it: Togli missione
+pt: Remover missão
+
+it: Cambia diplomazia
+pt: Mudar diplomacia
+
+it: Cambia padrone dell'oggetto
+pt: Mudar dono do objeto
+
+it: Imposta proprietà dell'oggetto
+pt: Definir propriedade do objeto
+
+it: Espressione
+pt: Expressão
+
+it: Avvia tempo
+pt: Iniciar tempo
+
+it: Ferma tempo
+pt: Parar tempo
+
+it: Il giocatore è sconfitto
+pt: O jogador é derrotado
+
+it: Il giocatore vince
+pt: O jogador vence
+
+it: Mantieni la regola
+pt: Manter a regra
+
+it: Carica mappa
+pt: Carregar mapa
+
+it: Blocca la visuale
+pt: Bloquear a vista
+
+it: Invia messaggio
+pt: Enviar mensagem
+
+it: Mostra la storia
+pt: Mostrar a história
+
+it: Mostra messaggio
+pt: Mostrar mensagem
+
+it: Genera oggetto
+pt: Criar objeto
+
+it: Sblocca la visuale
+pt: Desbloquear a vista
+
+it: Ordine all'oggetto
+pt: Ordem ao objeto
+
+it: Sposta la visuale
+pt: Mover a vista
+
+it: Avvia conversazione
+pt: Iniciar conversa
+
+it: Distruggi oggetto
+pt: Destruir objeto
+
+it: Esplora zona
+pt: Explorar zona
+
+it: Fai apparire l'oggetto
+pt: Fazer o objeto aparecer
+
+it: Cambia stato del giocatore
+pt: Mudar estado do jogador
+
+it: Blocca o sblocca unità
+pt: Bloquear ou desbloquear unidades
+
+it: Cancella oggetto
+pt: Remover objeto
+
+it: Attesa
+pt: Espera
+
+it: Predefinito
+pt: Padrão
+
+it: Muovi
+pt: Mover
+
+it: Attacca
+pt: Atacar
+
+it: Cattura
+pt: Capturar
+
+it: Scarica
+pt: Descarregar
+
+it: Raccogli
+pt: Coletar
+
+it: Pattuglia
+pt: Patrulhar
+
+it: Avanza
+pt: Avançar
+
+it: Fai la guardia
+pt: Vigiar
+
+it: Qualunque oggetto
+pt: Qualquer objeto
+
+it: Qualunque unità
+pt: Qualquer unidade
+
+it: Qualunque unità militare
+pt: Qualquer unidade militar
+
+it: Qualunque edificio
+pt: Qualquer edifício
+
+it: Qualunque oggetto importante
+pt: Qualquer objeto importante
+
+it: Contenitore
+pt: Contêiner
+
+it: Zona
+pt: Zona
+
+it: Testo
+pt: Texto
+
+it: Immagine
+pt: Imagem
+
+it: Azione della missione
+pt: Ação da missão
+
+it: Verso il regno
+pt: Para o reino
+
+it: Rapporto
+pt: Relação
+
+it: Nuovo padrone
+pt: Novo dono
+
+it: Valore iniziale
+pt: Valor inicial
+
+it: Conto alla rovescia
+pt: Contagem regressiva
+
+it: Azione del tempo
+pt: Ação do tempo
+
+it: Durata (ms)
+pt: Duração (ms)
+
+it: Suono
+pt: Som
+
+it: Chiudi alla fine
+pt: Fechar no final
+
+it: Titolo
+pt: Título
+
+it: Classe
+pt: Classe
+
+it: Quantità
+pt: Quantidade
+
+it: Civiltà
+pt: Civilização
+
+it: Ordine
+pt: Ordem
+
+it: Da
+pt: De
+
+it: Non può vincere
+pt: Não pode vencer
+
+it: Non può perdere
+pt: Não pode perder
+
+it: Sblocca
+pt: Desbloquear
+
+it: Millisecondi
+pt: Milissegundos
+
+it: Azione
+pt: Acao
+
+it: Evento
+pt: Evento
+
+it: Regola
+pt: Regra

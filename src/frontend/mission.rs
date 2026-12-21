@@ -122,6 +122,9 @@ pub struct MissionUi {
     pub editor_painting: bool,
     /// The object a Shift drag of the map editor copies.
     pub editor_drag: Option<usize>,
+    /// The map editor's rules window waits for a rectangle drawn on the
+    /// map, for its field: the field and the corner where the drag began.
+    pub editor_area: Option<(u8, Option<[u16; 2]>)>,
 }
 /// A story screen on (0x4c34c0): when it opened, in milliseconds of real
 /// time (GetTickCount, +0x64), its time and whether it then closes (+0x5c,
@@ -868,11 +871,31 @@ pub fn mission_input(
     }
     // The chat window takes the keyboard: Enter sends, Backspace deletes.
     // So does the map editor's name while it is written.
-    let naming = ui.hud.editor.typing && ui.hud.panel == Some(Panel::Cheats);
+    let writing_rule = ui.hud.editor.rules.focus.is_some() && ui.hud.panel == Some(Panel::Rules);
+    let naming = (ui.hud.editor.typing && ui.hud.panel == Some(Panel::Cheats)) || writing_rule;
     let chatting = matches!(ui.hud.panel, Some(Panel::Chat(_))) || naming;
     // Alt+Enter belongs to the window (`input::logical_navigation`).
     let alt = keys.pressed(KeyCode::AltLeft) || keys.pressed(KeyCode::AltRight);
     for e in typed.read() {
+        if writing_rule && e.state == ButtonState::Pressed {
+            use super::editor::{EditOp, Typed};
+            let typed = match &e.logical_key {
+                Key::Escape => Some(Typed::Done),
+                Key::Enter => Some(Typed::Enter),
+                Key::Backspace => Some(Typed::Back),
+                _ => e
+                    .text
+                    .as_ref()
+                    .map(|t| t.chars().filter(|c| !c.is_control()).collect::<String>())
+                    .filter(|t| !t.is_empty())
+                    .map(Typed::Text),
+            };
+            if let Some(t) = typed {
+                ui.editor_ops.push(EditOp::Type(t));
+            }
+            menu.dirty = true;
+            continue;
+        }
         if naming && e.state == ButtonState::Pressed {
             match &e.logical_key {
                 Key::Enter | Key::Escape => ui.hud.editor.typing = false,
@@ -1355,6 +1378,33 @@ pub fn mission_input(
         }
     }
     let over_map = point.is_some_and(|p| !hud::blocks_map(&ui.hud, [p.x, p.y], layout));
+    // The map editor: the cell under the pointer for the status line, and
+    // the wheel over the bar scrolls its list.
+    if ui.hud.editor.on {
+        let cell = cursor
+            .filter(|_| over_map)
+            .map(|p| view.world(surface, p))
+            .map(|w| [(w.x / 32.).floor() as i32, (-w.y / 32.).floor() as i32])
+            .filter(|c| c[0] >= 0 && c[1] >= 0 && c[0] < side as i32 && c[1] < side as i32)
+            .map(|c| [c[0] as u16, c[1] as u16]);
+        if ui.hud.editor.cursor != cell {
+            ui.hud.editor.cursor = cell;
+            menu.dirty = true;
+        }
+        if let Some(p) = point
+            && ui.hud.panel.is_none()
+            && hud::editor_bar::bar(layout).has(p.x, p.y)
+            && scroll.delta.y != 0.
+        {
+            let e = &mut ui.hud.editor;
+            e.scroll = if scroll.delta.y > 0. {
+                e.scroll.saturating_sub(1)
+            } else {
+                (e.scroll + 1).min(200)
+            };
+            menu.dirty = true;
+        }
+    }
 
     // A conversation bubble follows the right button (0x4c08bc, 0x4c0949,
     // 0x4c092a); the topmost one under the pointer is taken.
@@ -1497,6 +1547,42 @@ pub fn mission_input(
         return;
     }
 
+    // The rules window's «mark on the map»: a rectangle dragged with the
+    // left button, the right one gives up; the window comes back.
+    if ui.hud.editor.on
+        && let Some((f, start)) = ui.editor_area
+    {
+        let cell = cursor
+            .filter(|_| over_map)
+            .map(|p| view.world(surface, p))
+            .map(|w| [(w.x / 32.).floor() as i32, (-w.y / 32.).floor() as i32])
+            .filter(|c| c[0] >= 0 && c[1] >= 0 && c[0] < side as i32 && c[1] < side as i32)
+            .map(|c| [c[0] as u16, c[1] as u16]);
+        if mouse.just_pressed(MouseButton::Right) {
+            ui.editor_area = None;
+            ui.hud.set_panel(Some(Panel::Rules));
+        } else if mouse.just_pressed(MouseButton::Left) {
+            ui.editor_area = Some((f, cell));
+        } else if let Some(a) = start
+            && !mouse.pressed(MouseButton::Left)
+        {
+            let b = cell.unwrap_or(a);
+            let rect = [
+                a[0].min(b[0]) as i16,
+                a[1].min(b[1]) as i16,
+                a[0].max(b[0]) as i16,
+                a[1].max(b[1]) as i16,
+            ];
+            ui.editor_ops.push(super::editor::EditOp::Area(f, rect));
+            ui.editor_area = None;
+            ui.hud.set_panel(Some(Panel::Rules));
+        }
+        ui.hud.editor.marking = ui.editor_area.map(|(_, s)| (s, cell));
+        ui.select_start = None;
+        ui.click_start = None;
+        menu.dirty = true;
+        return;
+    }
     // The map editor: Shift and a drag from an object puts a copy of it
     // where the button comes up.
     if ui.hud.editor.on && ui.hud.panel.is_none() && ui.hud.editor.tool.is_none() {
@@ -2673,7 +2759,13 @@ fn cheat_control(
         | C::Erase
         | C::Rename
         | C::SaveMap
-        | C::ClearMap => return,
+        | C::ClearMap
+        | C::Select
+        | C::Category(_)
+        | C::Swatch(_)
+        | C::OpenRules
+        | C::OpenMap
+        | C::Rules(_) => return,
         C::Tab(tab) => {
             c.tab = tab;
             return;
