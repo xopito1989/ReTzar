@@ -1,11 +1,12 @@
-# Builds the game, tools, tests and retzar-arena on Windows and macOS.
-# macOS also runs selected tests that do not need the original game data.
+# Builds the game, tools, tests and retzar-arena on Windows (macOS was
+# dropped to save the private repository's Actions minutes).
+# Pull requests are built once, not again for the push to their branch.
 # Version tags are built by release.yml.
 name: Build
 
 on:
   push:
-    branches: ["**"]
+    branches: [main]
   pull_request:
 
 jobs:
@@ -21,21 +22,3 @@ jobs:
         run: cargo build --locked --all-targets
       - name: retzar-arena
         run: cargo build --locked --no-default-features --features arena --bin retzar-arena
-
-  macos:
-    runs-on: macos-latest
-    steps:
-      - uses: actions/checkout@v4
-      - name: Toolchain
-        run: rustup show
-      - uses: Swatinem/rust-cache@v2
-      - name: Game, tools and tests
-        run: cargo build --locked --all-targets
-      - name: retzar-arena
-        run: cargo build --locked --no-default-features --features arena --bin retzar-arena
-      - name: Saved installation paths
-        run: cargo test --locked --no-default-features --lib paths::tests
-      - name: First-run installation detection
-        run: cargo test --locked --no-default-features --lib first_start::tests
-      - name: MP4 encoding and playback
-        run: cargo test --locked --no-default-features --lib media::tests
