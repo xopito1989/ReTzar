@@ -76,8 +76,9 @@ fn at(text: &str) -> Result<[f32; 3]> {
 }
 
 fn run(locations: &Locations, args: &[String]) -> Result<()> {
-    // The game's data from a pack: it plays only beside a copy of Tzar.
-    if locations.source.is_file() {
+    // The game's data from a pack: it plays only beside a copy of Tzar,
+    // unless this is a private standalone build.
+    if !cfg!(feature = "standalone") && locations.source.is_file() {
         retzar::original::require(&locations.root)?;
     }
     let has = |flag: &str| args.iter().any(|a| a == flag);

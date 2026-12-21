@@ -15,6 +15,9 @@ default = ["game"]
 game = ["dep:bevy", "dep:bevy_winit", "dep:wgpu", "dep:winit"]
 # Headless test games (retzar-arena): a debug tool, never in the game.
 arena = []
+# A private copy that plays from its ReTzar.dat alone, without asking for an
+# installed Tzar: for playing with friends, never for public releases.
+standalone = []
 
 [dependencies]
 serde = { version = "1", features = ["derive"] }

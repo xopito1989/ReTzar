@@ -1,0 +1,53 @@
+# Private standalone builds (feature "standalone"): ReTzar plays from the
+# ReTzar.dat beside it without asking for an installed Tzar. Only for
+# playing with friends: the game data belongs to its owners, so these
+# builds are never attached to a public release.
+# Run it from the Actions tab (Run workflow) or by pushing to a claude/ branch;
+# the executables are the run's artifacts.
+name: Portable
+
+on:
+  workflow_dispatch:
+  push:
+    branches: ["claude/**"]
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Toolchain
+        run: rustup show
+      - uses: Swatinem/rust-cache@v2
+      - name: ReTzar.exe
+        run: cargo build --release --locked --features standalone --bin retzar
+      - name: Folder
+        run: |
+          New-Item -ItemType Directory ReTzar | Out-Null
+          Copy-Item target/release/retzar.exe ReTzar/ReTzar.exe
+          Copy-Item LICENSE ReTzar/LICENSE.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ReTzar-portable-windows
+          path: ReTzar
+
+  linux:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Libraries
+        run: sudo apt-get update && sudo apt-get install -y libasound2-dev libudev-dev
+      - name: Toolchain
+        run: rustup show
+      - uses: Swatinem/rust-cache@v2
+      - name: retzar
+        run: cargo build --release --locked --features standalone --bin retzar
+      - name: Folder
+        run: |
+          mkdir ReTzar
+          cp target/release/retzar ReTzar/ReTzar
+          cp LICENSE ReTzar/LICENSE.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ReTzar-portable-linux
+          path: ReTzar
