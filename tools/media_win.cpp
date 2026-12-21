@@ -28,7 +28,7 @@ template <class T> static void release(T*& p) { if (p) { p->Release(); p = nullp
 // The H.264 encoder's settings of codecapi.h: rate control (3, constant
 // quality), quality (0-100) and quality against speed (100, the best).
 static const GUID RateControlMode = {0x1c0608e9, 0x370c, 0x4710, {0x8a, 0x58, 0xcb, 0x61, 0x81, 0xc4, 0x24, 0x23}};
-static const GUID Quality = {0xfcbf57a3, 0x7ea5, 0x4b0c, {0x96, 0x44, 0x69, 0xb4, 0x0c, 0x39, 0xc3, 0x91}};
+static const GUID CodecQuality = {0xfcbf57a3, 0x7ea5, 0x4b0c, {0x96, 0x44, 0x69, 0xb4, 0x0c, 0x39, 0xc3, 0x91}};
 static const GUID QualityVsSpeed = {0x98332df8, 0x03cd, 0x476b, {0x89, 0xfa, 0x3f, 0x9e, 0x44, 0x2d, 0xec, 0x9f}};
 
 struct Started {
@@ -345,7 +345,7 @@ extern "C" Writer* tz_mp4_create(const wchar_t* path, unsigned width, unsigned h
     if (SUCCEEDED(hr) && quality) {
         hr = MFCreateAttributes(&encoding, 3);
         if (SUCCEEDED(hr)) hr = encoding->SetUINT32(RateControlMode, 3);
-        if (SUCCEEDED(hr)) hr = encoding->SetUINT32(Quality, quality);
+        if (SUCCEEDED(hr)) hr = encoding->SetUINT32(CodecQuality, quality);
         if (SUCCEEDED(hr)) hr = encoding->SetUINT32(QualityVsSpeed, 100);
     }
     if (SUCCEEDED(hr)) hr = w->sink->SetInputMediaType(w->video, in, encoding);
