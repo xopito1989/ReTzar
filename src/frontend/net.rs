@@ -172,6 +172,13 @@ pub fn update(world: &mut World) {
             sim.flashes.clear();
             sim.bolts.clear();
         }
+        // Who is out sees the statistics go on with the others' game.
+        if matches!(
+            world.resource::<MenuState>().screen,
+            Screen::End | Screen::Stats
+        ) {
+            super::gameplay::update_statistics(world);
+        }
     }
 }
 
@@ -575,6 +582,7 @@ fn leave_if_gone(world: &mut World, net: &mut Net) {
                 | Screen::Save
                 | Screen::Load
                 | Screen::End
+                | Screen::Stats
         );
     let failed = !g.ready && !loading;
     if (g.ready && !in_game) || failed {

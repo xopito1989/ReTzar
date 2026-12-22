@@ -1886,3 +1886,81 @@ de: OK
 
 it: Il tipo: cliccalo per sceglierlo dalla lista; cambiandolo, i campi tornano ai valori di partenza
 de: Die Art: Klicke, um sie aus der Liste zu wählen; wenn du sie änderst, werden die Felder zurückgesetzt
+
+it: STATISTICHE
+de: STATISTIK
+
+it: STATISTICHE DELLA PARTITA
+de: SPIELSTATISTIK
+
+it: STATISTICHE MILITARI
+de: MILITÄR
+
+it: ECONOMIA
+de: WIRTSCHAFT
+
+it: Durata: {}
+de: Dauer: {}
+
+it: Punti totali: {}
+de: Gesamtpunkte: {}
+
+it: Punti medi: {}
+de: Durchschnitt: {}
+
+it: Vittoria
+de: Sieg
+
+it: Sconfitta
+de: Niederlage
+
+it: In gioco
+de: Im Spiel
+
+it: Punti
+de: Punkte
+
+it: Danni inflitti
+de: Schaden verursacht
+
+it: Danni subiti
+de: Schaden erlitten
+
+it: Unità uccise
+de: Einheiten getötet
+
+it: Unità perse
+de: Einheiten verloren
+
+it: Edifici distrutti
+de: Gebäude zerstört
+
+it: Edifici persi
+de: Gebäude verloren
+
+it: Massimo di contadini
+de: Max. Bauern
+
+it: Massimo di torri
+de: Max. Türme
+
+it: Torri di pietra
+de: Türme aus Stein
+
+it: Oro estratto
+de: Gold abgebaut
+
+it: Pietra estratta
+de: Stein abgebaut
+
+it: Legna tagliata
+de: Holz gefällt
+
+it: Cibo raccolto
+de: Nahrung geerntet
+
+it: Oro dal commercio
+de: Gold aus Handel
+
+it: Oro dal cambio
+de: Gold aus Tausch

@@ -29,6 +29,25 @@ pub fn mount(path: &Path) -> Result<Arc<Pack>> {
     Ok(pack)
 }
 /// Forgets a pack mounted by a test, so its file can go.
+/// The game data of the tests: `TZAR_DATA_ROOT` (an installation, or a
+/// ReTzar.dat, mounted), or the installation the sources lie in.
+#[cfg(test)]
+pub(crate) fn test_root() -> &'static Path {
+    static ROOT: std::sync::OnceLock<PathBuf> = std::sync::OnceLock::new();
+    ROOT.get_or_init(|| {
+        let Some(named) = std::env::var_os("TZAR_DATA_ROOT").map(PathBuf::from) else {
+            return Path::new(env!("CARGO_MANIFEST_DIR"))
+                .parent()
+                .unwrap()
+                .to_owned();
+        };
+        if named.is_file() {
+            mount(&named).unwrap();
+        }
+        named
+    })
+}
+
 #[cfg(test)]
 pub(crate) fn unmount(path: &Path) {
     MOUNTED.write().unwrap().retain(|p| !same(p.path(), path));

@@ -1886,3 +1886,81 @@ es: Aceptar
 
 it: Il tipo: cliccalo per sceglierlo dalla lista; cambiandolo, i campi tornano ai valori di partenza
 es: El tipo: haz clic para elegirlo de la lista; al cambiarlo, los campos vuelven a sus valores iniciales
+
+it: STATISTICHE
+es: ESTADÍSTICAS
+
+it: STATISTICHE DELLA PARTITA
+es: ESTADÍSTICAS DE LA PARTIDA
+
+it: STATISTICHE MILITARI
+es: ESTADÍSTICAS MILITARES
+
+it: ECONOMIA
+es: ECONOMÍA
+
+it: Durata: {}
+es: Duración: {}
+
+it: Punti totali: {}
+es: Puntuación total: {}
+
+it: Punti medi: {}
+es: Puntuación media: {}
+
+it: Vittoria
+es: Victoria
+
+it: Sconfitta
+es: Derrota
+
+it: In gioco
+es: En juego
+
+it: Punti
+es: Puntos
+
+it: Danni inflitti
+es: Daño infligido
+
+it: Danni subiti
+es: Daño recibido
+
+it: Unità uccise
+es: Unidades abatidas
+
+it: Unità perse
+es: Unidades perdidas
+
+it: Edifici distrutti
+es: Edificios destruidos
+
+it: Edifici persi
+es: Edificios perdidos
+
+it: Massimo di contadini
+es: Máx. aldeanos
+
+it: Massimo di torri
+es: Máx. torres
+
+it: Torri di pietra
+es: Torres de piedra
+
+it: Oro estratto
+es: Oro extraído
+
+it: Pietra estratta
+es: Piedra extraída
+
+it: Legna tagliata
+es: Madera talada
+
+it: Cibo raccolto
+es: Comida recogida
+
+it: Oro dal commercio
+es: Oro por comercio
+
+it: Oro dal cambio
+es: Oro por cambio

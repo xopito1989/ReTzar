@@ -1886,3 +1886,81 @@ pt: OK
 
 it: Il tipo: cliccalo per sceglierlo dalla lista; cambiandolo, i campi tornano ai valori di partenza
 pt: O tipo: clique para escolhê-lo na lista; ao mudá-lo, os campos voltam aos valores iniciais
+
+it: STATISTICHE
+pt: ESTATÍSTICAS
+
+it: STATISTICHE DELLA PARTITA
+pt: ESTATÍSTICAS DO JOGO
+
+it: STATISTICHE MILITARI
+pt: ESTATÍSTICAS MILITARES
+
+it: ECONOMIA
+pt: ECONOMIA
+
+it: Durata: {}
+pt: Duração: {}
+
+it: Punti totali: {}
+pt: Pontuação total: {}
+
+it: Punti medi: {}
+pt: Pontuação média: {}
+
+it: Vittoria
+pt: Vitória
+
+it: Sconfitta
+pt: Derrota
+
+it: In gioco
+pt: Em jogo
+
+it: Punti
+pt: Pontos
+
+it: Danni inflitti
+pt: Dano causado
+
+it: Danni subiti
+pt: Dano sofrido
+
+it: Unità uccise
+pt: Unidades mortas
+
+it: Unità perse
+pt: Unidades perdidas
+
+it: Edifici distrutti
+pt: Edifícios destruídos
+
+it: Edifici persi
+pt: Edifícios perdidos
+
+it: Massimo di contadini
+pt: Máx. aldeões
+
+it: Massimo di torri
+pt: Máx. torres
+
+it: Torri di pietra
+pt: Torres de pedra
+
+it: Oro estratto
+pt: Ouro extraído
+
+it: Pietra estratta
+pt: Pedra extraída
+
+it: Legna tagliata
+pt: Madeira cortada
+
+it: Cibo raccolto
+pt: Comida recolhida
+
+it: Oro dal commercio
+pt: Ouro do comércio
+
+it: Oro dal cambio
+pt: Ouro por câmbio

@@ -20,6 +20,7 @@ use std::{
 mod flags;
 mod network;
 mod settings;
+mod stats;
 pub use network::{NetAction, NetChoice, NetField, NetMenu, NetRequest};
 pub use settings::SettingsTab;
 
@@ -388,9 +389,11 @@ pub enum Screen {
     Resign,
     /// The end of a game (0x442700): won or lost, with its buttons.
     End,
+    /// The statistics of the game, from the end window.
+    Stats,
 }
 impl Screen {
-    pub const ALL: [Screen; 17] = [
+    pub const ALL: [Screen; 18] = [
         Self::Main,
         Self::Single,
         Self::Campaign,
@@ -408,6 +411,7 @@ impl Screen {
         Self::Quit,
         Self::Resign,
         Self::End,
+        Self::Stats,
     ];
     pub fn is_settings(self) -> bool {
         self == Self::Options
@@ -1092,6 +1096,9 @@ pub struct Menu {
     pub ending: Option<(bool, bool)>,
     /// The text the script gave the end window (`PlayerWin`, `PlayerLose`).
     pub ending_text: String,
+    /// What each kingdom did in the game that ended; `None` where the end
+    /// window offers no statistics (the campaigns).
+    pub stats: Option<crate::gameplay::tally::Report>,
     /// Colours and teams of the game being played, chosen on the setup
     /// screen; `None` keeps the scenario's own.
     pub setup: Option<GameSetup>,
@@ -1302,6 +1309,7 @@ impl Menu {
             pointer: None,
             ending: None,
             ending_text: String::new(),
+            stats: None,
             setup: None,
             setup_rows: Vec::new(),
             setup_options: GameRules::default(),
@@ -1463,7 +1471,12 @@ impl Menu {
     pub fn over_map(&self) -> bool {
         self.selection.is_some()
             && match self.screen {
-                Screen::Pause | Screen::Save | Screen::Help | Screen::Resign | Screen::End => true,
+                Screen::Pause
+                | Screen::Save
+                | Screen::Help
+                | Screen::Resign
+                | Screen::End
+                | Screen::Stats => true,
                 Screen::Load => self.return_load == Screen::Pause,
                 _ => self.in_game(),
             }
@@ -1882,6 +1895,7 @@ impl Menu {
                     Screen::Pause | Screen::End => return Ok(Effect::Resume),
                     Screen::Save | Screen::Help | Screen::Resign => Screen::Pause,
                     Screen::Load => self.return_load,
+                    Screen::Stats => Screen::End,
                     Screen::Setup => Screen::Missions,
                     _ => Screen::Single,
                 };
@@ -3496,6 +3510,18 @@ impl Menu {
                 } else {
                     ("load", Action::Open(Screen::Load))
                 };
+                // With the button of the statistics the column closes up.
+                let (top, step) = if self.stats.is_some() {
+                    c.add(
+                        r(x + 233, y + 106, 210, 27),
+                        crate::lang::t("STATISTICHE").into(),
+                        Action::Open(Screen::Stats),
+                        Style::Button("D_ENDGAME/BTN"),
+                    );
+                    (y + 144, 38)
+                } else {
+                    (y + 114, 48)
+                };
                 for (i, (key, action)) in [
                     ("restart", Action::Restart),
                     second,
@@ -3506,7 +3532,7 @@ impl Menu {
                 .enumerate()
                 {
                     c.add(
-                        r(x + 233, y + 114 + 48 * i as i32, 210, 27),
+                        r(x + 233, top + step * i as i32, 210, 27),
                         locale.label("endgamedlg", key),
                         action,
                         Style::Button("D_ENDGAME/BTN"),
@@ -3524,6 +3550,7 @@ impl Menu {
                     Style::Hidden,
                 );
             }
+            Screen::Stats => self.stats_widgets(locale, &mut c),
             Screen::Options => self.settings_controls(&mut c, locale),
         }
         // Original help constructor 0x45c800: a 2×2-state ornament anchored
@@ -3704,6 +3731,7 @@ impl Menu {
                 });
             }
             Screen::Multiplayer | Screen::Lobby => self.net_texts(locale, &mut out),
+            Screen::Stats => self.stats_texts(&mut out),
             Screen::Quit | Screen::Resign | Screen::Help => {
                 let (x, y) = self.dialog_at();
                 let (title, body) = match self.screen {
@@ -4026,7 +4054,7 @@ impl MenuSkin {
         self.small.height as i32 + 1
     }
     fn background(menu: &Menu) -> Option<&'static str> {
-        if menu.over_map() && !menu.screen.is_settings() {
+        if menu.over_map() && !menu.screen.is_settings() && menu.screen != Screen::Stats {
             return None;
         }
         Some(match menu.screen {
@@ -4282,6 +4310,9 @@ impl MenuSkin {
                 whole(b),
                 r(x, y, b.width as i32, b.height as i32),
             );
+            if menu.screen == Screen::End && menu.stats.is_some() {
+                self.cover_slots(&mut out, key, (x, y));
+            }
             // 0x44a1e6: `screens/win.bmp` or `lose.bmp` centred on (118, 157)
             // of the end window.
             if menu.screen == Screen::End {
@@ -4309,6 +4340,7 @@ impl MenuSkin {
         if menu.screen == Screen::Options {
             self.settings_backdrop(&mut out, &widgets);
         }
+        self.stats_backdrop(&mut out, menu);
         for t in menu.texts(&self.locale) {
             if menu.screen == Screen::Main {
                 // The version, right-aligned with the original's black shadow.
@@ -5097,7 +5129,7 @@ mod tests {
     #[test]
     #[ignore = "Requires installed original archives; no window"]
     fn random_rows_teams_names_and_behaviours_follow_the_original() {
-        let source = Path::new("..");
+        let source = crate::vfs::test_root();
         let assets = GameAssets::open(source).unwrap();
         let skin = MenuSkin::load(&assets).unwrap();
         let root = std::env::temp_dir().join(format!("retzar-random-rows-{}", std::process::id()));
@@ -5216,7 +5248,7 @@ mod tests {
     #[test]
     #[ignore = "Requires installed original archives; no window"]
     fn victory_limit_selector_has_its_frame_and_every_control_its_hint() {
-        let source = Path::new("..");
+        let source = crate::vfs::test_root();
         let assets = GameAssets::open(source).unwrap();
         let skin = MenuSkin::load(&assets).unwrap();
         let root = std::env::temp_dir().join(format!("retzar-hints-{}", std::process::id()));
@@ -5294,7 +5326,7 @@ mod tests {
     #[test]
     #[ignore = "Requires installed original artwork; no window"]
     fn random_screen_uses_original_row_pixels_and_hides_unused_slots() {
-        let source = Path::new("..");
+        let source = crate::vfs::test_root();
         let assets = GameAssets::open(source).unwrap();
         let skin = MenuSkin::load(&assets).unwrap();
         let row = Bitmap::decode(
@@ -5409,7 +5441,7 @@ mod tests {
         let root =
             std::env::temp_dir().join(format!("retzar-menu-controls-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&root);
-        let skin = MenuSkin::load(&GameAssets::open(Path::new("..")).unwrap()).unwrap();
+        let skin = MenuSkin::load(&GameAssets::open(crate::vfs::test_root()).unwrap()).unwrap();
         // What a control can change: the screen, the line of notices, every
         // control's words, state, value and use, the kingdoms' rows (their
         // colours are drawn, not written) and the scrolled lists and texts.
@@ -5431,7 +5463,7 @@ mod tests {
         };
         // Each screen is reached as the player reaches it.
         let fresh = |screen: Screen| {
-            let mut menu = Menu::new(Path::new(".."), italian(&root)).unwrap();
+            let mut menu = Menu::new(crate::vfs::test_root(), italian(&root)).unwrap();
             let from = match screen {
                 Screen::Campaign | Screen::Missions | Screen::Random | Screen::Load => {
                     vec![Screen::Single]
@@ -5487,8 +5519,8 @@ mod tests {
         let root =
             std::env::temp_dir().join(format!("retzar-settings-controls-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&root);
-        let mut menu = Menu::new(Path::new(".."), italian(&root)).unwrap();
-        let skin = MenuSkin::load(&GameAssets::open(Path::new("..")).unwrap()).unwrap();
+        let mut menu = Menu::new(crate::vfs::test_root(), italian(&root)).unwrap();
+        let skin = MenuSkin::load(&GameAssets::open(crate::vfs::test_root()).unwrap()).unwrap();
         menu.open(Screen::Pause);
         menu.open(Screen::Options);
         assert!(menu.in_game());
@@ -5563,8 +5595,8 @@ mod tests {
         let root =
             std::env::temp_dir().join(format!("retzar-settings-page-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&root);
-        let mut menu = Menu::new(Path::new(".."), italian(&root)).unwrap();
-        let skin = MenuSkin::load(&GameAssets::open(Path::new("..")).unwrap()).unwrap();
+        let mut menu = Menu::new(crate::vfs::test_root(), italian(&root)).unwrap();
+        let skin = MenuSkin::load(&GameAssets::open(crate::vfs::test_root()).unwrap()).unwrap();
         let fps_enabled = |menu: &Menu| {
             skin.widgets(menu)
                 .iter()

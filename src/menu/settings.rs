@@ -1189,7 +1189,7 @@ fn inside(rect: Rect) -> Rect {
     r(rect.x + 3, rect.y + 3, rect.w - 6, rect.h - 6)
 }
 /// A fill of `color` over `rect` at `alpha`, for lights and engravings.
-fn tint(out: &mut Bitmap, rect: Rect, color: [u8; 3], alpha: f32) {
+pub(super) fn tint(out: &mut Bitmap, rect: Rect, color: [u8; 3], alpha: f32) {
     pixels(out, rect, |p| {
         for (v, c) in p[..3].iter_mut().zip(color) {
             *v = (*v as f32 * (1. - alpha) + c as f32 * alpha).round() as u8;

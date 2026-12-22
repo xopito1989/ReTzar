@@ -99,6 +99,7 @@ struct Kingdom {
     military: usize,
     buildings: usize,
     score: u64,
+    tally: gameplay::tally::Tally,
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     resigned: bool,
     #[serde(skip_serializing_if = "std::ops::Not::not")]
@@ -421,6 +422,7 @@ fn sample(w: &World, minute: u64) -> Minute {
                     .filter(|o| o.building())
                     .count(),
                 score: w.sim.gameplay.score.get(&k).copied().unwrap_or(0),
+                tally: w.sim.gameplay.tally.get(&k).copied().unwrap_or_default(),
                 resigned: standing.is_some_and(|s| s.resigned),
                 defeated: standing.is_some_and(|s| s.defeated),
                 ai: w.sim.gameplay.ai.players.get(&k).map(|p| AiView {
@@ -705,6 +707,9 @@ fn maps(args: &[String]) -> Result<Vec<Map>> {
 }
 
 fn root() -> PathBuf {
+    if let Some(named) = std::env::var_os("TZAR_DATA_ROOT") {
+        return named.into();
+    }
     std::env::current_exe()
         .ok()
         .and_then(|exe| {
@@ -751,6 +756,10 @@ fn main() -> Result<()> {
     }
     if args.iter().any(|a| a == "--media") {
         let _ = MEDIA.set(Mutex::new(Default::default()));
+    }
+    // A ReTzar.dat in place of an installation.
+    if source.is_file() {
+        retzar::vfs::mount(&source)?;
     }
     let assets = Arc::new(GameAssets::open(&source)?);
     let catalog = Arc::new(ScenarioCatalog::load(&source)?);

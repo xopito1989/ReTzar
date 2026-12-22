@@ -1886,3 +1886,81 @@ fr: OK
 
 it: Il tipo: cliccalo per sceglierlo dalla lista; cambiandolo, i campi tornano ai valori di partenza
 fr: Le type : cliquez pour le choisir dans la liste ; le changer remet les champs à leurs valeurs de départ
+
+it: STATISTICHE
+fr: STATISTIQUES
+
+it: STATISTICHE DELLA PARTITA
+fr: STATISTIQUES DE LA PARTIE
+
+it: STATISTICHE MILITARI
+fr: STATISTIQUES MILITAIRES
+
+it: ECONOMIA
+fr: ÉCONOMIE
+
+it: Durata: {}
+fr: Durée : {}
+
+it: Punti totali: {}
+fr: Score total : {}
+
+it: Punti medi: {}
+fr: Score moyen : {}
+
+it: Vittoria
+fr: Victoire
+
+it: Sconfitta
+fr: Défaite
+
+it: In gioco
+fr: En jeu
+
+it: Punti
+fr: Score
+
+it: Danni inflitti
+fr: Dégâts infligés
+
+it: Danni subiti
+fr: Dégâts subis
+
+it: Unità uccise
+fr: Unités tuées
+
+it: Unità perse
+fr: Unités perdues
+
+it: Edifici distrutti
+fr: Bâtiments détruits
+
+it: Edifici persi
+fr: Bâtiments perdus
+
+it: Massimo di contadini
+fr: Max. paysans
+
+it: Massimo di torri
+fr: Max. tours
+
+it: Torri di pietra
+fr: Tours de pierre
+
+it: Oro estratto
+fr: Or extrait
+
+it: Pietra estratta
+fr: Pierre extraite
+
+it: Legna tagliata
+fr: Bois coupé
+
+it: Cibo raccolto
+fr: Vivres récoltés
+
+it: Oro dal commercio
+fr: Or du négoce
+
+it: Oro dal cambio
+fr: Or converti
