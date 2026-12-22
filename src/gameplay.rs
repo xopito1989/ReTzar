@@ -635,6 +635,9 @@ pub struct Actor {
     pub attack_wait_ms: u64,
     /// `image_die` plays until this tick, then the corpse is removed (0x4e2110).
     pub dying_until: u64,
+    /// The kingdom a dying object belonged to (0 for none): its owner is
+    /// cleared at once, but `image_die` keeps that kingdom's colour.
+    pub fallen_owner: u8,
     /// Move program: 0 Move, 1 Move Advance (Ctrl), 2 move sneak (Alt).
     pub move_mode: u8,
     /// "Attacca tipo" (Alt + right click): preferred class of the idle scan.
@@ -5920,12 +5923,13 @@ fn kill(sim: &mut Simulation, m: &mut MissionWorld, g: &MapGrid, lib: &ObjectLib
         Some((_, duration)) => {
             let o = &mut m.objects[i];
             o.flags |= FLAG_DYING;
-            o.owner = 0;
+            let fallen_owner = std::mem::take(&mut o.owner);
             if o.data.len() > 12 {
                 o.data[12] = 0;
             }
             let a = &mut sim.gameplay.actors[i];
             a.action_image = "image_die".into();
+            a.fallen_owner = fallen_owner;
             a.dying_until = sim.ticks + duration.div_ceil(TICK_MS).max(1);
             sim.objects[i].order = OrderState::Dying;
         }

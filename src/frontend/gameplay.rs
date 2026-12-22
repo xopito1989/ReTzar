@@ -93,7 +93,7 @@ fn signature(s: &Scene, i: usize) -> Signature {
         "{}:{}:{:?}:{}:{}:{}:{:?}:{}:{}:{}:{}",
         o.class,
         o.civilization,
-        s.mission.color_slot(o.owner),
+        s.mission.picture_slot(i, o),
         o.variant,
         o.word(56),
         o.byte(58),
