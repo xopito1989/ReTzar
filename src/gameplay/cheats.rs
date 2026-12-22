@@ -371,3 +371,94 @@ pub(super) fn supply_completions(m: &MissionWorld, owner: u8) -> usize {
         .map(|name| crate::simulation::completions(done, name) as usize)
         .sum()
 }
+
+/// The map editor: an object of the class put at `cell` as the panel's
+/// «spawn» puts it, a building already built; gold, stone and fish with a
+/// deposit as the random maps give them. A refused place puts nothing.
+#[allow(clippy::too_many_arguments)]
+pub fn editor_place(
+    sim: &mut Simulation,
+    m: &mut MissionWorld,
+    g: &MapGrid,
+    lib: &ObjectLibrary,
+    c: &Catalog,
+    class: usize,
+    civ: u8,
+    owner: u8,
+    cell: [u16; 2],
+) -> std::result::Result<usize, String> {
+    let mut ids = Default::default();
+    let mut probe = crate::world::starting::new_object(&mut ids, 1, class, owner, civ, cell, lib)
+        .map_err(|e| e.to_string())?;
+    let [w, h] = if class::is_unit(class) {
+        [1, 1]
+    } else {
+        super::footprint(lib, &probe)
+    };
+    let corner = [
+        cell[0] as i32 - (w / 2) as i32,
+        cell[1] as i32 - (h / 2) as i32,
+    ];
+    // The clicked spot first, then the nearest one around it where the
+    // object fits: a click a little off still puts it down.
+    let mut tries: Vec<[i32; 2]> = (-3..=3)
+        .flat_map(|dy| (-3..=3).map(move |dx| [dx, dy]))
+        .collect();
+    tries.sort_by_key(|[dx, dy]| dx * dx + dy * dy);
+    let side = g.side as i32;
+    let found = tries.into_iter().find_map(|[dx, dy]| {
+        let [x, y] = [corner[0] + dx, corner[1] + dy];
+        if x < 0 || y < 0 || x + w as i32 > side || y + h as i32 > side {
+            return None;
+        }
+        probe.x = x as u16;
+        probe.y = y as u16;
+        spawn_site(sim, m, g, lib, &probe).then_some([probe.x, probe.y])
+    });
+    let Some(at) = found else {
+        return Err(String::new());
+    };
+    let j = new_unit(sim, m, lib, class, owner, civ, at)?;
+    if m.objects[j].building() {
+        super::found_site(sim, m, lib, c, j);
+        if m.objects[j].flags & crate::world::FLAG_CONSTRUCTION != 0 {
+            super::complete_site(sim, m, lib, j);
+        }
+    }
+    let deposit = match class {
+        class::RES_GOLD => Some((58, 64, 6000)),
+        class::RES_STONE => Some((58, 64, 4000)),
+        class::FISHPATCH => Some((56, 60, 1000)),
+        _ => None,
+    };
+    if let Some((at, len, amount)) = deposit {
+        let o = &mut m.objects[j];
+        o.data.resize(o.data.len().max(len), 0);
+        o.data[at..at + 4].copy_from_slice(&(amount as u32).to_le_bytes());
+        o.data[0..2].copy_from_slice(&(len as u16).to_le_bytes());
+    }
+    Ok(j)
+}
+
+/// The map editor turns a unit to one of the eight directions (S, SE, E,
+/// NE, N, NW, W, SW); the map keeps it as the unit's variant.
+pub fn editor_turn(sim: &mut Simulation, m: &mut MissionWorld, j: usize, direction: u8) {
+    if j < m.objects.len() && class::is_unit(m.objects[j].class) {
+        m.objects[j].variant = (direction & 7) as u16;
+        if let Some(a) = sim.gameplay.actors.get_mut(j) {
+            a.direction = direction & 7;
+        }
+    }
+}
+
+/// The direction a unit faces now.
+pub fn direction(sim: &Simulation, j: usize) -> u8 {
+    sim.gameplay.actors.get(j).map_or(0, |a| a.direction)
+}
+
+/// The map editor takes an object away, and whatever it holds.
+pub fn editor_remove(sim: &mut Simulation, m: &mut MissionWorld, j: usize) {
+    if j < m.objects.len() {
+        vanish(sim, m, j);
+    }
+}

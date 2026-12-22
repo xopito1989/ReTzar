@@ -687,7 +687,10 @@ pub fn update(world: &mut World) {
             }
             moved
         });
-    let paused = world.resource::<MissionUi>().hud.panel.is_some() || !focused;
+    // The map editor's game stands still.
+    let paused = world.resource::<MissionUi>().hud.panel.is_some()
+        || !focused
+        || world.contains_resource::<super::editor::EditorSession>();
     // A network game runs by the server's turns, at the speed of its room.
     let network = world
         .resource::<Loaded>()
@@ -1229,6 +1232,7 @@ fn script_shows(
                     let mut ui = world.resource_mut::<MissionUi>();
                     ui.hud.set_panel(Some(retzar::hud::Panel::Story));
                     ui.hud.scroll = 0;
+                    world.resource_mut::<MenuState>().dirty = true;
                 }
             }
             Show::Line(text) => {

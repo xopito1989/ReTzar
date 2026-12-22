@@ -17,6 +17,10 @@ pub enum CheatTab {
     Units,
     Buildings,
     Diplomacy,
+    /// The map editor's pages: the ground, nature and the map itself.
+    Terrain,
+    Nature,
+    Map,
 }
 /// Each page with its tab's words and hint.
 pub const TABS: [(CheatTab, &str, &str); 5] = [
@@ -46,6 +50,84 @@ pub const TABS: [(CheatTab, &str, &str); 5] = [
         "Cambia a piacere i rapporti fra due regni",
     ),
 ];
+/// The panel's pages while a map is being edited.
+pub const EDITOR_TABS: [(CheatTab, &str, &str); 5] = [
+    (
+        CheatTab::Terrain,
+        "Terreno",
+        "Dipingi il terreno della mappa: acqua, prato, deserto, rocce…",
+    ),
+    (CheatTab::Nature, "Natura", "Alberi, oro, pietra e animali"),
+    (
+        CheatTab::Units,
+        "Unità",
+        "Metti un'unità di qualunque regno nel punto della mappa che scegli",
+    ),
+    (
+        CheatTab::Buildings,
+        "Edifici",
+        "Metti un edificio già costruito di qualunque regno nel punto della mappa che scegli",
+    ),
+    (
+        CheatTab::Map,
+        "Mappa",
+        "Il nome della mappa e il salvataggio",
+    ),
+];
+/// The pages shown: the editor's while a map is being edited.
+pub fn tabs(state: &HudState) -> &'static [(CheatTab, &'static str, &'static str)] {
+    if state.editor.on { &EDITOR_TABS } else { &TABS }
+}
+/// The sizes of the editor's brush: its radius in cells, and its name.
+pub const BRUSHES: [(f32, &str); 5] = [(0.5, "1"), (1.0, "2"), (1.5, "3"), (2.5, "5"), (4.0, "8")];
+/// What the «Natura» page puts on the map, and for whom: nobody (0) or the
+/// kingdom chosen (1).
+pub const NATURE: [(usize, u8); 4] = [
+    (crate::world::class::RES_GOLD, 0),
+    (crate::world::class::RES_STONE, 0),
+    (crate::world::class::COW, 1),
+    (crate::world::class::FISHPATCH, 0),
+];
+/// The map editor's choices, kept while the map is open.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct EditorChoices {
+    /// A map is being edited.
+    pub on: bool,
+    /// The biome's terrain types and their names.
+    pub kinds: Vec<(u8, String)>,
+    /// An index of [`BRUSHES`].
+    pub brush: usize,
+    /// The map's name in the list of maps, and whether it is being written.
+    pub title: String,
+    pub typing: bool,
+    /// The map's size and the file it was last saved to.
+    pub side: usize,
+    pub file: String,
+    /// The tool waiting on the map, for the panel's words.
+    pub tool: Option<CheatControl>,
+    /// The bar's list shown and its first row.
+    pub category: super::editor_bar::Category,
+    pub scroll: usize,
+    /// The cell under the pointer, for the status line.
+    pub cursor: Option<[u16; 2]>,
+    /// The rules window's choices.
+    pub rules: super::rules_panel::RulesChoices,
+    /// A zone being marked on the map for the rules window: where the drag
+    /// began and the cell under the pointer.
+    pub marking: Option<(Option<[u16; 2]>, Option<[u16; 2]>)>,
+    /// The object whose properties the window shows, and the field the
+    /// keys write into.
+    pub props: Option<usize>,
+    pub props_focus: Option<u8>,
+    /// The field was just chosen: the first key writes over it.
+    pub props_fresh: bool,
+}
+impl EditorChoices {
+    pub fn radius(&self) -> f32 {
+        BRUSHES[self.brush.min(BRUSHES.len() - 1)].0
+    }
+}
+
 /// What a click on an object of the map does after a button of the
 /// «Oggetti» page.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -83,6 +165,28 @@ pub enum CheatControl {
     Owner(i8),
     /// The panel closes and waits for the place of an object of the class.
     Spawn(usize),
+    /// The map editor: paint a terrain type, the brush smaller or larger,
+    /// plant or fell trees, put an object of the «Natura» page, take
+    /// objects away, write the map's name, save it, empty it.
+    Paint(u8),
+    Brush(i8),
+    Trees(bool),
+    Place(usize),
+    Erase,
+    Rename,
+    SaveMap,
+    ClearMap,
+    /// The map editor's bar: no tool (select), a list, a kingdom, the
+    /// rules window, the map's window.
+    Select,
+    Category(u8),
+    Swatch(u8),
+    OpenRules,
+    OpenMap,
+    /// A control of the rules window.
+    Rules(super::rules_panel::RulesControl),
+    /// A control of the object's properties window.
+    Props(super::props_panel::PropsControl),
     /// The two kingdoms of the diplomacy page, back or on.
     From(i8),
     To(i8),
@@ -305,6 +409,13 @@ pub enum Look {
     Value(String),
     /// A note, wrapped in its box.
     Note(String),
+    /// A kingdom's colour (its slot, none for Nature), and whether chosen.
+    Swatch(Option<usize>, bool),
+    /// A row of a list, and whether chosen.
+    Row(String, bool),
+    /// Words being written or to write: the text, whether the keys go to
+    /// it, whether it takes several lines.
+    Field(String, bool, bool),
 }
 /// What puts an [`Item`]: its place, look, control, whether it acts, hint.
 type Put<'a> = dyn FnMut(Rect, Look, Option<CheatControl>, bool, &str) + 'a;
@@ -329,6 +440,15 @@ const ICONS_Y: i32 = 116;
 /// The box under the icons with the one under the pointer.
 const ABOUT_Y: i32 = 258;
 
+/// The page shown: the one chosen, or the first of those the panel has.
+pub fn shown_tab(state: &HudState) -> CheatTab {
+    let list = tabs(state);
+    if list.iter().any(|(t, _, _)| *t == state.cheat.tab) {
+        state.cheat.tab
+    } else {
+        list[0].0
+    }
+}
 /// The panel's items for the page shown.
 pub fn items(
     skin: &HudSkin,
@@ -347,8 +467,9 @@ pub fn items(
             hint: hint.to_owned(),
         })
     };
-    let tab = state.cheat.tab;
-    for (k, &(t, words, hint)) in TABS.iter().enumerate() {
+    let list = tabs(state);
+    let tab = shown_tab(state);
+    for (k, &(t, words, hint)) in list.iter().enumerate() {
         put(
             r(32 + k as i32 * 108, TAB_Y, 104, 26),
             Look::Tab(words, t == tab),
@@ -702,6 +823,182 @@ pub fn items(
                 );
             }
         }
+        CheatTab::Terrain => {
+            let e = &state.editor;
+            put(
+                r(40, PAGE_Y, 524, 30),
+                Look::Note(
+                    t("Clicca un terreno, poi dipingilo sulla mappa tenendo premuto il tasto sinistro. Tasto destro per finire.")
+                        .into(),
+                ),
+                None,
+                true,
+                "",
+            );
+            for (n, (kind, name)) in e.kinds.iter().enumerate() {
+                let on = e.tool == Some(CheatControl::Paint(*kind));
+                put(
+                    r(
+                        40 + (n % 2) as i32 * 268,
+                        PAGE_Y + 36 + (n / 2) as i32 * 28,
+                        256,
+                        22,
+                    ),
+                    Look::Check(on, name.clone()),
+                    Some(CheatControl::Paint(*kind)),
+                    true,
+                    &fill("Dipingi «{}» sulla mappa", &[name]),
+                );
+            }
+            brush(&mut put, e, PAGE_Y + 36 + 4 * 28 + 4);
+        }
+        CheatTab::Nature => {
+            let e = &state.editor;
+            for (n, (control, words, hint)) in [
+                (
+                    CheatControl::Trees(true),
+                    "Pianta alberi",
+                    "Pianta alberi dove passi col tasto sinistro",
+                ),
+                (
+                    CheatControl::Trees(false),
+                    "Togli alberi",
+                    "Toglie gli alberi dove passi col tasto sinistro",
+                ),
+                (
+                    CheatControl::Erase,
+                    "Cancella oggetti",
+                    "Toglie dalla mappa gli oggetti che clicchi: unità, edifici, oro, pietra… (anche il tasto Canc toglie quelli selezionati)",
+                ),
+            ]
+            .into_iter()
+            .enumerate()
+            {
+                put(
+                    r(40 + n as i32 * 176, PAGE_Y, 168, 22),
+                    Look::Check(e.tool == Some(control), words.into()),
+                    Some(control),
+                    true,
+                    hint,
+                );
+            }
+            brush(&mut put, e, PAGE_Y + 30);
+            let owner = owner(state, mission);
+            put(
+                r(40, PAGE_Y + 58, 90, 20),
+                Look::Label("Regno".into()),
+                None,
+                true,
+                "Il regno a cui vanno gli animali da allevare",
+            );
+            chooser(
+                &mut put,
+                r(130, PAGE_Y + 58, 220, 20),
+                kingdom_name(mission, locale, owner),
+                CheatControl::Owner(-1),
+                CheatControl::Owner(1),
+                true,
+                ["Il regno precedente", "Il regno seguente"],
+                "Il regno a cui vanno gli animali da allevare",
+            );
+            for (n, &(class, owned)) in NATURE.iter().enumerate() {
+                let probe = crate::gameplay::ai::tree::probe(class, 1);
+                let name = library.class_label(&probe);
+                put(
+                    r(40 + n as i32 * ICON_STEP, PAGE_Y + 90, ICON, ICON),
+                    Look::Icon(class, 1, if owned == 1 { owner } else { 0 }),
+                    Some(CheatControl::Place(class)),
+                    true,
+                    &fill(
+                        "{}: clicca, poi il punto della mappa dove metterlo",
+                        &[&name],
+                    ),
+                );
+            }
+        }
+        CheatTab::Map => {
+            let e = &state.editor;
+            let row = |n: i32| PAGE_Y + n * 30;
+            put(
+                r(40, row(0), 120, 22),
+                Look::Label("Nome".into()),
+                None,
+                true,
+                "Il nome della mappa nell'elenco delle mappe",
+            );
+            let shown = if e.typing {
+                format!("{}_", e.title)
+            } else {
+                e.title.clone()
+            };
+            put(
+                r(160, row(0), 260, 22),
+                Look::Value(shown),
+                None,
+                true,
+                "Il nome della mappa nell'elenco delle mappe",
+            );
+            put(
+                r(428, row(0), 136, 22),
+                Look::Button(t(if e.typing { "Fatto" } else { "Cambia nome" }).into()),
+                Some(CheatControl::Rename),
+                true,
+                "Scrivi il nome della mappa; Invio per finire",
+            );
+            put(
+                r(40, row(1), 120, 22),
+                Look::Label("Dimensione".into()),
+                None,
+                true,
+                "Caselle per lato",
+            );
+            put(
+                r(160, row(1), 260, 22),
+                Look::Value(format!("{} × {}", e.side, e.side)),
+                None,
+                true,
+                "Caselle per lato",
+            );
+            let kingdoms = mission.kingdoms.iter().filter(|k| k.active).count();
+            put(
+                r(40, row(2), 120, 22),
+                Look::Label("Regni".into()),
+                None,
+                true,
+                "I regni che giocano su questa mappa",
+            );
+            put(
+                r(160, row(2), 260, 22),
+                Look::Value(kingdoms.to_string()),
+                None,
+                true,
+                "I regni che giocano su questa mappa",
+            );
+            put(
+                r(40, row(3) + 6, 256, 26),
+                Look::Button(t("Salva la mappa").into()),
+                Some(CheatControl::SaveMap),
+                true,
+                "Salva la mappa nella cartella Maps: apparirà fra le mappe personalizzate e nelle partite in rete",
+            );
+            put(
+                r(308, row(3) + 6, 256, 26),
+                Look::Button(t("Svuota la mappa").into()),
+                Some(CheatControl::ClearMap),
+                true,
+                "Copre tutta la mappa di un solo terreno e toglie alberi e oggetti",
+            );
+            let note = if e.file.is_empty() {
+                t("La mappa non è ancora salvata. Per uscire dall'editor: Esc, poi Esci.")
+                    .to_owned()
+            } else {
+                fill(
+                    "Salvata in {}. Per uscire dall'editor: Esc, poi Esci.",
+                    &[&e.file],
+                )
+            };
+            put(r(40, row(5), 524, 32), Look::Note(note), None, true, "");
+        }
         CheatTab::Diplomacy => {
             let players = mission.kingdoms.len().clamp(1, 8);
             let (from, to) = relation_pair(state, mission);
@@ -783,6 +1080,27 @@ pub fn items(
     }
     out
 }
+/// The editor's brush row.
+fn brush(put: &mut Put, e: &EditorChoices, y: i32) {
+    put(
+        r(40, y, 90, 20),
+        Look::Label("Pennello".into()),
+        None,
+        true,
+        "Quante caselle tocca il pennello",
+    );
+    let name = BRUSHES[e.brush.min(BRUSHES.len() - 1)].1;
+    chooser(
+        put,
+        r(130, y, 150, 20),
+        fill("{} × {}", &[&name, &name]),
+        CheatControl::Brush(-1),
+        CheatControl::Brush(1),
+        true,
+        ["Pennello più piccolo", "Pennello più grande"],
+        "Quante caselle tocca il pennello",
+    );
+}
 /// A choice with its two arrows: the value between them shows its hint.
 #[allow(clippy::too_many_arguments)]
 fn chooser(
@@ -863,7 +1181,11 @@ pub(super) fn draw(
     text(
         &skin.font,
         b,
-        "TRUCCHI",
+        if v.state.editor.on {
+            t("EDITOR DI MAPPE")
+        } else {
+            "TRUCCHI"
+        },
         at(r(22, 24, 556, 18)),
         color::GOLD,
         true,
@@ -875,9 +1197,135 @@ pub(super) fn draw(
             .is_some_and(|x| x.action == action)
     };
     let pressed = |action: HudAction| hovered(action) && v.state.press == Some(action);
-    let art = &classic.windows["diplomacy_button"];
     let items = items(classic, &skin.locale, v.state, v.mission, v.library);
-    for item in &items {
+    draw_items(skin, classic, b, v, w, &items, buttons);
+    // The pages of units and buildings: the object under the pointer, its
+    // name and figures from the help; else how to place one.
+    let tab = shown_tab(v.state);
+    if matches!(tab, CheatTab::Units | CheatTab::Buildings) {
+        let shown = items
+            .iter()
+            .find_map(|item| match (item.look_class(), item.control) {
+                (Some((class, civ)), Some(control)) if hovered(HudAction::Cheat(control)) => {
+                    Some((class, civ))
+                }
+                _ => None,
+            });
+        match shown {
+            Some((class, civ)) => {
+                let (name, _, figures) = about(classic, v.library, class, civ);
+                text(
+                    &skin.font,
+                    b,
+                    &name,
+                    at(r(40, ABOUT_Y, 524, 16)),
+                    color::GOLD,
+                    false,
+                );
+                for (k, line) in skin.small.wrap(&figures, 524).iter().take(2).enumerate() {
+                    text(
+                        &skin.small,
+                        b,
+                        line,
+                        at(r(40, ABOUT_Y + 18 + k as i32 * 14, 524, 14)),
+                        color::WHITE,
+                        false,
+                    );
+                }
+            }
+            None => {
+                let what = if tab == CheatTab::Units {
+                    "un'unità"
+                } else {
+                    "un edificio, che arriva già costruito"
+                };
+                let words = if v.state.editor.on {
+                    fill(
+                        "Clicca {}, poi i punti della mappa dove metterlo. Tasto destro per finire.",
+                        &[&t(what)],
+                    )
+                } else {
+                    fill(
+                        "Clicca {}, poi il punto della mappa dove metterlo. Tieni premuto Maiusc per metterne altri, tasto destro per finire.",
+                        &[&t(what)],
+                    )
+                };
+                for (k, line) in skin.small.wrap(&words, 524).iter().take(2).enumerate() {
+                    text(
+                        &skin.small,
+                        b,
+                        line,
+                        at(r(40, ABOUT_Y + 6 + k as i32 * 14, 524, 14)),
+                        color::CREAM,
+                        false,
+                    );
+                }
+            }
+        }
+    }
+    let mark = if v.state.editor.on {
+        v.state.editor.title.clone()
+    } else {
+        fill(
+            "Partita con trucchi: {}",
+            &[&t(if v.mission.cheater { "sì" } else { "no" })],
+        )
+    };
+    text(
+        &skin.small,
+        b,
+        &mark,
+        at(r(39, 324, 189, 14)),
+        color::DARK_GOLD,
+        true,
+    );
+    let button = &classic.windows["diplomacy_button"];
+    let close = at(r(366, 318, 189, 27));
+    blit(b, button, whole(button), close);
+    let down = pressed(HudAction::Close) as i32;
+    let tone = if hovered(HudAction::Close) {
+        color::GOLD
+    } else {
+        color::DARK_GOLD
+    };
+    text(
+        &skin.font,
+        b,
+        "CHIUDI",
+        Rect {
+            x: close.x + down,
+            y: close.y + down,
+            ..close
+        },
+        tone,
+        true,
+    );
+}
+/// The items of a window or bar whose top-left corner is `w`'s, drawn
+/// as the cheat panel draws its own.
+pub(super) fn draw_items(
+    skin: &MenuSkin,
+    classic: &HudSkin,
+    b: &mut Bitmap,
+    v: &HudView,
+    w: Rect,
+    items: &[Item],
+    buttons: &[HudButton],
+) {
+    let at = |rect: Rect| Rect {
+        x: w.x + rect.x,
+        y: w.y + rect.y,
+        ..rect
+    };
+    let hovered = |action: HudAction| {
+        v.state
+            .hover
+            .and_then(|i| buttons.get(i))
+            .is_some_and(|x| x.action == action)
+    };
+    let pressed = |action: HudAction| hovered(action) && v.state.press == Some(action);
+    let art = &classic.windows["diplomacy_button"];
+    for item in items {
         let rect = at(item.rect);
         let action = item.control.map(HudAction::Cheat);
         let lit = item.enabled && action.is_some_and(hovered);
@@ -996,6 +1444,115 @@ pub(super) fn draw(
                 let shown = fit(&skin.small, words, rect.w);
                 text(&skin.small, b, &shown, middle(14), tone, true);
             }
+            Look::Swatch(slot, chosen) => {
+                let c = slot.map_or([150, 150, 150], |k| classic.player_colors[k]);
+                super::fill(b, rect, [c[0], c[1], c[2], 255]);
+                frame(
+                    b,
+                    rect,
+                    if *chosen {
+                        [0xff, 0xff, 0xff, 255]
+                    } else if lit {
+                        [0xe2, 0xa3, 0x19, 255]
+                    } else {
+                        [0, 0, 0, 255]
+                    },
+                );
+                if *chosen {
+                    frame(
+                        b,
+                        Rect {
+                            x: rect.x - 2,
+                            y: rect.y - 2,
+                            w: rect.w + 4,
+                            h: rect.h + 4,
+                        },
+                        [0xe2, 0xa3, 0x19, 255],
+                    );
+                }
+            }
+            Look::Row(words, chosen) => {
+                if *chosen {
+                    super::fill(b, rect, [0x5a, 0x44, 0x18, 255]);
+                } else if lit {
+                    super::fill(b, rect, [0x30, 0x28, 0x18, 255]);
+                }
+                let tone = if *chosen { color::WHITE } else { words_tone };
+                let shown = fit(&skin.small, words, rect.w - 6);
+                text(
+                    &skin.small,
+                    b,
+                    &shown,
+                    Rect {
+                        x: rect.x + 4,
+                        y: rect.y + (rect.h - 14) / 2,
+                        w: rect.w - 6,
+                        h: 14,
+                    },
+                    tone,
+                    false,
+                );
+            }
+            Look::Field(words, focused, long) => {
+                super::fill(b, rect, [8, 8, 8, 255]);
+                frame(
+                    b,
+                    rect,
+                    if *focused {
+                        [0xe2, 0xa3, 0x19, 255]
+                    } else {
+                        [0x6a, 0x5a, 0x3a, 255]
+                    },
+                );
+                let caret = if *focused { "_" } else { "" };
+                let inner = Rect {
+                    x: rect.x + 4,
+                    y: rect.y + 2,
+                    w: rect.w - 8,
+                    h: rect.h - 4,
+                };
+                if *long {
+                    let all = format!("{words}{caret}");
+                    let lines = skin.small.wrap(&all, inner.w.max(1) as usize);
+                    let fits = (inner.h / 14).max(1) as usize;
+                    let from = lines.len().saturating_sub(fits);
+                    for (k, line) in lines.iter().skip(from).enumerate() {
+                        text(
+                            &skin.small,
+                            b,
+                            line,
+                            Rect {
+                                y: inner.y + k as i32 * 14,
+                                h: 14,
+                                ..inner
+                            },
+                            color::WHITE,
+                            false,
+                        );
+                    }
+                } else {
+                    // The end of the line shows, where the keys write.
+                    let mut shown: Vec<char> = format!("{words}{caret}").chars().collect();
+                    while shown.len() > 1
+                        && skin.small.measure(&shown.iter().collect::<String>()) as i32 > inner.w
+                    {
+                        shown.remove(0);
+                    }
+                    let line: String = shown.into_iter().collect();
+                    text(
+                        &skin.small,
+                        b,
+                        &line,
+                        Rect {
+                            y: inner.y + (inner.h - 14) / 2,
+                            h: 14,
+                            ..inner
+                        },
+                        color::WHITE,
+                        false,
+                    );
+                }
+            }
             Look::Note(words) => {
                 for (k, line) in skin
                     .small
@@ -1022,96 +1579,8 @@ pub(super) fn draw(
             }
         }
     }
-    // The pages of units and buildings: the object under the pointer, its
-    // name and figures from the help; else how to place one.
-    if matches!(v.state.cheat.tab, CheatTab::Units | CheatTab::Buildings) {
-        let shown = items
-            .iter()
-            .find_map(|item| match (item.look_class(), item.control) {
-                (Some((class, civ)), Some(control)) if hovered(HudAction::Cheat(control)) => {
-                    Some((class, civ))
-                }
-                _ => None,
-            });
-        match shown {
-            Some((class, civ)) => {
-                let (name, _, figures) = about(classic, v.library, class, civ);
-                text(
-                    &skin.font,
-                    b,
-                    &name,
-                    at(r(40, ABOUT_Y, 524, 16)),
-                    color::GOLD,
-                    false,
-                );
-                for (k, line) in skin.small.wrap(&figures, 524).iter().take(2).enumerate() {
-                    text(
-                        &skin.small,
-                        b,
-                        line,
-                        at(r(40, ABOUT_Y + 18 + k as i32 * 14, 524, 14)),
-                        color::WHITE,
-                        false,
-                    );
-                }
-            }
-            None => {
-                let what = if v.state.cheat.tab == CheatTab::Units {
-                    "un'unità"
-                } else {
-                    "un edificio, che arriva già costruito"
-                };
-                let words = fill(
-                    "Clicca {}, poi il punto della mappa dove metterlo. Tieni premuto Maiusc per metterne altri, tasto destro per finire.",
-                    &[&t(what)],
-                );
-                for (k, line) in skin.small.wrap(&words, 524).iter().take(2).enumerate() {
-                    text(
-                        &skin.small,
-                        b,
-                        line,
-                        at(r(40, ABOUT_Y + 6 + k as i32 * 14, 524, 14)),
-                        color::CREAM,
-                        false,
-                    );
-                }
-            }
-        }
-    }
-    let mark = fill(
-        "Partita con trucchi: {}",
-        &[&t(if v.mission.cheater { "sì" } else { "no" })],
-    );
-    text(
-        &skin.small,
-        b,
-        &mark,
-        at(r(39, 324, 189, 14)),
-        color::DARK_GOLD,
-        true,
-    );
-    let button = &classic.windows["diplomacy_button"];
-    let close = at(r(366, 318, 189, 27));
-    blit(b, button, whole(button), close);
-    let down = pressed(HudAction::Close) as i32;
-    let tone = if hovered(HudAction::Close) {
-        color::GOLD
-    } else {
-        color::DARK_GOLD
-    };
-    text(
-        &skin.font,
-        b,
-        "CHIUDI",
-        Rect {
-            x: close.x + down,
-            y: close.y + down,
-            ..close
-        },
-        tone,
-        true,
-    );
 }
+
 impl Item {
     /// The class and civilization of an icon.
     fn look_class(&self) -> Option<(usize, u8)> {

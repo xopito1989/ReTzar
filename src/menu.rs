@@ -491,6 +491,11 @@ pub enum Action {
     /// «CONTINUA»: the map the script chose.
     NextMap,
     Exit,
+    /// The map editor: a new map made on the random map screen (true), or
+    /// one of the list of maps (false).
+    Editor(bool),
+    /// Open the selected map of the list in the editor.
+    EditMap,
     /// Controls of the original that this version shows but does not use.
     Inert,
     /// Start writing the player's name.
@@ -1013,6 +1018,9 @@ pub struct ChooseAi {
 
 pub struct Menu {
     pub screen: Screen,
+    /// The map screens open for the map editor: the chosen map, or the
+    /// random one made, opens in the editor.
+    pub editing: bool,
     /// The tab of the settings, kept while the game runs.
     pub tab: SettingsTab,
     pub catalog: ScenarioCatalog,
@@ -1102,7 +1110,7 @@ pub struct Menu {
     return_load: Screen,
     pub root: PathBuf,
     /// The installation.
-    source: PathBuf,
+    pub source: PathBuf,
     /// The ids of the campaign missions reached ([`PROGRESS_FILE`], and
     /// those of the saved games).
     reached: std::collections::BTreeSet<String>,
@@ -1308,6 +1316,7 @@ impl Menu {
             return_options: Screen::Main,
             tab: SettingsTab::default(),
             return_load: Screen::Single,
+            editing: false,
             root: root.to_path_buf(),
             source: source.to_path_buf(),
             reached: Default::default(),
@@ -1808,8 +1817,32 @@ impl Menu {
                 Effect::None
             }
             Action::Open(s) => {
+                if self.screen == Screen::Single {
+                    self.editing = false;
+                }
                 self.open(s);
                 Effect::None
+            }
+            Action::Editor(new) => {
+                self.editing = true;
+                self.open(if new {
+                    Screen::Random
+                } else {
+                    Screen::Missions
+                });
+                Effect::None
+            }
+            Action::EditMap => {
+                let selection = Selection::Scenario {
+                    campaign: None,
+                    mission: self.custom,
+                };
+                if self.scenario(&selection).is_none() {
+                    return Err("Nessuna missione selezionata".into());
+                }
+                self.setup = None;
+                self.selection = Some(selection.clone());
+                Effect::Load(selection)
             }
             Action::Net(a) => {
                 self.net_action(a);
@@ -2776,6 +2809,14 @@ impl Menu {
                         Style::Button("S_SINGLEPLAYER/BTN"),
                     );
                 }
+                // The map editor (an addition of this version), between
+                // the original's last two buttons.
+                c.add(
+                    r(299, 473, 235, 25),
+                    crate::lang::t("EDITOR DI MAPPE").into(),
+                    Action::Editor(false),
+                    Style::Button("S_SINGLEPLAYER/BTN"),
+                );
             }
             Screen::Campaign => {
                 for (i, campaign) in self.catalog.campaigns.iter().enumerate().take(15) {
@@ -2823,27 +2864,44 @@ impl Menu {
             }
             Screen::Missions => {
                 let first = self.scroll.max(0) as usize;
+                // For the editor, a new map comes first in the list.
+                let top = usize::from(self.editing);
+                if self.editing {
+                    c.add(
+                        r(79, 41, 251, ROW),
+                        crate::lang::t("+ Nuova mappa…").into(),
+                        Action::Editor(true),
+                        Style::Item,
+                    )
+                    .checked = Some(false);
+                }
                 for (i, m) in self
                     .catalog
                     .missions
                     .iter()
                     .enumerate()
                     .skip(first)
-                    .take(15)
+                    .take(15 - top)
                 {
                     c.add(
-                        r(79, 41 + (i - first) as i32 * ROW, 251, ROW),
+                        r(79, 41 + (i - first + top) as i32 * ROW, 251, ROW),
                         format!("({} - {})  {}", m.players[0], m.players[1], m.title),
                         Action::Custom(i),
                         Style::Map(m.map_type),
                     )
                     .checked = Some(i == self.custom);
                 }
-                // As in the original, PLAY opens the setup of the mission.
+                // As in the original, PLAY opens the setup of the mission;
+                // for the editor, the map itself.
+                let (words, action) = if self.editing {
+                    (crate::lang::t("MODIFICA").into(), Action::EditMap)
+                } else {
+                    (locale.label("sp_choosemap", "play"), Action::Setup)
+                };
                 c.add(
                     r(77, 544, 235, 25),
-                    locale.label("sp_choosemap", "play"),
-                    Action::Setup,
+                    words,
+                    action,
                     Style::Button("S_SINGLECHOOSEMAP/BTN"),
                 )
                 .enabled = !self.catalog.missions.is_empty();
@@ -3107,7 +3165,11 @@ impl Menu {
                 }
                 c.add(
                     r(556, 499, 210, 27),
-                    locale.label(s, "play"),
+                    if self.editing {
+                        crate::lang::t("MODIFICA").into()
+                    } else {
+                        locale.label(s, "play")
+                    },
                     Action::Generate,
                     Style::Button("S_SINGLERND/BTN"),
                 );

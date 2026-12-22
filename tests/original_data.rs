@@ -247,7 +247,7 @@ fn original_menu_fonts_campaigns_and_terrain_are_readable() {
                         map_text: 0,
                     },
                 );
-                let r = retzar::hud::map_rect(width, 600, left);
+                let r = retzar::hud::map_rect(width, 600, left, retzar::hud::MapFrame::Panels);
                 let layout = retzar::hud::Layout {
                     width,
                     height: 600,

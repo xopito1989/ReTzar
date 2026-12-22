@@ -1220,3 +1220,669 @@ fr: Adresse introuvable
 
 it: Ti manca la mappa «{}»: mettila nella cartella Maps accanto a ReTzar
 fr: Il vous manque la carte «{}» : mettez-la dans le dossier Maps à côté de ReTzar
+
+it: + Nuova mappa…
+fr: + Nouvelle carte…
+
+it: Alberi, oro, pietra e animali
+fr: Arbres, or, pierre et animaux
+
+it: Cambia nome
+fr: Renommer
+
+it: Cancella oggetti
+fr: Effacer des objets
+
+it: Caselle per lato
+fr: Cases par côté
+
+it: Clicca un terreno, poi dipingilo sulla mappa tenendo premuto il tasto sinistro. Tasto destro per finire.
+fr: Cliquez un terrain, puis peignez-le sur la carte en maintenant le bouton gauche. Bouton droit pour finir.
+
+it: Clicca {}, poi i punti della mappa dove metterlo. Tasto destro per finire.
+fr: Cliquez {}, puis les endroits de la carte où le placer. Bouton droit pour finir.
+
+it: Copre tutta la mappa di un solo terreno e toglie alberi e oggetti
+fr: Couvre toute la carte d'un seul terrain et enlève arbres et objets
+
+it: Dimensione
+fr: Taille
+
+it: Dipingi il terreno della mappa: acqua, prato, deserto, rocce…
+fr: Peignez le terrain de la carte : eau, herbe, désert, rochers…
+
+it: Dipingi «{}» sulla mappa
+fr: Peindre «{}» sur la carte
+
+it: EDITOR DI MAPPE
+fr: ÉDITEUR DE CARTES
+
+it: Editor\nApre la finestra dell'editor di mappe (F7)
+fr: Éditeur\nOuvre la fenêtre de l'éditeur de cartes (F7)
+
+it: Fatto
+fr: Terminé
+
+it: I regni che giocano su questa mappa
+fr: Les royaumes qui jouent sur cette carte
+
+it: Il nome della mappa
+fr: Le nom de la carte
+
+it: Il nome della mappa e il salvataggio
+fr: Le nom de la carte et l'enregistrement
+
+it: Il nome della mappa nell'elenco delle mappe
+fr: Le nom de la carte dans la liste des cartes
+
+it: Il regno a cui vanno gli animali da allevare
+fr: Le royaume à qui vont les animaux d'élevage
+
+it: La mappa non è ancora salvata. Per uscire dall'editor: Esc, poi Esci.
+fr: La carte n'est pas encore enregistrée. Pour quitter l'éditeur : Échap, puis Quitter.
+
+it: MODIFICA
+fr: MODIFIER
+
+it: Metti un edificio già costruito di qualunque regno nel punto della mappa che scegli
+fr: Placez un bâtiment déjà construit de n'importe quel royaume à l'endroit de la carte choisi
+
+it: Metti un'unità di qualunque regno nel punto della mappa che scegli
+fr: Placez une unité de n'importe quel royaume à l'endroit de la carte choisi
+
+it: Natura
+fr: Nature
+
+it: Nome
+fr: Nom
+
+it: Pennello
+fr: Pinceau
+
+it: Pennello più grande
+fr: Pinceau plus grand
+
+it: Pennello più piccolo
+fr: Pinceau plus petit
+
+it: Pianta alberi
+fr: Planter des arbres
+
+it: Pianta alberi dove passi col tasto sinistro
+fr: Plante des arbres là où vous passez avec le bouton gauche
+
+it: Quante caselle tocca il pennello
+fr: Combien de cases le pinceau touche
+
+it: Regni
+fr: Royaumes
+
+it: Salva la mappa
+fr: Enregistrer la carte
+
+it: Salva la mappa nella cartella Maps: apparirà fra le mappe personalizzate e nelle partite in rete
+fr: Enregistre la carte dans le dossier Maps : elle apparaîtra parmi les cartes personnalisées et dans les parties en réseau
+
+it: Salvata in {}. Per uscire dall'editor: Esc, poi Esci.
+fr: Enregistrée dans {}. Pour quitter l'éditeur : Échap, puis Quitter.
+
+it: Scrivi il nome della mappa; Invio per finire
+fr: Tapez le nom de la carte ; Entrée pour finir
+
+it: Svuota la mappa
+fr: Vider la carte
+
+it: Terreno
+fr: Terrain
+
+it: Togli alberi
+fr: Enlever des arbres
+
+it: Toglie dalla mappa gli oggetti che clicchi: unità, edifici, oro, pietra… (anche il tasto Canc toglie quelli selezionati)
+fr: Enlève de la carte les objets que vous cliquez : unités, bâtiments, or, pierre… (la touche Suppr enlève aussi ceux sélectionnés)
+
+it: Toglie gli alberi dove passi col tasto sinistro
+fr: Enlève les arbres là où vous passez avec le bouton gauche
+
+it: {}: clicca, poi il punto della mappa dove metterlo
+fr: {} : cliquez, puis l'endroit de la carte où le placer
+
+it: Nuova mappa
+fr: Nouvelle carte
+
+it: Tasto destro per finire.
+fr: Bouton droit pour finir.
+
+it: Dipingi «{}» tenendo premuto il tasto sinistro.
+fr: Peignez «{}» en maintenant le bouton gauche.
+
+it: Pianta alberi tenendo premuto il tasto sinistro.
+fr: Plantez des arbres en maintenant le bouton gauche.
+
+it: Togli alberi tenendo premuto il tasto sinistro.
+fr: Enlevez des arbres en maintenant le bouton gauche.
+
+it: Clicca gli oggetti da togliere dalla mappa.
+fr: Cliquez les objets à enlever de la carte.
+
+it: Clicca i punti della mappa dove metterlo.
+fr: Cliquez les endroits de la carte où le placer.
+
+it: Qui non c'è posto.
+fr: Il n'y a pas de place ici.
+
+it: Mappa salvata: {}
+fr: Carte enregistrée : {}
+
+it: Nessuna scheda video Metal trovata. ReTzar richiede una scheda video compatibile con Metal su macOS.
+fr: Aucune carte graphique Metal trouvée. ReTzar nécessite une carte graphique compatible Metal sous macOS.
+
+it: Benvenuto in ReTzar! Scegli la cartella della tua copia di Tzar (GOG, Steam o CD). ReTzar leggerà i suoi file e ricorderà la cartella per i prossimi avvii.
+fr: Bienvenue dans ReTzar ! Choisissez le dossier de votre copie de Tzar (GOG, Steam ou CD). ReTzar lira ses fichiers et retiendra le dossier pour les prochains lancements.
+
+it: Terreni da dipingere e alberi
+fr: Terrains à peindre et arbres
+
+it: Edifici già costruiti del regno scelto
+fr: Bâtiments déjà construits du royaume choisi
+
+it: Unità del regno scelto
+fr: Unités du royaume choisi
+
+it: Oro, pietra, animali e pesci
+fr: Or, pierre, animaux et poissons
+
+it: Seleziona
+fr: Sélection
+
+it: Seleziona gli oggetti della mappa. Maiusc e trascina un oggetto per copiarlo; R lo gira
+fr: Sélectionne les objets de la carte. Maj et glisser un objet pour le copier ; R le tourne
+
+it: Cancella
+fr: Effacer
+
+it: Regno: {}
+fr: Royaume : {}
+
+it: Il regno a cui va quello che metti sulla mappa
+fr: Le royaume qui reçoit ce que vous placez sur la carte
+
+it: Regole
+fr: Règles
+
+it: Regole, eventi e azioni della mappa
+fr: Règles, événements et actions de la carte
+
+it: Posizione ({}, {})
+fr: Position ({}, {})
+
+it: Zona: da ({}, {}) a ({}, {})
+fr: Zone : de ({}, {}) à ({}, {})
+
+it: Trascina sulla mappa la zona col tasto sinistro (destro: annulla)
+fr: Tracez la zone sur la carte avec le bouton gauche (droit : annuler)
+
+it: Eventi
+fr: Événements
+
+it: Gli eventi: ciò che accade nella partita
+fr: Les événements : ce qui se passe dans la partie
+
+it: Azioni
+fr: Actions
+
+it: Le azioni che le regole eseguono
+fr: Les actions que les règles exécutent
+
+it: Nuovo
+fr: Nouveau
+
+it: Una nuova azione
+fr: Une nouvelle action
+
+it: Un nuovo evento
+fr: Un nouvel événement
+
+it: Cancella quello scelto, anche dalle regole che lo usano
+fr: Efface l'élément choisi, aussi des règles qui l'utilisent
+
+it: Il nome dell'azione: lettere, numeri, spazi, _ e '
+fr: Le nom de l'action : lettres, chiffres, espaces, _ et '
+
+it: Il nome dell'evento, che le condizioni usano: lettere, numeri e _
+fr: Le nom de l'événement, utilisé par les conditions : lettres, chiffres et _
+
+it: Tipo
+fr: Type
+
+it: Il tipo precedente
+fr: Type précédent
+
+it: Il tipo: cambiandolo, i campi tornano ai valori di partenza
+fr: Le type : le changer remet les champs à leurs valeurs de départ
+
+it: Il tipo seguente
+fr: Type suivant
+
+it: Nuova
+fr: Nouvelle
+
+it: Una nuova regola
+fr: Une nouvelle règle
+
+it: Cancella la regola scelta
+fr: Efface la règle choisie
+
+it: Il nome della regola
+fr: Le nom de la règle
+
+it: Condizione
+fr: Condition
+
+it: Quando è vera (diversa da 0) la regola esegue le sue azioni. Esempio: Evento1 && $oro > 100
+fr: Quand elle est vraie (différente de 0), la règle exécute ses actions. Exemple : Evento1 && $oro > 100
+
+it: + Evento
+fr: + Événement
+
+it: Aggiunge alla condizione il nome dell'evento scelto sopra
+fr: Ajoute à la condition le nom de l'événement choisi plus haut
+
+it: Azioni della regola
+fr: Actions de la règle
+
+it: Aggiungi
+fr: Ajouter
+
+it: Aggiunge alla regola l'azione scelta sopra
+fr: Ajoute à la règle l'action choisie plus haut
+
+it: Toglie dalla regola l'azione scelta (l'azione resta)
+fr: Retire de la règle l'action choisie (l'action reste)
+
+it: Su
+fr: Monter
+
+it: Esegue prima l'azione scelta
+fr: Exécute plus tôt l'action choisie
+
+it: Giù
+fr: Descendre
+
+it: Esegue dopo l'azione scelta
+fr: Exécute plus tard l'action choisie
+
+it: Clicca e scrivi; Invio per finire
+fr: Cliquez et écrivez ; Entrée pour terminer
+
+it: La classe precedente
+fr: Classe précédente
+
+it: La classe seguente
+fr: Classe suivante
+
+it: Dalla mappa
+fr: De la carte
+
+it: La classe dell'oggetto selezionato sulla mappa (chiudi questa finestra e selezionalo prima)
+fr: La classe de l'objet sélectionné sur la carte (fermez cette fenêtre et sélectionnez-le d'abord)
+
+it: Questi oggetti
+fr: Ces objets
+
+it: Oggetti scelti sulla mappa
+fr: Objets choisis sur la carte
+
+it: Per tipo
+fr: Par type
+
+it: Gli oggetti di una classe e di certi regni
+fr: Les objets d'une classe et de certains royaumes
+
+it: Almeno quanti
+fr: Au moins combien
+
+it: Al massimo quanti
+fr: Au plus combien
+
+it: Quanti: un numero o un'espressione
+fr: Combien : un nombre ou une expression
+
+it: {} oggetti
+fr: {} objets
+
+it: Aggiungi selezionati
+fr: Ajouter la sélection
+
+it: Aggiunge gli oggetti selezionati sulla mappa (chiudi questa finestra e selezionali prima)
+fr: Ajoute les objets sélectionnés sur la carte (fermez cette fenêtre et sélectionnez-les d'abord)
+
+it: Svuota
+fr: Vider
+
+it: Toglie tutti gli oggetti dalla lista
+fr: Retire tous les objets de la liste
+
+it: Tutti (non basta uno)
+fr: Tous (un seul ne suffit pas)
+
+it: Vale quando tutti gli oggetti lo fanno, non uno qualunque
+fr: Vrai quand tous les objets le font, pas un seul
+
+it: Rettangolo
+fr: Rectangle
+
+it: Un rettangolo di caselle
+fr: Un rectangle de cases
+
+it: Intorno a un oggetto
+fr: Autour d'un objet
+
+it: Le caselle intorno a un oggetto, dove sarà in quel momento
+fr: Les cases autour d'un objet, là où il sera à ce moment
+
+it: Oggetto {}
+fr: Objet {}
+
+it: L'oggetto selezionato sulla mappa (chiudi questa finestra e selezionalo prima)
+fr: L'objet sélectionné sur la carte (fermez cette fenêtre et sélectionnez-le d'abord)
+
+it: Il raggio in caselle intorno all'oggetto
+fr: Le rayon en cases autour de l'objet
+
+it: Segna sulla mappa
+fr: Marquer sur la carte
+
+it: La finestra si chiude: trascina sulla mappa il rettangolo col tasto sinistro
+fr: La fenêtre se ferme : tracez le rectangle sur la carte avec le bouton gauche
+
+it: Un oggetto
+fr: Un objet
+
+it: REGOLE
+fr: RÈGLES
+
+it: L'oggetto esiste
+fr: L'objet existe
+
+it: Oggetto distrutto
+fr: Objet détruit
+
+it: Oggetto entrato
+fr: Objet entré
+
+it: Oggetto uscito
+fr: Objet sorti
+
+it: Oggetto nella zona
+fr: Objet dans la zone
+
+it: Il giocatore è stato sconfitto
+fr: Le joueur a été vaincu
+
+it: Il giocatore ha vinto
+fr: Le joueur a gagné
+
+it: Espressione dell'oggetto
+fr: Expression de l'objet
+
+it: Aggiungi missione
+fr: Ajouter une mission
+
+it: Togli missione
+fr: Retirer une mission
+
+it: Cambia diplomazia
+fr: Changer la diplomatie
+
+it: Cambia padrone dell'oggetto
+fr: Changer le propriétaire de l'objet
+
+it: Imposta proprietà dell'oggetto
+fr: Définir une propriété de l'objet
+
+it: Espressione
+fr: Expression
+
+it: Avvia tempo
+fr: Lancer le chrono
+
+it: Ferma tempo
+fr: Arrêter le chrono
+
+it: Il giocatore è sconfitto
+fr: Le joueur est vaincu
+
+it: Il giocatore vince
+fr: Le joueur gagne
+
+it: Mantieni la regola
+fr: Garder la règle
+
+it: Carica mappa
+fr: Charger une carte
+
+it: Blocca la visuale
+fr: Bloquer la vue
+
+it: Invia messaggio
+fr: Envoyer un message
+
+it: Mostra la storia
+fr: Afficher l'histoire
+
+it: Mostra messaggio
+fr: Afficher un message
+
+it: Genera oggetto
+fr: Créer un objet
+
+it: Sblocca la visuale
+fr: Débloquer la vue
+
+it: Ordine all'oggetto
+fr: Ordre à l'objet
+
+it: Sposta la visuale
+fr: Déplacer la vue
+
+it: Avvia conversazione
+fr: Lancer une conversation
+
+it: Distruggi oggetto
+fr: Détruire l'objet
+
+it: Esplora zona
+fr: Explorer la zone
+
+it: Fai apparire l'oggetto
+fr: Faire apparaître l'objet
+
+it: Cambia stato del giocatore
+fr: Changer l'état du joueur
+
+it: Blocca o sblocca unità
+fr: Bloquer ou débloquer des unités
+
+it: Cancella oggetto
+fr: Supprimer l'objet
+
+it: Attesa
+fr: Attente
+
+it: Predefinito
+fr: Par défaut
+
+it: Muovi
+fr: Déplacer
+
+it: Attacca
+fr: Attaquer
+
+it: Cattura
+fr: Capturer
+
+it: Scarica
+fr: Décharger
+
+it: Raccogli
+fr: Récolter
+
+it: Pattuglia
+fr: Patrouiller
+
+it: Avanza
+fr: Avancer
+
+it: Fai la guardia
+fr: Garder
+
+it: Qualunque oggetto
+fr: N'importe quel objet
+
+it: Qualunque unità
+fr: N'importe quelle unité
+
+it: Qualunque unità militare
+fr: N'importe quelle unité militaire
+
+it: Qualunque edificio
+fr: N'importe quel bâtiment
+
+it: Qualunque oggetto importante
+fr: N'importe quel objet important
+
+it: Contenitore
+fr: Conteneur
+
+it: Zona
+fr: Zone
+
+it: Testo
+fr: Texte
+
+it: Immagine
+fr: Image
+
+it: Azione della missione
+fr: Action de la mission
+
+it: Verso il regno
+fr: Envers le royaume
+
+it: Rapporto
+fr: Relation
+
+it: Nuovo padrone
+fr: Nouveau propriétaire
+
+it: Valore iniziale
+fr: Valeur de départ
+
+it: Conto alla rovescia
+fr: Compte à rebours
+
+it: Azione del tempo
+fr: Action du chrono
+
+it: Durata (ms)
+fr: Durée (ms)
+
+it: Suono
+fr: Son
+
+it: Chiudi alla fine
+fr: Fermer à la fin
+
+it: Titolo
+fr: Titre
+
+it: Classe
+fr: Classe
+
+it: Quantità
+fr: Quantité
+
+it: Civiltà
+fr: Civilisation
+
+it: Ordine
+fr: Ordre
+
+it: Da
+fr: De
+
+it: Non può vincere
+fr: Ne peut pas gagner
+
+it: Non può perdere
+fr: Ne peut pas perdre
+
+it: Sblocca
+fr: Débloquer
+
+it: Millisecondi
+fr: Millisecondes
+
+it: Azione
+fr: Action
+
+it: Evento
+fr: Evenement
+
+it: Regola
+fr: Regle
+
+it: Clicca e scrivi un numero; Invio per finire
+fr: Cliquez et tapez un nombre ; Entrée pour terminer
+
+it: Nascosto finché una regola non lo fa apparire
+fr: Caché jusqu'à ce qu'une règle le fasse apparaître
+
+it: Nella partita l'oggetto non c'è finché l'azione «Fai apparire l'oggetto» non lo mostra
+fr: Dans la partie l'objet n'est pas là tant que l'action « Faire apparaître l'objet » ne le montre pas
+
+it: PROPRIETÀ DELL'OGGETTO
+fr: PROPRIÉTÉS DE L'OBJET
+
+it: Sottotitolo
+fr: Sous-titre
+
+it: Salute
+fr: Santé
+
+it: Salute massima
+fr: Santé maximale
+
+it: Attacco
+fr: Attaque
+
+it: Difesa
+fr: Défense
+
+it: Livello
+fr: Niveau
+
+it: Mana
+fr: Mana
+
+it: Mana massimo
+fr: Mana maximal
+
+it: Nuova azione
+fr: Nouvelle action
+
+it: Tipo dell'azione
+fr: Type de l'action
+
+it: Nuovo evento
+fr: Nouvel événement
+
+it: Tipo dell'evento
+fr: Type de l'événement
+
+it: OK
+fr: OK
+
+it: Il tipo: cliccalo per sceglierlo dalla lista; cambiandolo, i campi tornano ai valori di partenza
+fr: Le type : cliquez pour le choisir dans la liste ; le changer remet les champs à leurs valeurs de départ

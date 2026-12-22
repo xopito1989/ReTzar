@@ -324,6 +324,8 @@ pub struct Scene {
     pub sprite_animations: Vec<VisualAnimation>,
     pub flights: Vec<FlyingSprite>,
     pub portraits: HashMap<String, Bitmap>,
+    /// The terrain's part of the textures, meshes and entities above.
+    pub ground: Ground,
 }
 impl Scene {
     /// The open game in another language: the names of units, buildings,
@@ -354,11 +356,25 @@ pub struct Loaded {
 }
 
 /// Upload a prepared mission. Infallible: every check happened in `prepare`.
-pub fn install(world: &mut World, p: PreparedScene) -> Scene {
+/// The terrain's textures and meshes on screen, apart from the objects:
+/// the map editor draws them again after painting.
+#[derive(Default)]
+pub struct Ground {
+    pub entities: Vec<Entity>,
+    pub meshes: Vec<Handle<Mesh>>,
+    pub materials: Vec<Handle<ColorMaterial>>,
+    pub images: Vec<Handle<Image>>,
+}
+/// Upload the terrain's pages and meshes.
+pub fn install_ground(
+    world: &mut World,
+    sheets: Vec<Sheet>,
+    batches: Vec<scene::Batch>,
+) -> (Ground, Vec<TerrainFrames>, Vec<WaterMesh>) {
     let mut textures = Vec::new();
     let mut materials = Vec::new();
     let mut terrain_frames = Vec::new();
-    for sheet in p.sheets {
+    for sheet in sheets {
         // The HD pack's pages, when it has the page and every frame.
         let hd = sheet
             .hd
@@ -392,7 +408,7 @@ pub fn install(world: &mut World, p: PreparedScene) -> Scene {
     let mut entities = Vec::new();
     let mut meshes = Vec::new();
     let mut water_meshes = Vec::new();
-    for b in p.batches {
+    for b in batches {
         let normals = vec![[0., 0., 1.]; b.positions.len()];
         // Only coast meshes change on the CPU (UV frames); the rest live on the GPU.
         let usage = if b.animations.is_empty() {
@@ -424,6 +440,75 @@ pub fn install(world: &mut World, p: PreparedScene) -> Scene {
         );
         meshes.push(h);
     }
+    (
+        Ground {
+            entities,
+            meshes,
+            materials,
+            images: textures,
+        },
+        terrain_frames,
+        water_meshes,
+    )
+}
+
+/// Draw the terrain again from `grid`, as the map editor changed it.
+pub fn redraw_ground(world: &mut World, scene: &mut Scene, terrain: &mut Terrain) -> Result<()> {
+    terrain.prepare(&scene.grid)?;
+    let batches = scene::batches(&scene.grid, terrain)?;
+    let sheets = terrain
+        .sheets
+        .iter()
+        .map(|s| Sheet {
+            name: s.name.clone(),
+            image: s.image.clone(),
+            columns: s.columns,
+            rows: s.rows,
+            frames: s.frames.clone(),
+            hd: s.hd.clone(),
+            hd_frames: s.hd_frames.clone(),
+        })
+        .collect();
+    let old = std::mem::take(&mut scene.ground);
+    for e in &old.entities {
+        world.despawn(*e);
+    }
+    scene.entities.retain(|e| !old.entities.contains(e));
+    let ids = |v: &[Handle<Mesh>]| v.iter().map(|h| h.id()).collect::<Vec<_>>();
+    let meshes = ids(&old.meshes);
+    scene.meshes.retain(|h| !meshes.contains(&h.id()));
+    for h in &old.meshes {
+        world.resource_mut::<Assets<Mesh>>().remove(h.id());
+    }
+    let materials: Vec<_> = old.materials.iter().map(|h| h.id()).collect();
+    scene.materials.retain(|h| !materials.contains(&h.id()));
+    for h in &old.materials {
+        world.resource_mut::<Assets<ColorMaterial>>().remove(h.id());
+    }
+    let images: Vec<_> = old.images.iter().map(|h| h.id()).collect();
+    scene.images.retain(|h| !images.contains(&h.id()));
+    for h in &old.images {
+        world.resource_mut::<Assets<Image>>().remove(h.id());
+    }
+    let (ground, frames, water) = install_ground(world, sheets, batches);
+    scene.entities.extend(ground.entities.iter().copied());
+    scene.meshes.extend(ground.meshes.iter().cloned());
+    scene.materials.extend(ground.materials.iter().cloned());
+    scene.images.extend(ground.images.iter().cloned());
+    scene.ground = ground;
+    scene.terrain_frames = frames;
+    scene.water_meshes = water;
+    scene.water_tick = u64::MAX;
+    scene.cells = terrain.minimap(&scene.grid)?;
+    Ok(())
+}
+
+pub fn install(world: &mut World, p: PreparedScene) -> Scene {
+    let (ground, terrain_frames, water_meshes) = install_ground(world, p.sheets, p.batches);
+    let mut textures = ground.images.clone();
+    let mut entities = ground.entities.clone();
+    let meshes = ground.meshes.clone();
+    let materials = ground.materials.clone();
     let sizes: Vec<Vec2> = p
         .objects
         .images
@@ -635,6 +720,7 @@ pub fn install(world: &mut World, p: PreparedScene) -> Scene {
         sprite_animations,
         flights,
         portraits: p.portraits,
+        ground,
     };
     super::environment::install(world, &mut scene, p.environment);
     scene

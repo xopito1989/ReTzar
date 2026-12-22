@@ -312,6 +312,116 @@ impl Container {
         Ok(())
     }
 }
+/// Write a new HPFS container holding `files`, by path (`MAPS/mapa.header`):
+/// the folders of the paths become directories, as the original's maps
+/// keep them. The map editor saves its `.wmp` this way.
+pub fn write(files: &[(String, Vec<u8>)]) -> Result<Vec<u8>> {
+    #[derive(Default)]
+    struct Dir {
+        dirs: Vec<(String, Dir)>,
+        files: Vec<(String, usize)>,
+    }
+    let mut root = Dir::default();
+    for (i, (path, _)) in files.iter().enumerate() {
+        let parts: Vec<&str> = path.split('/').collect();
+        if parts
+            .iter()
+            .any(|p| p.is_empty() || p.contains(['\\', ':', '\0']) || p.len() > 255)
+        {
+            return Err(invalid(format!("invalid HPFS path: {path}")));
+        }
+        let mut dir = &mut root;
+        for part in &parts[..parts.len() - 1] {
+            let at = match dir.dirs.iter().position(|(n, _)| n == part) {
+                Some(at) => at,
+                None => {
+                    dir.dirs.push((part.to_string(), Dir::default()));
+                    dir.dirs.len() - 1
+                }
+            };
+            dir = &mut dir.dirs[at].1;
+        }
+        dir.files.push((parts[parts.len() - 1].to_string(), i));
+    }
+    let mut blocks: Vec<[u8; BLOCK]> = vec![[0; BLOCK]];
+    // A file's inode, then its data and indirect pages; returns the inode.
+    fn store(blocks: &mut Vec<[u8; BLOCK]>, data: &[u8]) -> Result<usize> {
+        let inode = blocks.len();
+        blocks.push([0; BLOCK]);
+        let count = data.len().div_ceil(BLOCK);
+        let mut pointers = Vec::with_capacity(count);
+        for chunk in data.chunks(BLOCK) {
+            let mut b = [0; BLOCK];
+            b[..chunk.len()].copy_from_slice(chunk);
+            pointers.push(blocks.len() as u32);
+            blocks.push(b);
+        }
+        let mut depth = 0u32;
+        while pointers.len() > 126 {
+            depth += 1;
+            if depth > 3 {
+                return Err(invalid("HPFS file too large"));
+            }
+            pointers = pointers
+                .chunks(128)
+                .map(|page| {
+                    let mut b = [0; BLOCK];
+                    for (i, p) in page.iter().enumerate() {
+                        b[i * 4..i * 4 + 4].copy_from_slice(&p.to_le_bytes());
+                    }
+                    blocks.push(b);
+                    (blocks.len() - 1) as u32
+                })
+                .collect();
+        }
+        let node = &mut blocks[inode];
+        node[..4].copy_from_slice(&(data.len() as u32).to_le_bytes());
+        node[4..8].copy_from_slice(&depth.to_le_bytes());
+        for (i, p) in pointers.iter().enumerate() {
+            node[8 + i * 4..12 + i * 4].copy_from_slice(&p.to_le_bytes());
+        }
+        Ok(inode)
+    }
+    fn directory(
+        blocks: &mut Vec<[u8; BLOCK]>,
+        dir: &Dir,
+        files: &[(String, Vec<u8>)],
+        inode: usize,
+    ) -> Result<()> {
+        let mut listing = Vec::new();
+        let entry = |listing: &mut Vec<u8>, child: usize, kind: u16, name: &str| {
+            listing.extend_from_slice(&(child as u32).to_le_bytes());
+            listing.extend_from_slice(&kind.to_le_bytes());
+            listing.extend_from_slice(&(name.len() as u16).to_le_bytes());
+            listing.extend_from_slice(name.as_bytes());
+        };
+        for (name, sub) in &dir.dirs {
+            let child = blocks.len();
+            blocks.push([0; BLOCK]);
+            directory(blocks, sub, files, child)?;
+            entry(&mut listing, child, 1, name);
+        }
+        for (name, i) in &dir.files {
+            let child = store(blocks, &files[*i].1)?;
+            entry(&mut listing, child, 0, name);
+        }
+        // The listing is stored as a file whose inode is the directory's.
+        let stored = store(blocks, &listing)?;
+        blocks[inode] = blocks[stored];
+        Ok(())
+    }
+    blocks.push([0; BLOCK]);
+    directory(&mut blocks, &root, files, 1)?;
+    let mut out = Vec::with_capacity(blocks.len() * BLOCK);
+    for b in &blocks {
+        out.extend_from_slice(b);
+    }
+    out[..4].copy_from_slice(b"HPFS");
+    out[4..8].copy_from_slice(&(BLOCK as u32).to_le_bytes());
+    out[8..12].copy_from_slice(&(blocks.len() as u32).to_le_bytes());
+    Ok(out)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

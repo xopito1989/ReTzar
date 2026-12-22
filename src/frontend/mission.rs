@@ -115,6 +115,16 @@ pub struct MissionUi {
     pub pointing: Option<hud::cheat_panel::Target>,
     /// The cheat panel's «next», for the game screen to carry out.
     pub next_map: bool,
+    /// The map editor's changes asked this frame, where its brush last
+    /// painted, and whether the left button is painting.
+    pub editor_ops: Vec<super::editor::EditOp>,
+    pub editor_last: Option<[f32; 2]>,
+    pub editor_painting: bool,
+    /// The object a Shift drag of the map editor copies.
+    pub editor_drag: Option<usize>,
+    /// The map editor's rules window waits for a rectangle drawn on the
+    /// map, for its field: the field and the corner where the drag began.
+    pub editor_area: Option<(u8, Option<[u16; 2]>)>,
 }
 /// A story screen on (0x4c34c0): when it opened, in milliseconds of real
 /// time (GetTickCount, +0x64), its time and whether it then closes (+0x5c,
@@ -860,11 +870,54 @@ pub fn mission_input(
         return;
     }
     // The chat window takes the keyboard: Enter sends, Backspace deletes.
-    let chatting = matches!(ui.hud.panel, Some(Panel::Chat(_)));
+    // So does the map editor's name while it is written.
+    let writing_rule = (ui.hud.editor.rules.focus.is_some() && ui.hud.panel == Some(Panel::Rules))
+        || (ui.hud.editor.props_focus.is_some() && ui.hud.panel == Some(Panel::Properties));
+    let naming = (ui.hud.editor.typing && ui.hud.panel == Some(Panel::Cheats)) || writing_rule;
+    let chatting = matches!(ui.hud.panel, Some(Panel::Chat(_))) || naming;
     // Alt+Enter belongs to the window (`input::logical_navigation`).
     let alt = keys.pressed(KeyCode::AltLeft) || keys.pressed(KeyCode::AltRight);
     for e in typed.read() {
+        if writing_rule && e.state == ButtonState::Pressed {
+            use super::editor::{EditOp, Typed};
+            let typed = match &e.logical_key {
+                Key::Escape => Some(Typed::Done),
+                Key::Enter => Some(Typed::Enter),
+                Key::Backspace => Some(Typed::Back),
+                _ => e
+                    .text
+                    .as_ref()
+                    .map(|t| t.chars().filter(|c| !c.is_control()).collect::<String>())
+                    .filter(|t| !t.is_empty())
+                    .map(Typed::Text),
+            };
+            if let Some(t) = typed {
+                ui.editor_ops.push(EditOp::Type(t));
+            }
+            menu.dirty = true;
+            continue;
+        }
+        if naming && e.state == ButtonState::Pressed {
+            match &e.logical_key {
+                Key::Enter | Key::Escape => ui.hud.editor.typing = false,
+                Key::Backspace => {
+                    ui.hud.editor.title.pop();
+                }
+                _ => {
+                    if let Some(t) = &e.text {
+                        for c in t.chars().filter(|c| !c.is_control()) {
+                            if ui.hud.editor.title.chars().count() < 60 {
+                                ui.hud.editor.title.push(c);
+                            }
+                        }
+                    }
+                }
+            }
+            menu.dirty = true;
+            continue;
+        }
         if !chatting
+            || naming
             || ui.hud.help.is_some()
             || e.state != ButtonState::Pressed
             || alt && matches!(e.key_code, KeyCode::Enter | KeyCode::NumpadEnter)
@@ -1026,8 +1079,13 @@ pub fn mission_input(
         menu.dirty = true;
         return;
     }
-    if keys.just_pressed(KeyCode::Escape) {
-        if ui.target_order.take().is_some()
+    if keys.just_pressed(KeyCode::Escape) && !naming {
+        let tool = ui.hud.editor.tool.take().is_some();
+        if tool {
+            ui.spawning = None;
+        }
+        if tool
+            || ui.target_order.take().is_some()
             || ui.spawning.take().is_some()
             || ui.pointing.take().is_some()
         {
@@ -1116,7 +1174,7 @@ pub fn mission_input(
     if ui.hud.cheats && gated("cheats") {
         if ui.hud.panel == Some(Panel::Cheats) {
             ui.hud.set_panel(None);
-        } else if hud::cheats_button(&ui.hud) {
+        } else if hud::cheats_button(&ui.hud) || ui.hud.editor.on {
             open_cheats(&mut ui, scene, &game);
         }
         menu.dirty = true;
@@ -1206,8 +1264,19 @@ pub fn mission_input(
         view.frame = ui.hud.frame();
         menu.dirty = true;
     }
+    // The map editor turns the selected units: R one way, Shift+R back.
+    if ui.hud.editor.on && ui.hud.panel.is_none() && !chatting && keys.just_pressed(KeyCode::KeyR) {
+        ui.editor_ops
+            .push(super::editor::EditOp::Rotate(if shift { -1 } else { 1 }));
+        menu.dirty = true;
+    }
     if ui.hud.panel.is_none() && hit("delete") {
-        delete_selection(&mut ui, scene, shift);
+        // The map editor takes the selection off the map.
+        if ui.hud.editor.on {
+            ui.editor_ops.push(super::editor::EditOp::EraseSelected);
+        } else {
+            delete_selection(&mut ui, scene, shift);
+        }
         menu.dirty = true;
     }
     if ui.hud.contents_owner.is_some() {
@@ -1310,6 +1379,33 @@ pub fn mission_input(
         }
     }
     let over_map = point.is_some_and(|p| !hud::blocks_map(&ui.hud, [p.x, p.y], layout));
+    // The map editor: the cell under the pointer for the status line, and
+    // the wheel over the bar scrolls its list.
+    if ui.hud.editor.on {
+        let cell = cursor
+            .filter(|_| over_map)
+            .map(|p| view.world(surface, p))
+            .map(|w| [(w.x / 32.).floor() as i32, (-w.y / 32.).floor() as i32])
+            .filter(|c| c[0] >= 0 && c[1] >= 0 && c[0] < side as i32 && c[1] < side as i32)
+            .map(|c| [c[0] as u16, c[1] as u16]);
+        if ui.hud.editor.cursor != cell {
+            ui.hud.editor.cursor = cell;
+            menu.dirty = true;
+        }
+        if let Some(p) = point
+            && ui.hud.panel.is_none()
+            && hud::editor_bar::bar(layout).has(p.x, p.y)
+            && scroll.delta.y != 0.
+        {
+            let e = &mut ui.hud.editor;
+            e.scroll = if scroll.delta.y > 0. {
+                e.scroll.saturating_sub(1)
+            } else {
+                (e.scroll + 1).min(200)
+            };
+            menu.dirty = true;
+        }
+    }
 
     // A conversation bubble follows the right button (0x4c08bc, 0x4c0949,
     // 0x4c092a); the topmost one under the pointer is taken.
@@ -1452,6 +1548,145 @@ pub fn mission_input(
         return;
     }
 
+    // The rules window's «mark on the map»: a rectangle dragged with the
+    // left button, the right one gives up; the window comes back.
+    if ui.hud.editor.on
+        && let Some((f, start)) = ui.editor_area
+    {
+        let cell = cursor
+            .filter(|_| over_map)
+            .map(|p| view.world(surface, p))
+            .map(|w| [(w.x / 32.).floor() as i32, (-w.y / 32.).floor() as i32])
+            .filter(|c| c[0] >= 0 && c[1] >= 0 && c[0] < side as i32 && c[1] < side as i32)
+            .map(|c| [c[0] as u16, c[1] as u16]);
+        if mouse.just_pressed(MouseButton::Right) {
+            ui.editor_area = None;
+            ui.hud.set_panel(Some(Panel::Rules));
+        } else if mouse.just_pressed(MouseButton::Left) {
+            ui.editor_area = Some((f, cell));
+        } else if let Some(a) = start
+            && !mouse.pressed(MouseButton::Left)
+        {
+            let b = cell.unwrap_or(a);
+            let rect = [
+                a[0].min(b[0]) as i16,
+                a[1].min(b[1]) as i16,
+                a[0].max(b[0]) as i16,
+                a[1].max(b[1]) as i16,
+            ];
+            ui.editor_ops.push(super::editor::EditOp::Area(f, rect));
+            ui.editor_area = None;
+            ui.hud.set_panel(Some(Panel::Rules));
+        }
+        ui.hud.editor.marking = ui.editor_area.map(|(_, s)| (s, cell));
+        ui.select_start = None;
+        ui.click_start = None;
+        menu.dirty = true;
+        return;
+    }
+    // The map editor: Shift and a drag from an object puts a copy of it
+    // where the button comes up.
+    if ui.hud.editor.on && ui.hud.panel.is_none() && ui.hud.editor.tool.is_none() {
+        if shift
+            && over_map
+            && mouse.just_pressed(MouseButton::Left)
+            && let Some(p) = cursor
+            && let Some(j) = object_at(scene, view.world(surface, p))
+        {
+            ui.editor_drag = Some(j);
+            ui.select_start = None;
+            ui.click_start = None;
+            return;
+        }
+        if let Some(j) = ui.editor_drag {
+            if mouse.pressed(MouseButton::Left) {
+                return;
+            }
+            ui.editor_drag = None;
+            if let Some(p) = cursor {
+                let w = view.world(surface, p);
+                let at = [w.x / 32., -w.y / 32.];
+                let o = &scene.mission.objects[j];
+                let cell = [at[0].max(0.) as u16, at[1].max(0.) as u16];
+                if over_map && at.iter().all(|&v| v >= 0. && v < side as f32) && cell != [o.x, o.y]
+                {
+                    ui.editor_ops
+                        .push(super::editor::EditOp::Duplicate { from: j, cell });
+                }
+            }
+            ui.select_start = None;
+            ui.click_start = None;
+            menu.dirty = true;
+            return;
+        }
+    }
+    // The map editor's tools: the left button paints, plants, puts or
+    // takes away; the right one ends the tool.
+    ui.editor_painting = false;
+    if ui.hud.editor.on
+        && ui.hud.panel.is_none()
+        && let Some(tool) = ui.hud.editor.tool
+        && (mouse.just_pressed(MouseButton::Right)
+            || (over_map && mouse.pressed(MouseButton::Left)))
+    {
+        use super::editor::EditOp;
+        use hud::cheat_panel::CheatControl as C;
+        if mouse.just_pressed(MouseButton::Right) {
+            ui.hud.editor.tool = None;
+            ui.spawning = None;
+        } else if let Some(p) = cursor {
+            let w = view.world(surface, p);
+            let at = [w.x / 32., -w.y / 32.];
+            let inside = at.iter().all(|&v| v >= 0. && v < side as f32);
+            let first = mouse.just_pressed(MouseButton::Left);
+            let moved = ui
+                .editor_last
+                .is_none_or(|l| (l[0] - at[0]).powi(2) + (l[1] - at[1]).powi(2) > 0.25);
+            match tool {
+                C::Paint(kind) if inside && (first || moved) => {
+                    // The brush paints corners: an odd brush centres on a
+                    // cell, an even one on a corner.
+                    let r = ui.hud.editor.radius();
+                    let c = if (r * 2.).round() as i32 % 2 == 1 {
+                        [at[0].floor() + 0.5, at[1].floor() + 0.5]
+                    } else {
+                        [at[0].round(), at[1].round()]
+                    };
+                    ui.editor_ops.push(EditOp::Paint { at: c, kind });
+                    ui.editor_last = Some(at);
+                }
+                C::Trees(on) if inside && (first || moved) => {
+                    ui.editor_ops.push(EditOp::Trees { at, on });
+                    ui.editor_last = Some(at);
+                }
+                C::Erase if first => {
+                    if let Some(object) = object_at(scene, w) {
+                        ui.editor_ops.push(EditOp::Erase(object));
+                    }
+                }
+                C::Place(_) | C::Spawn(_) if first && inside => {
+                    if let Some((class, civ, owner)) = ui.spawning {
+                        ui.editor_ops.push(EditOp::Place {
+                            class,
+                            civ,
+                            owner,
+                            cell: [at[0] as u16, at[1] as u16],
+                        });
+                    }
+                }
+                _ => {}
+            }
+            ui.editor_painting = true;
+        }
+        ui.select_start = None;
+        ui.click_start = None;
+        menu.notice.clear();
+        menu.dirty = true;
+        return;
+    }
+    if !mouse.pressed(MouseButton::Left) {
+        ui.editor_last = None;
+    }
     // The cheat panel's «spawn»: a left click on the map puts the object
     // there (message 0x112, 0x4f5011) and the button's release ends the
     // placement (0x4f5064), as a right click does.
@@ -1926,7 +2161,7 @@ pub fn mission_input(
         menu.dirty = true;
     }
 
-    let minimap = hud::map_rect(width, height, left);
+    let minimap = hud::map_rect(width, height, left, ui.hud.frame());
     if mouse.just_pressed(MouseButton::Left) {
         let press = frame.press.or(cursor);
         let press_hud = press.map(|p| hud.point(surface, p));
@@ -2244,6 +2479,8 @@ pub fn mission_input(
                 ui.hud.tree = None;
             }
             let mut tree = None;
+            // The map editor takes everything in the box, of any kingdom.
+            let editor = ui.hud.editor.on;
             let selectable = |v: &&retzar::world::ObjectVisual| {
                 v.layer == Layer::Body
                     && v.object < scene.mission.objects.len()
@@ -2281,14 +2518,18 @@ pub fn mission_input(
                     // kingdom shares them with the player; a spy's host or
                     // a hypnotised unit goes alone.
                     .filter(|v| {
-                        scene.mission.commands_at(v.object)
-                            && selection::mixable(&scene.mission.objects[v.object], &scene.mission)
+                        editor
+                            || (scene.mission.commands_at(v.object)
+                                && selection::mixable(
+                                    &scene.mission.objects[v.object],
+                                    &scene.mission,
+                                ))
                     })
                     .map(|v| v.object)
                     .filter(|i| seen.insert(*i))
                     .collect::<Vec<_>>();
                 // Without units, the own buildings of the kind met first.
-                if boxed.is_empty() {
+                if boxed.is_empty() && !editor {
                     let mut kind = None;
                     boxed = scene
                         .visuals
@@ -2338,7 +2579,13 @@ pub fn mission_input(
                 // 0x4f4b72: only a controlled unit starts a double click; this
                 // version also takes the own buildings of the clicked kind.
                 let building = o.building() && selection::controllable(o, &scene.mission);
-                if double && (selection::mixable(o, &scene.mission) || building) {
+                // The map editor: a double click opens the object's
+                // properties.
+                if double && editor {
+                    ui.hud.editor.props = Some(i);
+                    ui.hud.editor.props_focus = None;
+                    ui.hud.set_panel(Some(Panel::Properties));
+                } else if double && (selection::mixable(o, &scene.mission) || building) {
                     let alt = keys.pressed(KeyCode::AltLeft) || keys.pressed(KeyCode::AltRight);
                     let ctrl =
                         keys.pressed(KeyCode::ControlLeft) || keys.pressed(KeyCode::ControlRight);
@@ -2392,7 +2639,21 @@ pub fn mission_input(
             }
             // A box and a double click only add, Shift keeping the current
             // selection (0x4534b0, 0x4f4bfd); a click with Shift toggles.
-            if area || multiple_click {
+            if editor {
+                // Any objects together, as many as were taken.
+                if !shift {
+                    ui.hud.selected.clear();
+                }
+                for i in selected {
+                    match ui.hud.selected.iter().position(|&v| v == i) {
+                        Some(at) if shift && !area => {
+                            ui.hud.selected.remove(at);
+                        }
+                        Some(_) => {}
+                        None => ui.hud.selected.push(i),
+                    }
+                }
+            } else if area || multiple_click {
                 if !shift {
                     ui.hud.selected.clear();
                 }
@@ -2513,8 +2774,26 @@ fn cheat_control(
         let step = if shift { step as i64 * 10 } else { step as i64 };
         *v = (*v as i64 + step).rem_euclid(n.max(1) as i64) as usize;
     };
+    if super::editor::control(ui, scene, control) {
+        return;
+    }
     let c = &mut ui.hud.cheat;
     let cheat = match control {
+        C::Paint(_)
+        | C::Brush(_)
+        | C::Trees(_)
+        | C::Place(_)
+        | C::Erase
+        | C::Rename
+        | C::SaveMap
+        | C::ClearMap
+        | C::Select
+        | C::Category(_)
+        | C::Swatch(_)
+        | C::OpenRules
+        | C::OpenMap
+        | C::Rules(_)
+        | C::Props(_) => return,
         C::Tab(tab) => {
             c.tab = tab;
             return;
@@ -3250,7 +3529,12 @@ pub fn update_minimap(
     let settings = menu.current_settings();
     let surface = Surface::of(&window);
     let hud = hud_layout(surface, settings);
-    let r = hud::map_rect(hud.size.x as i32, hud.size.y as i32, settings.layout == 1);
+    let r = hud::map_rect(
+        hud.size.x as i32,
+        hud.size.y as i32,
+        settings.layout == 1,
+        ui.hud.frame(),
+    );
     let size = (r.w as f32 * hud.factor).round().max(1.) as u32;
     let key = (
         loaded.generation,

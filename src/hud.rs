@@ -25,6 +25,9 @@ use crate::{
 use std::collections::{BTreeMap, HashMap};
 
 pub mod cheat_panel;
+pub mod editor_bar;
+pub mod props_panel;
+pub mod rules_panel;
 use cheat_panel::{CheatChoices, CheatControl};
 
 /// Base values of one unit or building class (`DATA\* UNITS.TXT`,
@@ -632,6 +635,14 @@ impl Layout {
     pub fn map_window(self, frame: MapFrame) -> Rect {
         match frame {
             MapFrame::Panels => self.play(),
+            // The editor's own window: its bar on the left, its status
+            // line below, no game panels.
+            MapFrame::Editor => Rect {
+                x: editor_bar::SIDE_W,
+                y: 0,
+                w: self.width - editor_bar::SIDE_W,
+                h: self.height - editor_bar::STATUS_H,
+            },
             MapFrame::Whole => Rect {
                 x: 0,
                 y: 0,
@@ -749,6 +760,8 @@ impl Layout {
             Panel::Quests => (500, 368),
             Panel::Diplomacy => (500, 420),
             Panel::Tribute | Panel::Cheats => (600, 380),
+            Panel::Rules => rules_panel::size(self.width, self.height),
+            Panel::Properties => props_panel::size(),
             Panel::Story => (500, 320),
             Panel::Chat(false) => (500, 143),
             Panel::Chat(true) => (500, 320),
@@ -774,6 +787,18 @@ pub enum MapFrame {
     /// Between two black bands: LockView, ScrollView and conversations
     /// (0x4f9990).
     Film,
+    /// The map editor: its bar and status line instead of the panels.
+    Editor,
+}
+impl MapFrame {
+    /// The game's panels show beside the map.
+    pub fn panels(self) -> bool {
+        self == MapFrame::Panels
+    }
+    /// The minimap shows: with the panels, or in the editor's bar.
+    pub fn minimap(self) -> bool {
+        matches!(self, MapFrame::Panels | MapFrame::Editor)
+    }
 }
 pub fn play_rect(width: i32, height: i32, left: bool, frame: MapFrame) -> Rect {
     Layout {
@@ -783,13 +808,17 @@ pub fn play_rect(width: i32, height: i32, left: bool, frame: MapFrame) -> Rect {
     }
     .map_window(frame)
 }
-pub fn map_rect(width: i32, height: i32, left: bool) -> Rect {
-    Layout {
+pub fn map_rect(width: i32, height: i32, left: bool, frame: MapFrame) -> Rect {
+    let layout = Layout {
         width,
         height,
         left,
+    };
+    if frame == MapFrame::Editor {
+        editor_bar::minimap(layout)
+    } else {
+        layout.minimap()
     }
-    .minimap()
 }
 
 /// The lists of the ownership menu, shown in the command grid (`GET heroes`,
@@ -823,6 +852,10 @@ pub enum Panel {
     /// commands (`gameplay::cheats`, [`cheat_panel`]), on the tribute
     /// window's art.
     Cheats,
+    /// The map editor's rules, events and actions ([`rules_panel`]).
+    Rules,
+    /// The map editor's properties of one object ([`props_panel`]).
+    Properties,
 }
 impl Panel {
     /// The windows with the small help ball at their top-left corner
@@ -1018,6 +1051,10 @@ pub struct HudState {
     pub cheats: bool,
     #[serde(skip)]
     pub cheat: CheatChoices,
+    /// The map editor's choices: on while a map is being edited, when the
+    /// cheat panel is the editor's.
+    #[serde(skip)]
+    pub editor: cheat_panel::EditorChoices,
 }
 /// A window saved by an older version that no longer has it opens as none.
 fn panel_or_none<'de, D: serde::Deserializer<'de>>(
@@ -1200,6 +1237,8 @@ impl HudState {
             MapFrame::Film
         } else if self.full_map {
             MapFrame::Whole
+        } else if self.editor.on {
+            MapFrame::Editor
         } else {
             MapFrame::Panels
         }
@@ -2126,7 +2165,7 @@ pub fn cheats_button(state: &HudState) -> bool {
         && state.command_menu.is_none()
         && state.contents_owner.is_none()
         && state.dialog.is_none()
-        && state.frame() == MapFrame::Panels
+        && state.frame().panels()
 }
 pub fn listing(state: &HudState) -> Option<ListKind> {
     match state.command_menu.as_deref()?.to_ascii_lowercase().as_str() {
@@ -2419,7 +2458,11 @@ pub fn widgets(
     if cheats_button(state) && taken < COMMANDS_PER_PAGE {
         add(
             layout.command(taken),
-            "Trucchi\nApre la finestra dei trucchi di questa partita".into(),
+            if state.editor.on {
+                "Editor\nApre la finestra dell'editor di mappe (F7)".into()
+            } else {
+                "Trucchi\nApre la finestra dei trucchi di questa partita".into()
+            },
             HudAction::OpenCheats,
             false,
         );
@@ -2591,13 +2634,59 @@ pub fn widgets(
                 }
                 add(
                     at(39, 318, 189, 27),
-                    "Usato un trucco, la partita resta segnata come partita con trucchi".into(),
+                    if state.editor.on {
+                        "Il nome della mappa".into()
+                    } else {
+                        "Usato un trucco, la partita resta segnata come partita con trucchi".into()
+                    },
                     HudAction::Inert,
                     false,
                 );
                 add(
                     at(366, 318, 189, 27),
                     "Chiude la finestra dei trucchi".into(),
+                    HudAction::Close,
+                    false,
+                );
+            }
+            Panel::Rules => {
+                // The list of kinds first: it lies over the rest.
+                let mut list = rules_panel::picker_items(state, w);
+                list.extend(rules_panel::items(locale, state, mission, library, w));
+                for item in list {
+                    let action = match item.control {
+                        Some(c) if item.enabled => HudAction::Cheat(c),
+                        _ => HudAction::Inert,
+                    };
+                    if action == HudAction::Inert && item.hint.is_empty() {
+                        continue;
+                    }
+                    let r = item.rect;
+                    add(at(r.x, r.y, r.w, r.h), item.hint, action, false);
+                }
+                let c = rules_panel::close_rect(w);
+                add(
+                    c,
+                    "Chiude la finestra delle regole".into(),
+                    HudAction::Close,
+                    false,
+                );
+            }
+            Panel::Properties => {
+                for item in props_panel::items(locale, state, mission, library, w) {
+                    let action = match item.control {
+                        Some(c) if item.enabled => HudAction::Cheat(c),
+                        _ => HudAction::Inert,
+                    };
+                    if action == HudAction::Inert && item.hint.is_empty() {
+                        continue;
+                    }
+                    let r = item.rect;
+                    add(at(r.x, r.y, r.w, r.h), item.hint, action, false);
+                }
+                add(
+                    props_panel::close_rect(w),
+                    "Chiude la finestra".into(),
                     HudAction::Close,
                     false,
                 );
@@ -2668,17 +2757,44 @@ pub fn widgets(
             );
         }
     }
+    // The map editor's bar.
+    if state.frame() == MapFrame::Editor {
+        let bar = editor_bar::bar(layout);
+        for item in editor_bar::items(skin, locale, state, mission, library, layout) {
+            let action = match item.control {
+                Some(c) if item.enabled => HudAction::Cheat(c),
+                _ => HudAction::Inert,
+            };
+            let r = item.rect;
+            out.push(HudButton {
+                rect: Rect {
+                    x: bar.x + r.x,
+                    y: bar.y + r.y,
+                    w: r.w,
+                    h: r.h,
+                },
+                label: item.hint,
+                action,
+                active: false,
+            });
+        }
+    }
     // Without the panels only the open window answers: 0x4f9990 hides the
     // rest of the interface, and F12 lays the map over it.
-    if state.frame() != MapFrame::Panels {
+    if !state.frame().panels() {
         let window = state.panel.map(|p| state.window(layout, p));
+        let editor = state.frame() == MapFrame::Editor;
+        let inside = |b: &HudButton, w: Rect| {
+            b.rect.x >= w.x
+                && b.rect.y >= w.y
+                && b.rect.x + b.rect.w <= w.x + w.w
+                && b.rect.y + b.rect.h <= w.y + w.h
+        };
         out.retain(|b| {
-            window.is_some_and(|w| {
-                b.rect.x >= w.x
-                    && b.rect.y >= w.y
-                    && b.rect.x + b.rect.w <= w.x + w.w
-                    && b.rect.y + b.rect.h <= w.y + w.h
-            })
+            window.is_some_and(|w| inside(b, w))
+                || (editor
+                    && (matches!(b.action, HudAction::Cheat(_))
+                        && inside(b, editor_bar::bar(layout))))
         });
     }
     out
@@ -2762,7 +2878,7 @@ pub fn under(
 pub fn blocks_map(state: &HudState, p: [f32; 2], layout: Layout) -> bool {
     let frame = state.frame();
     !layout.map_window(frame).has(p[0], p[1])
-        || frame == MapFrame::Panels && layout.corner().has(p[0], p[1])
+        || frame.panels() && layout.corner().has(p[0], p[1])
         || state.panel.is_some_and(|panel| {
             state.window(layout, panel).has(p[0], p[1])
                 || (panel == Panel::Tribute
@@ -3383,7 +3499,7 @@ pub fn object_statistics(
 pub fn render(skin: &MenuSkin, classic: &HudSkin, base: Bitmap, v: HudView<'_>) -> Bitmap {
     debug_assert_eq!((base.width as i32, base.height as i32), (v.width, v.height));
     let layout = v.layout();
-    if v.state.frame() != MapFrame::Panels {
+    if !v.state.frame().panels() {
         return film(skin, classic, &v, layout);
     }
     let mut b = base;
@@ -3600,18 +3716,29 @@ pub fn render(skin: &MenuSkin, classic: &HudSkin, base: Bitmap, v: HudView<'_>) 
         }
     }
 
-    clock(skin, classic, &mut b, &v, layout.play());
+    clock(
+        skin,
+        classic,
+        &mut b,
+        &v,
+        layout.map_window(v.state.frame()),
+    );
 
     if let Some(d) = &v.state.dialog {
         draw_dialog(skin, classic, &mut b, &v, layout, d, &buttons);
+    }
+
+    if v.state.frame() == MapFrame::Editor {
+        editor_bar::draw(skin, classic, &mut b, &v, layout, &buttons);
     }
 
     if let Some(panel) = v.state.panel {
         window(skin, classic, &mut b, &v, layout, panel, &buttons);
     }
 
-    message_list(classic, &mut b, &v, layout.play(), layout.left);
-    hints(skin, &mut b, &v, layout, layout.play(), &buttons);
+    let map = layout.map_window(v.state.frame());
+    message_list(classic, &mut b, &v, map, layout.left);
+    hints(skin, &mut b, &v, layout, map, &buttons);
     b
 }
 
@@ -4044,6 +4171,9 @@ fn film(skin: &MenuSkin, classic: &HudSkin, v: &HudView, layout: Layout) -> Bitm
         fill(&mut b, r, [0, 0, 0, 255]);
     }
     let buttons = widgets(classic, &skin.locale, v.state, layout, v.mission, v.library);
+    if frame == MapFrame::Editor {
+        editor_bar::draw(skin, classic, &mut b, v, layout, &buttons);
+    }
     if let Some(panel) = v.state.panel {
         window(skin, classic, &mut b, v, layout, panel, &buttons);
     }
@@ -4787,6 +4917,8 @@ fn window(
             }
         }
         Panel::Cheats => cheat_panel::draw(skin, classic, b, v, w, buttons),
+        Panel::Rules => rules_panel::draw(skin, classic, b, v, w, buttons),
+        Panel::Properties => props_panel::draw(skin, classic, b, v, w, buttons),
         Panel::Chat(large) => {
             let back = art(if large { "chat_big" } else { "chat_small" });
             blit(b, back, whole(back), w);
