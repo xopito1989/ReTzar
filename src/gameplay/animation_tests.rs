@@ -159,3 +159,50 @@ fn a_finished_house_takes_a_random_column_of_its_sheet() {
     }
     assert!(seen.len() > 1);
 }
+
+#[test]
+#[ignore = "Requires the installed original game archives"]
+fn the_dead_keep_the_colour_of_their_kingdom() {
+    let (_, lib, mut m, g, mut sim) = setup(1);
+    let assets = crate::assets::GameAssets::open(crate::vfs::test_root()).unwrap();
+    sync(&mut sim, &mut m, &lib);
+    let mut dead = Vec::new();
+    for civ in 1..=3 {
+        for class in class::PEON..=class::MESSIAH {
+            // One of each kingdom and one of nobody, on the same cell.
+            let same = [1, 2, 0].map(|owner| {
+                let k = new_unit(&mut sim, &mut m, &lib, class, owner, civ, [30, 30]).ok()?;
+                kill(&mut sim, &mut m, &g, &lib, k);
+                sim.gameplay.actors[k].direction = 0;
+                (sim.objects[k].order == OrderState::Dying).then_some(k)
+            });
+            if let [Some(a), Some(b), Some(c)] = same {
+                dead.push((civ, class, [a, b, c]));
+            }
+        }
+    }
+    m.simulation = Some(sim);
+    // The body as it starts to fall.
+    let body = |k: usize| {
+        let scene = lib
+            .build_indices(&assets, &m, 64, Some(&BTreeSet::from([k])))
+            .unwrap();
+        let body = scene.visuals.last().unwrap();
+        let first = body
+            .animation
+            .map_or(body.image, |a| scene.animations[a].frames[0]);
+        scene.images[first].rgba.clone()
+    };
+    let mut coloured = 0;
+    for (civ, class, same) in dead {
+        let slots = same.map(|k| m.picture_slot(k, &m.objects[k]));
+        assert_eq!(slots, [Some(0), Some(1), None], "{class} of {civ}");
+        let [own, foe, nobody] = same.map(body);
+        // Some pictures have no kingdom colour at all.
+        if own != nobody {
+            assert!(own != foe && foe != nobody, "{class} of {civ}");
+            coloured += 1;
+        }
+    }
+    assert!(coloured > 0);
+}

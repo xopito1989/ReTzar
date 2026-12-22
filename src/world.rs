@@ -1185,6 +1185,16 @@ impl MissionWorld {
             .unwrap_or(owner);
         Some(color as usize - 1)
     }
+    /// Colour slot `o`, the object `index`, is drawn in: its owner's, or that
+    /// of the kingdom it fell for while `image_die` plays, as the dead have
+    /// no owner.
+    pub fn picture_slot(&self, index: usize, o: &MapObject) -> Option<usize> {
+        let fallen = (o.flags & FLAG_DYING != 0)
+            .then(|| self.simulation.as_ref()?.gameplay.actors.get(index))
+            .flatten()
+            .map(|a| a.fallen_owner);
+        self.color_slot(fallen.unwrap_or(o.owner))
+    }
     /// Kingdom name of an owner. Owners 1–8 are the kingdom records in order.
     /// Owner 0 holds resources, items and ground details; owner 10 holds
     /// walls, bridges, animals and hostile creatures, which the original
@@ -2103,12 +2113,12 @@ impl ObjectLibrary {
             }
             let appearance = drawn.clone();
             let o = &appearance;
-            let slot = mission.color_slot(drawn.owner);
             let pose = mission
                 .simulation
                 .as_ref()
                 .and_then(|s| s.objects.get(index))
                 .map(|s| s.order);
+            let slot = mission.picture_slot(index, &drawn);
             let direction = mission
                 .simulation
                 .as_ref()
