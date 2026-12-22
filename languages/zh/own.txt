@@ -1214,3 +1214,81 @@ zh: 找不到地址
 
 it: Ti manca la mappa «{}»: mettila nella cartella Maps accanto a ReTzar
 zh: 你缺少地图«{}»：请把它放到 ReTzar 旁边的 Maps 文件夹
+
+it: STATISTICHE
+zh: 统计
+
+it: STATISTICHE DELLA PARTITA
+zh: 对局统计
+
+it: STATISTICHE MILITARI
+zh: 军事
+
+it: ECONOMIA
+zh: 经济
+
+it: Durata: {}
+zh: 时间：{}
+
+it: Punti totali: {}
+zh: 总分：{}
+
+it: Punti medi: {}
+zh: 平均分：{}
+
+it: Vittoria
+zh: 胜利
+
+it: Sconfitta
+zh: 失败
+
+it: In gioco
+zh: 进行中
+
+it: Punti
+zh: 分数
+
+it: Danni inflitti
+zh: 造成伤害
+
+it: Danni subiti
+zh: 受到伤害
+
+it: Unità uccise
+zh: 消灭单位
+
+it: Unità perse
+zh: 损失单位
+
+it: Edifici distrutti
+zh: 摧毁建筑
+
+it: Edifici persi
+zh: 损失建筑
+
+it: Massimo di contadini
+zh: 最多农民
+
+it: Massimo di torri
+zh: 最多塔
+
+it: Torri di pietra
+zh: 最多石塔
+
+it: Oro estratto
+zh: 开采黄金
+
+it: Pietra estratta
+zh: 开采石头
+
+it: Legna tagliata
+zh: 砍伐木材
+
+it: Cibo raccolto
+zh: 采集食物
+
+it: Oro dal commercio
+zh: 贸易黄金
+
+it: Oro dal cambio
+zh: 换得黄金

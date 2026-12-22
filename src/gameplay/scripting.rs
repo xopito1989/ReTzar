@@ -1304,9 +1304,21 @@ pub fn network_outcome(st: &ScriptState, p: u8) -> Option<bool> {
     }
 }
 
+/// How the game ended for kingdom `p`, on any kind of game: a win needs the
+/// end test to have found winners, or the script to have given it.
+pub(super) fn outcome(st: &ScriptState, m: &MissionWorld, p: u8) -> Option<bool> {
+    match st.over {
+        Some((won, _)) if p == m.player() => Some(won),
+        _ => standing(st, p)
+            .won
+            .then_some(true)
+            .or_else(|| network_outcome(st, p)),
+    }
+}
+
 /// The classes that keep a kingdom alive (0x442bd0): all but traders,
 /// walls, fields, bridges, gates, the training dummy and fishing boats.
-fn major(class: usize) -> bool {
+pub(super) fn major(class: usize) -> bool {
     !matches!(class, 2 | 61..=64 | 67 | 68 | 133 | 136)
 }
 pub(super) fn class_code_matches(code: u16, class: usize) -> bool {

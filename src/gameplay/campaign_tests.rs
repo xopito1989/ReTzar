@@ -25,19 +25,7 @@ struct Play {
 /// The installation beside the sources, or what `TZAR_DATA_ROOT` names: an
 /// installation or a portable pack.
 fn root() -> &'static std::path::Path {
-    static ROOT: std::sync::OnceLock<std::path::PathBuf> = std::sync::OnceLock::new();
-    ROOT.get_or_init(|| {
-        let Some(named) = std::env::var_os("TZAR_DATA_ROOT").map(std::path::PathBuf::from) else {
-            return std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
-                .parent()
-                .unwrap()
-                .to_owned();
-        };
-        if named.is_file() {
-            crate::vfs::mount(&named).unwrap();
-        }
-        named
-    })
+    crate::vfs::test_root()
 }
 impl Play {
     fn open(map: &str) -> Play {

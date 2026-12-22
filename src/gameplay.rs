@@ -29,6 +29,7 @@ pub mod islands;
 mod movement;
 mod pathing;
 mod scripting;
+pub mod tally;
 pub use movement::{
     Group, GroupPath, JUMP_PICTURE, Movement, Pathing, Walk, air_path, blocked_since, jump_frame,
     motion_offset, walk_progress,
@@ -965,6 +966,8 @@ pub struct Runtime {
     pub nets: BTreeMap<usize, u8>,
     /// Each kingdom's raw score (0x443430), shown as (score + 50) / 100.
     pub score: BTreeMap<u8, u64>,
+    /// What each kingdom did, for the statistics of the end.
+    pub tally: BTreeMap<u8, tally::Tally>,
     /// The flag of the capture the flag game (0x608b4c): the first `item_flag`
     /// to come into play, and each one put back after it scored.
     #[serde(default)]
@@ -1461,6 +1464,7 @@ impl Runtime {
                 .all(|&i| i < side * side)
             && self.grounds.len() <= n
             && self.score.keys().all(|k| (1..=8).contains(k))
+            && self.tally.keys().all(|k| (1..=8).contains(k))
             && self.meat.iter().all(|(&k, &v)| k < n && v <= 600)
             && self.treasury.iter().all(|(&k, t)| {
                 k <= DISCORD_OWNER
@@ -5852,6 +5856,7 @@ fn kill(sim: &mut Simulation, m: &mut MissionWorld, g: &MapGrid, lib: &ObjectLib
                 sim.objects[i].contents.retain(|&k| k != j);
                 sim.objects[j].holder = None;
                 m.objects[j].flags &= !FLAG_HELD;
+                tally::lost(sim, m, j);
                 vanish(sim, m, j);
             }
         }
@@ -5861,6 +5866,7 @@ fn kill(sim: &mut Simulation, m: &mut MissionWorld, g: &MapGrid, lib: &ObjectLib
     (a.fire_level, a.fires, a.fire_due_ms) = (0, [None; 3], None);
     let dead = &m.objects[i];
     sim.gameplay.script.died(dead.owner, dead.class);
+    tally::lost(sim, m, i);
     // The peasant's Die (0x4acc44) first drops his load as a resource item
     // (0x4aea70).
     if m.objects[i].class == class::PEON
@@ -5936,6 +5942,7 @@ fn kill(sim: &mut Simulation, m: &mut MissionWorld, g: &MapGrid, lib: &ObjectLib
                         && (r[0]..=r[2]).contains(&(x.x as i32))
                         && (r[1]..=r[3]).contains(&(x.y as i32))
                     {
+                        tally::lost(sim, m, j);
                         vanish(sim, m, j);
                     }
                 }
@@ -8730,6 +8737,10 @@ fn wound(
         }
     }
     let attacker = source.filter(|&a| alive(&m.objects[a]));
+    if let Some(a) = source {
+        let health = (taken as i32).clamp(0, before as i32) as u32;
+        tally::damage(sim, m, m.objects[a].owner, m.objects[j].owner, health);
+    }
     if (taken as i32) < m.objects[j].health as i32 {
         m.objects[j].health = m.objects[j].health.wrapping_sub(taken as u16);
         // The training dummy (0x4481e0): one point to the attacking unit for
@@ -8762,6 +8773,7 @@ fn wound(
     if let Some(a) = source {
         let points = if m.objects[j].building() { 500 } else { 200 };
         add_score(sim, m.objects[a].owner, points);
+        tally::killed(sim, m, m.objects[a].owner, j);
     }
     // 0x4e22a9, 0x41db7b: the computer players' places count the loss.
     if let Some(a) = attacker {
@@ -9061,6 +9073,7 @@ fn deposit(
         // deliverres (0x4ae990): the kingdom gets the load; gathering scores
         // only at the mine (0x4b0076).
         credit(m, owner, cargo);
+        tally::gathered(sim, owner, cargo);
         let a = &mut sim.gameplay.actors[i];
         a.cargo = [0; 4];
         a.cargo_source = 0;
@@ -10508,6 +10521,7 @@ fn work(
                     && store_accepts(x, cargo, naval(&o))
                 {
                     credit(m, x.owner, cargo);
+                    tally::gathered(sim, o.owner, cargo);
                     let a = &mut sim.gameplay.actors[i];
                     a.cargo = [0; 4];
                     a.cargo_source = 0;
@@ -10541,6 +10555,7 @@ fn work(
                 });
             if free {
                 let mut amount = [0; 4];
+                let mut caught = [0; 4];
                 let a = &mut sim.gameplay.actors[i];
                 if let Some(r) = a.route.as_mut() {
                     amount[r.cargo_type.min(3) as usize] += r.cargo;
@@ -10548,12 +10563,14 @@ fn work(
                 }
                 // A fishing boat's catch is its load (+0x120 = 2, 0x4e9155).
                 if o.class == class::FISHING_BOAT {
-                    for (n, c) in amount.iter_mut().zip(&mut a.cargo) {
-                        *n += std::mem::take(c);
+                    caught = std::mem::take(&mut a.cargo);
+                    for (n, c) in amount.iter_mut().zip(caught) {
+                        *n += c;
                     }
                     a.cargo_source = 0;
                 }
                 credit(m, x.owner, amount);
+                tally::gathered(sim, o.owner, caught);
             }
             finish(sim, i);
         }
@@ -11267,6 +11284,7 @@ fn work(
                     let mut amount = [0; 4];
                     amount[route.cargo_type as usize] = cargo;
                     credit(m, owner, amount);
+                    tally::traded(sim, owner, route.cargo_type, cargo - route.cargo);
                     route.cargo = 0;
                 }
                 sim.gameplay.actors[i].route = Some(route.clone());
@@ -13130,6 +13148,9 @@ fn step(
     if !sim.gameplay.ai.breaches.is_empty() {
         ai::breach::orders(sim, m, g, lib, c);
     }
+    if sim.ticks % 20 == 0 {
+        tally::peaks(sim, m);
+    }
     if sim.ticks % 5 == 0 {
         sim.refresh_visibility(m, diplomacy);
         settle_stumps(sim, g, lib);
@@ -13978,6 +13999,7 @@ fn economy(sim: &mut Simulation, m: &mut MissionWorld, g: &MapGrid, lib: &Object
             let mut amount = [0; 4];
             amount[x.to as usize] = 1;
             credit(m, owner, amount);
+            tally::converted(sim, owner, x.to, 1);
             x.delivered += 1;
             x.next = now + 6;
             sim.gameplay.actors[i].exchange = (x.delivered < x.total).then_some(x);
@@ -14494,6 +14516,9 @@ mod stats_tests;
 #[cfg(test)]
 #[path = "gameplay/systemic_tests.rs"]
 mod systemic_tests;
+#[cfg(test)]
+#[path = "gameplay/tally_tests.rs"]
+mod tally_tests;
 #[cfg(test)]
 #[path = "gameplay/technology_tests.rs"]
 mod technology_tests;
@@ -16796,10 +16821,7 @@ mod tests {
         assert!(sim.gameplay.stumps.contains(&(30 * 64 + 30)));
     }
     pub(super) fn setup(civ: u8) -> (Catalog, ObjectLibrary, MissionWorld, MapGrid, Simulation) {
-        let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
-            .parent()
-            .unwrap();
-        let assets = GameAssets::open(root).unwrap();
+        let assets = GameAssets::open(crate::vfs::test_root()).unwrap();
         let c = Catalog::load(&assets).unwrap();
         let lib = ObjectLibrary::load(&assets, "grass").unwrap();
         let mut m = MissionWorld::default();
@@ -16845,7 +16867,7 @@ mod tests {
         (c, lib, m, g, sim)
     }
     /// Exactly `n` ticks of 50 ms.
-    fn ticks(
+    pub(super) fn ticks(
         sim: &mut Simulation,
         m: &mut MissionWorld,
         g: &mut MapGrid,

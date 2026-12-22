@@ -1406,11 +1406,34 @@ fn script_shows(
         let mut menu = world.resource_mut::<MenuState>();
         menu.ending = Some((won, next));
         menu.ending_text = sim.gameplay.script.end_text.clone();
+        // The campaigns keep the original's end window.
+        menu.stats =
+            (!scene.mission.campaign).then(|| retzar::gameplay::tally::report(sim, &scene.mission));
         menu.open(retzar::menu::Screen::End);
         menu.dirty = true;
         world
             .resource_mut::<NextState<super::Mode>>()
             .set(super::Mode::Menu);
+    }
+}
+
+/// Bring the statistics of the end window up to the game as it stands, until
+/// it has its winners: they stay as the game ended then.
+pub(super) fn update_statistics(world: &mut World) {
+    let settled = |r: &retzar::gameplay::tally::Report| r.rows.iter().any(|k| k.won == Some(true));
+    if (world.resource::<MenuState>().stats.as_ref()).is_none_or(settled) {
+        return;
+    }
+    let report = world
+        .resource::<Loaded>()
+        .scene
+        .as_ref()
+        .and_then(|s| Some((s.mission.simulation.as_ref()?, &s.mission)))
+        .map(|(sim, m)| retzar::gameplay::tally::report(sim, m));
+    let mut menu = world.resource_mut::<MenuState>();
+    if report.is_some() && menu.stats != report {
+        menu.stats = report;
+        menu.dirty = true;
     }
 }
 
