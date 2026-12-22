@@ -180,7 +180,8 @@ impl ObjectLibrary {
     }
 }
 
-pub(crate) fn new_object(
+/// A new object of a map, with its class's health, attack and sight.
+pub fn new_object(
     ids: &mut BTreeSet<u16>,
     first_id: u16,
     class: usize,

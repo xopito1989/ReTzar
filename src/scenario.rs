@@ -125,10 +125,9 @@ fn same_map_but_language(nested: &str, path: &str) -> bool {
 /// the one that only adds a language suffix to it.
 pub fn find_mission(missions: &[Scenario], path: &str) -> Option<usize> {
     let wanted = map_key(path);
-    let nested = |m: &Scenario| m.nested.as_deref().map(map_key);
     missions
         .iter()
-        .position(|m| nested(m).is_some_and(|n| n == wanted))
+        .position(|m| map_key(&m.map_path()) == wanted)
         .or_else(|| {
             missions.iter().position(|m| {
                 m.nested
@@ -161,6 +160,74 @@ fn story_order(missions: Vec<Scenario>, next: &[Vec<String>]) -> Vec<Scenario> {
     order.extend(rest);
     let mut slots: Vec<Option<Scenario>> = missions.into_iter().map(Some).collect();
     order.into_iter().filter_map(|i| slots[i].take()).collect()
+}
+/// The number a file name starts with, by which the maps of a folder
+/// campaign follow each other; those without one come last.
+fn number(stem: &str) -> u32 {
+    let n: String = stem.chars().take_while(char::is_ascii_digit).collect();
+    n.parse().unwrap_or(u32::MAX)
+}
+/// The player's own campaigns (an addition of this version): each folder of
+/// `dir` with maps made in the editor, `1 First.wmp`, `2 Second.wmp`…, and
+/// a `campaign.txt` in UTF-8 whose first line is the title and the whole the
+/// description. The first map is open from the start; a `LoadMap` action
+/// names the next one as `MAPS\\2 Second.wmp`. A map that cannot be read is
+/// left out, and so is a folder without maps.
+fn own_campaigns(dir: &Path) -> Vec<Campaign> {
+    let mut folders: Vec<PathBuf> = std::fs::read_dir(dir)
+        .into_iter()
+        .flatten()
+        .filter_map(|e| e.ok().map(|e| e.path()))
+        .filter(|p| p.is_dir())
+        .collect();
+    folders.sort();
+    let mut out = Vec::new();
+    for folder in folders {
+        let name = folder
+            .file_name()
+            .unwrap_or_default()
+            .to_string_lossy()
+            .into_owned();
+        let mut files: Vec<PathBuf> = std::fs::read_dir(&folder)
+            .into_iter()
+            .flatten()
+            .filter_map(|e| e.ok().map(|e| e.path()))
+            .filter(|p| p.extension().is_some_and(|e| e.eq_ignore_ascii_case("wmp")))
+            .collect();
+        files.sort_by_key(|p| {
+            let stem = p.file_stem().unwrap_or_default().to_string_lossy();
+            (number(&stem), stem.to_lowercase())
+        });
+        let mut missions: Vec<Scenario> = Vec::new();
+        for f in files {
+            let first = missions.is_empty();
+            match Container::open(&f).and_then(|c| scenario(&c, &f, None, first)) {
+                Ok(mut m) => {
+                    // Apart from the same map copied into `Maps`.
+                    m.id = format!("{}/{}", name.to_lowercase(), m.id);
+                    missions.push(m);
+                }
+                Err(e) => eprintln!("{}: {e}", f.display()),
+            }
+        }
+        if missions.is_empty() {
+            continue;
+        }
+        let description = std::fs::read(folder.join("campaign.txt"))
+            .map(|d| String::from_utf8(d).unwrap_or_else(|e| legacy_text(e.as_bytes())))
+            .unwrap_or_default()
+            .trim_start_matches('\u{feff}')
+            .replace("\r\n", "\n")
+            .trim()
+            .to_owned();
+        let title = description.lines().next().unwrap_or("").trim();
+        out.push(Campaign {
+            title: if title.is_empty() { &name } else { title }.to_owned(),
+            description,
+            missions,
+        });
+    }
+    out
 }
 /// A text of the map files, in the language of the moment.
 fn description(c: &Container, name: &str) -> String {
@@ -219,6 +286,14 @@ fn scenario(
     })
 }
 impl Scenario {
+    /// The name `LoadMap` calls this map by: its entry in the campaign's
+    /// file, or `MAPS/` and its own file for a map in a folder.
+    pub fn map_path(&self) -> String {
+        self.nested.clone().unwrap_or_else(|| {
+            let file = self.file.file_name().unwrap_or_default();
+            format!("MAPS/{}", file.to_string_lossy())
+        })
+    }
     /// Opens only the blocks of this scenario, even inside a large campaign.
     pub fn container(&self) -> Result<Container> {
         let c = Container::open(&self.file)?;
@@ -391,6 +466,16 @@ impl ScenarioCatalog {
             }
             result.campaigns.push(campaign);
         }
+        // After the game's own, so that those keep their numbers: beside a
+        // portable pack, or in the installation's `Campaign`.
+        let own = if source.is_file() {
+            source.parent().map(|d| d.join("Campaign"))
+        } else {
+            Some(source.join("Campaign"))
+        };
+        if let Some(dir) = own {
+            result.campaigns.extend(own_campaigns(&dir));
+        }
         Ok(result)
     }
 }
@@ -429,6 +514,47 @@ mod tests {
         assert_eq!(find_mission(&missions, "MAPS\\acorralada_en.wmp"), Some(0));
         assert_eq!(find_mission(&missions, "MAPS\\Reino.wmp"), None);
         assert_eq!(find_mission(&missions, "MAPS\\Reino de terror_e.wmp"), None);
+    }
+
+    #[test]
+    fn a_folder_of_maps_is_a_campaign_in_the_order_of_their_numbers() {
+        let dir = std::env::temp_dir().join(format!("retzar-campaign-{}", std::process::id()));
+        let folder = dir.join("La mia");
+        std::fs::create_dir_all(&folder).unwrap();
+        std::fs::create_dir_all(dir.join("Vuota")).unwrap();
+        let grid = crate::editor::blank(64, 2, "MAPS/x");
+        let world = crate::world::MissionWorld::default();
+        for stem in ["10 Fine", "2 Mezzo", "1 Inizio"] {
+            let bytes = crate::editor::write(&crate::editor::MapFile {
+                stem,
+                title: stem,
+                description: "",
+                biome: "grass",
+                grid: &grid,
+                mission: &world,
+                deleted: &Default::default(),
+                source: None,
+                script_edited: false,
+            })
+            .unwrap();
+            std::fs::write(folder.join(format!("{stem}.wmp")), bytes).unwrap();
+        }
+        std::fs::write(folder.join("3 Rotta.wmp"), b"no").unwrap();
+        std::fs::write(folder.join("campaign.txt"), "Título\r\n\r\nTexto").unwrap();
+        let own = own_campaigns(&dir);
+        std::fs::remove_dir_all(&dir).unwrap();
+        assert_eq!(own.len(), 1);
+        assert_eq!(own[0].title, "Título");
+        assert_eq!(own[0].description, "Título\n\nTexto");
+        let m = &own[0].missions;
+        assert_eq!(
+            m.iter().map(|m| m.title.as_str()).collect::<Vec<_>>(),
+            ["1 Inizio", "2 Mezzo", "10 Fine"]
+        );
+        assert!(m[0].initially_available && !m[1].initially_available);
+        assert_eq!(m[0].id, "la mia/1 inizio.wmp::maps/1 inizio");
+        assert_eq!(find_mission(m, "MAPS\\2 mezzo.wmp"), Some(1));
+        assert_eq!(find_mission(m, "MAPS\\3 Rotta.wmp"), None);
     }
 
     #[test]

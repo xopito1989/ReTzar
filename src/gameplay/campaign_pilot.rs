@@ -2300,9 +2300,13 @@ fn save_game(
 fn fly_campaign(file: &str) -> Option<Vec<std::result::Result<String, String>>> {
     let catalog = ScenarioCatalog::load(root()).unwrap();
     let campaign = catalog.campaigns.iter().position(|c| {
-        c.missions[0]
-            .file
-            .file_name()
+        // The campaign's file, or its folder for one of loose maps.
+        let first = &c.missions[0];
+        let of = match first.nested {
+            Some(_) => Some(first.file.as_path()),
+            None => first.file.parent(),
+        };
+        of.and_then(std::path::Path::file_name)
             .is_some_and(|n| n.eq_ignore_ascii_case(file))
     })?;
     let saves = std::env::var_os("RETZAR_PILOT_SAVES").map(std::path::PathBuf::from);
@@ -2353,12 +2357,7 @@ fn fly_campaign(file: &str) -> Option<Vec<std::result::Result<String, String>>> 
         let Some(next) = pilot.p.sim.gameplay.script.next_map.clone() else {
             break;
         };
-        let wanted = next.replace('\\', "/");
-        at = missions.iter().position(|m| {
-            m.nested
-                .as_deref()
-                .is_some_and(|n| n.eq_ignore_ascii_case(&wanted))
-        });
+        at = crate::scenario::find_mission(&missions, &next);
         if at.is_some_and(|k| reached.contains(&k)) {
             break;
         }
@@ -2416,6 +2415,17 @@ fn the_pilot_wins_every_map_of_la_reconquista() {
 #[ignore = "Requires installed original archives and the Spanish edition"]
 fn the_pilot_wins_every_map_of_los_dominios_de_la_magia() {
     report("Los Dominios de la Magia.wcm");
+}
+
+#[test]
+#[ignore = "Requires the game data (TZAR_DATA_ROOT) with the clan's maps in Campaign/El clan TH"]
+fn the_pilot_wins_every_map_of_the_clan_th() {
+    let lines = fly_campaign("El clan TH").expect("la campaña del clan TH");
+    for line in &lines {
+        eprintln!("{line:?}");
+    }
+    assert_eq!(lines.len(), 6);
+    assert!(lines.iter().all(|l| l.is_ok()));
 }
 
 /// Every map of the campaign of `file` flown from its start, at most half

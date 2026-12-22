@@ -596,7 +596,10 @@ pub fn write(m: &MapFile) -> Result<Vec<u8>> {
         header[0x12e..0x130].copy_from_slice(&100u16.to_le_bytes());
         header[0x132] = 7;
         header[0x13a] = 1;
-        files.insert(format!("{base}.conv"), vec![0, 0]);
+        files.insert(
+            format!("{base}.conv"),
+            crate::dialogue::write(&m.mission.conversations),
+        );
         files.insert(
             format!("{}.defeat.messages", base.to_ascii_lowercase()),
             [vec![0, 1].repeat(8), vec![0; 10]].concat(),

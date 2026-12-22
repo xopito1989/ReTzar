@@ -11,7 +11,7 @@ use crate::{
 };
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
-pub(crate) mod starting;
+pub mod starting;
 mod walls;
 
 pub const CLASSES: [&str; 144] = [
