@@ -63,6 +63,8 @@ pub struct Map {
     /// Cells under objects, and those kept free of trees.
     used: Vec<bool>,
     clear: Vec<bool>,
+    ground: u8,
+    patches: Vec<(u8, usize)>,
     seed: u64,
     script: RefCell<Script>,
     talks: RefCell<Vec<Conversation>>,
@@ -102,6 +104,8 @@ impl Map {
             ids: BTreeSet::new(),
             used: vec![false; side * side],
             clear: vec![false; side * side],
+            ground,
+            patches: Vec::new(),
             seed: stem
                 .bytes()
                 .fold(7u64, |h, b| h.wrapping_mul(31).wrapping_add(b as u64)),
@@ -172,24 +176,57 @@ impl Map {
             }
         }
     }
-    /// Patches of another ground, `share` of the map in percent.
+    /// Patches of another ground, `share` of the map in percent. They are
+    /// laid with the woods, where nothing else has been painted: a road that
+    /// crossed them would break up.
     pub fn patches(&mut self, kind: u8, share: usize) {
+        self.patches.push((kind, share));
+    }
+    fn lay_patches(&mut self, kind: u8, share: usize) {
         let side = self.grid.side;
         let n = side * side * share / 100 / 20;
         for _ in 0..n {
             let x = (self.random() % side as u64) as f32;
             let y = (self.random() % side as u64) as f32;
             let r = 1.5 + (self.random() % 25) as f32 / 10.;
-            if self.dry(x as usize, y as usize, 6) {
+            if self.plain(x as usize, y as usize, r as usize + 3, kind) {
                 self.blob(x, y, r, kind);
             }
         }
     }
-    /// Whether no water lies within `r` cells.
-    fn dry(&self, x: usize, y: usize, r: usize) -> bool {
+    /// Two grounds that touch only by a corner of a cell have no picture of
+    /// their own, just hard squares: the one of land is joined there.
+    fn smooth(&mut self) {
         let side = self.grid.side;
-        (y.saturating_sub(r)..=(y + r).min(side - 1))
-            .all(|j| (x.saturating_sub(r)..=(x + r).min(side - 1)).all(|i| !self.wet(j * side + i)))
+        for _ in 0..30 {
+            let mut left = 0;
+            for cell in 0..side * side {
+                let [a, b, c, d] = editor::corners(self.grid.cells[cell]);
+                if a != c || b != d || a == b {
+                    continue;
+                }
+                left += 1;
+                let (x, y) = ((cell % side) as f32, (cell / side) as f32);
+                // The corner that takes the other's ground.
+                let (corner, kind) = if a > b { ([x + 1., y], a) } else { ([x, y], b) };
+                editor::paint(&mut self.grid, &self.palette, corner, 0.5, kind);
+            }
+            if left == 0 {
+                return;
+            }
+        }
+        eprintln!("{}: quedan esquinas duras", self.stem);
+    }
+    /// Whether only the ground of the map, or `kind`, lies within `r` cells.
+    fn plain(&self, x: usize, y: usize, r: usize, kind: u8) -> bool {
+        let side = self.grid.side;
+        (y.saturating_sub(r)..=(y + r).min(side - 1)).all(|j| {
+            (x.saturating_sub(r)..=(x + r).min(side - 1)).all(|i| {
+                editor::corners(self.grid.cells[j * side + i])
+                    .iter()
+                    .all(|&t| t == self.ground || t == kind)
+            })
+        })
     }
     fn wet(&self, cell: usize) -> bool {
         editor::corners(self.grid.cells[cell])
@@ -200,6 +237,9 @@ impl Map {
     /// the map under trees, away from the clearings and the objects. Planted
     /// last.
     pub fn woods(&mut self, share: usize) {
+        for (kind, share) in std::mem::take(&mut self.patches) {
+            self.lay_patches(kind, share);
+        }
         let side = self.grid.side;
         const STEP: usize = 9;
         let n = side / STEP + 3;
@@ -572,6 +612,7 @@ impl Map {
     /// The map's file, once every unit and every place named is shown to be
     /// within reach of the object `from`.
     pub fn finish(mut self, from: u16, places: &[(i32, i32)]) -> Result<(String, Vec<u8>)> {
+        self.smooth();
         let seen = self.walk(self.at(from));
         if std::env::var("CLAN_PLAN").is_ok_and(|n| self.stem.starts_with(&n)) {
             self.plan(&seen);
