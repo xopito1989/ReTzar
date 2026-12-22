@@ -1334,6 +1334,37 @@ pub const ENGLISH: &[(&str, &str)] = &[
     ("Azione", "Action"),
     ("Evento", "Event"),
     ("Regola", "Rule"),
+    // The map editor's object properties and list of kinds.
+    (
+        "Clicca e scrivi un numero; Invio per finire",
+        "Click and type a number; Enter to finish",
+    ),
+    (
+        "Nascosto finché una regola non lo fa apparire",
+        "Hidden until a rule makes it appear",
+    ),
+    (
+        "Nella partita l'oggetto non c'è finché l'azione «Fai apparire l'oggetto» non lo mostra",
+        "In the game the object is not there until the action «Make object appear» shows it",
+    ),
+    ("PROPRIETÀ DELL'OGGETTO", "OBJECT PROPERTIES"),
+    ("Sottotitolo", "Subtitle"),
+    ("Salute", "Health"),
+    ("Salute massima", "Maximum health"),
+    ("Attacco", "Attack"),
+    ("Difesa", "Defence"),
+    ("Livello", "Level"),
+    ("Mana", "Mana"),
+    ("Mana massimo", "Maximum mana"),
+    ("Nuova azione", "New action"),
+    ("Tipo dell'azione", "Action type"),
+    ("Nuovo evento", "New event"),
+    ("Tipo dell'evento", "Event type"),
+    ("OK", "OK"),
+    (
+        "Il tipo: cliccalo per sceglierlo dalla lista; cambiandolo, i campi tornano ai valori di partenza",
+        "The type: click it to choose from the list; changing it resets the fields",
+    ),
 ];
 
 /// The catalog of ReTzar's own texts in a language translated by this

@@ -1832,3 +1832,57 @@ de: Ereignis
 
 it: Regola
 de: Regel
+
+it: Clicca e scrivi un numero; Invio per finire
+de: Klicken und eine Zahl eingeben; Eingabe zum Beenden
+
+it: Nascosto finché una regola non lo fa apparire
+de: Versteckt, bis eine Regel es erscheinen lässt
+
+it: Nella partita l'oggetto non c'è finché l'azione «Fai apparire l'oggetto» non lo mostra
+de: Im Spiel ist das Objekt nicht da, bis die Aktion „Objekt erscheinen lassen“ es zeigt
+
+it: PROPRIETÀ DELL'OGGETTO
+de: OBJEKTEIGENSCHAFTEN
+
+it: Sottotitolo
+de: Untertitel
+
+it: Salute
+de: Gesundheit
+
+it: Salute massima
+de: Maximale Gesundheit
+
+it: Attacco
+de: Angriff
+
+it: Difesa
+de: Verteidigung
+
+it: Livello
+de: Stufe
+
+it: Mana
+de: Mana
+
+it: Mana massimo
+de: Maximales Mana
+
+it: Nuova azione
+de: Neue Aktion
+
+it: Tipo dell'azione
+de: Art der Aktion
+
+it: Nuovo evento
+de: Neues Ereignis
+
+it: Tipo dell'evento
+de: Art des Ereignisses
+
+it: OK
+de: OK
+
+it: Il tipo: cliccalo per sceglierlo dalla lista; cambiandolo, i campi tornano ai valori di partenza
+de: Die Art: Klicke, um sie aus der Liste zu wählen; wenn du sie änderst, werden die Felder zurückgesetzt

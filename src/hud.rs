@@ -26,6 +26,7 @@ use std::collections::{BTreeMap, HashMap};
 
 pub mod cheat_panel;
 pub mod editor_bar;
+pub mod props_panel;
 pub mod rules_panel;
 use cheat_panel::{CheatChoices, CheatControl};
 
@@ -634,15 +635,14 @@ impl Layout {
     pub fn map_window(self, frame: MapFrame) -> Rect {
         match frame {
             MapFrame::Panels => self.play(),
-            MapFrame::Editor => {
-                let play = self.play();
-                Rect {
-                    x: play.x + editor_bar::SIDE_W,
-                    y: play.y,
-                    w: play.w - editor_bar::SIDE_W,
-                    h: play.h - editor_bar::STATUS_H,
-                }
-            }
+            // The editor's own window: its bar on the left, its status
+            // line below, no game panels.
+            MapFrame::Editor => Rect {
+                x: editor_bar::SIDE_W,
+                y: 0,
+                w: self.width - editor_bar::SIDE_W,
+                h: self.height - editor_bar::STATUS_H,
+            },
             MapFrame::Whole => Rect {
                 x: 0,
                 y: 0,
@@ -761,6 +761,7 @@ impl Layout {
             Panel::Diplomacy => (500, 420),
             Panel::Tribute | Panel::Cheats => (600, 380),
             Panel::Rules => rules_panel::size(self.width, self.height),
+            Panel::Properties => props_panel::size(),
             Panel::Story => (500, 320),
             Panel::Chat(false) => (500, 143),
             Panel::Chat(true) => (500, 320),
@@ -786,12 +787,16 @@ pub enum MapFrame {
     /// Between two black bands: LockView, ScrollView and conversations
     /// (0x4f9990).
     Film,
-    /// Beside the panels, the map editor's bar and status line.
+    /// The map editor: its bar and status line instead of the panels.
     Editor,
 }
 impl MapFrame {
-    /// The game's panels show: beside the map, or with the editor's bar.
+    /// The game's panels show beside the map.
     pub fn panels(self) -> bool {
+        self == MapFrame::Panels
+    }
+    /// The minimap shows: with the panels, or in the editor's bar.
+    pub fn minimap(self) -> bool {
         matches!(self, MapFrame::Panels | MapFrame::Editor)
     }
 }
@@ -803,13 +808,17 @@ pub fn play_rect(width: i32, height: i32, left: bool, frame: MapFrame) -> Rect {
     }
     .map_window(frame)
 }
-pub fn map_rect(width: i32, height: i32, left: bool) -> Rect {
-    Layout {
+pub fn map_rect(width: i32, height: i32, left: bool, frame: MapFrame) -> Rect {
+    let layout = Layout {
         width,
         height,
         left,
+    };
+    if frame == MapFrame::Editor {
+        editor_bar::minimap(layout)
+    } else {
+        layout.minimap()
     }
-    .minimap()
 }
 
 /// The lists of the ownership menu, shown in the command grid (`GET heroes`,
@@ -845,6 +854,8 @@ pub enum Panel {
     Cheats,
     /// The map editor's rules, events and actions ([`rules_panel`]).
     Rules,
+    /// The map editor's properties of one object ([`props_panel`]).
+    Properties,
 }
 impl Panel {
     /// The windows with the small help ball at their top-left corner
@@ -2639,7 +2650,10 @@ pub fn widgets(
                 );
             }
             Panel::Rules => {
-                for item in rules_panel::items(locale, state, mission, library, w) {
+                // The list of kinds first: it lies over the rest.
+                let mut list = rules_panel::picker_items(state, w);
+                list.extend(rules_panel::items(locale, state, mission, library, w));
+                for item in list {
                     let action = match item.control {
                         Some(c) if item.enabled => HudAction::Cheat(c),
                         _ => HudAction::Inert,
@@ -2654,6 +2668,25 @@ pub fn widgets(
                 add(
                     c,
                     "Chiude la finestra delle regole".into(),
+                    HudAction::Close,
+                    false,
+                );
+            }
+            Panel::Properties => {
+                for item in props_panel::items(locale, state, mission, library, w) {
+                    let action = match item.control {
+                        Some(c) if item.enabled => HudAction::Cheat(c),
+                        _ => HudAction::Inert,
+                    };
+                    if action == HudAction::Inert && item.hint.is_empty() {
+                        continue;
+                    }
+                    let r = item.rect;
+                    add(at(r.x, r.y, r.w, r.h), item.hint, action, false);
+                }
+                add(
+                    props_panel::close_rect(w),
+                    "Chiude la finestra".into(),
                     HudAction::Close,
                     false,
                 );
@@ -2750,13 +2783,18 @@ pub fn widgets(
     // rest of the interface, and F12 lays the map over it.
     if !state.frame().panels() {
         let window = state.panel.map(|p| state.window(layout, p));
+        let editor = state.frame() == MapFrame::Editor;
+        let inside = |b: &HudButton, w: Rect| {
+            b.rect.x >= w.x
+                && b.rect.y >= w.y
+                && b.rect.x + b.rect.w <= w.x + w.w
+                && b.rect.y + b.rect.h <= w.y + w.h
+        };
         out.retain(|b| {
-            window.is_some_and(|w| {
-                b.rect.x >= w.x
-                    && b.rect.y >= w.y
-                    && b.rect.x + b.rect.w <= w.x + w.w
-                    && b.rect.y + b.rect.h <= w.y + w.h
-            })
+            window.is_some_and(|w| inside(b, w))
+                || (editor
+                    && (matches!(b.action, HudAction::Cheat(_))
+                        && inside(b, editor_bar::bar(layout))))
         });
     }
     out
@@ -4133,6 +4171,9 @@ fn film(skin: &MenuSkin, classic: &HudSkin, v: &HudView, layout: Layout) -> Bitm
         fill(&mut b, r, [0, 0, 0, 255]);
     }
     let buttons = widgets(classic, &skin.locale, v.state, layout, v.mission, v.library);
+    if frame == MapFrame::Editor {
+        editor_bar::draw(skin, classic, &mut b, v, layout, &buttons);
+    }
     if let Some(panel) = v.state.panel {
         window(skin, classic, &mut b, v, layout, panel, &buttons);
     }
@@ -4877,6 +4918,7 @@ fn window(
         }
         Panel::Cheats => cheat_panel::draw(skin, classic, b, v, w, buttons),
         Panel::Rules => rules_panel::draw(skin, classic, b, v, w, buttons),
+        Panel::Properties => props_panel::draw(skin, classic, b, v, w, buttons),
         Panel::Chat(large) => {
             let back = art(if large { "chat_big" } else { "chat_small" });
             blit(b, back, whole(back), w);

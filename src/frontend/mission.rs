@@ -871,7 +871,8 @@ pub fn mission_input(
     }
     // The chat window takes the keyboard: Enter sends, Backspace deletes.
     // So does the map editor's name while it is written.
-    let writing_rule = ui.hud.editor.rules.focus.is_some() && ui.hud.panel == Some(Panel::Rules);
+    let writing_rule = (ui.hud.editor.rules.focus.is_some() && ui.hud.panel == Some(Panel::Rules))
+        || (ui.hud.editor.props_focus.is_some() && ui.hud.panel == Some(Panel::Properties));
     let naming = (ui.hud.editor.typing && ui.hud.panel == Some(Panel::Cheats)) || writing_rule;
     let chatting = matches!(ui.hud.panel, Some(Panel::Chat(_))) || naming;
     // Alt+Enter belongs to the window (`input::logical_navigation`).
@@ -2160,7 +2161,7 @@ pub fn mission_input(
         menu.dirty = true;
     }
 
-    let minimap = hud::map_rect(width, height, left);
+    let minimap = hud::map_rect(width, height, left, ui.hud.frame());
     if mouse.just_pressed(MouseButton::Left) {
         let press = frame.press.or(cursor);
         let press_hud = press.map(|p| hud.point(surface, p));
@@ -2478,6 +2479,8 @@ pub fn mission_input(
                 ui.hud.tree = None;
             }
             let mut tree = None;
+            // The map editor takes everything in the box, of any kingdom.
+            let editor = ui.hud.editor.on;
             let selectable = |v: &&retzar::world::ObjectVisual| {
                 v.layer == Layer::Body
                     && v.object < scene.mission.objects.len()
@@ -2515,14 +2518,18 @@ pub fn mission_input(
                     // kingdom shares them with the player; a spy's host or
                     // a hypnotised unit goes alone.
                     .filter(|v| {
-                        scene.mission.commands_at(v.object)
-                            && selection::mixable(&scene.mission.objects[v.object], &scene.mission)
+                        editor
+                            || (scene.mission.commands_at(v.object)
+                                && selection::mixable(
+                                    &scene.mission.objects[v.object],
+                                    &scene.mission,
+                                ))
                     })
                     .map(|v| v.object)
                     .filter(|i| seen.insert(*i))
                     .collect::<Vec<_>>();
                 // Without units, the own buildings of the kind met first.
-                if boxed.is_empty() {
+                if boxed.is_empty() && !editor {
                     let mut kind = None;
                     boxed = scene
                         .visuals
@@ -2572,7 +2579,13 @@ pub fn mission_input(
                 // 0x4f4b72: only a controlled unit starts a double click; this
                 // version also takes the own buildings of the clicked kind.
                 let building = o.building() && selection::controllable(o, &scene.mission);
-                if double && (selection::mixable(o, &scene.mission) || building) {
+                // The map editor: a double click opens the object's
+                // properties.
+                if double && editor {
+                    ui.hud.editor.props = Some(i);
+                    ui.hud.editor.props_focus = None;
+                    ui.hud.set_panel(Some(Panel::Properties));
+                } else if double && (selection::mixable(o, &scene.mission) || building) {
                     let alt = keys.pressed(KeyCode::AltLeft) || keys.pressed(KeyCode::AltRight);
                     let ctrl =
                         keys.pressed(KeyCode::ControlLeft) || keys.pressed(KeyCode::ControlRight);
@@ -2626,7 +2639,21 @@ pub fn mission_input(
             }
             // A box and a double click only add, Shift keeping the current
             // selection (0x4534b0, 0x4f4bfd); a click with Shift toggles.
-            if area || multiple_click {
+            if editor {
+                // Any objects together, as many as were taken.
+                if !shift {
+                    ui.hud.selected.clear();
+                }
+                for i in selected {
+                    match ui.hud.selected.iter().position(|&v| v == i) {
+                        Some(at) if shift && !area => {
+                            ui.hud.selected.remove(at);
+                        }
+                        Some(_) => {}
+                        None => ui.hud.selected.push(i),
+                    }
+                }
+            } else if area || multiple_click {
                 if !shift {
                     ui.hud.selected.clear();
                 }
@@ -2765,7 +2792,8 @@ fn cheat_control(
         | C::Swatch(_)
         | C::OpenRules
         | C::OpenMap
-        | C::Rules(_) => return,
+        | C::Rules(_)
+        | C::Props(_) => return,
         C::Tab(tab) => {
             c.tab = tab;
             return;
@@ -3501,7 +3529,12 @@ pub fn update_minimap(
     let settings = menu.current_settings();
     let surface = Surface::of(&window);
     let hud = hud_layout(surface, settings);
-    let r = hud::map_rect(hud.size.x as i32, hud.size.y as i32, settings.layout == 1);
+    let r = hud::map_rect(
+        hud.size.x as i32,
+        hud.size.y as i32,
+        settings.layout == 1,
+        ui.hud.frame(),
+    );
     let size = (r.w as f32 * hud.factor).round().max(1.) as u32;
     let key = (
         loaded.generation,

@@ -3,7 +3,11 @@
 use super::{editor::Typed, mission::MissionUi, scene::Scene};
 use bevy::prelude::*;
 use retzar::{
-    hud::rules_panel::{Focus, RulesChoices, RulesControl as R, class_list},
+    editor::props,
+    hud::{
+        props_panel::{self, PropsControl},
+        rules_panel::{Focus, Picking, RulesChoices, RulesControl as R, class_list, kind_list},
+    },
     script::{
         Script,
         edit::{self, ACTION_KINDS, EVENT_KINDS, Field},
@@ -87,6 +91,22 @@ fn rename_word(text: &str, from: &str, to: &str) -> String {
     out
 }
 
+/// A free name for a new event (no spaces: conditions name it) or action.
+fn new_name(script: &Script, actions: bool) -> String {
+    if actions {
+        edit::fresh_name(
+            retzar::lang::t("Azione"),
+            script.actions.iter().map(|a| a.name.as_str()),
+        )
+    } else {
+        let name = edit::fresh_name(
+            retzar::lang::t("Evento"),
+            script.events.iter().map(|e| e.name.as_str()),
+        );
+        name.chars().filter(|&c| edit::name_char(c, true)).collect()
+    }
+}
+
 /// A control of the window, applied to the map's scripts.
 pub fn apply(world: &mut World, scene: &mut Scene, rc: R) {
     let kingdoms = scene.mission.kingdoms.len().clamp(1, 8) as u8;
@@ -120,31 +140,89 @@ pub fn apply(world: &mut World, scene: &mut Scene, rc: R) {
         }
         R::Item(i) => c.item = i,
         R::NewItem => {
-            if c.actions {
-                let name = edit::fresh_name(
-                    retzar::lang::t("Azione"),
-                    script.actions.iter().map(|a| a.name.as_str()),
-                );
-                script.actions.push(retzar::script::Named {
-                    name,
-                    value: edit::new_action(15),
+            let name = new_name(script, c.actions);
+            c.picking = Some(Picking {
+                new: true,
+                index: 0,
+                scroll: 0,
+                name,
+            });
+            c.focus = None;
+        }
+        R::KindList => {
+            if c.item < items {
+                let kind = if c.actions {
+                    retzar::script::action_kind(&script.actions[c.item].value)
+                } else {
+                    retzar::script::event_kind(&script.events[c.item].value)
+                };
+                let index = kind_list(c.actions)
+                    .iter()
+                    .position(|(k, _)| *k == kind)
+                    .unwrap_or(0);
+                c.picking = Some(Picking {
+                    new: false,
+                    index,
+                    scroll: index.saturating_sub(5),
+                    name: String::new(),
                 });
-                c.item = script.actions.len() - 1;
-            } else {
-                let name = edit::fresh_name(
-                    retzar::lang::t("Evento"),
-                    script.events.iter().map(|e| e.name.as_str()),
-                );
-                // Names of events stand in expressions: no spaces.
-                let name: String = name.chars().filter(|&c| edit::name_char(c, true)).collect();
-                script.events.push(retzar::script::Named {
-                    name,
-                    value: edit::new_event(1000),
-                });
-                c.item = script.events.len() - 1;
             }
-            c.item_scroll = c.item;
-            c.focus = Some(Focus::ItemName);
+        }
+        R::PickKind(i) => {
+            if let Some(p) = &mut c.picking {
+                p.index = i;
+            }
+        }
+        R::PickScroll(by) => {
+            if let Some(p) = &mut c.picking {
+                let n = kind_list(c.actions).len();
+                p.scroll = (p.scroll as i64 + by as i64).clamp(0, n as i64) as usize;
+            }
+        }
+        R::PickCancel => c.picking = None,
+        R::PickOk => {
+            if let Some(p) = c.picking.take() {
+                let kind = kind_list(c.actions).get(p.index).map_or(0, |(k, _)| *k);
+                if p.new {
+                    let taken = if c.actions {
+                        script.actions.iter().any(|a| a.name == p.name)
+                    } else {
+                        script
+                            .events
+                            .iter()
+                            .any(|e| e.name.eq_ignore_ascii_case(&p.name))
+                    };
+                    let name = if p.name.is_empty() || taken {
+                        new_name(script, c.actions)
+                    } else {
+                        p.name
+                    };
+                    if c.actions {
+                        script.actions.push(retzar::script::Named {
+                            name,
+                            value: edit::new_action(kind),
+                        });
+                        c.item = script.actions.len() - 1;
+                    } else {
+                        script.events.push(retzar::script::Named {
+                            name,
+                            value: edit::new_event(kind),
+                        });
+                        c.item = script.events.len() - 1;
+                    }
+                    c.item_scroll = c.item;
+                } else if c.actions {
+                    if let Some(a) = script.actions.get_mut(c.item)
+                        && retzar::script::action_kind(&a.value) != kind
+                    {
+                        a.value = edit::new_action(kind);
+                    }
+                } else if let Some(e) = script.events.get_mut(c.item)
+                    && retzar::script::event_kind(&e.value) != kind
+                {
+                    e.value = edit::new_event(kind);
+                }
+            }
         }
         R::DeleteItem => {
             if c.item < items {
@@ -207,6 +285,7 @@ pub fn apply(world: &mut World, scene: &mut Scene, rc: R) {
             c.rule_scroll = c.rule;
             c.rule_action = 0;
             c.focus = Some(Focus::RuleName);
+            c.fresh = true;
         }
         R::DeleteRule => {
             if c.rule < script.rules.len() {
@@ -267,7 +346,10 @@ pub fn apply(world: &mut World, scene: &mut Scene, rc: R) {
                 };
             }
         }
-        R::Focus(f) => c.focus = Some(f),
+        R::Focus(f) => {
+            c.focus = Some(f);
+            c.fresh = true;
+        }
         R::ItemScroll(by) => {
             c.item_scroll = (c.item_scroll as i64 + by as i64).clamp(0, items as i64) as usize;
         }
@@ -424,6 +506,13 @@ pub fn typed(world: &mut World, scene: &mut Scene, key: Typed) {
         return;
     };
     let script = &mut scene.mission.script;
+    // A name just chosen is written over by the first key.
+    let fresh = std::mem::take(&mut c.fresh)
+        && matches!(key, Typed::Text(_))
+        && matches!(
+            focus,
+            Focus::ItemName | Focus::RuleName | Focus::NewName | Focus::Count(_) | Focus::Radius(_)
+        );
     match key {
         Typed::Done => {
             c.focus = None;
@@ -450,8 +539,11 @@ pub fn typed(world: &mut World, scene: &mut Scene, key: Typed) {
         }
         _ => {}
     }
-    let edit_text =
-        |value: &mut String, key: &Typed, keep: &dyn Fn(char) -> bool, max: usize| match key {
+    let edit_text = |value: &mut String, key: &Typed, keep: &dyn Fn(char) -> bool, max: usize| {
+        if fresh {
+            value.clear();
+        }
+        match key {
             Typed::Back => {
                 value.pop();
             }
@@ -463,7 +555,8 @@ pub fn typed(world: &mut World, scene: &mut Scene, key: Typed) {
                 }
             }
             _ => {}
-        };
+        }
+    };
     match focus {
         Focus::ItemName => {
             let event = !c.actions;
@@ -507,6 +600,17 @@ pub fn typed(world: &mut World, scene: &mut Scene, key: Typed) {
                         rule.condition = rename_word(&rule.condition, &old, &name);
                     }
                 }
+            }
+        }
+        Focus::NewName => {
+            let event = !c.actions;
+            if let Some(p) = &mut c.picking {
+                edit_text(
+                    &mut p.name,
+                    &key,
+                    &|ch| edit::name_char(ch, event),
+                    NAME_MAX,
+                );
             }
         }
         Focus::RuleName => {
@@ -554,5 +658,83 @@ mod tests {
         );
         assert_eq!(step(&[1u8, 2, 3], 3, 1), 1);
         assert_eq!(step(&[1u8, 2, 3], 1, -1), 3);
+    }
+}
+
+/// A control of the object's properties window.
+pub fn props_control(world: &mut World, scene: &mut Scene, pc: PropsControl) {
+    let mut ui = world.resource_mut::<MissionUi>();
+    match pc {
+        PropsControl::Focus(n) => {
+            ui.hud.editor.props_focus = Some(n);
+            ui.hud.editor.props_fresh = true;
+        }
+        PropsControl::Hidden => {
+            ui.hud.editor.props_focus = None;
+            if let Some(o) = ui
+                .hud
+                .editor
+                .props
+                .and_then(|j| scene.mission.objects.get_mut(j))
+            {
+                let on = !props::hidden(o);
+                props::set_hidden(o, on);
+            }
+        }
+    }
+}
+
+/// A key for the field of the properties window being written: the
+/// object, and its state in the paused game, change at once.
+pub fn props_typed(world: &mut World, scene: &mut Scene, key: Typed) {
+    let mut ui = world.resource_mut::<MissionUi>();
+    let (Some(j), Some(n)) = (ui.hud.editor.props, ui.hud.editor.props_focus) else {
+        return;
+    };
+    let Some(o) = scene.mission.objects.get_mut(j) else {
+        return;
+    };
+    let Some(p) = props_panel::prop_at(o, &scene.library, n) else {
+        return;
+    };
+    let fresh = std::mem::take(&mut ui.hud.editor.props_fresh);
+    let mut value = props::value(o, &scene.library, p);
+    if fresh && matches!(key, Typed::Text(_)) {
+        value.clear();
+    }
+    match key {
+        Typed::Done | Typed::Enter => {
+            ui.hud.editor.props_focus = None;
+            return;
+        }
+        Typed::Back => {
+            value.pop();
+        }
+        Typed::Text(t) => {
+            for c in t.chars() {
+                if p.text() || c.is_ascii_digit() {
+                    value.push(c);
+                }
+            }
+            if !p.text() && value.len() > 1 && value.starts_with('0') {
+                value.remove(0);
+            }
+            if !p.text() && value.len() > 6 {
+                return;
+            }
+        }
+    }
+    props::set(o, &scene.library, p, &value);
+    // The paused game shows the new values.
+    let o = o.clone();
+    if let Some(sim) = scene.mission.simulation.as_mut()
+        && let Some(st) = sim.objects.get_mut(j)
+    {
+        let fresh = retzar::simulation::ObjectState::read(&o, &scene.library);
+        st.attack = fresh.attack;
+        st.defence = fresh.defence;
+        st.level = fresh.level;
+        st.mana = fresh.mana;
+        st.max_mana = fresh.max_mana;
     }
 }

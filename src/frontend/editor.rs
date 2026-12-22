@@ -62,6 +62,8 @@ pub enum EditOp {
     Rotate(i8),
     /// A control of the rules window.
     Rules(RulesControl),
+    /// A control of the object's properties window.
+    Props(retzar::hud::props_panel::PropsControl),
     /// A key for the rules window's field being written.
     Type(Typed),
     /// The rectangle drawn on the map for a field of the rules window.
@@ -270,6 +272,7 @@ pub(super) fn control(ui: &mut MissionUi, scene: &Scene, control: C) -> bool {
             }
         }
         C::OpenRules => {
+            ui.hud.editor.rules.picking = None;
             ui.hud.editor.tool = None;
             ui.spawning = None;
             ui.hud.set_panel(Some(Panel::Rules));
@@ -280,7 +283,17 @@ pub(super) fn control(ui: &mut MissionUi, scene: &Scene, control: C) -> bool {
             ui.hud.cheat.tab = CheatTab::Map;
             ui.hud.set_panel(Some(Panel::Cheats));
         }
+        // A field takes the keys at once, before the next key arrives.
+        C::Rules(RulesControl::Focus(f)) => {
+            ui.hud.editor.rules.focus = Some(f);
+            ui.hud.editor.rules.fresh = true;
+        }
+        C::Props(retzar::hud::props_panel::PropsControl::Focus(n)) => {
+            ui.hud.editor.props_focus = Some(n);
+            ui.hud.editor.props_fresh = true;
+        }
         C::Rules(rc) => ui.editor_ops.push(EditOp::Rules(rc)),
+        C::Props(pc) => ui.editor_ops.push(EditOp::Props(pc)),
         _ => return false,
     }
     true
@@ -491,9 +504,14 @@ fn apply(
             session.script_edited = true;
             super::editor_rules::apply(world, scene, rc);
         }
+        EditOp::Props(pc) => super::editor_rules::props_control(world, scene, pc),
         EditOp::Type(t) => {
-            session.script_edited = true;
-            super::editor_rules::typed(world, scene, t);
+            if world.resource::<MissionUi>().hud.panel == Some(Panel::Properties) {
+                super::editor_rules::props_typed(world, scene, t);
+            } else {
+                session.script_edited = true;
+                super::editor_rules::typed(world, scene, t);
+            }
         }
         EditOp::Area(f, rect) => {
             session.script_edited = true;

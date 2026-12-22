@@ -19,6 +19,19 @@ pub enum Focus {
     /// A selector's count, an area's radius.
     Count(u8),
     Radius(u8),
+    /// The name in the list of kinds, for a new event or action.
+    NewName,
+}
+
+/// The list of every kind, open over the window: for a new event or
+/// action, or to change the chosen one's kind.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Picking {
+    pub new: bool,
+    /// The kind chosen, as its place in the list.
+    pub index: usize,
+    pub scroll: usize,
+    pub name: String,
 }
 
 /// The window's choices, kept while the editor is open.
@@ -33,6 +46,9 @@ pub struct RulesChoices {
     pub focus: Option<Focus>,
     pub item_scroll: usize,
     pub rule_scroll: usize,
+    /// The field was just chosen: the first key writes over a name.
+    pub fresh: bool,
+    pub picking: Option<Picking>,
 }
 
 /// A control of the window; `f` is the index of a field of the chosen
@@ -82,6 +98,114 @@ pub enum RulesControl {
     ObjectFromSelection(u8),
     Attitude(u8, u8),
     RelationBit(u8, u8),
+    /// The list of kinds: opened for the chosen one, a line chosen, scrolled,
+    /// accepted or given up.
+    KindList,
+    PickKind(usize),
+    PickScroll(i8),
+    PickOk,
+    PickCancel,
+}
+
+/// The kinds the list offers: the record kinds of the events or the
+/// actions with their names.
+/// In alphabetical order of their names in the language shown, as the
+/// original's list.
+pub fn kind_list(actions: bool) -> Vec<(u16, &'static str)> {
+    let mut list: Vec<(u16, &'static str)> = if actions {
+        (0..ACTION_KINDS.len() as u16)
+            .map(|k| (k, ACTION_KINDS[k as usize]))
+            .collect()
+    } else {
+        EVENT_KINDS.to_vec()
+    };
+    list.sort_by_key(|(_, name)| crate::lang::tr(name).to_lowercase());
+    list
+}
+/// The list of kinds' box in the window, relative to it.
+pub fn picker_rect(w: Rect) -> Rect {
+    let (pw, ph) = (340, 420.min(w.h - 40));
+    Rect {
+        x: (w.w - pw) / 2,
+        y: (w.h - ph) / 2,
+        w: pw,
+        h: ph,
+    }
+}
+const PICK_ROWS: usize = 15;
+
+/// The items of the list of kinds, relative to the window.
+pub fn picker_items(state: &HudState, w: Rect) -> Vec<Item> {
+    let c = &state.editor.rules;
+    let mut out = Vec::new();
+    let Some(p) = &c.picking else {
+        return out;
+    };
+    let mut put = |rect, look, control: Option<RulesControl>, hint: &str| {
+        out.push(Item {
+            rect,
+            look,
+            control: control.map(CheatControl::Rules),
+            enabled: true,
+            hint: hint.into(),
+        })
+    };
+    let b = picker_rect(w);
+    put(
+        r(b.x + 14, b.y + 12, b.w - 28, 20),
+        Look::Label(
+            if c.actions {
+                if p.new {
+                    "Nuova azione"
+                } else {
+                    "Tipo dell'azione"
+                }
+            } else if p.new {
+                "Nuovo evento"
+            } else {
+                "Tipo dell'evento"
+            }
+            .into(),
+        ),
+        None,
+        "",
+    );
+    let names: Vec<&str> = kind_list(c.actions).iter().map(|(_, n)| *n).collect();
+    let rows = PICK_ROWS.min(names.len());
+    list(
+        &mut put,
+        r(b.x + 14, b.y + 38, b.w - 28, rows as i32 * ROW),
+        &names,
+        p.index,
+        p.scroll,
+        RulesControl::PickKind,
+        RulesControl::PickScroll,
+    );
+    let mut y = b.y + 38 + rows as i32 * ROW + 12;
+    if p.new {
+        put(r(b.x + 14, y, 70, 20), Look::Label("Nome".into()), None, "");
+        put(
+            r(b.x + 90, y, b.w - 104, 20),
+            Look::Field(p.name.clone(), c.focus == Some(Focus::NewName), false),
+            Some(RulesControl::Focus(Focus::NewName)),
+            "Clicca e scrivi; Invio per finire",
+        );
+        y += 30;
+    }
+    let _ = y;
+    put(
+        r(b.x + 14, b.y + b.h - 36, 140, 26),
+        Look::Button("OK".into()),
+        Some(RulesControl::PickOk),
+        "",
+    );
+    put(
+        r(b.x + b.w - 154, b.y + b.h - 36, 140, 26),
+        Look::Button("Annulla".into()),
+        Some(RulesControl::PickCancel),
+        "",
+    );
+    out
 }
 
 fn r(x: i32, y: i32, w: i32, h: i32) -> Rect {
@@ -142,13 +266,15 @@ pub fn items(
     let c = &state.editor.rules;
     let script = &mission.script;
     let mut out = Vec::new();
+    // Under the list of kinds nothing answers.
+    let modal = c.picking.is_some();
     let mut put = |rect, look, control: Option<RulesControl>, hint: &str| {
         out.push(Item {
             rect,
             look,
-            control: control.map(CheatControl::Rules),
+            control: control.filter(|_| !modal).map(CheatControl::Rules),
             enabled: true,
-            hint: hint.into(),
+            hint: if modal { String::new() } else { hint.into() },
         })
     };
     let focus = |f: Focus| c.focus == Some(f);
@@ -239,9 +365,9 @@ pub fn items(
         );
         put(
             r(right_x + 138, 64, right_w - 160, 20),
-            Look::Value(kind_name(c.actions, script, c.item).into()),
-            None,
-            "Il tipo: cambiandolo, i campi tornano ai valori di partenza",
+            Look::Button(kind_name(c.actions, script, c.item).into()),
+            Some(RulesControl::KindList),
+            "Il tipo: cliccalo per sceglierlo dalla lista; cambiandolo, i campi tornano ai valori di partenza",
         );
         put(
             r(right_x + right_w - 20, 64, 20, 20),
@@ -871,6 +997,18 @@ pub(super) fn draw(
     );
     let list = items(&skin.locale, v.state, v.mission, v.library, w);
     super::cheat_panel::draw_items(skin, classic, b, v, w, &list, buttons);
+    if v.state.editor.rules.picking.is_some() {
+        let p = picker_rect(w);
+        let p = Rect {
+            x: w.x + p.x,
+            y: w.y + p.y,
+            ..p
+        };
+        super::fill(b, p, [28, 22, 12, 255]);
+        frame(b, p, [0xe2, 0xa3, 0x19, 255]);
+        let list = picker_items(v.state, w);
+        super::cheat_panel::draw_items(skin, classic, b, v, w, &list, buttons);
+    }
     let close = close_rect(w);
     let art = &classic.windows["diplomacy_button"];
     blit(b, art, whole(art), close);

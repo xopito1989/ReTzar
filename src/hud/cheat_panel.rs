@@ -115,6 +115,12 @@ pub struct EditorChoices {
     /// A zone being marked on the map for the rules window: where the drag
     /// began and the cell under the pointer.
     pub marking: Option<(Option<[u16; 2]>, Option<[u16; 2]>)>,
+    /// The object whose properties the window shows, and the field the
+    /// keys write into.
+    pub props: Option<usize>,
+    pub props_focus: Option<u8>,
+    /// The field was just chosen: the first key writes over it.
+    pub props_fresh: bool,
 }
 impl EditorChoices {
     pub fn radius(&self) -> f32 {
@@ -179,6 +185,8 @@ pub enum CheatControl {
     OpenMap,
     /// A control of the rules window.
     Rules(super::rules_panel::RulesControl),
+    /// A control of the object's properties window.
+    Props(super::props_panel::PropsControl),
     /// The two kingdoms of the diplomacy page, back or on.
     From(i8),
     To(i8),

@@ -1832,3 +1832,57 @@ fr: Evenement
 
 it: Regola
 fr: Regle
+
+it: Clicca e scrivi un numero; Invio per finire
+fr: Cliquez et tapez un nombre ; Entrée pour terminer
+
+it: Nascosto finché una regola non lo fa apparire
+fr: Caché jusqu'à ce qu'une règle le fasse apparaître
+
+it: Nella partita l'oggetto non c'è finché l'azione «Fai apparire l'oggetto» non lo mostra
+fr: Dans la partie l'objet n'est pas là tant que l'action « Faire apparaître l'objet » ne le montre pas
+
+it: PROPRIETÀ DELL'OGGETTO
+fr: PROPRIÉTÉS DE L'OBJET
+
+it: Sottotitolo
+fr: Sous-titre
+
+it: Salute
+fr: Santé
+
+it: Salute massima
+fr: Santé maximale
+
+it: Attacco
+fr: Attaque
+
+it: Difesa
+fr: Défense
+
+it: Livello
+fr: Niveau
+
+it: Mana
+fr: Mana
+
+it: Mana massimo
+fr: Mana maximal
+
+it: Nuova azione
+fr: Nouvelle action
+
+it: Tipo dell'azione
+fr: Type de l'action
+
+it: Nuovo evento
+fr: Nouvel événement
+
+it: Tipo dell'evento
+fr: Type de l'événement
+
+it: OK
+fr: OK
+
+it: Il tipo: cliccalo per sceglierlo dalla lista; cambiandolo, i campi tornano ai valori di partenza
+fr: Le type : cliquez pour le choisir dans la liste ; le changer remet les champs à leurs valeurs de départ

@@ -877,14 +877,14 @@ fn present(
         (entities.canvas, !playing),
         (entities.hud, mission),
         // The film framing hides the minimap with the panels (0x4f9990).
-        (entities.minimap, mission && ui.hud.frame().panels()),
+        (entities.minimap, mission && ui.hud.frame().minimap()),
     ]
     .into_iter()
     .chain(
         entities
             .viewport
             .iter()
-            .map(|&e| (e, mission && ui.hud.frame().panels())),
+            .map(|&e| (e, mission && ui.hud.frame().minimap())),
     ) {
         if let Ok((mut v, _, _)) = items.get_mut(entity) {
             v.set_if_neq(show(visible));

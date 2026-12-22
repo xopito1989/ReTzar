@@ -1832,3 +1832,57 @@ pt: Evento
 
 it: Regola
 pt: Regra
+
+it: Clicca e scrivi un numero; Invio per finire
+pt: Clique e digite um número; Enter para terminar
+
+it: Nascosto finché una regola non lo fa apparire
+pt: Oculto até que uma regra o faça aparecer
+
+it: Nella partita l'oggetto non c'è finché l'azione «Fai apparire l'oggetto» non lo mostra
+pt: Na partida o objeto não está lá até que a ação «Fazer o objeto aparecer» o mostre
+
+it: PROPRIETÀ DELL'OGGETTO
+pt: PROPRIEDADES DO OBJETO
+
+it: Sottotitolo
+pt: Subtítulo
+
+it: Salute
+pt: Saúde
+
+it: Salute massima
+pt: Saúde máxima
+
+it: Attacco
+pt: Ataque
+
+it: Difesa
+pt: Defesa
+
+it: Livello
+pt: Nível
+
+it: Mana
+pt: Mana
+
+it: Mana massimo
+pt: Mana máximo
+
+it: Nuova azione
+pt: Nova ação
+
+it: Tipo dell'azione
+pt: Tipo da ação
+
+it: Nuovo evento
+pt: Novo evento
+
+it: Tipo dell'evento
+pt: Tipo do evento
+
+it: OK
+pt: OK
+
+it: Il tipo: cliccalo per sceglierlo dalla lista; cambiandolo, i campi tornano ai valori di partenza
+pt: O tipo: clique para escolhê-lo na lista; ao mudá-lo, os campos voltam aos valores iniciais

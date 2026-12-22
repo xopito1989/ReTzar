@@ -15,9 +15,10 @@ carpeta `Maps`).
      terreno (hierba, desierto…), número de reinos y recursos, y pulsa
      **EDITAR**. El mapa generado es el punto de partida.
    - O elige un mapa que ya existe y pulsa **EDITAR**.
-3. El juego queda en pausa. A la izquierda está la barra del editor y
-   abajo la barra de estado (reino elegido y casilla bajo el ratón), como
-   en el editor original.
+3. El juego queda en pausa. Como en el editor original, no salen el panel
+   del jugador ni la barra de recursos: a la izquierda está la barra del
+   editor (con el minimapa arriba) y abajo la barra de estado (reino
+   elegido y casilla bajo el ratón).
 
 ## La barra de la izquierda
 
@@ -39,6 +40,18 @@ carpeta `Maps`).
 
 El botón derecho del ratón termina la herramienta que estés usando.
 
+## Seleccionar y editar objetos
+
+- Con **Seleccionar** activo, arrastra un rectángulo en el mapa para
+  seleccionar varias cosas a la vez (unidades de cualquier reino,
+  edificios, oro…). Con Mayús se añaden a las que ya tenías.
+- **Doble clic** en una unidad, edificio, mina de oro o piedra abre sus
+  **Propiedades**: nombre y subtítulo (para héroes), salud, salud máxima,
+  ataque, defensa, nivel, maná o la cantidad de oro/piedra. Pincha un
+  campo, escribe y pulsa Intro. **Oculto hasta que una regla lo haga
+  aparecer** esconde el objeto al empezar la partida, hasta la acción
+  *Hacer aparecer el objeto*.
+
 ## Copiar y girar unidades
 
 - **Copiar**: con **Seleccionar** activo, mantén **Mayús (Shift)**, pincha
@@ -49,32 +62,33 @@ El botón derecho del ratón termina la herramienta que estés usando.
 
 ## Las reglas
 
-Funcionan como en el editor original: un **evento** es algo que pasa en la
+Funcionan como en el editor original: un **suceso** es algo que pasa en la
 partida; una **acción** es algo que hace el juego; una **regla** junta una
-**condición** (con los eventos) y la lista de acciones que se hacen cuando
+**condición** (con los sucesos) y la lista de acciones que se hacen cuando
 se cumple.
 
 1. Pulsa **Reglas** en la barra.
-2. Pestaña **Eventos** → **Nuevo**. Escribe el nombre (letras, números y
-   `_`, sin espacios) y elige el **Tipo** con las flechas, por ejemplo
-   *Objeto en la zona*. Rellena sus campos:
+2. Pestaña **Sucesos** → **Nuevo**. Sale la lista con todos los tipos de
+   suceso: elige uno (por ejemplo *Objeto en la zona*), escribe el nombre
+   (letras, números y `_`, sin espacios) y pulsa **Aceptar**. Pinchando en
+   el **Tipo** vuelve a salir la lista para cambiarlo. Rellena sus campos:
    - **Objetos**: *Estos objetos* (selecciona objetos en el mapa, cierra
      la ventana, vuelve y pulsa *Añadir seleccionados*) o *Por tipo* (clase,
      reinos y cuántos).
    - **Zona**: *Marcar en el mapa* cierra la ventana; arrastra el
      rectángulo en el mapa con el botón izquierdo y la ventana vuelve.
-3. Pestaña **Acciones** → **Nuevo**. Elige el tipo (por ejemplo *Mostrar
-   mensaje*) y escribe sus textos (clic en el campo, escribe; Intro termina,
+3. Pestaña **Acciones** → **Nuevo**. Elige el tipo en la lista (por
+   ejemplo *Mostrar mensaje*), **Aceptar**, y escribe sus textos (clic en el campo, escribe; Intro termina,
    en textos largos hace salto de línea; Esc termina).
 4. Abajo, **Nueva** crea una regla. En **Condición** escribe la expresión
-   o pulsa **+ Evento** para añadir el evento elegido arriba (ejemplo:
+   o pulsa **+ Suceso** para añadir el suceso elegido arriba (ejemplo:
    `Llegada && $oro > 100`). Con una acción elegida arriba, **Añadir** la
    pone en la regla; **Quitar**, **Subir** y **Bajar** ordenan la lista.
 5. Guarda el mapa. Al jugarlo, la regla se ejecuta una vez cuando la
    condición se cumple (añade la acción *Mantener la regla* si quieres que
    se repita).
 
-Hay los 8 tipos de evento y las 28 acciones del original (misiones,
+Están los 8 tipos de suceso y las 28 acciones del original (misiones,
 diplomacia, victoria y derrota, mensajes, historias, crear unidades,
 órdenes, mover la vista, tiempo, etc.).
 

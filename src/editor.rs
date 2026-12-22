@@ -8,6 +8,8 @@
 //! corners, so neighbouring cells always agree, and puts between two
 //! terrains that have no transition of their own a third one that has
 //! both: as the biome's `[terrainfiles]` pairs allow.
+pub mod props;
+
 use crate::{
     Result,
     assets::{GameAssets, Ini},

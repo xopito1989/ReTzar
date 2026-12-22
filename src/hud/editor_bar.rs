@@ -39,25 +39,34 @@ pub const CATEGORIES: [(Category, &str, &str); 4] = [
     (Category::Objects, "Oggetti", "Oro, pietra, animali e pesci"),
 ];
 
-/// The bar beside the map: after the side panel's place on the left, or
-/// at the window's left edge.
+/// Room for the minimap at the bar's top.
+pub const MINIMAP_H: i32 = 140;
+
+/// The bar at the window's left edge, down to the status line.
 pub fn bar(layout: Layout) -> Rect {
-    let play = layout.play();
     Rect {
-        x: play.x,
-        y: play.y,
+        x: 0,
+        y: 0,
         w: SIDE_W,
-        h: play.h,
+        h: layout.height - STATUS_H,
     }
 }
-/// The status line under the map.
+/// The status line across the bottom of the window.
 pub fn status(layout: Layout) -> Rect {
-    let play = layout.play();
     Rect {
-        x: play.x + SIDE_W,
-        y: play.y + play.h - STATUS_H,
-        w: play.w - SIDE_W,
+        x: 0,
+        y: layout.height - STATUS_H,
+        w: layout.width,
         h: STATUS_H,
+    }
+}
+/// The minimap at the top of the bar.
+pub fn minimap(_layout: Layout) -> Rect {
+    Rect {
+        x: (SIDE_W - 128) / 2,
+        y: 6,
+        w: 128,
+        h: 128,
     }
 }
 
@@ -80,7 +89,7 @@ pub fn items(
     layout: Layout,
 ) -> Vec<Item> {
     let e = &state.editor;
-    let height = bar(layout).h;
+    let height = bar(layout).h - MINIMAP_H;
     let mut out = Vec::new();
     let mut put = |rect, look, control: Option<CheatControl>, hint: &str| {
         out.push(Item {
@@ -283,6 +292,10 @@ pub fn items(
             }
         }
     }
+    // Everything under the minimap.
+    for item in &mut out {
+        item.rect.y += MINIMAP_H;
+    }
     out
 }
 
@@ -299,6 +312,19 @@ pub(super) fn draw(
     let w = bar(layout);
     super::fill(b, w, [24, 20, 14, 255]);
     frame(b, w, [0x8a, 0x6a, 0x2a, 255]);
+    // The minimap shows through.
+    let m = minimap(layout);
+    frame(
+        b,
+        Rect {
+            x: m.x - 2,
+            y: m.y - 2,
+            w: m.w + 4,
+            h: m.h + 4,
+        },
+        [0x8a, 0x6a, 0x2a, 255],
+    );
+    super::fill(b, m, [0; 4]);
     let list = items(classic, &skin.locale, v.state, v.mission, v.library, layout);
     super::cheat_panel::draw_items(skin, classic, b, v, w, &list, buttons);
     let s = status(layout);

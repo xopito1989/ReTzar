@@ -1832,3 +1832,57 @@ pl: Zdarzenie
 
 it: Regola
 pl: Regula
+
+it: Clicca e scrivi un numero; Invio per finire
+pl: Kliknij i wpisz liczbę; Enter, aby zakończyć
+
+it: Nascosto finché una regola non lo fa apparire
+pl: Ukryty, dopóki reguła go nie pokaże
+
+it: Nella partita l'oggetto non c'è finché l'azione «Fai apparire l'oggetto» non lo mostra
+pl: W grze obiektu nie ma, dopóki akcja „Pokaż obiekt” go nie pokaże
+
+it: PROPRIETÀ DELL'OGGETTO
+pl: WŁAŚCIWOŚCI OBIEKTU
+
+it: Sottotitolo
+pl: Podtytuł
+
+it: Salute
+pl: Zdrowie
+
+it: Salute massima
+pl: Maksymalne zdrowie
+
+it: Attacco
+pl: Atak
+
+it: Difesa
+pl: Obrona
+
+it: Livello
+pl: Poziom
+
+it: Mana
+pl: Mana
+
+it: Mana massimo
+pl: Maksymalna mana
+
+it: Nuova azione
+pl: Nowa akcja
+
+it: Tipo dell'azione
+pl: Typ akcji
+
+it: Nuovo evento
+pl: Nowe zdarzenie
+
+it: Tipo dell'evento
+pl: Typ zdarzenia
+
+it: OK
+pl: OK
+
+it: Il tipo: cliccalo per sceglierlo dalla lista; cambiandolo, i campi tornano ai valori di partenza
+pl: Typ: kliknij, aby wybrać z listy; jego zmiana przywraca pola do wartości początkowych

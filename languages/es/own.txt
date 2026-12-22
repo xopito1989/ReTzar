@@ -1423,10 +1423,10 @@ it: Trascina sulla mappa la zona col tasto sinistro (destro: annulla)
 es: Arrastra la zona en el mapa con el botón izquierdo (derecho: cancelar)
 
 it: Eventi
-es: Eventos
+es: Sucesos
 
 it: Gli eventi: ciò che accade nella partita
-es: Los eventos: lo que pasa en la partida
+es: Los sucesos: lo que pasa en la partida
 
 it: Azioni
 es: Acciones
@@ -1441,7 +1441,7 @@ it: Una nuova azione
 es: Una acción nueva
 
 it: Un nuovo evento
-es: Un evento nuevo
+es: Un suceso nuevo
 
 it: Cancella quello scelto, anche dalle regole che lo usano
 es: Borra el elegido, también de las reglas que lo usan
@@ -1483,7 +1483,7 @@ it: Quando è vera (diversa da 0) la regola esegue le sue azioni. Esempio: Event
 es: Cuando es verdadera (distinta de 0) la regla ejecuta sus acciones. Ejemplo: Evento1 && $oro > 100
 
 it: + Evento
-es: + Evento
+es: + Suceso
 
 it: Aggiunge alla condizione il nome dell'evento scelto sopra
 es: Añade a la condición el nombre del evento elegido arriba
@@ -1832,3 +1832,57 @@ es: Evento
 
 it: Regola
 es: Regla
+
+it: Clicca e scrivi un numero; Invio per finire
+es: Haz clic y escribe un número; Intro para terminar
+
+it: Nascosto finché una regola non lo fa apparire
+es: Oculto hasta que una regla lo haga aparecer
+
+it: Nella partita l'oggetto non c'è finché l'azione «Fai apparire l'oggetto» non lo mostra
+es: En la partida el objeto no está hasta que la acción «Hacer aparecer el objeto» lo muestra
+
+it: PROPRIETÀ DELL'OGGETTO
+es: PROPIEDADES DEL OBJETO
+
+it: Sottotitolo
+es: Subtítulo
+
+it: Salute
+es: Salud
+
+it: Salute massima
+es: Salud máxima
+
+it: Attacco
+es: Ataque
+
+it: Difesa
+es: Defensa
+
+it: Livello
+es: Nivel
+
+it: Mana
+es: Maná
+
+it: Mana massimo
+es: Maná máximo
+
+it: Nuova azione
+es: Nueva acción
+
+it: Tipo dell'azione
+es: Tipo de acción
+
+it: Nuovo evento
+es: Nuevo suceso
+
+it: Tipo dell'evento
+es: Tipo de suceso
+
+it: OK
+es: Aceptar
+
+it: Il tipo: cliccalo per sceglierlo dalla lista; cambiandolo, i campi tornano ai valori di partenza
+es: El tipo: haz clic para elegirlo de la lista; al cambiarlo, los campos vuelven a sus valores iniciales
