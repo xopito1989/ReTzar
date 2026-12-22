@@ -92,6 +92,41 @@ Están los 8 tipos de suceso y las 28 acciones del original (misiones,
 diplomacia, victoria y derrota, mensajes, historias, crear unidades,
 órdenes, mover la vista, tiempo, etc.).
 
+## Hacer una campaña con tus mapas
+
+Una campaña es una carpeta con mapas `.wmp` dentro de `Campaign`, al lado
+de `ReTzar.dat`:
+
+```
+ReTzar.exe
+ReTzar.dat
+Campaign/
+  Mi campaña/
+    campaign.txt
+    1 El principio.wmp
+    2 El camino.wmp
+```
+
+- El número del principio del nombre da el orden (`10` va detrás de `9`).
+- `campaign.txt` es opcional: la primera línea es el título y todo el
+  texto, la descripción. Sin él, el título es el nombre de la carpeta.
+  Guárdalo en UTF-8.
+- La primera misión está abierta desde el principio. Para pasar a la
+  siguiente, pon en una regla la acción *Cargar mapa* con el nombre del mapa,
+  por ejemplo `MAPS\2 El camino.wmp`. La última termina con la acción de
+  victoria.
+- En las misiones con guion propio, usa la acción de estado del jugador
+  para que solo las reglas decidan cuándo se gana o se pierde.
+
+La campaña sale en **Un jugador** con las demás.
+
+`retzar-clan-th` (`src/bin/retzar-clan-th`) es un ejemplo completo hecho
+con código: seis misiones con conversaciones. Se genera con
+
+```
+retzar-clan-th --source ReTzar.dat --to "Campaign/El clan TH"
+```
+
 ## Salir
 
 Esc → **Salir**. Guarda antes: lo que no esté guardado se pierde. Si ya

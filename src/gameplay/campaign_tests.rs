@@ -22,10 +22,22 @@ struct Play {
     /// otherwise the first one.
     answers: Vec<(&'static str, u16)>,
 }
+/// The installation beside the sources, or what `TZAR_DATA_ROOT` names: an
+/// installation or a portable pack.
 fn root() -> &'static std::path::Path {
-    std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
-        .parent()
-        .unwrap()
+    static ROOT: std::sync::OnceLock<std::path::PathBuf> = std::sync::OnceLock::new();
+    ROOT.get_or_init(|| {
+        let Some(named) = std::env::var_os("TZAR_DATA_ROOT").map(std::path::PathBuf::from) else {
+            return std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+                .parent()
+                .unwrap()
+                .to_owned();
+        };
+        if named.is_file() {
+            crate::vfs::mount(&named).unwrap();
+        }
+        named
+    })
 }
 impl Play {
     fn open(map: &str) -> Play {
@@ -47,20 +59,12 @@ impl Play {
             .next_map
             .clone()
             .expect("nessuna mappa successiva");
-        let wanted = path.replace('\\', "/");
         let catalog = crate::scenario::ScenarioCatalog::load(root()).unwrap();
         let (campaign, mission) = catalog
             .campaigns
             .iter()
             .enumerate()
-            .find_map(|(k, c)| {
-                let i = c.missions.iter().position(|m| {
-                    m.nested
-                        .as_deref()
-                        .is_some_and(|n| n.eq_ignore_ascii_case(&wanted))
-                })?;
-                Some((k, i))
-            })
+            .find_map(|(k, c)| Some((k, crate::scenario::find_mission(&c.missions, &path)?)))
             .unwrap_or_else(|| panic!("mappa {path} assente"));
         let heroes = heroes(&self.sim, &self.m);
         let mut next = Play::open_at(&catalog, campaign, mission);
@@ -3901,5 +3905,7 @@ fn every_text_of_the_other_editions_campaigns_reads_in_italian() {
     );
 }
 
+#[path = "clan_th_tests.rs"]
+mod clan_th_tests;
 #[path = "campaign_pilot.rs"]
 mod pilot;

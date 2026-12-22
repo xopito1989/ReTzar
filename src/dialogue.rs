@@ -116,9 +116,59 @@ pub fn parse(data: &[u8]) -> Result<Vec<Conversation>> {
     Ok(conversations)
 }
 
+/// The `.conv` entry of these conversations, as [`parse`] reads it.
+pub fn write(conversations: &[Conversation]) -> Vec<u8> {
+    fn text(out: &mut Vec<u8>, s: &str) {
+        let bytes = crate::assets::legacy_bytes(s);
+        out.extend(bytes.into_iter().filter(|&b| b != 0));
+        out.push(0);
+    }
+    let mut out = Vec::new();
+    out.extend((conversations.len() as u16).to_le_bytes());
+    for c in conversations {
+        text(&mut out, &c.name);
+        out.extend((c.phrases.len() as u16).to_le_bytes());
+        for p in &c.phrases {
+            out.extend(p.index.to_le_bytes());
+            out.extend(p.speaker.to_le_bytes());
+            out.push(p.start as u8);
+            text(&mut out, &format!("Frase{:04}", p.index));
+            for s in [&p.condition, &p.action, "", &p.voice] {
+                text(&mut out, s);
+            }
+            text(&mut out, &p.text.replace('\n', "\r\n"));
+            out.extend((p.next.len() as u16).to_le_bytes());
+            for n in &p.next {
+                out.extend(n.to_le_bytes());
+            }
+        }
+    }
+    out
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn written_conversations_read_back() {
+        let phrase = |index: u16, next: &[u16]| Phrase {
+            index,
+            speaker: 7,
+            start: index == 1,
+            condition: "$a==2".into(),
+            action: "$b=1".into(),
+            voice: String::new(),
+            text: "¿Qué tal?\n¡Adiós!".into(),
+            next: next.to_vec(),
+        };
+        let list = [Conversation {
+            name: "Uno".into(),
+            phrases: vec![phrase(1, &[2]), phrase(2, &[])],
+        }];
+        let back = parse(&write(&list)).unwrap();
+        assert_eq!(format!("{back:?}"), format!("{list:?}"));
+        assert_eq!(write(&[]), [0, 0]);
+    }
     #[test]
     fn phrases_links_and_italian_text() {
         let mut d = vec![1, 0];

@@ -341,6 +341,7 @@ pub fn paint(
             }
         }
     }
+    settle(&mut corners, palette, &mut touched, &generation);
     let mut changed = Vec::new();
     for c in touched {
         let old = grid.cells[c];
@@ -361,6 +362,69 @@ pub fn paint(
         }
     }
     changed
+}
+
+/// Where three types still meet in a cell of `touched`, or two that have no
+/// transition, one of its corners takes the type that leaves the fewest such
+/// cells around it. The corners just painted (generation 1) change last.
+fn settle(
+    corners: &mut Corners,
+    palette: &Palette,
+    touched: &mut BTreeSet<usize>,
+    generation: &BTreeMap<usize, u32>,
+) {
+    let bad = |corners: &Corners, v: usize| {
+        corners
+            .cells_of(v)
+            .filter(|&c| !palette.valid(corners.cell_corners(c).map(|v| corners.kinds[v])))
+            .count()
+    };
+    // Few rounds are enough; the limit only keeps an odd palette from
+    // going on forever.
+    for _ in 0..200 {
+        let mut mended = false;
+        for c in touched.clone() {
+            let k = corners.cell_corners(c);
+            if palette.valid(k.map(|v| corners.kinds[v])) {
+                continue;
+            }
+            let mut best = None;
+            for v in k.into_iter().filter(|&v| !corners.fixed[v]) {
+                let (old, now) = (corners.kinds[v], bad(corners, v));
+                for &(kind, _) in &palette.kinds {
+                    corners.kinds[v] = kind;
+                    let left = bad(corners, v);
+                    let painted = generation.get(&v) == Some(&1);
+                    let key = (painted, left, v, kind);
+                    if left < now && best.is_none_or(|b| key < b) {
+                        best = Some(key);
+                    }
+                }
+                corners.kinds[v] = old;
+            }
+            mended = true;
+            if let Some((_, _, v, kind)) = best {
+                corners.kinds[v] = kind;
+                touched.extend(corners.cells_of(v));
+                continue;
+            }
+            // No single corner helps: the whole cell takes the type that
+            // goes with most of its own.
+            let own = k.map(|v| corners.kinds[v]);
+            let friends = |m: u8| own.iter().filter(|&&o| palette.pair(m, o)).count();
+            let kinds = palette.kinds.iter().map(|&(m, _)| m);
+            let Some(kind) = kinds.max_by_key(|&m| (friends(m), m == palette.start)) else {
+                return;
+            };
+            for v in k.into_iter().filter(|&v| !corners.fixed[v]) {
+                corners.kinds[v] = kind;
+                touched.extend(corners.cells_of(v));
+            }
+        }
+        if !mended {
+            return;
+        }
+    }
 }
 
 /// A tree on a cell, or none: only on land, without a cliff. `pick` chooses
@@ -596,7 +660,10 @@ pub fn write(m: &MapFile) -> Result<Vec<u8>> {
         header[0x12e..0x130].copy_from_slice(&100u16.to_le_bytes());
         header[0x132] = 7;
         header[0x13a] = 1;
-        files.insert(format!("{base}.conv"), vec![0, 0]);
+        files.insert(
+            format!("{base}.conv"),
+            crate::dialogue::write(&m.mission.conversations),
+        );
         files.insert(
             format!("{}.defeat.messages", base.to_ascii_lowercase()),
             [vec![0, 1].repeat(8), vec![0; 10]].concat(),
@@ -810,6 +877,24 @@ mod tests {
         for c in &grid.cells {
             assert!(p.valid(super::corners(*c)), "{c:#x}");
         }
+        // Strokes over strokes: neighbours still agree on their corners.
+        for i in 0..40u32 {
+            let at = [(i * 7 % 30) as f32, (i * 11 % 28) as f32];
+            paint(
+                &mut grid,
+                &p,
+                at,
+                1. + (i % 3) as f32,
+                [5, 6, 2, 1][i as usize % 4],
+            );
+        }
+        let agreed = Corners::of(&grid);
+        for c in 0..grid.cells.len() {
+            let seen = agreed.cell_corners(c).map(|v| agreed.kinds[v]);
+            assert_eq!(super::corners(grid.cells[c]), seen, "{c}");
+        }
+        let mut grid = blank(32, 2, "MAPS/t");
+        paint(&mut grid, &p, [16., 16.], 3., 0);
         // Trees only on land.
         let land = 2 * 32 + 2;
         assert!(set_tree(&mut grid, &p, land, true, 3));
