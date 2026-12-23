@@ -926,9 +926,11 @@ pub fn update(world: &mut World) {
                     continue;
                 };
                 if event.channel != retzar::audio::Channel::Effect {
-                    // A network game's notices are those of the player's
-                    // own kingdom.
-                    if network && object.is_some_and(|o| Some(o.owner) != scene.mission.viewer) {
+                    // The notices of a network game and of a replay are
+                    // those of the kingdom on the screen.
+                    if (network || watching)
+                        && object.is_some_and(|o| Some(o.owner) != scene.mission.viewer)
+                    {
                         continue;
                     }
                     // 0x4931e0: the player's own notices go straight to the
@@ -1434,6 +1436,7 @@ fn script_shows(
         scene
             .mission
             .viewer
+            .map(|v| scene.watching.as_ref().map_or(v, |w| w.recorder))
             .and_then(|v| retzar::gameplay::network_outcome(&sim.gameplay.script, v))
             .map(|won| (won, 0))
     } else {

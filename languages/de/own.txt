@@ -2009,3 +2009,12 @@ de: angehalten
 
 it: Replica {} / {} · {} · + e -: velocità · V: tutta la mappa
 de: Replay {} / {} · {} · + und -: Tempo · V: ganze Karte
+
+it: SCEGLI GIOCATORE: {}
+de: SPIELER WÄHLEN: {}
+
+it: Guarda la partita con gli occhi di un altro giocatore
+de: Die Partie aus der Sicht eines anderen Spielers ansehen
+
+it: Guarda la partita con gli occhi di {}
+de: Die Partie aus der Sicht von {} ansehen

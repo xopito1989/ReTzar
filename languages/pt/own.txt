@@ -2009,3 +2009,12 @@ pt: em pausa
 
 it: Replica {} / {} · {} · + e -: velocità · V: tutta la mappa
 pt: Repetição {} / {} · {} · + e -: velocidade · V: mapa inteiro
+
+it: SCEGLI GIOCATORE: {}
+pt: ESCOLHER JOGADOR: {}
+
+it: Guarda la partita con gli occhi di un altro giocatore
+pt: Ver o jogo do ponto de vista de outro jogador
+
+it: Guarda la partita con gli occhi di {}
+pt: Ver o jogo do ponto de vista de {}

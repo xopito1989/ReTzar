@@ -28,7 +28,9 @@ pub mod cheat_panel;
 pub mod editor_bar;
 pub mod props_panel;
 pub mod rules_panel;
+mod watch_bar;
 use cheat_panel::{CheatChoices, CheatControl};
+pub use watch_bar::Watch;
 
 /// Base values of one unit or building class (`DATA\* UNITS.TXT`,
 /// `DATA\* BUILDINGS.TXT`).
@@ -911,6 +913,10 @@ pub enum HudAction {
     Holder,
     InspectContent(usize),
     BackMenu,
+    /// A replay: the list of the players opened or closed, and one chosen
+    /// to watch the game as.
+    Viewers,
+    ViewAs(u8),
     Pause,
     Panel(Panel),
     Close,
@@ -1055,6 +1061,9 @@ pub struct HudState {
     /// cheat panel is the editor's.
     #[serde(skip)]
     pub editor: cheat_panel::EditorChoices,
+    /// The bar of a replay, on while one is watched.
+    #[serde(skip)]
+    pub watch: Option<Watch>,
 }
 /// A window saved by an older version that no longer has it opens as none.
 fn panel_or_none<'de, D: serde::Deserializer<'de>>(
@@ -2229,6 +2238,9 @@ pub fn widgets(
         HudAction::Chat,
         matches!(state.panel, Some(Panel::Chat(_))),
     );
+    for (rect, label, action, active) in watch_bar::items(state, mission, layout) {
+        add(rect, label, action, active);
+    }
     if let Some(sim) = &mission.simulation {
         let min = sim.clock_minutes();
         add(
@@ -2879,6 +2891,7 @@ pub fn blocks_map(state: &HudState, p: [f32; 2], layout: Layout) -> bool {
     let frame = state.frame();
     !layout.map_window(frame).has(p[0], p[1])
         || frame.panels() && layout.corner().has(p[0], p[1])
+        || watch_bar::covers(state, p, layout)
         || state.panel.is_some_and(|panel| {
             state.window(layout, panel).has(p[0], p[1])
                 || (panel == Panel::Tribute
@@ -3738,6 +3751,7 @@ pub fn render(skin: &MenuSkin, classic: &HudSkin, base: Bitmap, v: HudView<'_>) 
 
     let map = layout.map_window(v.state.frame());
     message_list(classic, &mut b, &v, map, layout.left);
+    watch_bar::draw(skin, classic, &mut b, &v, &buttons);
     hints(skin, &mut b, &v, layout, map, &buttons);
     b
 }
@@ -4410,12 +4424,20 @@ fn owner_name(mission: &MissionWorld, player_name: &str, owner: u8) -> Option<St
     if owner == mission.player() {
         return Some(player_name.to_owned());
     }
-    let name = mission.kingdoms.get(owner as usize - 1).and_then(|k| {
-        [k.leader.trim(), k.name.trim()]
-            .into_iter()
-            .find(|n| !n.is_empty())
-    });
-    Some(name.map_or_else(|| format!("Tzar {owner}"), str::to_owned))
+    Some(kingdom_label(mission, owner))
+}
+/// What the scenario calls kingdom `owner`: its leader or its name, or the
+/// original's default «Tzar N».
+pub fn kingdom_label(mission: &MissionWorld, owner: u8) -> String {
+    let name = mission
+        .kingdoms
+        .get(usize::from(owner).wrapping_sub(1))
+        .and_then(|k| {
+            [k.leader.trim(), k.name.trim()]
+                .into_iter()
+                .find(|n| !n.is_empty())
+        });
+    name.map_or_else(|| format!("Tzar {owner}"), str::to_owned)
 }
 
 /// The two lines of the selection view for object `i`, from its info

@@ -26,9 +26,20 @@ elige una y pulsa **Cargar**.
 
 - **+** y **-** (también los del teclado numérico) cambian la velocidad:
   pausa, ×0,5, ×1, ×2, ×4 y ×8.
-- **V** muestra todo el mapa, o solo lo que veía quien la grabó.
+- **V** muestra todo el mapa, o solo lo que ve el jugador elegido.
 - La cámara es tuya; las órdenes no hacen nada.
 - «Reiniciar», en el menú de la partida, la empieza de nuevo.
+
+## Elegir el punto de vista
+
+Arriba hay un botón, **SELECCIONAR JUGADOR**, con el jugador cuya vista estás
+viendo. Púlsalo y elige otro, también los del ordenador. Cambia todo lo que
+ves: sus recursos y población, la zona que ha explorado hasta ese momento, su
+niebla y los edificios enemigos que recuerda.
+
+Si el jugador elegido tiene a alguien cerca de lo que hay en pantalla, la
+cámara se queda ahí; si no, va a su base. La ventana de victoria o derrota
+sigue siendo la de quien grabó la partida.
 
 ## Lo que conviene saber
 

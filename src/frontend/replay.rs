@@ -1,19 +1,20 @@
 //! Replays in the window: the games on random maps and over the network
-//! record themselves, and a replay
-//! chosen on the load page runs here, at the pace of who watches it and with
-//! the fog of who recorded it or none.
+//! record themselves, and a replay chosen on the load page runs here, at the
+//! pace of who watches it and with the fog of the player they choose, or
+//! none.
 use super::{
-    Game, MenuState, input,
+    Game, MapView, MenuState, input,
     mission::MissionUi,
     net::{Stash, part, swap},
     scene::{Loaded, Scene},
+    view::{Surface, hud_layout},
 };
-use bevy::prelude::*;
+use bevy::{prelude::*, window::PrimaryWindow};
 use retzar::{
-    hud::Panel,
+    hud::{Panel, Watch},
     lang::{fill, t},
     replay::{Event, Meta, Playback, Recorder, Recording, clock},
-    simulation::{Fog, Memory, NativeRng, Simulation, SpeedKey},
+    simulation::{Fog, NativeRng, Simulation, SpeedKey},
     world::{GameSetup, MissionWorld},
 };
 use std::{collections::BTreeMap, time::Duration};
@@ -42,11 +43,18 @@ pub struct Watching {
     pub playback: Playback,
     stash: Option<Stash>,
     pace: usize,
-    /// The whole map shown: the fog and the memory of the kingdom, kept
-    /// aside meanwhile.
-    hidden: Option<(Fog, BTreeMap<usize, Memory>)>,
-    /// The fog drawn changed by the key, not by the game.
+    /// The kingdom of who recorded it: the end window is theirs, whoever
+    /// the replay is watched as.
+    pub recorder: u8,
+    /// Where the kingdoms started, for those with nothing left.
+    homes: BTreeMap<u8, [u16; 2]>,
+    /// The whole map shown.
+    whole: bool,
+    /// What is drawn changed by who watches, not by the game.
     redraw: bool,
+    /// The kingdom changed: the view goes to it if it does not see the
+    /// place shown.
+    turned: bool,
     revision: u64,
 }
 
@@ -118,26 +126,46 @@ pub fn watch(world: &mut World, scene: &mut Scene, recording: Recording) {
     let viewer = meta.viewer.filter(|k| (1..=8).contains(k));
     sim.speed = meta.speed.min(20);
     scene.mission.network = meta.network;
-    let stash = part(&mut sim, &mut scene.mission, viewer);
-    scene.mission.simulation = Some(sim);
-    if meta.protocol != retzar::net::PROTOCOL || meta.version != env!("CARGO_PKG_VERSION") {
+    scene.mission.viewer = None;
+    let recorder = viewer.unwrap_or_else(|| scene.mission.player());
+    let mut homes = BTreeMap::new();
+    let kingdoms: Vec<u8> = scene.mission.active_kingdoms().map(|(k, _)| k).collect();
+    for &k in &kingdoms {
+        scene.mission.viewer = Some(k);
+        homes.extend(scene.mission.home().map(|at| (k, at)));
+    }
+    scene.mission.viewer = None;
+    let old = meta.protocol != retzar::net::PROTOCOL || meta.version != env!("CARGO_PKG_VERSION");
+    if old {
         let now = world.resource::<Time>().elapsed_secs();
         let line = fill("Replica registrata con ReTzar {}", &[&meta.version]);
         super::mission::post(&mut world.resource_mut::<MissionUi>(), line, now);
     }
+    let playback = Playback::new(recording, &mut sim, &mut scene.mission);
+    let stash = part(&mut sim, &mut scene.mission, Some(recorder));
+    world.resource_mut::<MissionUi>().hud.watch = Some(Watch {
+        kingdoms,
+        open: false,
+    });
+    scene.mission.simulation = Some(sim);
     scene.watching = Some(Watching {
-        playback: Playback::new(recording),
+        playback,
         stash: Some(stash),
         pace: NORMAL,
-        hidden: None,
+        recorder,
+        homes,
+        whole: false,
         redraw: false,
+        turned: false,
         revision: 0,
     });
 }
 
 /// The keys of a replay: those of the game's speed, or + and −, change its
-/// pace; V shows the whole map and back.
+/// pace; V shows the whole map and back. A kingdom chosen in the bar at the
+/// top becomes the one the replay is watched as.
 pub fn keys(world: &mut World, speed: Option<SpeedKey>) {
+    let chosen = world.resource_mut::<MissionUi>().view_as.take();
     let keys = world.resource::<ButtonInput<KeyCode>>();
     let typed = world.resource::<input::TypedKeys>();
     let free = world.resource::<MissionUi>().hud.panel.is_none();
@@ -158,36 +186,84 @@ pub fn keys(world: &mut World, speed: Option<SpeedKey>) {
     } else if slower {
         w.pace = w.pace.saturating_sub(1);
     }
-    if reveal && let Some(sim) = m.simulation.as_mut() {
-        match w.hidden.take() {
-            Some((fog, memory)) => {
-                sim.fog = fog;
-                sim.memory = memory;
-            }
-            None => w.hidden = Some((sim.fog.clone(), sim.memory.clone())),
-        }
+    if reveal {
+        w.whole = !w.whole;
         w.redraw = true;
+    }
+    if let Some(k) = chosen.filter(|&k| m.viewer != Some(k)) {
+        m.viewer = Some(k);
+        w.redraw = true;
+        w.turned = true;
+        // What was open belonged to the kingdom before.
+        let mut ui = world.resource_mut::<MissionUi>();
+        ui.hud.selected.clear();
+        ui.hud.tree = None;
+        ui.hud.diplomacy_draft = None;
+        ui.hud.tribute = Default::default();
+        ui.hud.selection_changed();
+        ui.target_order = None;
+        ui.idle = 0;
+        world.resource_mut::<MenuState>().dirty = true;
     }
 }
 
-/// What the player sees after the simulation ran: the kingdom's fog, or the
-/// whole map with the kingdom's kept up to date aside.
-fn show(w: &mut Watching, sim: &mut Simulation, m: &MissionWorld) {
-    if let Some((fog, memory)) = w.hidden.take() {
-        sim.fog = fog;
-        sim.memory = memory;
-        sim.refresh_visibility(m, None);
-        w.hidden = Some((sim.fog.clone(), std::mem::take(&mut sim.memory)));
-        sim.fog.explore_all();
-        sim.fog.visible.fill(true);
-        sim.fog.visible_vertices.fill(true);
-    } else {
-        sim.refresh_visibility(m, None);
+/// Put on the screen the sight of the kingdom watched, or the whole map.
+/// The simulation's own sight is in place, and goes to `stash`.
+fn show(w: &mut Watching, sim: &mut Simulation, m: &MissionWorld, stash: &mut Stash) {
+    let mut sight = w.playback.sights.of(sim, m.player());
+    if w.whole {
+        sight.memory.clear();
+        sight.fog.explore_all();
+        sight.fog.visible.fill(true);
+        sight.fog.visible_vertices.fill(true);
     }
-    sim.fog.changed.clear();
     // Two fogs take turns on the screen: each drawing has its own number.
     w.revision += 1;
-    sim.fog.revision = w.revision;
+    sight.fog.revision = w.revision;
+    sight.fog.changed.clear();
+    swap(sim, stash);
+    sim.fog = sight.fog;
+    sim.memory = sight.memory;
+    // Only in a network game: in one of one player the simulation reads
+    // them, and they must be those of the recorded game.
+    if m.network {
+        sim.measure(m);
+    }
+}
+
+/// The view moves to the kingdom now watched, unless it has someone where
+/// the view is: a battle can be followed from one side and from the other.
+fn turn(world: &mut World) {
+    let surface = world
+        .query_filtered::<&Window, With<PrimaryWindow>>()
+        .single(world)
+        .map(Surface::of);
+    let Ok(surface) = surface else {
+        return;
+    };
+    let settings = world.resource::<MenuState>().current_settings().clone();
+    let hud = hud_layout(surface, &settings);
+    let mut view = *world.resource::<MapView>();
+    let Some(scene) = &world.resource::<Loaded>().scene else {
+        return;
+    };
+    let Some(sim) = &scene.mission.simulation else {
+        return;
+    };
+    // By its own eyes: without fog, or with the whole map shown, everything
+    // is in view.
+    let at = [view.center.x / 32., -view.center.y / 32.].map(|v| v.round() as i32);
+    if sim.fog.sources.iter().any(|&s| Fog::covers(s, at)) {
+        return;
+    }
+    let started = |w: &Watching| w.homes.get(&scene.mission.player()).copied();
+    let home = scene.mission.home();
+    if let Some([x, y]) = home.or_else(|| scene.watching.as_ref().and_then(started)) {
+        let to = Vec2::new(x as f32 * 32., -(y as f32) * 32.);
+        super::mission::center_on(&mut view, surface, &hud, &settings, to);
+        super::mission::clamp(&mut view, surface, &hud, &settings, scene.side);
+        world.insert_resource(view);
+    }
 }
 
 /// Run the replay for `dt` of real time.
@@ -200,6 +276,7 @@ pub fn step(world: &mut World, dt: Duration, focused: bool, weather: bool) {
     let mut lines = Vec::new();
     let mut status = None;
     let mut closed = false;
+    let mut turned = false;
     world.resource_scope(|world, game: Mut<Game>| {
         let mut loaded = world.resource_mut::<Loaded>();
         let Some(scene) = loaded.scene.as_mut() else {
@@ -239,11 +316,13 @@ pub fn step(world: &mut World, dt: Duration, focused: bool, weather: bool) {
                 sim.gameplay.notices.clear();
             }
             scene.mission.viewer = viewer;
-            swap(&mut sim, &mut stash);
             if sim.ticks != before || w.redraw {
                 w.redraw = false;
-                show(&mut w, &mut sim, &scene.mission);
+                show(&mut w, &mut sim, &scene.mission, &mut stash);
+            } else {
+                swap(&mut sim, &mut stash);
             }
+            turned = std::mem::take(&mut w.turned);
             if progress.strayed {
                 lines.push(
                     t("La replica si allontana dalla partita registrata: la versione del gioco o la mappa sono cambiate")
@@ -266,6 +345,9 @@ pub fn step(world: &mut World, dt: Duration, focused: bool, weather: bool) {
         }
         scene.watching = Some(w);
     });
+    if turned {
+        turn(world);
+    }
     let now = world.resource::<Time>().elapsed_secs();
     let mut ui = world.resource_mut::<MissionUi>();
     let mut dirty = !lines.is_empty();

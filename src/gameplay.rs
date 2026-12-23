@@ -18,6 +18,8 @@ use std::{
 };
 
 pub const TICK_MS: u64 = 50;
+/// Every this many steps the simulation refreshes its player's sight.
+pub const SIGHT_EVERY: u64 = 5;
 const QUEUE_LIMIT: usize = 20;
 /// Most units of one kind queued in a building (0x41ec63).
 const JOB_TYPE_LIMIT: usize = 250;
@@ -13161,7 +13163,7 @@ fn step(
     if sim.ticks % 20 == 0 {
         tally::peaks(sim, m);
     }
-    if sim.ticks % 5 == 0 {
+    if sim.ticks % SIGHT_EVERY == 0 {
         sim.refresh_visibility(m, diplomacy);
         settle_stumps(sim, g, lib);
     }

@@ -265,7 +265,10 @@ pub fn update(
         .unwrap_or(&scene.mission.diplomacy);
     if let Some(env) = scene.environment.as_mut() {
         if env.diplomacy != d {
-            sim.refresh_visibility(&scene.mission, Some(d));
+            // A replay keeps the sights itself.
+            if scene.watching.is_none() {
+                sim.refresh_visibility(&scene.mission, Some(d));
+            }
             env.diplomacy = d.to_vec();
         }
         if env.revision != sim.fog.revision {

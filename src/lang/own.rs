@@ -1426,6 +1426,15 @@ pub const ENGLISH: &[(&str, &str)] = &[
         "Replica {} / {} · {} · + e -: velocità · V: tutta la mappa",
         "Replay {} / {} · {} · + and -: speed · V: whole map",
     ),
+    ("SCEGLI GIOCATORE: {}", "SELECT PLAYER: {}"),
+    (
+        "Guarda la partita con gli occhi di un altro giocatore",
+        "Watch the game from another player's point of view",
+    ),
+    (
+        "Guarda la partita con gli occhi di {}",
+        "Watch the game from {}'s point of view",
+    ),
 ];
 
 /// The catalog of ReTzar's own texts in a language translated by this

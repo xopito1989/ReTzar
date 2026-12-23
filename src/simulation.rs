@@ -686,6 +686,21 @@ impl Simulation {
         )
     }
     pub fn refresh_visibility(&mut self, mission: &MissionWorld, diplomacy: Option<&[u32]>) {
+        self.look(mission, diplomacy);
+        self.measure(mission);
+    }
+    /// The cells every object takes, as `visible` and `known` read them.
+    pub fn measure(&mut self, mission: &MissionWorld) {
+        self.footprints = mission
+            .objects
+            .iter()
+            .zip(&self.objects)
+            .map(|(o, s)| (o.id, s.size.unwrap_or([1, 1])))
+            .collect();
+    }
+    /// The fog and the memory of [`MissionWorld::player`] brought up to
+    /// what its kingdom sees now.
+    pub fn look(&mut self, mission: &MissionWorld, diplomacy: Option<&[u32]>) {
         let previous = std::mem::take(&mut self.fog.sources);
         self.fog.clear_visible();
         let player = mission.player();
@@ -738,12 +753,6 @@ impl Simulation {
                 .visible_vertices
                 .clone_from(&self.fog.explored_vertices);
         }
-        self.footprints = mission
-            .objects
-            .iter()
-            .zip(&self.objects)
-            .map(|(o, s)| (o.id, s.size.unwrap_or([1, 1])))
-            .collect();
         // Other kingdoms' buildings and mines (0x4204b0): seen ones are
         // remembered as they were when the fog covers them (0x420b90), until
         // any of their cells is in view again (0x420e30).

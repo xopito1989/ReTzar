@@ -1337,3 +1337,12 @@ zh: 已暂停
 
 it: Replica {} / {} · {} · + e -: velocità · V: tutta la mappa
 zh: 录像 {} / {} · {} · + 和 -：速度 · V：全图
+
+it: SCEGLI GIOCATORE: {}
+zh: 选择玩家：{}
+
+it: Guarda la partita con gli occhi di un altro giocatore
+zh: 以其他玩家的视角观看对局
+
+it: Guarda la partita con gli occhi di {}
+zh: 以 {} 的视角观看对局

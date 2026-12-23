@@ -221,7 +221,7 @@ fn a_replay_runs_the_same_game() {
     );
     assert!(replay.checks.len() as u64 >= minutes * 3 - 1 && orders > 3);
     let mut v = open(&assets, &replay.meta);
-    let mut playback = Playback::new(replay);
+    let mut playback = Playback::new(replay, &mut v.sim, &mut v.m);
     let mut progress = Progress::default();
     while !progress.finished {
         progress = playback.advance(
@@ -238,6 +238,24 @@ fn a_replay_runs_the_same_game() {
         quiet(&mut v.sim);
     }
     assert_eq!(playback.check, playback.recording.checks.len());
+    // Every kingdom has its own sight, and the player's is the game's.
+    let mut seen = Vec::new();
+    for (k, _) in v.m.active_kingdoms() {
+        let sight = playback.sights.of(&v.sim, k);
+        assert!(sight.fog.explored.iter().any(|&e| e) && !sight.fog.explored.iter().all(|&e| e));
+        let home = v.m.objects.iter().filter(|o| o.owner == k && o.building());
+        for o in home.filter(|o| o.selectable()) {
+            assert!(sight.fog.at(o.x as usize, o.y as usize).1, "regno {k}");
+        }
+        seen.push(sight.fog.explored);
+    }
+    assert_eq!(seen.len(), 4);
+    for i in 1..seen.len() {
+        assert!(!seen[..i].contains(&seen[i]));
+    }
+    assert_eq!(v.sim.fog.explored, w.sim.fog.explored);
+    assert_eq!(v.sim.fog.visible, w.sim.fog.visible);
+    assert_eq!(v.sim.memory.len(), w.sim.memory.len());
     assert_eq!(v.sim.ticks, w.sim.ticks);
     recorder.swap(&mut w.sim);
     assert_eq!(
@@ -329,7 +347,7 @@ fn a_replay_file_runs_as_recorded() {
         eprintln!("{tick}: {event:?}");
     }
     let mut v = open(&assets, &replay.meta);
-    let mut playback = Playback::new(replay);
+    let mut playback = Playback::new(replay, &mut v.sim, &mut v.m);
     while !playback.finished {
         playback.advance(
             &mut v.sim,
@@ -344,4 +362,62 @@ fn a_replay_file_runs_as_recorded() {
         assert!(!playback.strayed, "passo {}", v.sim.ticks);
         quiet(&mut v.sim);
     }
+}
+
+/// The sights kept beside the simulation are those the simulation keeps for
+/// its own player, whichever kingdom that is, and time what they cost.
+#[test]
+#[ignore = "Requires the game data (TZAR_DATA_ROOT: the installation or ReTzar.dat)"]
+fn the_sights_are_those_of_the_game() {
+    let assets = GameAssets::open(crate::vfs::test_root()).unwrap();
+    let c = Catalog::load(&assets).unwrap();
+    let mut r = recording(0);
+    r.events.clear();
+    r.checks.clear();
+    r.meta.setup = Some(GameSetup {
+        players: Some(8),
+        human: Some(0),
+        ..Default::default()
+    });
+    let mut w = open(&assets, &r.meta);
+    let own = w.m.player();
+    let mut sights = Sights::new(&mut w.sim, &mut w.m);
+    // The player's too, beside the simulation's.
+    let mut fog = Fog::new(w.sim.fog.side);
+    fog.explored.fill(false);
+    let memory = BTreeMap::new();
+    sights.others.insert(own, Sight { fog, memory });
+    sights.look(&mut w.sim, &mut w.m);
+    let (mut spent, mut looks) = (Duration::ZERO, 0u32);
+    while w.sim.ticks < 12_000 {
+        let before = w.sim.ticks;
+        gameplay::advance_with_diplomacy(
+            &mut w.sim,
+            &mut w.m,
+            &mut w.grid,
+            &w.lib,
+            &c,
+            Duration::from_millis(50),
+            10,
+            false,
+            None,
+        );
+        quiet(&mut w.sim);
+        if w.sim.ticks != before && w.sim.ticks % gameplay::SIGHT_EVERY == 0 {
+            let now = std::time::Instant::now();
+            sights.look(&mut w.sim, &mut w.m);
+            spent += now.elapsed();
+            looks += 1;
+            let sight = &sights.others[&own];
+            assert_eq!(sight.fog.explored, w.sim.fog.explored, "{}", w.sim.ticks);
+            assert_eq!(sight.fog.visible, w.sim.fog.visible, "{}", w.sim.ticks);
+            assert!(sight.memory.keys().eq(w.sim.memory.keys()));
+        }
+    }
+    assert_eq!(w.m.viewer, None);
+    eprintln!(
+        "{} oggetti, {:?} per sguardo",
+        w.m.objects.len(),
+        spent / looks
+    );
 }

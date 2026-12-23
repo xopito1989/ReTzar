@@ -14,12 +14,13 @@ use crate::{
     map::MapGrid,
     menu::Selection,
     net::Order,
-    simulation::{NativeRng, Simulation},
+    simulation::{Fog, Memory, NativeRng, Simulation},
     world::{GameSetup, MissionWorld, ObjectLibrary},
 };
 use flate2::{Compression, read::ZlibDecoder, write::ZlibEncoder};
 use serde::{Deserialize, Serialize};
 use std::{
+    collections::BTreeMap,
     io::{Read, Write},
     path::{Path, PathBuf},
     time::Duration,
@@ -228,18 +229,85 @@ pub struct Progress {
     pub strayed: bool,
 }
 
+/// What a kingdom has explored and remembers.
+#[derive(Clone, Debug)]
+pub struct Sight {
+    pub fog: Fog,
+    pub memory: BTreeMap<usize, Memory>,
+}
+/// What every kingdom of the replay sees, kept up from its first step on, so
+/// that it can be watched as any of them at any moment.
+#[derive(Clone, Debug, Default)]
+pub struct Sights {
+    /// All but the player of a game of one: the simulation has theirs, what
+    /// the player saw, cheats included.
+    others: BTreeMap<u8, Sight>,
+}
+impl Sights {
+    /// The sights of a game about to start.
+    fn new(sim: &mut Simulation, m: &mut MissionWorld) -> Self {
+        let own = (!m.network).then(|| m.player());
+        let mut fog = Fog::new(sim.fog.side);
+        if m.game_rules.explored {
+            fog.explore_all();
+        }
+        let others = m
+            .active_kingdoms()
+            .map(|(k, _)| k)
+            .filter(|&k| Some(k) != own)
+            .map(|k| {
+                let memory = BTreeMap::new();
+                (
+                    k,
+                    Sight {
+                        fog: fog.clone(),
+                        memory,
+                    },
+                )
+            })
+            .collect();
+        let mut out = Self { others };
+        out.look(sim, m);
+        out
+    }
+    /// Bring the sights up to the game as it stands.
+    fn look(&mut self, sim: &mut Simulation, m: &mut MissionWorld) {
+        let viewer = m.viewer;
+        for (&k, sight) in &mut self.others {
+            std::mem::swap(&mut sim.fog, &mut sight.fog);
+            std::mem::swap(&mut sim.memory, &mut sight.memory);
+            m.viewer = Some(k);
+            sim.look(m, None);
+            sim.fog.changed.clear();
+            std::mem::swap(&mut sim.fog, &mut sight.fog);
+            std::mem::swap(&mut sim.memory, &mut sight.memory);
+        }
+        m.viewer = viewer;
+    }
+    /// What kingdom `k` sees; the simulation has its own sight in place.
+    pub fn of(&self, sim: &Simulation, k: u8) -> Sight {
+        self.others.get(&k).cloned().unwrap_or_else(|| Sight {
+            fog: sim.fog.clone(),
+            memory: sim.memory.clone(),
+        })
+    }
+}
+
 /// A replay being watched.
 pub struct Playback {
     pub recording: Recording,
+    pub sights: Sights,
     event: usize,
     check: usize,
     pub finished: bool,
     strayed: bool,
 }
 impl Playback {
-    pub fn new(recording: Recording) -> Self {
+    /// `sim` and `m` are the game of the recording, just opened.
+    pub fn new(recording: Recording, sim: &mut Simulation, m: &mut MissionWorld) -> Self {
         Self {
             recording,
+            sights: Sights::new(sim, m),
             event: 0,
             check: 0,
             finished: false,
@@ -313,6 +381,11 @@ impl Playback {
             dt -= step;
             if sim.ticks == before {
                 continue;
+            }
+            // As often as in the game: over the network at every step, in a
+            // game of one with the simulation's own.
+            if m.network || sim.ticks % gameplay::SIGHT_EVERY == 0 {
+                self.sights.look(sim, m);
             }
             while let Some(&(tick, hash)) = self.recording.checks.get(self.check)
                 && tick <= sim.ticks

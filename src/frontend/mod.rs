@@ -946,6 +946,9 @@ fn present(
             let waiting = editor::waiting(&ui).unwrap_or_else(|| {
                 hud::cheat_panel::waiting(&game.classic, &s.library, ui.spawning, ui.pointing)
             });
+            // A replay calls every kingdom by its name in the game.
+            let watched = (ui.hud.watch.is_some())
+                .then(|| hud::kingdom_label(&s.mission, s.mission.player()));
             let record = shown.hd_text;
             let draw = |base| {
                 hud::render(
@@ -970,7 +973,7 @@ fn present(
                             .status
                             .as_ref()
                             .map_or(waiting.as_str(), |(s, _)| s.as_str()),
-                        player_name: &shown.player_name,
+                        player_name: watched.as_deref().unwrap_or(&shown.player_name),
                         selection: s.selection_color,
                         map_text: shown.map_text,
                     },

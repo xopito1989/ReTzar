@@ -91,6 +91,8 @@ pub struct MissionUi {
     pub screenshot: bool,
     /// The phrase chosen in a conversation, for the script.
     pub answer: Option<usize>,
+    /// The kingdom chosen to watch a replay as.
+    pub view_as: Option<u8>,
     /// The story screen running (0x4c3cc0).
     pub narration: Option<NarrationRun>,
     /// Story screens opened so far, to tell one from the next.
@@ -2199,6 +2201,10 @@ pub fn mission_input(
             && !minimap.has(p.x, p.y)
             && !hud::blocks_map(&ui.hud, [p.x, p.y], layout)
         {
+            // A click on the map closes the list of the players.
+            if let Some(w) = &mut ui.hud.watch {
+                w.open = false;
+            }
             ui.select_start = press.map(|p| view.world(surface, p));
             ui.click_start = press.map(|p| (p, Instant::now()));
             ui.boxing = false;
@@ -2294,6 +2300,17 @@ pub fn mission_input(
                     scroll_panel(&mut ui, &loaded, &game, 0);
                 }
                 HudAction::Close => ui.hud.close_panel(),
+                HudAction::Viewers => {
+                    if let Some(w) = &mut ui.hud.watch {
+                        w.open = !w.open;
+                    }
+                }
+                HudAction::ViewAs(k) => {
+                    ui.view_as = Some(k);
+                    if let Some(w) = &mut ui.hud.watch {
+                        w.open = false;
+                    }
+                }
                 HudAction::Tribute => ui.hud.set_panel(Some(Panel::Tribute)),
                 HudAction::Amount(owner, res) => {
                     let step = if shift { 500 } else { 100 };
