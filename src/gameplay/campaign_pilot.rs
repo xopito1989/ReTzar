@@ -2250,6 +2250,7 @@ fn save_game(
         .or_else(|| p.m.home())
         .unwrap_or([0, 0]);
     let meta = crate::menu::SavedSession {
+        replay: None,
         version: crate::menu::SAVE_VERSION,
         snapshot: true,
         title: scenario.title.clone(),
@@ -2270,6 +2271,7 @@ fn save_game(
         missing: false,
     };
     let snapshot = crate::save::Snapshot {
+        recording: None,
         language: crate::lang::current().index(),
         schema: 1,
         grid: p.g.clone(),

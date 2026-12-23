@@ -1964,3 +1964,57 @@ de: Gold aus Handel
 
 it: Oro dal cambio
 de: Gold aus Tausch
+
+it: SALVA REPLICA
+de: REPLAY SPEICHERN
+
+it: SALVA L'ULTIMA
+de: LETZTES SICHERN
+
+it: Replica salvata: {}
+de: Replay gespeichert: {}
+
+it: Replica non salvata: {}
+de: Replay nicht gespeichert: {}
+
+it: Scrivi un nome per la replica
+de: Gib einen Namen für das Replay ein
+
+it: Nome della replica non valido
+de: Ungültiger Name für das Replay
+
+it: Replica danneggiata
+de: Beschädigtes Replay
+
+it: Replica non riconosciuta
+de: Replay nicht erkannt
+
+it: Ti manca la mappa «{}» di questa replica
+de: Dir fehlt die Karte „{}“ dieses Replays
+
+it: Una replica non si salva come partita
+de: Ein Replay lässt sich nicht als Spiel speichern
+
+it: Replica registrata con ReTzar {}
+de: Replay mit ReTzar {} aufgezeichnet
+
+it: La replica si allontana dalla partita registrata: la versione del gioco o la mappa sono cambiate
+de: Das Replay weicht vom aufgezeichneten Spiel ab: Spielversion oder Karte wurde geändert
+
+it: Fine della replica
+de: Ende des Replays
+
+it: in pausa
+de: angehalten
+
+it: Replica {} / {} · {} · + e -: velocità · V: tutta la mappa
+de: Replay {} / {} · {} · + und -: Tempo · V: ganze Karte
+
+it: SCEGLI GIOCATORE: {}
+de: SPIELER WÄHLEN: {}
+
+it: Guarda la partita con gli occhi di un altro giocatore
+de: Die Partie aus der Sicht eines anderen Spielers ansehen
+
+it: Guarda la partita con gli occhi di {}
+de: Die Partie aus der Sicht von {} ansehen

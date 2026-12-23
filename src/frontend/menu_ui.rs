@@ -616,6 +616,52 @@ fn start_restore(world: &mut World, saved: retzar::menu::SavedSession) -> Result
     Ok(())
 }
 
+/// Open the game of a replay again, to watch it.
+pub fn start_replay(world: &mut World, recording: retzar::replay::Recording) -> Result<()> {
+    if world.contains_resource::<LoadJob>() {
+        return Ok(());
+    }
+    let menu = world.resource::<MenuState>();
+    let mut selection = recording.meta.selection.clone();
+    let scenario = match &recording.meta.scenario {
+        // The map by its id: this computer may number it otherwise.
+        Some(id) => {
+            let (campaign, mission) = menu.catalog.locate(id).ok_or_else(|| {
+                retzar::lang::fill(
+                    "Ti manca la mappa «{}» di questa replica",
+                    &[&recording.meta.title],
+                )
+            })?;
+            selection = Selection::Scenario { campaign, mission };
+            menu.scenario(&selection).cloned()
+        }
+        None if matches!(selection, Selection::Random { .. }) => None,
+        None => return Err("Replica danneggiata".into()),
+    };
+    select_hd_pack(world);
+    let title = recording.meta.title.clone();
+    let assets = world.resource::<Game>().assets.clone();
+    let handle = std::thread::Builder::new()
+        .name("Caricamento replica".into())
+        .spawn(move || {
+            let setup = recording.meta.setup.clone();
+            let mut prepared = scene::prepare(&assets, selection, scenario, setup)?;
+            prepared.replay = Some(recording);
+            Ok(prepared)
+        })?;
+    let mut menu = world.resource_mut::<MenuState>();
+    menu.notice = retzar::lang::fill("Caricamento di «{}»…", &[&title]);
+    menu.dirty = true;
+    world.insert_resource(LoadJob {
+        handle: Some(handle),
+        camera: None,
+        old_save: false,
+        title,
+        started: Instant::now(),
+    });
+    Ok(())
+}
+
 #[derive(Resource)]
 pub struct SaveJob {
     handle: Option<JoinHandle<Result<retzar::menu::SavedSession>>>,
@@ -644,6 +690,7 @@ pub fn start_save(world: &mut World, file: Option<String>, name: String) -> Resu
         .ok_or("Nessuna mappa aperta")?;
     let ui = world.resource::<MissionUi>();
     let meta = retzar::menu::SavedSession {
+        replay: None,
         version: retzar::menu::SAVE_VERSION,
         snapshot: true,
         title: scene.title.clone(),
@@ -656,12 +703,23 @@ pub fn start_save(world: &mut World, file: Option<String>, name: String) -> Resu
         missing: false,
     };
     let path = retzar::save::save_path(&menu.root, &meta.file)?;
+    if scene.watching.is_some() {
+        return Err("Una replica non si salva come partita".into());
+    }
     let mut mission = scene.mission.clone();
-    let simulation = mission
+    let mut simulation = mission
         .simulation
         .take()
         .ok_or("Simulazione non inizializzata")?;
+    // The save keeps the replay so far and the simulation's own stream of
+    // sounds and pictures.
+    let recording = scene.recorder.as_ref().map(|r| {
+        let (recording, aux) = r.saved();
+        simulation.gameplay.aux_rng = aux;
+        recording
+    });
     let snapshot = retzar::save::Snapshot {
+        recording,
         language: retzar::lang::current().index(),
         schema: 1,
         grid: scene.grid.clone(),
@@ -800,6 +858,16 @@ pub fn install_prepared(world: &mut World, mut prepared: PreparedScene, camera: 
     let mut overlay = std::mem::take(&mut *world.resource_mut::<Overlay>());
     overlay.clear(&mut world.commands());
     world.flush();
+    let replay = prepared.replay.take();
+    let mut origin = super::replay::Origin {
+        setup: prepared.setup.take(),
+        aux: prepared
+            .mission
+            .simulation
+            .as_ref()
+            .map(|s| s.gameplay.aux_rng),
+        ..Default::default()
+    };
     let mut scene = scene::install(world, prepared);
     super::net::prepare_scene(world, &mut scene);
     let surface = world
@@ -812,6 +880,10 @@ pub fn install_prepared(world: &mut World, mut prepared: PreparedScene, camera: 
         });
     let settings = world.resource::<MenuState>().current_settings().clone();
     let mut view = MapView::default();
+    // A replay opens on the base of who recorded it.
+    if let Some(r) = &replay {
+        scene.mission.viewer = r.meta.viewer.filter(|k| (1..=8).contains(k));
+    }
     let start = scene.mission.home();
     opening_view(&mut view, surface, &settings, scene.side, start);
     if let Some(c) = camera.filter(|c| c.iter().all(|v| v.is_finite())) {
@@ -837,6 +909,7 @@ pub fn install_prepared(world: &mut World, mut prepared: PreparedScene, camera: 
     let mut ui = MissionUi::default();
     let mut restore_notice = String::new();
     if let Some(r) = restored {
+        origin.saved = Some(r.recording);
         ui.hud = r.hud;
         super::environment::restore_diplomacy(&mut scene, &ui.hud);
         ui.paged = ui.hud.selected.clone();
@@ -863,12 +936,16 @@ pub fn install_prepared(world: &mut World, mut prepared: PreparedScene, camera: 
                 &scene.library,
                 &carry.heroes,
             );
-            sim.gameplay.script.variables.kept = carry.kept;
+            sim.gameplay.script.variables.kept = carry.kept.clone();
             scene.mission.simulation = Some(sim);
         }
         world.resource_mut::<Overlay>().show_health(false);
     }
     world.insert_resource(ui);
+    match replay {
+        Some(r) => super::replay::watch(world, &mut scene, r),
+        None => super::replay::record(world, &mut scene, origin),
+    }
     let selection = scene.selection.clone();
     {
         let mut loaded = world.resource_mut::<Loaded>();
@@ -973,12 +1050,24 @@ fn action(world: &mut World, a: Action) -> Result<()> {
         Effect::Load(s) => start_load(world, s, None)?,
         Effect::Restore(saved) => start_restore(world, saved)?,
         Effect::Save { file, name } => start_save(world, file, name)?,
+        Effect::Replay(name) => {
+            let recording = retzar::replay::read(&world.resource::<MenuState>().root, &name)?;
+            start_replay(world, recording)?;
+        }
         Effect::Resume => {
             if world.resource::<Loaded>().scene.is_some() {
                 world.resource_mut::<NextState<Mode>>().set(Mode::Mission);
             }
         }
         Effect::Restart => {
+            let replay = world
+                .resource::<Loaded>()
+                .scene
+                .as_ref()
+                .and_then(|s| Some(s.watching.as_ref()?.playback.recording.clone()));
+            if let Some(r) = replay {
+                return start_replay(world, r);
+            }
             let selection = world
                 .resource::<Loaded>()
                 .scene

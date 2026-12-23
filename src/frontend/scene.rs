@@ -16,6 +16,7 @@ use retzar::{
     flight::Flyer,
     map::MapGrid,
     menu::Selection,
+    replay::{Recorder, Recording},
     scenario::Scenario,
     scene,
     simulation::NativeRng,
@@ -50,6 +51,10 @@ pub struct PreparedScene {
     pub objects: VisualScene,
     /// Hero and objective portraits of the scenario (`USER\…`), by upper-case path.
     pub portraits: HashMap<String, Bitmap>,
+    /// The choices the game was opened with, for its replay.
+    pub setup: Option<GameSetup>,
+    /// The replay this scene is opened for.
+    pub replay: Option<Recording>,
 }
 
 pub struct Restored {
@@ -61,6 +66,7 @@ pub struct Restored {
     pub visual_time: Duration,
     pub flyers: Vec<Flyer>,
     pub recovered: bool,
+    pub recording: Option<Recording>,
 }
 
 /// Rebuild only derived rendering resources. Do not reimport or restart a saved world.
@@ -119,7 +125,10 @@ pub fn prepare_snapshot(assets: &GameAssets, path: &std::path::Path) -> Result<P
             visual_time: s.visual_time,
             flyers: s.flyers,
             recovered,
+            recording: s.recording,
         }),
+        setup: None,
+        replay: None,
     })
 }
 
@@ -209,6 +218,8 @@ pub fn prepare(
         library,
         objects,
         portraits,
+        setup,
+        replay: None,
     })
 }
 
@@ -326,6 +337,9 @@ pub struct Scene {
     pub portraits: HashMap<String, Bitmap>,
     /// The terrain's part of the textures, meshes and entities above.
     pub ground: Ground,
+    /// The game records its replay, or is one being watched.
+    pub recorder: Option<Recorder>,
+    pub watching: Option<super::replay::Watching>,
 }
 impl Scene {
     /// The open game in another language: the names of units, buildings,
@@ -721,6 +735,8 @@ pub fn install(world: &mut World, p: PreparedScene) -> Scene {
         flights,
         portraits: p.portraits,
         ground,
+        recorder: None,
+        watching: None,
     };
     super::environment::install(world, &mut scene, p.environment);
     scene

@@ -698,7 +698,11 @@ pub fn update(world: &mut World) {
         .as_ref()
         .is_some_and(|s| s.mission.network);
     let key = world.resource_mut::<MissionUi>().speed_key.take();
-    if let Some(speed) = game_speed(world)
+    // A replay runs by its orders, at the pace of who watches it.
+    let watching = super::replay::watching(world);
+    if watching {
+        super::replay::keys(world, key);
+    } else if let Some(speed) = game_speed(world)
         .filter(|_| !network)
         .zip(key)
         .and_then(|(speed, key)| retzar::simulation::speed_after(speed, key))
@@ -741,9 +745,17 @@ pub fn update(world: &mut World) {
     }
     let transparent = world.resource::<MissionUi>().transparent_trees;
     let mut diplomacy = world.resource::<MissionUi>().hud.diplomacy.clone();
-    let requests = std::mem::take(&mut world.resource_mut::<MissionUi>().requests);
+    let mut requests = std::mem::take(&mut world.resource_mut::<MissionUi>().requests);
     let mut said = std::mem::take(&mut world.resource_mut::<MissionUi>().said);
-    if network {
+    if watching {
+        // Who watches gives no orders.
+        requests.clear();
+        said.clear();
+        if diplomacy.take().is_some() {
+            world.resource_mut::<MissionUi>().hud.diplomacy = None;
+        }
+        super::replay::step(world, dt, focused, settings.weather);
+    } else if network {
         // The orders go to every computer through the server, and the game
         // runs as far as its turns allow.
         super::net::send_orders(world, &requests, &said, diplomacy.as_deref());
@@ -778,30 +790,54 @@ pub fn update(world: &mut World) {
         let Some(mut sim) = scene.mission.simulation.take() else {
             return;
         };
-        if !network {
+        let mut recorder = scene.recorder.take();
+        if !network && !watching {
             sim.gameplay.selected = selected;
         }
-        if let Some(relations) = diplomacy.as_ref().filter(|relations| relations.len() == 64) {
+        if let Some(relations) = diplomacy.as_ref().filter(|relations| relations.len() == 64)
+            && scene.mission.diplomacy != *relations
+        {
+            if let Some(r) = &mut recorder {
+                r.event(&sim, retzar::replay::Event::Relations(relations.clone()));
+            }
             scene.mission.diplomacy.clone_from(relations);
         }
-        for line in &said {
-            retzar::gameplay::ai::chat(&mut sim, &scene.mission, line);
-        }
+        let carry_out = |sim: &mut retzar::simulation::Simulation,
+                         scene: &mut Scene,
+                         recorder: &mut Option<retzar::replay::Recorder>,
+                         game: &Game,
+                         order: &retzar::net::Order| {
+            if let Some(r) = recorder {
+                r.order(sim, None, order);
+                r.swap(sim);
+            }
+            let result = retzar::replay::carry_out(
+                sim,
+                &mut scene.mission,
+                &scene.grid,
+                &scene.library,
+                &game.gameplay,
+                None,
+                order,
+            );
+            if let Some(r) = recorder {
+                r.swap(sim);
+            }
+            result
+        };
         world.resource_scope(|world, game: Mut<Game>| {
+            for line in said {
+                let order = retzar::net::Order::Command(line);
+                let _ = carry_out(&mut sim, scene, &mut recorder, &game, &order);
+            }
             for request in requests {
                 // In a network game the order is carried out at its turn;
                 // the marker and the voice answer at once.
                 let result = if network {
                     Ok(String::new())
                 } else {
-                    retzar::gameplay::issue(
-                        &mut sim,
-                        &mut scene.mission,
-                        &scene.grid,
-                        &scene.library,
-                        &game.gameplay,
-                        &request,
-                    )
+                    let order = retzar::net::Order::Request(request.clone());
+                    carry_out(&mut sim, scene, &mut recorder, &game, &order)
                 };
                 // The cheat panel's commands have no marker and no voice.
                 if result.is_ok() && request.order != "cheat" {
@@ -852,10 +888,16 @@ pub fn update(world: &mut World) {
                     world.resource_mut::<MenuState>().dirty = true;
                 }
             }
-            script_reply(world, scene, &mut sim, &game);
+            if let Some(answer) = script_reply(world, scene, &sim) {
+                let order = retzar::net::Order::Reply(answer);
+                let _ = carry_out(&mut sim, scene, &mut recorder, &game, &order);
+            }
             let old = sim.ticks;
-            if !paused && !network {
+            if !paused && !network && !watching {
                 let speed = sim.speed;
+                if let Some(r) = &mut recorder {
+                    r.swap(&mut sim);
+                }
                 retzar::gameplay::advance_with_diplomacy(
                     &mut sim,
                     &mut scene.mission,
@@ -865,8 +907,12 @@ pub fn update(world: &mut World) {
                     dt,
                     speed,
                     settings.weather,
-                    diplomacy.as_deref(),
+                    None,
                 );
+                if let Some(r) = &mut recorder {
+                    r.ran(&sim, &scene.mission, old);
+                    r.swap(&mut sim);
+                }
             }
             if old / 5 != sim.ticks / 5 {
                 world.resource_mut::<MenuState>().dirty = true;
@@ -880,9 +926,11 @@ pub fn update(world: &mut World) {
                     continue;
                 };
                 if event.channel != retzar::audio::Channel::Effect {
-                    // A network game's notices are those of the player's
-                    // own kingdom.
-                    if network && object.is_some_and(|o| Some(o.owner) != scene.mission.viewer) {
+                    // The notices of a network game and of a replay are
+                    // those of the kingdom on the screen.
+                    if (network || watching)
+                        && object.is_some_and(|o| Some(o.owner) != scene.mission.viewer)
+                    {
                         continue;
                     }
                     // 0x4931e0: the player's own notices go straight to the
@@ -1008,7 +1056,8 @@ pub fn update(world: &mut World) {
                     _ => true,
                 });
             }
-            script_shows(world, scene, &mut sim, &game);
+            script_shows(world, scene, &mut sim, &game, &mut recorder);
+            scene.recorder = recorder;
             scene.mission.simulation = Some(sim);
             scene.mission.refresh_walls(&scene.library, scene.side);
             world.resource_scope(|world, mut renderer: Mut<Renderer>| {
@@ -1047,39 +1096,33 @@ pub fn update(world: &mut World) {
     });
 }
 
-/// The player's reply to the script's window: a closed story or message
-/// lets the rule go on; in a conversation it shows what follows.
+/// The player's reply to the script's window, for the game of one player to
+/// carry out: a closed story or message lets the rule go on; in a
+/// conversation it shows what follows.
 fn script_reply(
     world: &mut World,
     scene: &mut Scene,
-    sim: &mut retzar::simulation::Simulation,
-    game: &Game,
-) {
+    sim: &retzar::simulation::Simulation,
+) -> Option<usize> {
     let mut ui = world.resource_mut::<MissionUi>();
     let answer = ui.answer.take();
     let open = matches!(
         ui.hud.panel,
         Some(retzar::hud::Panel::Story | retzar::hud::Panel::Narration | retzar::hud::Panel::Say)
     );
+    // A replay has the recorded answers.
+    if scene.watching.is_some() {
+        return None;
+    }
     if !sim.gameplay.script.modal || (open && answer.is_none()) {
-        return;
+        return None;
     }
+    let answer = answer.unwrap_or(0);
     if scene.mission.network {
-        super::net::reply(world, answer.unwrap_or(0));
-        return;
+        super::net::reply(world, answer);
+        return None;
     }
-    if sim.gameplay.script.conversation.is_some() {
-        retzar::gameplay::answer(
-            sim,
-            &mut scene.mission,
-            &scene.grid,
-            &scene.library,
-            &game.gameplay,
-            answer.unwrap_or(0),
-        );
-    } else {
-        retzar::gameplay::close_window(sim, &mut scene.mission);
-    }
+    Some(answer)
 }
 
 /// The corner of a cell, where the scripts put the view (0x4f6d00, 0x4f9140).
@@ -1134,6 +1177,7 @@ fn script_shows(
     scene: &mut Scene,
     sim: &mut retzar::simulation::Simulation,
     game: &Game,
+    recorder: &mut Option<retzar::replay::Recorder>,
 ) {
     use retzar::gameplay::Show;
     let story = world
@@ -1392,6 +1436,7 @@ fn script_shows(
         scene
             .mission
             .viewer
+            .map(|v| scene.watching.as_ref().map_or(v, |w| w.recorder))
             .and_then(|v| retzar::gameplay::network_outcome(&sim.gameplay.script, v))
             .map(|won| (won, 0))
     } else {
@@ -1402,14 +1447,23 @@ fn script_shows(
         && sim.ticks * retzar::gameplay::TICK_MS >= at + retzar::gameplay::END_DELAY_MS
     {
         ui.ended = true;
-        let next = sim.gameplay.script.next_map.is_some();
+        // The replay of a map does not lead to the next one.
+        let next = sim.gameplay.script.next_map.is_some() && scene.watching.is_none();
+        let recorded = recorder.as_mut().map(|r| r.write());
         let mut menu = world.resource_mut::<MenuState>();
+        menu.recorded = matches!(recorded, Some(Ok(())));
         menu.ending = Some((won, next));
         menu.ending_text = sim.gameplay.script.end_text.clone();
         // The campaigns keep the original's end window.
         menu.stats =
             (!scene.mission.campaign).then(|| retzar::gameplay::tally::report(sim, &scene.mission));
         menu.open(retzar::menu::Screen::End);
+        if let Some(Err(e)) = recorded {
+            menu.notice = retzar::lang::fill(
+                "Replica non salvata: {}",
+                &[&retzar::lang::tr(&e.to_string())],
+            );
+        }
         menu.dirty = true;
         world
             .resource_mut::<NextState<super::Mode>>()

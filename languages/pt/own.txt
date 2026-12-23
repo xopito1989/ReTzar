@@ -1964,3 +1964,57 @@ pt: Ouro do comércio
 
 it: Oro dal cambio
 pt: Ouro por câmbio
+
+it: SALVA REPLICA
+pt: GUARDAR REPETIÇÃO
+
+it: SALVA L'ULTIMA
+pt: GUARDAR ÚLTIMA
+
+it: Replica salvata: {}
+pt: Repetição guardada: {}
+
+it: Replica non salvata: {}
+pt: Repetição não guardada: {}
+
+it: Scrivi un nome per la replica
+pt: Escreve um nome para a repetição
+
+it: Nome della replica non valido
+pt: Nome de repetição inválido
+
+it: Replica danneggiata
+pt: Repetição danificada
+
+it: Replica non riconosciuta
+pt: Repetição não reconhecida
+
+it: Ti manca la mappa «{}» di questa replica
+pt: Falta-te o mapa «{}» desta repetição
+
+it: Una replica non si salva come partita
+pt: Uma repetição não se pode guardar como jogo
+
+it: Replica registrata con ReTzar {}
+pt: Repetição gravada com o ReTzar {}
+
+it: La replica si allontana dalla partita registrata: la versione del gioco o la mappa sono cambiate
+pt: A repetição afasta-se do jogo gravado: a versão do jogo ou o mapa mudou
+
+it: Fine della replica
+pt: Fim da repetição
+
+it: in pausa
+pt: em pausa
+
+it: Replica {} / {} · {} · + e -: velocità · V: tutta la mappa
+pt: Repetição {} / {} · {} · + e -: velocidade · V: mapa inteiro
+
+it: SCEGLI GIOCATORE: {}
+pt: ESCOLHER JOGADOR: {}
+
+it: Guarda la partita con gli occhi di un altro giocatore
+pt: Ver o jogo do ponto de vista de outro jogador
+
+it: Guarda la partita con gli occhi di {}
+pt: Ver o jogo do ponto de vista de {}

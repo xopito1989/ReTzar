@@ -27,6 +27,7 @@ jobs:
           Copy-Item target/release/retzar.exe ReTzar/ReTzar.exe
           Copy-Item target/release/retzar-server.exe ReTzar/retzar-server.exe
           Copy-Item docs/multijugador.md ReTzar/MULTIJUGADOR.txt
+          Copy-Item docs/repeticiones.md ReTzar/REPETICIONES.txt
           Copy-Item LICENSE ReTzar/LICENSE.txt
       - uses: actions/upload-artifact@v4
         with:
@@ -52,6 +53,7 @@ jobs:
           cp target/release/retzar ReTzar/ReTzar
           cp target/release/retzar-server ReTzar/retzar-server
           cp docs/multijugador.md ReTzar/MULTIJUGADOR.txt
+          cp docs/repeticiones.md ReTzar/REPETICIONES.txt
           cp LICENSE ReTzar/LICENSE.txt
       - uses: actions/upload-artifact@v4
         with:

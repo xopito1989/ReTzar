@@ -83,6 +83,9 @@ pub struct Snapshot {
     /// English became the default, so loading never relies on it.
     #[serde(default)]
     pub language: usize,
+    /// The replay of the game so far, which goes on when it is loaded.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub recording: Option<crate::replay::Recording>,
 }
 impl Snapshot {
     pub fn validate(&self) -> Result<()> {

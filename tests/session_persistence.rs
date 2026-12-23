@@ -36,6 +36,7 @@ fn snapshot() -> (SavedSession, Snapshot) {
     states[0].contents = vec![1];
     states[1].holder = Some(0);
     let meta = SavedSession {
+        replay: None,
         version: 3,
         snapshot: true,
         name: String::new(),
@@ -48,6 +49,7 @@ fn snapshot() -> (SavedSession, Snapshot) {
         missing: false,
     };
     let s = Snapshot {
+        recording: None,
         language: retzar::lang::current().index(),
         schema: 1,
         grid: retzar::map::MapGrid {

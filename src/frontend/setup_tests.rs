@@ -93,6 +93,7 @@ fn random_menu_options_players_preferences_and_full_snapshot_are_integrated() {
     assert!(sim.fog.visible.iter().any(|v| !*v));
     let positions: Vec<_> = scene.mission.objects.iter().map(|o| (o.x, o.y)).collect();
     let metadata = retzar::menu::SavedSession {
+        replay: None,
         version: 3,
         snapshot: true,
         title: scene.title.clone(),
@@ -105,6 +106,7 @@ fn random_menu_options_players_preferences_and_full_snapshot_are_integrated() {
         missing: false,
     };
     let snapshot = retzar::save::Snapshot {
+        recording: None,
         language: retzar::lang::current().index(),
         schema: 1,
         grid: scene.grid.clone(),

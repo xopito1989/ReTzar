@@ -1,0 +1,535 @@
+//! Replays of the games, the original's «demos» (an addition of this
+//! version: the original's own files are not read). The simulation is
+//! deterministic, so a replay keeps what opens the game and the orders its
+//! players gave, each with the step it was carried out at; playing it back
+//! runs the game again with those orders.
+//!
+//! The games on random maps and those over the network record themselves;
+//! missions and campaigns do not ([`Meta::kept`]). At its end, and when it
+//! is left, a game is written to `Demos/tzar.wdm`, always the last one
+//! recorded; copies kept under other names stay beside it.
+use crate::{
+    Result,
+    gameplay::{self, Catalog},
+    map::MapGrid,
+    menu::Selection,
+    net::Order,
+    simulation::{Fog, Memory, NativeRng, Simulation},
+    world::{GameSetup, MissionWorld, ObjectLibrary},
+};
+use flate2::{Compression, read::ZlibDecoder, write::ZlibEncoder};
+use serde::{Deserialize, Serialize};
+use std::{
+    collections::BTreeMap,
+    io::{Read, Write},
+    path::{Path, PathBuf},
+    time::Duration,
+};
+
+const MAGIC: &[u8; 8] = b"RTZDEMO1";
+/// The folder of the replays, beside the saves, and their extension.
+pub const FOLDER: &str = "Demos";
+pub const EXTENSION: &str = "wdm";
+/// The replay of the last game.
+pub const LAST: &str = "tzar";
+/// Every this many steps (20 s of the game) the replay keeps a fingerprint.
+const CHECK_EVERY: u64 = 400;
+/// A game left before its end is worth a replay after a minute.
+const SHORT: u64 = 1200;
+const MAX_META: usize = 1 << 20;
+const MAX_FILE: u64 = 64 << 20;
+const MAX_RAW: u64 = 512 << 20;
+
+/// What opens the game again, and what the list of replays shows.
+#[derive(Clone, Debug, Serialize, Deserialize)]
+pub struct Meta {
+    /// The version of the game, and that of its simulation
+    /// ([`crate::net::PROTOCOL`]).
+    pub version: String,
+    pub protocol: u32,
+    pub title: String,
+    pub selection: Selection,
+    /// Stable scenario id: the numbers of `selection` move when maps are
+    /// added.
+    #[serde(default)]
+    pub scenario: Option<String>,
+    #[serde(default)]
+    pub setup: Option<GameSetup>,
+    /// A network game, and the kingdom of who recorded it.
+    #[serde(default)]
+    pub network: bool,
+    #[serde(default)]
+    pub viewer: Option<u8>,
+    pub speed: u8,
+    /// The steps recorded.
+    pub ticks: u64,
+}
+impl Meta {
+    /// Whether such a game keeps a replay: one on a random map, or over the
+    /// network.
+    pub fn kept(selection: &Selection, network: bool) -> bool {
+        network || matches!(selection, Selection::Random { .. })
+    }
+    /// The length of the game, `[h:]mm:ss`.
+    pub fn length(&self) -> String {
+        clock(self.ticks)
+    }
+}
+/// Steps of the game as a time.
+pub fn clock(ticks: u64) -> String {
+    let s = ticks * gameplay::TICK_MS / 1000;
+    if s >= 3600 {
+        format!("{}:{:02}:{:02}", s / 3600, s / 60 % 60, s % 60)
+    } else {
+        format!("{}:{:02}", s / 60, s % 60)
+    }
+}
+
+/// Something that came to the simulation from outside.
+#[derive(Clone, Debug, Serialize, Deserialize)]
+pub enum Event {
+    /// An order, of the kingdom that gave it in a network game.
+    Order(Option<u8>, Order),
+    /// The relations as the diplomacy window left them.
+    Relations(Vec<u32>),
+    /// The game was saved and loaded here.
+    Loaded,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize)]
+pub struct Recording {
+    pub meta: Meta,
+    /// By step: carried out after it and before the next.
+    pub events: Vec<(u64, Event)>,
+    /// Fingerprints of the game after some steps.
+    pub checks: Vec<(u64, u64)>,
+}
+
+/// Carry out an order, as the only player's or as kingdom `kingdom`'s.
+#[allow(clippy::too_many_arguments)]
+pub fn carry_out(
+    sim: &mut Simulation,
+    m: &mut MissionWorld,
+    g: &MapGrid,
+    lib: &ObjectLibrary,
+    c: &Catalog,
+    kingdom: Option<u8>,
+    order: &Order,
+) -> std::result::Result<String, String> {
+    let acting = std::mem::replace(&mut m.acting, kingdom);
+    let mut result = Ok(String::new());
+    match order {
+        Order::Request(req) => result = gameplay::issue(sim, m, g, lib, c, req),
+        Order::Command(line) => {
+            gameplay::ai::chat(sim, m, line);
+        }
+        Order::Diplomacy(row) => {
+            m.acting = acting;
+            if let Some(k) = kingdom {
+                gameplay::change_diplomacy(sim, m, k, *row);
+            }
+        }
+        Order::Reply(choice) => {
+            m.acting = acting;
+            if sim.gameplay.script.modal {
+                if sim.gameplay.script.conversation.is_some() {
+                    gameplay::answer(sim, m, g, lib, c, *choice);
+                } else {
+                    gameplay::close_window(sim, m);
+                }
+            }
+        }
+    }
+    m.acting = acting;
+    result
+}
+
+/// The recording of the game being played. Dropped with its game, it writes
+/// what it has.
+pub struct Recorder {
+    recording: Recording,
+    root: PathBuf,
+    /// In a game of one player the interface draws its sounds and pictures
+    /// from a stream of its own ([`Recorder::swap`]): how many it draws
+    /// depends on the computer, and the simulation's must not.
+    aux: NativeRng,
+    /// The simulation ended the game.
+    ended: bool,
+    written: Option<u64>,
+}
+impl Recorder {
+    pub fn new(root: &Path, recording: Recording) -> Self {
+        Self {
+            recording,
+            root: root.to_owned(),
+            aux: NativeRng(0x5eed),
+            ended: false,
+            written: None,
+        }
+    }
+    /// Between the interface's stream of sounds and pictures and the
+    /// simulation's own: called once as the game opens, which leaves the
+    /// interface's in place, then before the simulation runs and after.
+    pub fn swap(&mut self, sim: &mut Simulation) {
+        std::mem::swap(&mut sim.gameplay.aux_rng, &mut self.aux);
+    }
+    /// The recording so far and the simulation's stream, for a save.
+    pub fn saved(&self) -> (Recording, NativeRng) {
+        (self.recording.clone(), self.aux)
+    }
+    pub fn event(&mut self, sim: &Simulation, event: Event) {
+        self.recording.events.push((sim.ticks, event));
+    }
+    pub fn order(&mut self, sim: &Simulation, kingdom: Option<u8>, order: &Order) {
+        let mut order = order.clone();
+        // Only the interface's marker reads it.
+        if let Order::Request(req) = &mut order {
+            req.point = None;
+        }
+        self.event(sim, Event::Order(kingdom, order));
+    }
+    /// The simulation, its own stream in place, ran after step `before`.
+    pub fn ran(&mut self, sim: &Simulation, m: &MissionWorld, before: u64) {
+        self.recording.meta.ticks = sim.ticks;
+        self.ended |= sim.gameplay.script.over.is_some() || sim.gameplay.script.decided;
+        let last = self.recording.checks.last().map_or(0, |c| c.0);
+        if sim.ticks != before && sim.ticks >= last + CHECK_EVERY {
+            self.recording
+                .checks
+                .push((sim.ticks, gameplay::fingerprint(sim, m)));
+        }
+    }
+    /// Write the replay of the last game, unless it holds this one already.
+    pub fn write(&mut self) -> Result<()> {
+        let ticks = self.recording.meta.ticks;
+        if self.written == Some(ticks) {
+            return Ok(());
+        }
+        write(&path(&self.root, LAST)?, &self.recording)?;
+        self.written = Some(ticks);
+        Ok(())
+    }
+}
+impl Drop for Recorder {
+    fn drop(&mut self) {
+        if (self.ended || self.recording.meta.ticks >= SHORT)
+            && let Err(e) = self.write()
+        {
+            eprintln!("Replay: {e}");
+        }
+    }
+}
+
+/// How a call of [`Playback::advance`] left the replay.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Progress {
+    /// It came to its end now.
+    pub finished: bool,
+    /// The game went another way than the recorded one, noticed now.
+    pub strayed: bool,
+}
+
+/// What a kingdom has explored and remembers.
+#[derive(Clone, Debug)]
+pub struct Sight {
+    pub fog: Fog,
+    pub memory: BTreeMap<usize, Memory>,
+}
+/// What every kingdom of the replay sees, kept up from its first step on, so
+/// that it can be watched as any of them at any moment.
+#[derive(Clone, Debug, Default)]
+pub struct Sights {
+    /// All but the player of a game of one: the simulation has theirs, what
+    /// the player saw, cheats included.
+    others: BTreeMap<u8, Sight>,
+}
+impl Sights {
+    /// The sights of a game about to start.
+    fn new(sim: &mut Simulation, m: &mut MissionWorld) -> Self {
+        let own = (!m.network).then(|| m.player());
+        let mut fog = Fog::new(sim.fog.side);
+        if m.game_rules.explored {
+            fog.explore_all();
+        }
+        let others = m
+            .active_kingdoms()
+            .map(|(k, _)| k)
+            .filter(|&k| Some(k) != own)
+            .map(|k| {
+                let memory = BTreeMap::new();
+                (
+                    k,
+                    Sight {
+                        fog: fog.clone(),
+                        memory,
+                    },
+                )
+            })
+            .collect();
+        let mut out = Self { others };
+        out.look(sim, m);
+        out
+    }
+    /// Bring the sights up to the game as it stands.
+    fn look(&mut self, sim: &mut Simulation, m: &mut MissionWorld) {
+        let viewer = m.viewer;
+        for (&k, sight) in &mut self.others {
+            std::mem::swap(&mut sim.fog, &mut sight.fog);
+            std::mem::swap(&mut sim.memory, &mut sight.memory);
+            m.viewer = Some(k);
+            sim.look(m, None);
+            sim.fog.changed.clear();
+            std::mem::swap(&mut sim.fog, &mut sight.fog);
+            std::mem::swap(&mut sim.memory, &mut sight.memory);
+        }
+        m.viewer = viewer;
+    }
+    /// What kingdom `k` sees; the simulation has its own sight in place.
+    pub fn of(&self, sim: &Simulation, k: u8) -> Sight {
+        self.others.get(&k).cloned().unwrap_or_else(|| Sight {
+            fog: sim.fog.clone(),
+            memory: sim.memory.clone(),
+        })
+    }
+}
+
+/// A replay being watched.
+pub struct Playback {
+    pub recording: Recording,
+    pub sights: Sights,
+    event: usize,
+    check: usize,
+    pub finished: bool,
+    strayed: bool,
+}
+impl Playback {
+    /// `sim` and `m` are the game of the recording, just opened.
+    pub fn new(recording: Recording, sim: &mut Simulation, m: &mut MissionWorld) -> Self {
+        Self {
+            recording,
+            sights: Sights::new(sim, m),
+            event: 0,
+            check: 0,
+            finished: false,
+            strayed: false,
+        }
+    }
+    /// The events of the current step.
+    fn events(
+        &mut self,
+        sim: &mut Simulation,
+        m: &mut MissionWorld,
+        g: &MapGrid,
+        lib: &ObjectLibrary,
+        c: &Catalog,
+    ) {
+        while let Some((_, event)) = self
+            .recording
+            .events
+            .get(self.event)
+            .filter(|e| e.0 <= sim.ticks)
+        {
+            match event {
+                Event::Order(kingdom, order) => {
+                    let _ = carry_out(sim, m, g, lib, c, *kingdom, order);
+                    // Refusals were for who gave the order.
+                    if kingdom.is_some() {
+                        sim.gameplay.notices.clear();
+                    }
+                }
+                Event::Relations(d) if d.len() == 64 => m.diplomacy.clone_from(d),
+                Event::Relations(_) => {}
+                Event::Loaded => m.cheats = Default::default(),
+            }
+            self.event += 1;
+        }
+    }
+    /// Run the replay for `dt` of its clock, the simulation's own stream in
+    /// place, for no longer than `limit` of real time.
+    #[allow(clippy::too_many_arguments)]
+    pub fn advance(
+        &mut self,
+        sim: &mut Simulation,
+        m: &mut MissionWorld,
+        g: &mut MapGrid,
+        lib: &ObjectLibrary,
+        c: &Catalog,
+        mut dt: Duration,
+        weather: bool,
+        limit: Duration,
+    ) -> Progress {
+        let mut progress = Progress::default();
+        let started = std::time::Instant::now();
+        let speed = self.recording.meta.speed.min(20);
+        // Pieces of half a step: none goes past one, whose events come first.
+        let piece = Duration::from_nanos(
+            gameplay::TURN_NS * gameplay::TURN_NS / gameplay::turn_share(speed) / 2,
+        );
+        while !self.finished {
+            self.events(sim, m, g, lib, c);
+            if sim.ticks >= self.recording.meta.ticks {
+                self.finished = true;
+                progress.finished = true;
+                break;
+            }
+            if dt.is_zero() || started.elapsed() > limit {
+                break;
+            }
+            let before = sim.ticks;
+            let step = piece.min(dt);
+            gameplay::advance_with_diplomacy(sim, m, g, lib, c, step, speed, weather, None);
+            dt -= step;
+            if sim.ticks == before {
+                continue;
+            }
+            // As often as in the game: over the network at every step, in a
+            // game of one with the simulation's own.
+            if m.network || sim.ticks % gameplay::SIGHT_EVERY == 0 {
+                self.sights.look(sim, m);
+            }
+            while let Some(&(tick, hash)) = self.recording.checks.get(self.check)
+                && tick <= sim.ticks
+            {
+                if tick == sim.ticks && !self.strayed && gameplay::fingerprint(sim, m) != hash {
+                    self.strayed = true;
+                    progress.strayed = true;
+                }
+                self.check += 1;
+            }
+        }
+        progress
+    }
+}
+
+/// The file of a replay. Its name is the player's, so it keeps to what
+/// every system accepts.
+pub fn path(root: &Path, name: &str) -> Result<PathBuf> {
+    if name.is_empty() || file_name(name) != name {
+        return Err("Nome della replica non valido".into());
+    }
+    Ok(root.join(FOLDER).join(format!("{name}.{EXTENSION}")))
+}
+/// `name` without what a file name cannot have; empty when nothing is left.
+pub fn file_name(name: &str) -> String {
+    let kept: String = name
+        .chars()
+        .filter(|c| !c.is_control() && !r#"\/:*?"<>|"#.contains(*c))
+        .take(64)
+        .collect();
+    let kept = kept.trim().trim_matches('.').trim();
+    // The devices of Windows are no files.
+    let stem = kept.split('.').next().unwrap_or("").trim();
+    let device = stem.is_ascii()
+        && (["con", "prn", "aux", "nul"].contains(&stem.to_ascii_lowercase().as_str())
+            || (stem.len() == 4
+                && matches!(&stem.to_ascii_lowercase()[..3], "com" | "lpt")
+                && stem.as_bytes()[3].is_ascii_digit()));
+    if device {
+        format!("_{kept}")
+    } else {
+        kept.to_owned()
+    }
+}
+
+/// Keep the last game's replay under `name`; the name it got comes back.
+/// `tzar` is the last game's, so another of that name is numbered.
+pub fn keep(root: &Path, name: &str) -> Result<String> {
+    let mut name = file_name(name);
+    if name.is_empty() {
+        return Err("Scrivi un nome per la replica".into());
+    }
+    if name.eq_ignore_ascii_case(LAST) {
+        name = (2..)
+            .map(|n| format!("{LAST} {n}"))
+            .find(|n| path(root, n).is_ok_and(|p| !p.exists()))
+            .unwrap_or_default();
+    }
+    let bytes = std::fs::read(path(root, LAST)?)?;
+    crate::write_atomic(&path(root, &name)?, &bytes)?;
+    Ok(name)
+}
+pub fn delete(root: &Path, name: &str) -> Result<()> {
+    std::fs::remove_file(path(root, name)?)?;
+    Ok(())
+}
+/// The replays of the folder, the newest first: their names and what they
+/// hold. Other files, the original's demos too, are left out.
+pub fn list(root: &Path) -> Vec<(String, Meta)> {
+    let mut out: Vec<_> = std::fs::read_dir(root.join(FOLDER))
+        .into_iter()
+        .flatten()
+        .flatten()
+        .filter_map(|entry| {
+            let file = entry.path();
+            if !file.extension()?.to_str()?.eq_ignore_ascii_case(EXTENSION) {
+                return None;
+            }
+            let name = file.file_stem()?.to_str()?.to_owned();
+            // One whose name the game would not write cannot be opened.
+            (path(root, &name).ok()? == file).then_some(())?;
+            let meta = read_meta(&mut std::fs::File::open(&file).ok()?).ok()?;
+            Some((entry.metadata().and_then(|m| m.modified()).ok(), name, meta))
+        })
+        .collect();
+    out.sort_by(|a, b| b.0.cmp(&a.0).then_with(|| a.1.cmp(&b.1)));
+    out.into_iter()
+        .map(|(_, name, meta)| (name, meta))
+        .collect()
+}
+
+/// The file: the mark, the length and the JSON of [`Meta`], then the whole
+/// recording in compressed JSON and the checksum of all that.
+pub fn encode(r: &Recording) -> Result<Vec<u8>> {
+    let meta = serde_json::to_vec(&r.meta)?;
+    let mut out = MAGIC.to_vec();
+    out.extend((meta.len() as u32).to_le_bytes());
+    out.extend(&meta);
+    let mut encoder = ZlibEncoder::new(out, Compression::default());
+    encoder.write_all(&serde_json::to_vec(r)?)?;
+    let mut out = encoder.finish()?;
+    let sum = blake3::hash(&out);
+    out.extend(sum.as_bytes());
+    Ok(out)
+}
+fn read_meta(from: &mut impl Read) -> Result<Meta> {
+    let mut head = [0; 12];
+    from.read_exact(&mut head)?;
+    let length = u32::from_le_bytes(head[8..].try_into()?) as usize;
+    if &head[..8] != MAGIC || length > MAX_META {
+        return Err("Replica non riconosciuta".into());
+    }
+    let mut meta = vec![0; length];
+    from.read_exact(&mut meta)?;
+    Ok(serde_json::from_slice(&meta)?)
+}
+pub fn decode(bytes: &[u8]) -> Result<Recording> {
+    let body = bytes.len().checked_sub(32).ok_or("Replica danneggiata")?;
+    let (body, sum) = bytes.split_at(body);
+    if blake3::hash(body).as_bytes() != sum {
+        return Err("Replica danneggiata".into());
+    }
+    let mut rest = body;
+    read_meta(&mut rest)?;
+    let mut raw = Vec::new();
+    ZlibDecoder::new(rest)
+        .take(MAX_RAW + 1)
+        .read_to_end(&mut raw)?;
+    if raw.len() as u64 > MAX_RAW {
+        return Err("Replica danneggiata".into());
+    }
+    Ok(serde_json::from_slice(&raw)?)
+}
+pub fn write(path: &Path, r: &Recording) -> Result<()> {
+    crate::write_atomic(path, &encode(r)?)
+}
+pub fn read(root: &Path, name: &str) -> Result<Recording> {
+    let path = path(root, name)?;
+    if std::fs::metadata(&path)?.len() > MAX_FILE {
+        return Err("Replica danneggiata".into());
+    }
+    decode(&std::fs::read(path)?)
+}
+
+#[cfg(test)]
+#[path = "replay_tests.rs"]
+mod tests;
