@@ -19,6 +19,7 @@ pub(crate) fn round_trip(
     selection: crate::menu::Selection,
 ) -> std::result::Result<(MapGrid, MissionWorld, Simulation), String> {
     let meta = crate::menu::SavedSession {
+        replay: None,
         version: crate::menu::SAVE_VERSION,
         snapshot: true,
         title: "Prova".into(),
@@ -31,6 +32,7 @@ pub(crate) fn round_trip(
         missing: false,
     };
     let snapshot = crate::save::Snapshot {
+        recording: None,
         language: crate::lang::current().index(),
         schema: 1,
         grid: g.clone(),

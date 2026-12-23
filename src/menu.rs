@@ -487,6 +487,9 @@ pub enum Action {
     LoadSlot,
     SaveSlot,
     DeleteSlot,
+    /// The save page for the replay of the last game, to keep it under a
+    /// name of its own.
+    KeepReplay,
     /// Keys of the map: write or read the quick save.
     QuickSave,
     QuickLoad,
@@ -624,10 +627,32 @@ pub struct SavedSession {
     /// Set when the saved scenario is no longer installed.
     #[serde(skip)]
     pub missing: bool,
+    /// A replay of [`crate::replay::FOLDER`], with the length of its game;
+    /// `file` is its name there.
+    #[serde(skip)]
+    pub replay: Option<String>,
 }
-/// The saves of `root`, with their scenarios found again in the catalog.
+/// The saves of `root`, then its replays, with their scenarios found again
+/// in the catalog.
 fn list_saves(root: &Path, catalog: &ScenarioCatalog) -> Vec<SavedSession> {
     let mut saves = crate::save::list(root);
+    saves.extend(
+        crate::replay::list(root)
+            .into_iter()
+            .map(|(file, meta)| SavedSession {
+                snapshot: false,
+                replay: Some(meta.length()),
+                title: meta.title,
+                name: String::new(),
+                file,
+                version: SAVE_VERSION,
+                scenario: meta.scenario,
+                selection: meta.selection,
+                camera: [0., 0., 1.],
+                setup: None,
+                missing: false,
+            }),
+    );
     for saved in &mut saves {
         if let Some(id) = &saved.scenario {
             match catalog.locate(id) {
@@ -978,6 +1003,8 @@ pub enum Effect {
     SettingsChanged,
     Load(Selection),
     Restore(SavedSession),
+    /// Watch the replay of this name.
+    Replay(String),
     /// Write the open game into `file` (a new one when `None`) under `name`.
     Save {
         file: Option<String>,
@@ -1042,6 +1069,13 @@ pub struct Menu {
     pub load_type: usize,
     /// Name written in the field of the save page.
     pub save_name: String,
+    /// The save page keeps the last game's replay, and the page it was
+    /// opened from (the load page with the one before it).
+    pub keeping: Option<(Screen, Screen)>,
+    /// The game that ended has its replay written.
+    pub recorded: bool,
+    /// The open game is a replay.
+    pub watching: bool,
     pub random_side: usize,
     pub random_seed: u64,
     pub random_terrain: usize,
@@ -1276,6 +1310,9 @@ impl Menu {
             save: None,
             load_type: 0,
             save_name: String::new(),
+            keeping: None,
+            recorded: false,
+            watching: false,
             random_side: random.side,
             random_seed: 1,
             random_terrain: random.terrain,
@@ -1383,7 +1420,7 @@ impl Menu {
             let _ = std::fs::remove_file(self.root.join(LEGACY_PROGRESS));
         }
         // The missions of the saved games were reached too.
-        for saved in &self.saves {
+        for saved in self.saves.iter().filter(|s| s.replay.is_none()) {
             if let (
                 Some(id),
                 Selection::Scenario {
@@ -1679,6 +1716,9 @@ impl Menu {
             }
         }
         self.choose_ai = None;
+        if screen != self.screen {
+            self.keeping = None;
+        }
         // The save page opens on a new save named after the open scenario.
         if matches!(screen, Screen::Load | Screen::Save) && self.screen != screen {
             self.saves = list_saves(&self.root, &self.catalog);
@@ -1884,6 +1924,10 @@ impl Menu {
                     Screen::Multiplayer => self.net.requests.push(NetRequest::Disconnect),
                     Screen::Lobby => self.net.requests.push(NetRequest::Leave),
                     _ => {}
+                }
+                if let Some(from) = self.keeping {
+                    self.kept(from);
+                    return Ok(Effect::None);
                 }
                 let to = match self.screen {
                     Screen::Main => Screen::Quit,
@@ -2222,7 +2266,10 @@ impl Menu {
                 if i < self.saves.len() {
                     self.save = Some(i);
                     if self.screen == Screen::Save {
-                        self.save_name = self.save_label(&self.saves[i]);
+                        self.save_name = match self.saves[i].replay {
+                            Some(_) => self.saves[i].file.clone(),
+                            None => self.save_label(&self.saves[i]),
+                        };
                     }
                 }
                 Effect::None
@@ -2238,13 +2285,59 @@ impl Menu {
                 self.save_name = self.default_save_name();
                 Effect::None
             }
+            Action::KeepReplay => {
+                let from = (self.screen, self.return_load);
+                self.open(Screen::Save);
+                self.keeping = Some(from);
+                self.save_name.clear();
+                Effect::None
+            }
+            Action::SaveSlot if self.keeping.is_some() => {
+                let name = crate::replay::keep(&self.root, &self.save_name)?;
+                if let Some(from) = self.keeping {
+                    self.kept(from);
+                }
+                self.refresh_saves();
+                if self.screen == Screen::Load {
+                    self.save = self
+                        .saves
+                        .iter()
+                        .position(|s| s.replay.is_some() && s.file == name);
+                }
+                self.notice = crate::lang::fill(
+                    "Replica salvata: {}",
+                    &[&format!(
+                        "{}/{name}.{}",
+                        crate::replay::FOLDER,
+                        crate::replay::EXTENSION
+                    )],
+                );
+                Effect::None
+            }
+            // A replay is no game to save.
+            Action::SaveSlot | Action::QuickSave if self.watching => Effect::None,
             Action::LoadSlot => match self.save.and_then(|i| self.saves.get(i)).cloned() {
+                Some(s) if s.replay.is_some() => {
+                    if s.missing {
+                        return Err(crate::lang::fill(
+                            "Ti manca la mappa «{}» di questa replica",
+                            &[&s.title],
+                        )
+                        .into());
+                    }
+                    Effect::Replay(s.file)
+                }
                 Some(saved) => self.restore(saved)?,
                 None => Effect::None,
             },
             Action::QuickLoad => {
                 self.refresh_saves();
-                match self.saves.iter().find(|s| s.file == QUICK_SAVE).cloned() {
+                match self
+                    .saves
+                    .iter()
+                    .find(|s| s.file == QUICK_SAVE && s.replay.is_none())
+                    .cloned()
+                {
                     Some(saved) => self.restore(saved)?,
                     None => Effect::None,
                 }
@@ -2269,7 +2362,11 @@ impl Menu {
             },
             Action::DeleteSlot => {
                 if let Some(saved) = self.save.and_then(|i| self.saves.get(i)) {
-                    crate::save::delete(&self.root, &saved.file)?;
+                    if saved.replay.is_some() {
+                        crate::replay::delete(&self.root, &saved.file)?;
+                    } else {
+                        crate::save::delete(&self.root, &saved.file)?;
+                    }
                     self.refresh_saves();
                 }
                 Effect::None
@@ -2635,6 +2732,9 @@ impl Menu {
     /// The name of a save in the load and save lists: the player's name, or
     /// for saves of earlier versions the title of the game.
     pub fn save_label(&self, s: &SavedSession) -> String {
+        if let Some(length) = &s.replay {
+            return format!("{}  ·  {}  ·  {length}", s.file, s.title);
+        }
         if !s.name.is_empty() {
             return s.name.clone();
         }
@@ -2653,20 +2753,42 @@ impl Menu {
         )
     }
     /// Positions in `saves` of the games the page lists: on the load page
-    /// only the chosen type (missions and random maps, or campaigns; the
-    /// original's recorded demos are not played back).
+    /// only the chosen type (missions and random maps, campaigns, or the
+    /// replays: the original's demos); on the save page the saves, or the
+    /// replays kept when one is being kept.
     pub fn listed_saves(&self) -> Vec<usize> {
         (0..self.saves.len())
             .filter(|&i| {
-                self.screen != Screen::Load
-                    || match self.saves[i].selection {
-                        Selection::Scenario {
-                            campaign: Some(_), ..
-                        } => self.load_type == 1,
-                        _ => self.load_type == 0,
-                    }
+                let saved = &self.saves[i];
+                let replay = saved.replay.is_some();
+                if self.screen != Screen::Load {
+                    return replay == self.keeping.is_some()
+                        && !(replay && saved.file.eq_ignore_ascii_case(crate::replay::LAST));
+                }
+                match saved.selection {
+                    _ if replay => self.load_type == 2,
+                    Selection::Scenario {
+                        campaign: Some(_), ..
+                    } => self.load_type == 1,
+                    _ => self.load_type == 0,
+                }
             })
             .collect()
+    }
+    /// The replay kept, or not: back to the page the save page came from.
+    fn kept(&mut self, (screen, before): (Screen, Screen)) {
+        self.open(screen);
+        self.return_load = before;
+    }
+    /// Whether the end window offers to keep the replay of its game.
+    fn keeps_replay(&self) -> bool {
+        self.recorded && !self.watching
+    }
+    /// Whether the last game's replay is there to be kept.
+    fn last_replay(&self) -> bool {
+        self.saves
+            .iter()
+            .any(|s| s.replay.is_some() && s.file.eq_ignore_ascii_case(crate::replay::LAST))
     }
     /// The name proposed for a new save: the title of the open scenario.
     /// Empty for a random map, whose save then takes the game's title.
@@ -2680,9 +2802,13 @@ impl Menu {
         let chosen = self
             .save
             .and_then(|i| self.saves.get(i))
-            .map(|s| s.file.clone());
+            .map(|s| (s.replay.is_some(), s.file.clone()));
         self.saves = list_saves(&self.root, &self.catalog);
-        self.save = chosen.and_then(|f| self.saves.iter().position(|s| s.file == f));
+        self.save = chosen.and_then(|(replay, file)| {
+            self.saves
+                .iter()
+                .position(|s| s.replay.is_some() == replay && s.file == file)
+        });
         self.dirty = true;
     }
     fn restore(&mut self, saved: SavedSession) -> Result<Effect> {
@@ -3378,6 +3504,15 @@ impl Menu {
                     for w in c.0.iter_mut().rev().take(3) {
                         w.hint = Some("LG_CHOOSE");
                     }
+                    if self.load_type == 2 {
+                        c.add(
+                            r(x + 165, y + 32, 158, 27),
+                            crate::lang::t("SALVA L'ULTIMA").into(),
+                            Action::KeepReplay,
+                            Style::Button(art),
+                        )
+                        .enabled = self.last_replay();
+                    }
                 }
                 if !load {
                     // The name of the save, in the field of the original art.
@@ -3463,7 +3598,9 @@ impl Menu {
                         Style::Button("D_MENU/BTN BACK"),
                     );
                     // A network game is neither saved, loaded nor restarted.
-                    if self.net.playing && matches!(key, "load" | "save" | "rest") {
+                    if self.net.playing && matches!(key, "load" | "save" | "rest")
+                        || self.watching && key == "save"
+                    {
                         w.enabled = false;
                     }
                 }
@@ -3510,18 +3647,29 @@ impl Menu {
                 } else {
                     ("load", Action::Open(Screen::Load))
                 };
-                // With the button of the statistics the column closes up.
-                let (top, step) = if self.stats.is_some() {
-                    c.add(
-                        r(x + 233, y + 106, 210, 27),
-                        crate::lang::t("STATISTICHE").into(),
+                // With the buttons of the statistics and of the replay the
+                // column closes up.
+                let added: Vec<_> = [
+                    (
+                        self.stats.is_some(),
+                        "STATISTICHE",
                         Action::Open(Screen::Stats),
+                    ),
+                    (self.keeps_replay(), "SALVA REPLICA", Action::KeepReplay),
+                ]
+                .into_iter()
+                .filter(|b| b.0)
+                .collect();
+                let (first, step) = [(y + 114, 48), (y + 106, 38), (y + 104, 32)][added.len()];
+                let top = first + step * added.len() as i32;
+                for (i, (_, label, action)) in added.into_iter().enumerate() {
+                    c.add(
+                        r(x + 233, first + step * i as i32, 210, 27),
+                        crate::lang::t(label).into(),
+                        action,
                         Style::Button("D_ENDGAME/BTN"),
                     );
-                    (y + 144, 38)
-                } else {
-                    (y + 114, 48)
-                };
+                }
                 for (i, (key, action)) in [
                     ("restart", Action::Restart),
                     second,
@@ -4189,7 +4337,7 @@ impl MenuSkin {
                 true,
             )),
             Screen::Save => Some((
-                menu.saves.len() + 1,
+                menu.listed_saves().len() + 1,
                 SAVE_ROWS,
                 r(fx + 478, fy + 74, 26, 153),
                 true,
@@ -4310,7 +4458,7 @@ impl MenuSkin {
                 whole(b),
                 r(x, y, b.width as i32, b.height as i32),
             );
-            if menu.screen == Screen::End && menu.stats.is_some() {
+            if menu.screen == Screen::End && (menu.stats.is_some() || menu.keeps_replay()) {
                 self.cover_slots(&mut out, key, (x, y));
             }
             // 0x44a1e6: `screens/win.bmp` or `lose.bmp` centred on (118, 157)
@@ -5497,7 +5645,9 @@ mod tests {
                 tried += 1;
                 match menu.activate(w.action.clone()) {
                     // A refusal tells why; any other effect leaves the menu.
-                    Err(_) | Ok(Effect::Exit | Effect::Load(_) | Effect::Restore(_)) => {}
+                    Err(_)
+                    | Ok(Effect::Exit | Effect::Load(_) | Effect::Restore(_) | Effect::Replay(_)) =>
+                        {}
                     Ok(Effect::Save { .. } | Effect::Resume | Effect::Restart) => {}
                     Ok(Effect::NextMap | Effect::SettingsChanged) => {}
                     Ok(Effect::None) => {
@@ -5774,6 +5924,7 @@ mod tests {
         assert_eq!(old.version, 1);
         assert!(old.scenario.is_none() && !old.missing);
         let new = SavedSession {
+            replay: None,
             version: SAVE_VERSION,
             scenario: Some("mp1.wmp::maps/mp1".into()),
             ..old

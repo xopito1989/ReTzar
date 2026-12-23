@@ -1392,6 +1392,40 @@ pub const ENGLISH: &[(&str, &str)] = &[
     ("Cibo raccolto", "Food gathered"),
     ("Oro dal commercio", "Gold traded"),
     ("Oro dal cambio", "Gold converted"),
+    // The replays (`replay.rs`, `frontend/replay.rs`).
+    ("SALVA REPLICA", "SAVE REPLAY"),
+    ("SALVA L'ULTIMA", "SAVE LAST"),
+    ("Replica salvata: {}", "Replay saved: {}"),
+    ("Replica non salvata: {}", "Replay not saved: {}"),
+    (
+        "Scrivi un nome per la replica",
+        "Type a name for the replay",
+    ),
+    ("Nome della replica non valido", "Invalid replay name"),
+    ("Replica danneggiata", "Damaged replay"),
+    ("Replica non riconosciuta", "Replay not recognized"),
+    (
+        "Ti manca la mappa «{}» di questa replica",
+        "You are missing this replay's map, “{}”",
+    ),
+    (
+        "Una replica non si salva come partita",
+        "A replay cannot be saved as a game",
+    ),
+    (
+        "Replica registrata con ReTzar {}",
+        "Replay recorded with ReTzar {}",
+    ),
+    (
+        "La replica si allontana dalla partita registrata: la versione del gioco o la mappa sono cambiate",
+        "The replay strays from the recorded game: the game's version or the map has changed",
+    ),
+    ("Fine della replica", "End of the replay"),
+    ("in pausa", "paused"),
+    (
+        "Replica {} / {} · {} · + e -: velocità · V: tutta la mappa",
+        "Replay {} / {} · {} · + and -: speed · V: whole map",
+    ),
 ];
 
 /// The catalog of ReTzar's own texts in a language translated by this

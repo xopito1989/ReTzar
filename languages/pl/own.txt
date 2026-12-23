@@ -1964,3 +1964,48 @@ pl: Złoto z handlu
 
 it: Oro dal cambio
 pl: Złoto z wymiany
+
+it: SALVA REPLICA
+pl: ZAPISZ POWTÓRKĘ
+
+it: SALVA L'ULTIMA
+pl: ZAPISZ OSTATNIĄ
+
+it: Replica salvata: {}
+pl: Powtórka zapisana: {}
+
+it: Replica non salvata: {}
+pl: Nie zapisano powtórki: {}
+
+it: Scrivi un nome per la replica
+pl: Wpisz nazwę powtórki
+
+it: Nome della replica non valido
+pl: Nieprawidłowa nazwa powtórki
+
+it: Replica danneggiata
+pl: Uszkodzona powtórka
+
+it: Replica non riconosciuta
+pl: Nierozpoznana powtórka
+
+it: Ti manca la mappa «{}» di questa replica
+pl: Brakuje mapy „{}” tej powtórki
+
+it: Una replica non si salva come partita
+pl: Powtórki nie można zapisać jako gry
+
+it: Replica registrata con ReTzar {}
+pl: Powtórka nagrana w ReTzar {}
+
+it: La replica si allontana dalla partita registrata: la versione del gioco o la mappa sono cambiate
+pl: Powtórka odbiega od nagranej gry: zmieniła się wersja gry lub mapa
+
+it: Fine della replica
+pl: Koniec powtórki
+
+it: in pausa
+pl: wstrzymana
+
+it: Replica {} / {} · {} · + e -: velocità · V: tutta la mappa
+pl: Powtórka {} / {} · {} · + i -: szybkość · V: cała mapa

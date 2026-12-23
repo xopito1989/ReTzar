@@ -21,6 +21,7 @@ mod movie;
 mod net;
 mod orders;
 mod placement;
+mod replay;
 mod scene;
 mod soft_fog;
 mod view;

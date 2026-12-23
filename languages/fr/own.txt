@@ -1964,3 +1964,48 @@ fr: Or du négoce
 
 it: Oro dal cambio
 fr: Or converti
+
+it: SALVA REPLICA
+fr: ENREGISTRER LA REPRISE
+
+it: SALVA L'ULTIMA
+fr: GARDER LA DERNIÈRE
+
+it: Replica salvata: {}
+fr: Reprise enregistrée : {}
+
+it: Replica non salvata: {}
+fr: Reprise non enregistrée : {}
+
+it: Scrivi un nome per la replica
+fr: Écrivez un nom pour la reprise
+
+it: Nome della replica non valido
+fr: Nom de reprise non valide
+
+it: Replica danneggiata
+fr: Reprise endommagée
+
+it: Replica non riconosciuta
+fr: Reprise non reconnue
+
+it: Ti manca la mappa «{}» di questa replica
+fr: Il vous manque la carte « {} » de cette reprise
+
+it: Una replica non si salva come partita
+fr: Une reprise ne s'enregistre pas comme partie
+
+it: Replica registrata con ReTzar {}
+fr: Reprise enregistrée avec ReTzar {}
+
+it: La replica si allontana dalla partita registrata: la versione del gioco o la mappa sono cambiate
+fr: La reprise s'écarte de la partie enregistrée : la version du jeu ou la carte a changé
+
+it: Fine della replica
+fr: Fin de la reprise
+
+it: in pausa
+fr: en pause
+
+it: Replica {} / {} · {} · + e -: velocità · V: tutta la mappa
+fr: Reprise {} / {} · {} · + et - : vitesse · V : toute la carte

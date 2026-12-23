@@ -19,6 +19,7 @@ use retzar::{
     menu::{NetRequest, Screen, Selection},
     net::{self, Connection, FromServer, GameStart, Order, ToServer},
     simulation::{Fog, Memory, NativeRng, Simulation},
+    world::MissionWorld,
 };
 use std::{
     collections::{BTreeMap, VecDeque},
@@ -62,12 +63,32 @@ pub struct NetGame {
 
 /// What the simulation and the interface each keep of their own while the
 /// other runs: the fog and memory of a kingdom, and a stream of pictures.
-struct Stash {
+pub(super) struct Stash {
     fog: Fog,
     memory: BTreeMap<usize, Memory>,
     aux: NativeRng,
 }
-fn swap(sim: &mut Simulation, stash: &mut Stash) {
+/// The interface gets a fog, a memory and a stream of its own, of kingdom
+/// `viewer`; the simulation's go aside.
+pub(super) fn part(sim: &mut Simulation, m: &mut MissionWorld, viewer: Option<u8>) -> Stash {
+    let stash = Stash {
+        fog: sim.fog.clone(),
+        memory: sim.memory.clone(),
+        aux: sim.gameplay.aux_rng,
+    };
+    sim.gameplay.aux_rng = NativeRng(0x5eed ^ viewer.unwrap_or(0) as u32);
+    m.viewer = viewer;
+    // The interface's kingdom starts with its own fog and memory.
+    sim.fog = Fog::new(sim.fog.side);
+    if m.game_rules.explored {
+        sim.fog.explore_all();
+    }
+    sim.memory.clear();
+    sim.refresh_visibility(m, None);
+    sim.fog.changed.clear();
+    stash
+}
+pub(super) fn swap(sim: &mut Simulation, stash: &mut Stash) {
     std::mem::swap(&mut sim.fog, &mut stash.fog);
     std::mem::swap(&mut sim.memory, &mut stash.memory);
     std::mem::swap(&mut sim.gameplay.aux_rng, &mut stash.aux);
@@ -544,21 +565,7 @@ pub fn prepare_scene(world: &mut World, scene: &mut Scene) {
     sim.speed = g.speed;
     let m = &mut scene.mission;
     m.network = true;
-    g.stash = Some(Stash {
-        fog: sim.fog.clone(),
-        memory: sim.memory.clone(),
-        aux: sim.gameplay.aux_rng,
-    });
-    sim.gameplay.aux_rng = NativeRng(0x5eed ^ g.kingdom as u32);
-    m.viewer = Some(g.kingdom);
-    // The interface's kingdom starts with its own fog and memory.
-    sim.fog = Fog::new(sim.fog.side);
-    if m.game_rules.explored {
-        sim.fog.explore_all();
-    }
-    sim.memory.clear();
-    sim.refresh_visibility(m, None);
-    sim.fog.changed.clear();
+    g.stash = Some(part(&mut sim, m, Some(g.kingdom)));
     m.simulation = Some(sim);
     g.ready = true;
     net.send(&ToServer::Loaded);
@@ -700,6 +707,7 @@ fn run(
         if step == 0 {
             break;
         }
+        let from = sim.ticks;
         gameplay::advance_with_diplomacy(
             sim,
             &mut scene.mission,
@@ -711,6 +719,9 @@ fn run(
             weather,
             None,
         );
+        if let Some(r) = &mut scene.recorder {
+            r.ran(sim, &scene.mission, from);
+        }
         // The simulation's notices are for its own kingdom.
         let notices = std::mem::take(&mut sim.gameplay.notices);
         if viewer == Some(anchor) {
@@ -738,38 +749,27 @@ fn apply(
     viewer: Option<u8>,
     lines: &mut Vec<String>,
 ) {
-    let m = &mut scene.mission;
-    match order {
-        Order::Request(req) => {
-            // The cheat panel stays out of network games.
-            if req.order == "cheat" {
-                return;
-            }
-            m.acting = Some(kingdom);
-            let result = gameplay::issue(sim, m, &scene.grid, &scene.library, &game.gameplay, &req);
-            m.acting = None;
-            if let Err(e) = result
-                && Some(kingdom) == viewer
-                && game.gameplay.said(&e)
-            {
-                lines.push(e);
-            }
-        }
-        Order::Command(line) => {
-            m.acting = Some(kingdom);
-            gameplay::ai::chat(sim, m, &line);
-            m.acting = None;
-        }
-        Order::Diplomacy(row) => gameplay::change_diplomacy(sim, m, kingdom, row),
-        Order::Reply(choice) => {
-            if sim.gameplay.script.modal {
-                if sim.gameplay.script.conversation.is_some() {
-                    gameplay::answer(sim, m, &scene.grid, &scene.library, &game.gameplay, choice);
-                } else {
-                    gameplay::close_window(sim, m);
-                }
-            }
-        }
+    // The cheat panel stays out of network games.
+    if matches!(&order, Order::Request(req) if req.order == "cheat") {
+        return;
+    }
+    if let Some(r) = &mut scene.recorder {
+        r.order(sim, Some(kingdom), &order);
+    }
+    let result = retzar::replay::carry_out(
+        sim,
+        &mut scene.mission,
+        &scene.grid,
+        &scene.library,
+        &game.gameplay,
+        Some(kingdom),
+        &order,
+    );
+    if let Err(e) = result
+        && Some(kingdom) == viewer
+        && game.gameplay.said(&e)
+    {
+        lines.push(e);
     }
 }
 

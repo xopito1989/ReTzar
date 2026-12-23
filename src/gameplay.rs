@@ -12869,6 +12869,19 @@ pub fn change_diplomacy(sim: &mut Simulation, m: &mut MissionWorld, from: u8, ro
         sim.gameplay.script.end_due = true;
     }
 }
+/// Real time of a turn of the game's clock.
+pub const TURN_NS: u64 = 50_000_000;
+/// The game time a turn adds. Native game speed (0x48c380): levels 0–20 in
+/// steps of 5, 10 normal. Each 50 ms turn adds ms·(v + 10)/20 below 10, else
+/// ms·v/10, truncated (37 ms at 5).
+pub fn turn_share(speed: u8) -> u64 {
+    1_000_000
+        * if speed < 10 {
+            50 * (speed as u64 + 10) / 20
+        } else {
+            50 * speed as u64 / 10
+        }
+}
 pub fn advance_with_diplomacy(
     sim: &mut Simulation,
     m: &mut MissionWorld,
@@ -12893,17 +12906,10 @@ pub fn advance_with_diplomacy(
         return;
     }
     let previous = sim.ticks;
-    // Native game speed (0x48c380): levels 0–20 in steps of 5, 10 normal.
-    // Each 50 ms turn adds ms·(v + 10)/20 below 10, else ms·v/10, truncated
-    // (37 ms at 5); inside a turn the clock moves in proportion up to that
-    // share (0x48c3c0).
-    const TURN: u64 = 50_000_000;
-    let share = 1_000_000
-        * if speed < 10 {
-            50 * (speed as u64 + 10) / 20
-        } else {
-            50 * speed as u64 / 10
-        };
+    // Inside a turn the clock moves in proportion up to the turn's share
+    // (0x48c3c0).
+    const TURN: u64 = TURN_NS;
+    let share = turn_share(speed);
     let mut real = sim
         .gameplay
         .scaled_remainder

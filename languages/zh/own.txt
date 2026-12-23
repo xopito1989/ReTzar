@@ -1292,3 +1292,48 @@ zh: 贸易黄金
 
 it: Oro dal cambio
 zh: 换得黄金
+
+it: SALVA REPLICA
+zh: 保存录像
+
+it: SALVA L'ULTIMA
+zh: 保存最近一局
+
+it: Replica salvata: {}
+zh: 录像已保存：{}
+
+it: Replica non salvata: {}
+zh: 录像未保存：{}
+
+it: Scrivi un nome per la replica
+zh: 请输入录像名称
+
+it: Nome della replica non valido
+zh: 录像名称无效
+
+it: Replica danneggiata
+zh: 录像已损坏
+
+it: Replica non riconosciuta
+zh: 无法识别的录像
+
+it: Ti manca la mappa «{}» di questa replica
+zh: 缺少此录像的地图“{}”
+
+it: Una replica non si salva come partita
+zh: 录像不能另存为游戏进度
+
+it: Replica registrata con ReTzar {}
+zh: 此录像由 ReTzar {} 录制
+
+it: La replica si allontana dalla partita registrata: la versione del gioco o la mappa sono cambiate
+zh: 录像与原对局不一致：游戏版本或地图已更改
+
+it: Fine della replica
+zh: 录像结束
+
+it: in pausa
+zh: 已暂停
+
+it: Replica {} / {} · {} · + e -: velocità · V: tutta la mappa
+zh: 录像 {} / {} · {} · + 和 -：速度 · V：全图

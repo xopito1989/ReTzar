@@ -31,6 +31,7 @@ pub mod packing;
 pub mod paths;
 pub mod picker;
 pub mod random_map;
+pub mod replay;
 pub mod save;
 pub mod scenario;
 pub mod scene;
