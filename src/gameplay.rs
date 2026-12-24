@@ -38,7 +38,7 @@ pub use movement::{
 };
 pub use scripting::{
     END_DELAY_MS, Hero, ScriptState, Show, Trace, answer, close_window, heroes, network_outcome,
-    restore_heroes,
+    resign, restore_heroes,
 };
 #[derive(Clone, Debug, Default)]
 pub struct Stats {
@@ -952,6 +952,9 @@ pub struct Runtime {
     pub treasury: BTreeMap<u8, Treasury>,
     /// Meat of each cow (+0x120), 300 until its first tick.
     pub meat: BTreeMap<usize, u16>,
+    /// The map as the other players of a network game have explored it
+    /// ([`Simulation::look_for_the_others`]).
+    pub explored: BTreeMap<u8, crate::simulation::Fog>,
     /// The number of the next tavern or market offer.
     pub next_hire: u32,
     /// The Asian market's items of each kingdom (Jewelry).
@@ -3711,6 +3714,19 @@ fn issue_as(
                     if actual == "create" && queued >= JOB_TYPE_LIMIT {
                         return Err("Coda di produzione piena".into());
                     }
+                    // In this version a building works at one technology or
+                    // upgrade at a time: none waits in the queue behind it
+                    // (the buttons hide too, `hud::works`). Scripts and
+                    // computer players keep the original's queue.
+                    if actual != "create"
+                        && !script
+                        && sim.gameplay.actors[producer(sim, i)]
+                            .jobs
+                            .iter()
+                            .any(|j| !matches!(j.kind, JobKind::Train(_)))
+                    {
+                        return Err("L'edificio sta già lavorando a un'altra ricerca".into());
+                    }
                     let stats = c.stats(&o, &name, researches(m, o.owner));
                     let kind = match actual {
                         "create" => JobKind::Train(
@@ -5310,25 +5326,51 @@ fn free_near_reserved(
     }
     None
 }
-/// Op 0x41, Find unexplored tile (0x4e299e → 0x415860): the engine's flood
-/// over the eight neighbours from the unit's cell, through the cells its
-/// layer may enter now (0x415940 → 0x4a9820, 0x4a9ac0, 0x4a9b40). A cell
-/// none of whose four vertices the kingdom explored is a candidate; the
-/// nearest to the program's point (Chebyshev, 0x454dc0) wins, the first on
-/// a tie. The flood ends at depth 32 or, with a candidate known, at the
-/// first cell of a depth that is a multiple of 3. The explored vertices are
-/// the player's (0x5b7828 keeps a bit for each kingdom).
+/// Whether the kingdom of unit `i` has explored nothing of a cell: none of
+/// its four vertices.
+fn unknown_cell(fog: &crate::simulation::Fog, p: [i32; 2]) -> bool {
+    ![[0, 0], [1, 0], [0, 1], [1, 1]]
+        .iter()
+        .any(|d| fog.vertex((p[0] + d[0]) as usize, (p[1] + d[1]) as usize).0)
+}
+/// The cells between two explorers of a kingdom, when there is room.
+const EXPLORERS_APART: i32 = 12;
+/// Op 0x41, Find unexplored tile (0x4e299e → 0x415860): a flood over the
+/// eight neighbours from the unit's cell, through the cells its layer may
+/// enter now (0x415940 → 0x4a9820, 0x4a9ac0, 0x4a9b40). A cell none of whose
+/// four vertices its kingdom explored is a candidate (0x5b7828 keeps a bit
+/// for each kingdom).
+///
+/// The original takes the candidate nearest to the point clicked within 32
+/// cells of the unit, so units crossed the ground they knew again and again,
+/// and stopped with most of the map unexplored. Here the flood covers all the
+/// map: with a `point` the nearest to it wins, else the nearest to the unit
+/// on foot. Either way the units of a kingdom spread out: a cell where
+/// another one is going counts as farther.
 fn unexplored(
     sim: &Simulation,
     m: &MissionWorld,
     g: &MapGrid,
     lib: &ObjectLibrary,
     i: usize,
-    point: [u16; 2],
+    point: Option<[u16; 2]>,
 ) -> Option<[u16; 2]> {
     let o = &m.objects[i];
     let layer = lib.layer(o);
     let cells = movement::cells_now(sim, m, g, lib);
+    let fog = sim.explored_by(m, o.owner);
+    let apart =
+        |p: [i32; 2], q: [u16; 2]| (p[0] - q[0] as i32).abs().max((p[1] - q[1] as i32).abs());
+    let others: Vec<[u16; 2]> = (0..m.objects.len())
+        .filter(|&k| k != i && m.objects[k].owner == o.owner && alive(&m.objects[k]))
+        .filter_map(|k| {
+            let a = &sim.gameplay.actors[k];
+            matches!(a.intent, Some(Intent::Explore(_)))
+                .then_some(a.explore_target)
+                .flatten()
+        })
+        .collect();
+    let crowded = |p: [i32; 2]| others.iter().any(|&q| apart(p, q) < EXPLORERS_APART);
     let side = g.side as i32;
     let mut flood =
         ai::build::Flood::new([o.x as i32, o.y as i32], [0, 0, side - 1, side - 1], g.side);
@@ -5337,16 +5379,11 @@ fn unexplored(
         if !cells.enterable(layer, p) {
             return false;
         }
-        *stop = level >= 32 || (best.is_some() && level % 3 == 0);
-        let explored = [[0, 0], [1, 0], [0, 1], [1, 1]].iter().any(|d| {
-            sim.fog
-                .vertex((p[0] + d[0]) as usize, (p[1] + d[1]) as usize)
-                .0
-        });
-        if !explored {
-            let d = (p[0] - point[0] as i32)
-                .abs()
-                .max((p[1] - point[1] as i32).abs());
+        // Farther than the best on foot, nothing can be nearer.
+        *stop = point.is_none() && best.is_some_and(|(_, b)| level >= b);
+        if unknown_cell(fog, p) {
+            let d = point.map_or(level, |q| apart(p, q))
+                + if crowded(p) { 2 * EXPLORERS_APART } else { 0 };
             if best.is_none_or(|(_, b)| d < b) {
                 best = Some((p, d));
             }
@@ -5356,7 +5393,8 @@ fn unexplored(
     best.map(|(p, _)| [p[0] as u16, p[1] as u16])
 }
 /// The Explore program after its Move (0x42f3a0): op 0x41 gives the next
-/// cell to walk to, or the program ends.
+/// cell to walk to, or the program ends. A program that finds nothing to
+/// explore as it starts walks to its point.
 fn explore_on(
     sim: &mut Simulation,
     m: &MissionWorld,
@@ -5365,12 +5403,14 @@ fn explore_on(
     i: usize,
     point: [u16; 2],
 ) {
-    match unexplored(sim, m, g, lib, i, point) {
+    let starting = sim.gameplay.actors[i].explore_target.is_none();
+    match unexplored(sim, m, g, lib, i, starting.then_some(point)) {
         Some(p) => {
             let a = &mut sim.gameplay.actors[i];
             a.explore_target = Some(p);
             halt(a);
         }
+        None if starting => sim.gameplay.actors[i].intent = Some(Intent::Move(point)),
         None => finish(sim, i),
     }
 }
@@ -9942,9 +9982,11 @@ fn work(
                 next_picture(sim, m, lib, i, due, lead, period);
             }
         }
-        // The Explore program (0x42f3a0): Move to the point, then to each
-        // cell op 0x41 finds; after a failed Move, a Delay of 2 s and op 0x41
-        // from where the unit stands.
+        // The Explore program (0x42f3a0): Move to the cell op 0x41 finds
+        // nearest to the point, then to each next one; after a failed Move,
+        // a Delay of 2 s and op 0x41 from where the unit stands. A cell that
+        // came into sight on the way is explored: the unit goes on to the
+        // next without walking up to it.
         Intent::Explore(point) => {
             if let Some(due) = sim.gameplay.actors[i].search_at {
                 if sim.ticks >= due {
@@ -9953,7 +9995,13 @@ fn work(
                 }
                 return;
             }
-            let target = sim.gameplay.actors[i].explore_target.unwrap_or(point);
+            let target = sim.gameplay.actors[i]
+                .explore_target
+                .filter(|p| unknown_cell(sim.explored_by(m, o.owner), p.map(i32::from)));
+            let Some(target) = target else {
+                explore_on(sim, m, g, lib, i, point);
+                return;
+            };
             if approach(sim, m, g, lib, i, target, 0) {
                 explore_on(sim, m, g, lib, i, point);
             } else if unreachable(sim, i) {
@@ -13173,6 +13221,7 @@ fn step(
     }
     if sim.ticks % SIGHT_EVERY == 0 {
         sim.refresh_visibility(m, diplomacy);
+        sim.look_for_the_others(m);
         settle_stumps(sim, g, lib);
     }
 }
@@ -13333,7 +13382,9 @@ fn flag_elsewhere(
     let lying: BTreeSet<[i32; 2]> = m
         .objects
         .iter()
-        .filter(|o| o.item() && o.flags & (FLAG_INACTIVE | FLAG_HELD) == 0)
+        .filter(|o| {
+            (o.item() || o.class == class::RESITEM) && o.flags & (FLAG_INACTIVE | FLAG_HELD) == 0
+        })
         .map(|o| [o.x as i32, o.y as i32])
         .collect();
     // Land with no static object and no standing tree (the count also leaves
@@ -13821,7 +13872,8 @@ fn poach_cows(sim: &mut Simulation, m: &mut MissionWorld, lib: &ObjectLibrary) {
 }
 /// Meat of the cows (+0x120): 300 at birth, +2 a second up to 600 while
 /// neither frozen nor stone (0x4ecf2c). A dying cow leaves it as items of
-/// at most 100 food within reach (0x4ed1ad, 0x4ed200, 0x4e5570).
+/// at most 100 food within reach (0x4ed1ad, 0x4ed200, 0x4e5570), here each on
+/// a cell of its own.
 fn cow_meat(sim: &mut Simulation, m: &mut MissionWorld, g: &MapGrid, lib: &ObjectLibrary) {
     let count = m.objects.len();
     for i in 0..count {
@@ -13834,10 +13886,30 @@ fn cow_meat(sim: &mut Simulation, m: &mut MissionWorld, g: &MapGrid, lib: &Objec
                 continue;
             }
             let at = [m.objects[i].x, m.objects[i].y];
+            // Each piece on a cell of its own around the cow, none where
+            // something already lies.
+            let mut taken: BTreeSet<[u16; 2]> = m
+                .objects
+                .iter()
+                .filter(|o| {
+                    (o.item() || o.class == class::RESITEM)
+                        && o.flags & (FLAG_INACTIVE | FLAG_HELD) == 0
+                })
+                .map(|o| [o.x, o.y])
+                .collect();
+            taken.insert(at);
             while meat > 0 {
                 let piece = meat.min(100);
                 meat -= piece;
-                spawn_resources(sim, m, g, lib, at, 2, piece as u32, "item_meat");
+                let Some(j) = spawn_resources(sim, m, g, lib, at, 2, piece as u32, "item_meat")
+                else {
+                    continue;
+                };
+                let item = m.objects[j].clone();
+                if let Some(q) = free_near_reserved(g, m, lib, &item, at, Some(j), &taken) {
+                    position(&mut m.objects[j], q);
+                }
+                taken.insert([m.objects[j].x, m.objects[j].y]);
             }
             sim.gameplay.meat.insert(i, 0);
         } else if alive(&m.objects[i])
@@ -14524,6 +14596,9 @@ mod movement_tests;
 #[cfg(test)]
 #[path = "gameplay/pathing_stress_tests.rs"]
 mod pathing_stress_tests;
+#[cfg(test)]
+#[path = "gameplay/playtest_tests.rs"]
+mod playtest_tests;
 #[cfg(test)]
 #[path = "gameplay/production_tests.rs"]
 mod production_tests;
@@ -16766,14 +16841,13 @@ mod tests {
         // The order takes a point (PLACE = command_explore).
         assert!(issue(&mut sim, &mut m, &g, &lib, &c, &order(None)).is_err());
         // 0x415860: the flood from the unit finds a cell with four
-        // unexplored corners, the nearest to the point; east of the unit
-        // for a point far east, within the 32 levels of the flood.
-        let p = unexplored(&sim, &m, &g, &lib, 1, [63, 5]).unwrap();
+        // unexplored corners, the nearest to the point, however far.
+        let p = unexplored(&sim, &m, &g, &lib, 1, Some([63, 5])).unwrap();
         let n = g.side + 1;
         for (x, y) in [(0, 0), (1, 0), (0, 1), (1, 1)] {
             assert!(!sim.fog.explored_vertices[(p[1] as usize + y) * n + p[0] as usize + x]);
         }
-        assert!(p[0] > m.objects[1].x && p[0].abs_diff(m.objects[1].x) <= 33);
+        assert!(p[0] >= 60 && p[1].abs_diff(5) <= 3, "{p:?}");
         issue(&mut sim, &mut m, &g, &lib, &c, &order(Some([40, 5]))).unwrap();
         assert_eq!(
             sim.gameplay.actors[1].intent,

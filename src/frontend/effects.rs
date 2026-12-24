@@ -9,7 +9,10 @@ use super::{
     scene::Loaded,
 };
 use bevy::{camera::visibility::RenderLayers, prelude::*};
-use retzar::gameplay::{Projectile, TICK_MS, missile};
+use retzar::{
+    bitmap::Bitmap,
+    gameplay::{Projectile, TICK_MS, missile},
+};
 use std::collections::HashMap;
 
 /// A picture's frames, uploaded once for each brighten strength; a mode 3
@@ -81,6 +84,30 @@ pub fn release(world: &mut World) {
         }
     }
 }
+/// The fires of damaged buildings. Their pictures have five frames and no
+/// `fps`: ten a second, as the buildings' other overlays go without it.
+const FIRE_FPS: u32 = 10;
+/// The steps from a frame of a fire to the next, so that it does not jump.
+const FIRE_STEPS: usize = 4;
+fn is_fire(name: &str) -> bool {
+    matches!(name, "fire_small" | "fire_big")
+}
+/// Each frame followed by its fade into the next, the last into the first:
+/// `steps` pictures for each.
+fn fade(frames: &[Bitmap], steps: usize) -> Vec<Bitmap> {
+    let mut out = Vec::with_capacity(frames.len() * steps);
+    for (i, a) in frames.iter().enumerate() {
+        let b = &frames[(i + 1) % frames.len()];
+        for k in 0..steps {
+            let mut mix = a.clone();
+            for (x, &y) in mix.rgba.iter_mut().zip(&b.rgba) {
+                *x = ((*x as usize * (steps - k) + y as usize * k + steps / 2) / steps) as u8;
+            }
+            out.push(mix);
+        }
+    }
+    out
+}
 /// The painter's place of a draw priority: craters (1) under every object,
 /// arrows, spell pictures and trails (101–299) over ground objects, balls
 /// (300) over those, birds (400) and the fog (450) above all.
@@ -108,20 +135,25 @@ fn picture<'a>(
         .pictures
         .entry(key)
         .or_insert_with(|| {
-            let p = library.effect_picture(&game.assets, key.0).ok()?;
+            let mut p = library.effect_picture(&game.assets, key.0).ok()?;
             let size = p
                 .frames
                 .first()
                 .map_or(Vec2::ZERO, |b| Vec2::new(b.width as f32, b.height as f32));
+            if key.1 > 0 {
+                for b in &mut p.frames {
+                    glow::scale(b, key.1);
+                }
+            }
+            if is_fire(key.0) && p.columns == 1 {
+                p.frames = fade(&p.frames, FIRE_STEPS);
+                p.rows *= FIRE_STEPS;
+                p.fps = if p.fps == 0 { FIRE_FPS } else { p.fps } * FIRE_STEPS as u32;
+            }
             let frames: Vec<Handle<Image>> = p
                 .frames
                 .into_iter()
-                .map(|mut b| {
-                    if key.1 > 0 {
-                        glow::scale(&mut b, key.1);
-                    }
-                    stores.images.add(gpu_image(b))
-                })
+                .map(|b| stores.images.add(gpu_image(b)))
                 .collect();
             let glow = if key.1 > 0 {
                 frames
@@ -310,6 +342,7 @@ pub fn update(world: &mut World) {
         };
         let flashes = std::mem::take(&mut sim.flashes);
         let now = sim.elapsed.as_millis() as i64;
+        let clock = scene.visual_time.as_millis();
         let projectiles = sim.gameplay.projectiles.clone();
         // Fires of damaged buildings: two small, then a big one (0x4200c0);
         // a ship's burn on the centre of its picture as it sails (0x4e8b60,
@@ -552,8 +585,12 @@ pub fn update(world: &mut World) {
                                 ) else {
                                     continue;
                                 };
-                                let frame_ms = (1000 / p.fps.max(1)) as i64;
-                                let frame = (now / frame_ms) as usize % p.rows.max(1);
+                                // The clock of the picture, not that of the
+                                // simulation, which goes in steps of 50 ms.
+                                // Each fire starts at a frame of its own.
+                                let own = (at[0] * 7 + at[1] * 13).unsigned_abs() as usize;
+                                let passed = clock * p.fps.max(1) as u128 / 1000;
+                                let frame = (passed as usize).wrapping_add(own) % p.rows.max(1);
                                 // 0x420083: the fire's priority is the building's + 1.
                                 shown.push(((name, 100), frame, at, 101));
                             }
@@ -751,6 +788,17 @@ pub fn update(world: &mut World) {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn a_fire_fades_from_each_frame_to_the_next_and_round() {
+        let frame = |v: u8| Bitmap {
+            width: 1,
+            height: 1,
+            rgba: vec![v, 0, 0, v],
+        };
+        let out = fade(&[frame(0), frame(100), frame(200)], 4);
+        let seen: Vec<u8> = out.iter().map(|b| b.rgba[0]).collect();
+        assert_eq!(seen, [0, 25, 50, 75, 100, 125, 150, 175, 200, 150, 100, 50]);
+    }
     #[test]
     fn tower_arrows_follow_the_class_table() {
         // 0x4dc100: the stone tower `arrow_big`, the wooden ones `arrow`.

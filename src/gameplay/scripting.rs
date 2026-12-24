@@ -1291,6 +1291,30 @@ impl Ctx<'_> {
     }
 }
 
+/// Kingdom `p` gives up (message 0x43, 0x48fc8d): it is defeated, whatever
+/// the scenario says about it, and the end test follows for the others. A
+/// game of one player ends there, with no step left to wait for.
+pub fn resign(sim: &mut Simulation, m: &MissionWorld, p: u8) {
+    let now = sim.ticks * TICK_MS;
+    let st = &mut sim.gameplay.script;
+    let Some(k) = st.kingdoms.get_mut(p as usize) else {
+        return;
+    };
+    if k.defeated || k.resigned || k.won || st.over.is_some() {
+        return;
+    }
+    k.resigned = true;
+    k.defeated = true;
+    st.end_due = true;
+    if let Some(kingdom) = m.kingdoms.get(p as usize - 1) {
+        st.outbox
+            .push(Show::Notice("player_resigned", kingdom.name.clone()));
+    }
+    if !m.network {
+        st.over = Some((false, now.saturating_sub(END_DELAY_MS)));
+    }
+}
+
 /// How a network game ends for kingdom `p`: lost once defeated, won once
 /// the end test found winners among which it is.
 pub fn network_outcome(st: &ScriptState, p: u8) -> Option<bool> {

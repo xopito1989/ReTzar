@@ -141,6 +141,11 @@ pub fn carry_out(
         }
         // The clock of who plays, not the simulation's: no replay has it.
         Order::Pause(_) => m.acting = acting,
+        Order::Resign => {
+            m.acting = acting;
+            let k = kingdom.unwrap_or_else(|| m.player());
+            gameplay::resign(sim, m, k);
+        }
     }
     m.acting = acting;
     result

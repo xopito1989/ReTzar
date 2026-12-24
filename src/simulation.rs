@@ -706,42 +706,8 @@ impl Simulation {
         let player = mission.player();
         let d = diplomacy.unwrap_or(&mission.diplomacy);
         let shared = |owner: u8| vision_shared(d, owner, player);
-        for (o, state) in mission.objects.iter().zip(&self.objects) {
-            if o.flags & (FLAG_INACTIVE | 4) != 0
-                || state.holder.is_some()
-                || !lends_sight(o, player, &shared)
-            {
-                continue;
-            }
-            if crate::selection::unit(o) || o.building() || o.class == class::FOG_REVEALER {
-                // A large object sees from its centre (0x50208b).
-                let [w, h] = state.size.unwrap_or([1, 1]);
-                self.fog.reveal(
-                    o.x as i32 + w as i32 / 2,
-                    o.y as i32 + h as i32 / 2,
-                    state.sight as i32,
-                );
-            }
-        }
-        // Magic vision is shared by the caster's allies; a vision bound to a
-        // unit follows it with that unit's sight.
-        let allied = |owner: u8| owner == 0 || owner == player || shared(owner);
-        for vision in self
-            .gameplay
-            .visions
-            .iter()
-            .filter(|v| v.until > self.ticks && allied(v.owner))
-        {
-            let (cell, radius) = match vision
-                .object
-                .and_then(|j| mission.objects.get(j).zip(self.objects.get(j)))
-            {
-                Some((o, state)) if o.flags & FLAG_INACTIVE == 0 => ([o.x, o.y], state.sight),
-                Some(_) => continue,
-                None => (vision.cell, vision.radius),
-            };
-            self.fog
-                .reveal(cell[0] as i32, cell[1] as i32, radius as i32);
+        for [x, y, r] in self.sights(mission, d, player) {
+            self.fog.reveal(x, y, r);
         }
         self.fog.note_changes(previous);
         self.fog.remember();
@@ -788,6 +754,86 @@ impl Simulation {
                 self.memory.remove(&i);
             }
         }
+    }
+    /// What lights the map for kingdom `player` now, as `[x, y, radius]`: its
+    /// objects, those of the kingdoms that share their vision with it, and
+    /// the visions of magic.
+    fn sights(&self, mission: &MissionWorld, d: &[u32], player: u8) -> Vec<[i32; 3]> {
+        let shared = |owner: u8| vision_shared(d, owner, player);
+        let mut out = Vec::new();
+        for (o, state) in mission.objects.iter().zip(&self.objects) {
+            if o.flags & (FLAG_INACTIVE | 4) != 0
+                || state.holder.is_some()
+                || !lends_sight(o, player, &shared)
+            {
+                continue;
+            }
+            if crate::selection::unit(o) || o.building() || o.class == class::FOG_REVEALER {
+                // A large object sees from its centre (0x50208b).
+                let [w, h] = state.size.unwrap_or([1, 1]);
+                out.push([
+                    o.x as i32 + w as i32 / 2,
+                    o.y as i32 + h as i32 / 2,
+                    state.sight as i32,
+                ]);
+            }
+        }
+        // Magic vision is shared by the caster's allies; a vision bound to a
+        // unit follows it with that unit's sight.
+        let allied = |owner: u8| owner == 0 || owner == player || shared(owner);
+        for vision in self
+            .gameplay
+            .visions
+            .iter()
+            .filter(|v| v.until > self.ticks && allied(v.owner))
+        {
+            let (cell, radius) = match vision
+                .object
+                .and_then(|j| mission.objects.get(j).zip(self.objects.get(j)))
+            {
+                Some((o, state)) if o.flags & FLAG_INACTIVE == 0 => ([o.x, o.y], state.sight),
+                Some(_) => continue,
+                None => (vision.cell, vision.radius),
+            };
+            out.push([cell[0] as i32, cell[1] as i32, radius as i32]);
+        }
+        out
+    }
+    /// What the other players of a network game have explored, for their
+    /// units that explore: the simulation's own fog is that of one kingdom
+    /// only. The same on every computer.
+    pub fn look_for_the_others(&mut self, mission: &MissionWorld) {
+        if !mission.network {
+            return;
+        }
+        let own = mission.player();
+        let mut maps = std::mem::take(&mut self.gameplay.explored);
+        for (k, kingdom) in mission.active_kingdoms() {
+            if k == own || kingdom.computer {
+                continue;
+            }
+            let fog = maps.entry(k).or_insert_with(|| {
+                let mut fog = Fog::new(self.fog.side);
+                if mission.game_rules.explored {
+                    fog.explore_all();
+                }
+                fog
+            });
+            fog.sources.clear();
+            fog.clear_visible();
+            for [x, y, r] in self.sights(mission, &mission.diplomacy, k) {
+                fog.reveal(x, y, r);
+            }
+            fog.remember();
+        }
+        self.gameplay.explored = maps;
+    }
+    /// The map as kingdom `owner` has explored it.
+    pub fn explored_by(&self, mission: &MissionWorld, owner: u8) -> &Fog {
+        if owner == mission.player() {
+            return &self.fog;
+        }
+        self.gameplay.explored.get(&owner).unwrap_or(&self.fog)
     }
     pub fn visible(&self, o: &MapObject) -> bool {
         let size = self.footprints.get(&o.id).copied().unwrap_or([1, 1]);
@@ -870,7 +916,7 @@ pub fn great_wall_health(o: &mut MapObject) {
     }
 }
 
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
 pub struct Fog {
     pub side: usize,
     /// Cells with an explored corner, and cells with a corner in view.

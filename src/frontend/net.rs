@@ -589,6 +589,7 @@ fn leave_if_gone(world: &mut World, net: &mut Net) {
                 | Screen::Options
                 | Screen::Help
                 | Screen::Resign
+                | Screen::Surrender
                 | Screen::Save
                 | Screen::Load
                 | Screen::End
@@ -707,6 +708,14 @@ fn run(
                             retzar::lang::fill("{} ha ripreso la partita", &[name])
                         });
                     }
+                    continue;
+                }
+                // While the game stands still nobody does anything, and who
+                // gave up gives no more orders. Every computer skips the
+                // same orders.
+                let gone = (sim.gameplay.script.kingdoms.get(kingdom as usize))
+                    .is_some_and(|k| k.resigned);
+                if gone || (g.paused && !matches!(order, Order::Resign)) {
                     continue;
                 }
                 apply(scene, sim, game, kingdom, order, viewer, lines);

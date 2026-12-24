@@ -1221,6 +1221,28 @@ fn say_buttons(b: &Bubble) -> (Rect, Rect) {
     )
 }
 impl HudState {
+    /// The game stands still at a player's wish: nobody gives orders. Who
+    /// watches a replay only stops the clock.
+    pub fn halted(&self) -> bool {
+        self.paused.is_some() && self.watch.is_none()
+    }
+    /// Whether a control does nothing because the game stands still. The
+    /// game's menu and the chat are not part of the game and work.
+    pub fn blocked(&self, action: HudAction) -> bool {
+        self.halted()
+            && !matches!(
+                action,
+                HudAction::Pause
+                    | HudAction::Chat
+                    | HudAction::Recipients(_)
+                    | HudAction::ChatTo(_)
+                    | HudAction::Close
+                    | HudAction::Scroll(_)
+                    | HudAction::Fit
+                    | HudAction::Help
+                    | HudAction::Inert
+            )
+    }
     pub fn selection_changed(&mut self) {
         self.selection_event = self.selection_event.wrapping_add(1);
         self.command_menu = None;
@@ -1609,6 +1631,57 @@ fn queued_count(state: &HudState, mission: &MissionWorld, skin: &HudSkin, order:
         .sum()
 }
 
+/// What a peasant is doing, by the names of `[peons]` the original has for
+/// its programs: woodcutter, miner, cowherd… Nothing while it stands or only
+/// walks.
+pub fn profession(
+    mission: &MissionWorld,
+    library: &ObjectLibrary,
+    locale: &Ini,
+    i: usize,
+) -> Option<String> {
+    use crate::gameplay::Intent;
+    let actor = mission.simulation.as_ref()?.gameplay.actors.get(i)?;
+    let of_load = || match actor.cargo.iter().position(|&n| n > 0)? {
+        0 | 1 => Some("mine"),
+        3 => Some("chop"),
+        _ if actor.cargo_source == class::COW => Some("tend cows"),
+        _ if actor.cargo_source == class::RESITEM => Some("Gather Resource Items"),
+        _ => Some("dig"),
+    };
+    let key = match actor.intent.as_ref()? {
+        Intent::Chop(_) => "chop",
+        Intent::Harvest(j) => match mission.objects.get(*j)?.class {
+            class::COW => "tend cows",
+            class::RES_GOLD | class::RES_STONE => "mine",
+            class::RESITEM => "Gather Resource Items",
+            _ => "dig",
+        },
+        Intent::Deliver(_) | Intent::Sell(_) => of_load()?,
+        Intent::Build(_) => "build",
+        Intent::FarBuild(_) => "AI far build",
+        Intent::Repair(_) => "repair",
+        Intent::Explore(_) => "explore",
+        Intent::Capture(_) => "capture",
+        Intent::Attack(_) | Intent::AttackGround(_) | Intent::Reach(_) => "attack",
+        Intent::Board(_) | Intent::UseTransport(_) => "Use transport",
+        // The Asian peasants trade.
+        Intent::Trade(_) => {
+            return Some(library.class_label(&MapObject {
+                class: 2,
+                ..mission.objects[i].clone()
+            }));
+        }
+        _ => return None,
+    };
+    // The Spanish edition calls who works the fields «Granjero», farmer:
+    // here it is a gatherer, as with wild food.
+    if key == "dig" && crate::lang::texts() == crate::lang::Language::Spanish {
+        return Some("Recolector".into());
+    }
+    Some(locale.label("peons", key))
+}
+
 /// The peasants of the player that wait for something to do.
 pub fn idle_peasants(mission: &MissionWorld) -> Vec<usize> {
     let player = mission.player();
@@ -1942,32 +2015,20 @@ fn menu_commands(
             }
         }
     }
-    // While every building selected works at something that is not a unit,
-    // the other technologies stay out of sight.
+    // While a building selected works at something that is not a unit, the
+    // other technologies stay out of sight: none waits in its queue.
     let working = if state.command_menu.is_none() {
         works(state, mission).len()
     } else {
         0
     };
-    let all_working = working > 0
-        && state.selected.iter().all(|&i| {
-            mission
-                .simulation
-                .as_ref()
-                .and_then(|s| s.gameplay.actors.get(crate::gameplay::producer(s, i)))
-                .is_some_and(|a| {
-                    a.jobs
-                        .iter()
-                        .any(|j| !matches!(j.kind, crate::gameplay::JobKind::Train(_)))
-                })
-        });
     let mut result: Vec<Command> = menu_entries
         .iter()
         .filter(|(key, _)| !key.eq_ignore_ascii_case("default"))
         // A tower at work has one hand, the work's.
         .filter(|(key, _)| working == 0 || !key.eq_ignore_ascii_case("stop"))
         .filter(|(key, _)| {
-            !all_working
+            working == 0
                 || !matches!(
                     skin.orders
                         .get(key, "action")
@@ -3404,14 +3465,7 @@ fn draw_dialog(
             frame(b, button.rect, [255, 255, 255, 255]);
         }
         if drawn && !enabled {
-            for y in button.rect.y.max(0)..(button.rect.y + button.rect.h).min(b.height as i32) {
-                for x in button.rect.x.max(0)..(button.rect.x + button.rect.w).min(b.width as i32) {
-                    let at = (y as usize * b.width as usize + x as usize) * 4;
-                    for c in &mut b.rgba[at..at + 3] {
-                        *c /= 2;
-                    }
-                }
-            }
+            dim(b, button.rect);
         }
     }
     // D_GAMBLE: the result face at (8,115), the dice over it while they roll.
@@ -3433,6 +3487,17 @@ fn draw_dialog(
                 if let Some(face) = art("WINLOSE") {
                     blit(b, face, column(face, 3, d.face as i32), r);
                 }
+            }
+        }
+    }
+}
+/// A control that is off: its picture at half its light.
+fn dim(b: &mut Bitmap, r: Rect) {
+    for y in r.y.max(0)..(r.y + r.h).min(b.height as i32) {
+        for x in r.x.max(0)..(r.x + r.w).min(b.width as i32) {
+            let at = (y as usize * b.width as usize + x as usize) * 4;
+            for c in &mut b.rgba[at..at + 3] {
+                *c /= 2;
             }
         }
     }
@@ -3663,6 +3728,13 @@ pub fn object_statistics(
             ));
         }
     }
+    // The food a cow leaves, which grows with it.
+    if o.class == class::COW
+        && let Some(sim) = mission.simulation.as_ref()
+    {
+        let meat = sim.gameplay.meat.get(&index).copied().unwrap_or(300);
+        rows.push(("resfood", meat.to_string()));
+    }
     if state.max_mana > 0 {
         rows.push(("mannaicon", format!("{}/{}", state.mana, state.max_mana)));
     }
@@ -3739,11 +3811,15 @@ pub fn render(skin: &MenuSkin, classic: &HudSkin, base: Bitmap, v: HudView<'_>) 
                 true,
             );
         }
+        if v.state.blocked(button.action) {
+            dim(&mut b, button.rect);
+        }
     }
 
     selection_view(classic, locale, &mut b, &v, layout);
 
     // Command grid and page buttons.
+    let halted = v.state.halted();
     let list = commands(classic, locale, v.state, v.mission, v.library);
     let page_count = page_count(v.state, v.mission, list.len());
     let [previous, holder, next] = layout.arrows();
@@ -3763,7 +3839,7 @@ pub fn render(skin: &MenuSkin, classic: &HudSkin, base: Bitmap, v: HudView<'_>) 
         ),
         (next, &classic.arrows[2], page + 1 < page_count, 1),
     ] {
-        let state = if !enabled {
+        let state = if !enabled || halted {
             3
         } else if v.state.press
             == Some(if step == 0 {
@@ -3821,6 +3897,9 @@ pub fn render(skin: &MenuSkin, classic: &HudSkin, base: Bitmap, v: HudView<'_>) 
             } else {
                 &classic.frame1
             };
+            if halted {
+                dim(&mut b, button.rect);
+            }
             blit(&mut b, frame, whole(frame), button.rect);
             continue;
         }
@@ -3840,6 +3919,9 @@ pub fn render(skin: &MenuSkin, classic: &HudSkin, base: Bitmap, v: HudView<'_>) 
                     ..button.rect
                 },
             );
+            if halted {
+                dim(&mut b, button.rect);
+            }
             blit(&mut b, &classic.frame1, whole(&classic.frame1), button.rect);
             continue;
         }
@@ -3860,15 +3942,8 @@ pub fn render(skin: &MenuSkin, classic: &HudSkin, base: Bitmap, v: HudView<'_>) 
             },
         );
         // The original frames the icon and only moves it while pressed.
-        if list[index].unavailable.is_some() {
-            for y in button.rect.y.max(0)..(button.rect.y + button.rect.h).min(b.height as i32) {
-                for x in button.rect.x.max(0)..(button.rect.x + button.rect.w).min(b.width as i32) {
-                    let at = (y as usize * b.width as usize + x as usize) * 4;
-                    for c in &mut b.rgba[at..at + 3] {
-                        *c /= 2;
-                    }
-                }
-            }
+        if list[index].unavailable.is_some() || halted {
+            dim(&mut b, button.rect);
         }
         blit(&mut b, &classic.frame1, whole(&classic.frame1), button.rect);
         let count = queued_count(v.state, v.mission, classic, &list[index].order);
@@ -4670,8 +4745,21 @@ pub fn name_lines(
         };
         return (top, format!("{kind} ({energy})"));
     }
-    let name = if !o.subtitle.is_empty() {
+    // In this version a peasant shows its profession instead of its class,
+    // and nothing while it has none; those of the kingdoms whose sight the
+    // player does not share keep their secret.
+    let watched = o.class == class::PEON
+        && sim.is_some()
+        && (o.owner == mission.player() || mission.shares_vision(o.owner));
+    let work = watched
+        .then(|| profession(mission, library, locale, i))
+        .flatten();
+    let name = if let Some(work) = work {
+        work
+    } else if !o.subtitle.is_empty() {
         o.subtitle.clone()
+    } else if watched {
+        String::new()
     } else if o.item() {
         library.item_description(o)
     } else {

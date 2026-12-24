@@ -627,7 +627,8 @@ pub(super) fn change_speed(world: &mut World, speed: u8) {
     menu.dirty = true;
 }
 
-/// The key «Pausa»: the game stands still until it is pressed again. In a
+/// The key «Pausa»: the game stands still, and nobody gives orders, until it
+/// is pressed again. In a
 /// network game it is an order like the others: everybody's stops at the
 /// same turn, and anybody takes it back.
 fn freeze(world: &mut World, network: bool, editing: bool, settings: &retzar::menu::Settings) {
@@ -772,6 +773,16 @@ pub fn update(world: &mut World) {
     let mut diplomacy = world.resource::<MissionUi>().hud.diplomacy.clone();
     let mut requests = std::mem::take(&mut world.resource_mut::<MissionUi>().requests);
     let mut said = std::mem::take(&mut world.resource_mut::<MissionUi>().said);
+    let resign = std::mem::take(&mut world.resource_mut::<MissionUi>().resign) && !watching;
+    // Nobody orders anything while the game stands still. The chat goes on,
+    // without its commands for the computer players.
+    let halted = world.resource::<MissionUi>().hud.halted();
+    if halted {
+        requests.clear();
+        said.retain(|line| !retzar::gameplay::ai::chat_command(line));
+        diplomacy = None;
+        world.resource_mut::<MissionUi>().hud.diplomacy = None;
+    }
     if watching {
         // Who watches gives no orders.
         requests.clear();
@@ -784,6 +795,11 @@ pub fn update(world: &mut World) {
         // The orders go to every computer through the server, and the game
         // runs as far as its turns allow.
         super::net::send_orders(world, &requests, &said, diplomacy.as_deref());
+        if resign {
+            world
+                .resource::<super::net::Net>()
+                .order(&retzar::net::Order::Resign);
+        }
         if diplomacy.is_some() {
             world.resource_mut::<MissionUi>().hud.diplomacy = None;
         }
@@ -913,8 +929,12 @@ pub fn update(world: &mut World) {
                     world.resource_mut::<MenuState>().dirty = true;
                 }
             }
-            if let Some(answer) = script_reply(world, scene, &sim) {
+            if !halted && let Some(answer) = script_reply(world, scene, &sim) {
                 let order = retzar::net::Order::Reply(answer);
+                let _ = carry_out(&mut sim, scene, &mut recorder, &game, &order);
+            }
+            if resign && !network {
+                let order = retzar::net::Order::Resign;
                 let _ = carry_out(&mut sim, scene, &mut recorder, &game, &order);
             }
             let old = sim.ticks;
@@ -1478,6 +1498,7 @@ fn script_shows(
         let mut menu = world.resource_mut::<MenuState>();
         menu.recorded = matches!(recorded, Some(Ok(())));
         menu.ending = Some((won, next));
+        menu.over = true;
         menu.ending_text = sim.gameplay.script.end_text.clone();
         // The campaigns keep the original's end window.
         menu.stats =

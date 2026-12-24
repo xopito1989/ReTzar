@@ -2060,3 +2060,9 @@ fr: Cliquez et appuyez sur la nouvelle touche de l'ordre ; Échap annule. Les ch
 
 it: I tasti della mappa, della partita e degli ordini di unità ed edifici.
 fr: Les touches de la carte, de la partie et des ordres des unités et des bâtiments.
+
+it: Sicuro di volerti arrendere? Perderai la partita.
+fr: Voulez-vous vraiment vous rendre ? Vous perdrez la partie.
+
+it: L'edificio sta già lavorando a un'altra ricerca
+fr: Le bâtiment travaille déjà à une autre recherche

@@ -20,7 +20,10 @@ todos ven lo mismo.
    el ordenador.
 6. Durante la partida, Enter abre el chat.
 7. La tecla **Pausa** para la partida para todos; cualquiera la reanuda con
-   la misma tecla. Mientras tanto se pueden dar órdenes: se cumplen al seguir.
+   la misma tecla. Mientras tanto nadie puede hacer nada en la partida, salvo
+   escribir en el chat.
+8. Para darte por vencido, abre el menú de la partida y pulsa **RENDIRSE**.
+   Los demás siguen jugando.
 
 En todas las casillas de texto se puede pegar con **Ctrl+V**.
 

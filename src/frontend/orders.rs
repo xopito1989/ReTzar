@@ -263,11 +263,27 @@ pub fn update(world: &mut World) {
                 }
             }
             state.rally = std::mem::take(&mut rally);
+            // In this version every click of a route shows its flag from the
+            // moment it is made until Shift is released and the route leaves.
+            for stage in &ui.waypoints {
+                let building = stage
+                    .selected
+                    .first()
+                    .and_then(|&i| scene.mission.objects.get(i))
+                    .is_some_and(|o| o.building());
+                if let Some(cell) = stage.cell.filter(|_| !building) {
+                    add_flag(&mut marks, &state, ("wp_flag", None), cell, time);
+                }
+            }
             if let Some(f) = &ui.order_feedback
                 && f.generation == loaded.generation
             {
                 let age = time - f.started;
-                if f.flag && age < 1.2 {
+                let keys = world.resource::<ButtonInput<KeyCode>>();
+                if f.flag
+                    && age < 1.2
+                    && keys.any_pressed([KeyCode::ShiftLeft, KeyCode::ShiftRight])
+                {
                     add_flag(&mut marks, &state, ("wp_flag", None), f.cell, age);
                 }
                 // 0x5008c0 → 0x502a3b: on at 0, 200 and 400 ms, 100 ms each.
@@ -366,6 +382,7 @@ pub fn update(world: &mut World) {
                             && let Some(sim) = scene.mission.simulation.as_ref()
                             && let Some([x, y]) = cell
                             && sim.fog.at(x, y).0
+                            && !ui.hud.halted()
                         {
                             let keys = world.resource::<ButtonInput<KeyCode>>();
                             let alt =

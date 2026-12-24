@@ -2060,3 +2060,9 @@ pt: Clica e carrega na nova tecla da ordem; Esc cancela. Os números, F11 e F12 
 
 it: I tasti della mappa, della partita e degli ordini di unità ed edifici.
 pt: As teclas do mapa, da partida e das ordens de unidades e edifícios.
+
+it: Sicuro di volerti arrendere? Perderai la partita.
+pt: Tem certeza de que quer se render? Você perderá a partida.
+
+it: L'edificio sta già lavorando a un'altra ricerca
+pt: O edifício já está trabalhando em outra pesquisa
