@@ -2072,3 +2072,6 @@ pl: Szynka
 
 it: Latte
 pl: Mleko
+
+it: Ti sei arreso: puoi guardare la partita e usare la chat. Per uscirne, apri il menu e premi DISCONNETTI
+pl: Poddałeś się: możesz dalej oglądać grę i używać czatu. Aby wyjść, otwórz menu i kliknij ROZŁĄCZ

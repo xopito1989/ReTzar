@@ -2072,3 +2072,6 @@ fr: Jambon
 
 it: Latte
 fr: Lait
+
+it: Ti sei arreso: puoi guardare la partita e usare la chat. Per uscirne, apri il menu e premi DISCONNETTI
+fr: Vous vous êtes rendu : vous pouvez regarder la partie et utiliser le chat. Pour la quitter, ouvrez le menu et cliquez sur DÉCONNECTER

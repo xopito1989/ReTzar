@@ -1255,31 +1255,7 @@ impl Ctx<'_> {
                 self.st.outbox.push(Show::Notice("player_defeated", name));
             }
         }
-        let mut losers = 0u16;
-        for p in 1..=8u8 {
-            if !self.active(p) {
-                continue;
-            }
-            let k = standing(self.st, p);
-            if k.defeated || k.cannot_win {
-                losers |= 1 << p;
-                continue;
-            }
-            for q in 1..=8u8 {
-                if q != p
-                    && self.active(q)
-                    && !standing(self.st, q).defeated
-                    && !(relation(self.m, p, q) & 0x40 != 0
-                        && shared_victory(self.m, p)
-                        && shared_victory(self.m, q))
-                {
-                    losers |= 1 << p;
-                }
-            }
-        }
-        let winner = (1..=8u8).any(|p| self.active(p) && losers & 1 << p == 0);
-        self.st.losers = losers;
-        self.st.decided = winner;
+        let winner = decide(self.st, self.m);
         if self.m.network {
             // Each computer of a network game ends it for its own kingdom
             // ([`network_outcome`]); the simulation goes on for the others.
@@ -1291,9 +1267,40 @@ impl Ctx<'_> {
     }
 }
 
+/// Who has lost and who wins as the kingdoms stand: a kingdom wins once
+/// every other one is defeated or shares its victory. Whether anybody does.
+fn decide(st: &mut ScriptState, m: &MissionWorld) -> bool {
+    let active = |p: u8| m.kingdoms.get(p as usize - 1).is_some_and(|k| k.active);
+    let mut losers = 0u16;
+    for p in 1..=8u8 {
+        if !active(p) {
+            continue;
+        }
+        let k = standing(st, p);
+        if k.defeated || k.cannot_win {
+            losers |= 1 << p;
+            continue;
+        }
+        for q in 1..=8u8 {
+            if q != p
+                && active(q)
+                && !standing(st, q).defeated
+                && !(relation(m, p, q) & 0x40 != 0 && shared_victory(m, p) && shared_victory(m, q))
+            {
+                losers |= 1 << p;
+            }
+        }
+    }
+    let winner = (1..=8u8).any(|p| active(p) && losers & 1 << p == 0);
+    st.losers = losers;
+    st.decided = winner;
+    winner
+}
+
 /// Kingdom `p` gives up (message 0x43, 0x48fc8d): it is defeated, whatever
-/// the scenario says about it, and the end test follows for the others. A
-/// game of one player ends there, with no step left to wait for.
+/// the scenario says about it. With one kingdom left the others' game is
+/// decided there too, even while it stands still. A game of one player ends,
+/// with no step left to wait for.
 pub fn resign(sim: &mut Simulation, m: &MissionWorld, p: u8) {
     let now = sim.ticks * TICK_MS;
     let st = &mut sim.gameplay.script;
@@ -1310,9 +1317,16 @@ pub fn resign(sim: &mut Simulation, m: &MissionWorld, p: u8) {
         st.outbox
             .push(Show::Notice("player_resigned", kingdom.name.clone()));
     }
-    if !m.network {
+    if m.network {
+        decide(st, m);
+    } else {
         st.over = Some((false, now.saturating_sub(END_DELAY_MS)));
     }
+}
+
+/// Kingdom `p` gave up: its player gives no more orders.
+pub fn resigned(st: &ScriptState, p: u8) -> bool {
+    standing(st, p).resigned
 }
 
 /// How a network game ends for kingdom `p`: lost once defeated, won once

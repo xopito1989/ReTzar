@@ -265,8 +265,9 @@ pub fn update(
         .unwrap_or(&scene.mission.diplomacy);
     if let Some(env) = scene.environment.as_mut() {
         if env.diplomacy != d {
-            // A replay keeps the sights itself.
-            if scene.watching.is_none() {
+            // A replay keeps the sights itself, and a map shown whole
+            // stays so.
+            if scene.watching.is_none() && !scene.revealed {
                 sim.refresh_visibility(&scene.mission, Some(d));
             }
             env.diplomacy = d.to_vec();

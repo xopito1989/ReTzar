@@ -340,6 +340,8 @@ pub struct Scene {
     /// The game records its replay, or is one being watched.
     pub recorder: Option<Recorder>,
     pub watching: Option<super::replay::Watching>,
+    /// A network game that is over shows its whole map, without fog.
+    pub revealed: bool,
 }
 impl Scene {
     /// The open game in another language: the names of units, buildings,
@@ -736,6 +738,7 @@ pub fn install(world: &mut World, p: PreparedScene) -> Scene {
         portraits: p.portraits,
         ground,
         recorder: None,
+        revealed: false,
         watching: None,
     };
     super::environment::install(world, &mut scene, p.environment);

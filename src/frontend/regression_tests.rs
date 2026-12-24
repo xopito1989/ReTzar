@@ -2714,6 +2714,11 @@ fn regression_a_game_that_stands_still_blocks_every_control_but_menu_and_chat() 
     for free in [HudAction::Pause, HudAction::Chat, HudAction::Close] {
         assert!(!state.blocked(free));
     }
+    // Who gave up only has the view and the chat.
+    (state.paused, state.out) = (None, true);
+    assert!(state.halted() && orders.iter().all(|&a| state.blocked(a)));
+    assert!(!state.blocked(HudAction::Chat));
+    state.paused = Some(Default::default());
     // Who watches a replay only stops the clock.
     state.watch = Some(Default::default());
     assert!(!state.halted() && !state.blocked(orders[0]));

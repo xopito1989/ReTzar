@@ -2072,3 +2072,6 @@ de: Schinken
 
 it: Latte
 de: Milch
+
+it: Ti sei arreso: puoi guardare la partita e usare la chat. Per uscirne, apri il menu e premi DISCONNETTI
+de: Du hast aufgegeben: Du kannst weiter zusehen und den Chat nutzen. Zum Verlassen öffne das Menü und klicke auf TRENNEN

@@ -507,6 +507,8 @@ pub enum Action {
     Restart,
     /// «RENDIRSE», confirmed: the open game is lost.
     Surrender,
+    /// «DISCONNETTI»: who is out of a network game stops watching it.
+    Disconnect,
     /// «CONTINUA»: the map the script chose.
     NextMap,
     Exit,
@@ -1034,6 +1036,8 @@ pub enum Effect {
     Restart,
     /// The player gives up the open game.
     Surrender,
+    /// Who is out of a network game stops watching it.
+    Disconnect,
     NextMap,
 }
 
@@ -1156,6 +1160,9 @@ pub struct Menu {
     pub ending: Option<(bool, bool)>,
     /// The open game has shown its end window: it cannot be given up.
     pub over: bool,
+    /// The player is out of a network game the others still play: they may
+    /// watch it until they disconnect.
+    pub looking_on: bool,
     /// The text the script gave the end window (`PlayerWin`, `PlayerLose`).
     pub ending_text: String,
     /// What each kingdom did in the game that ended; `None` where the end
@@ -1380,6 +1387,7 @@ impl Menu {
             pointer: None,
             ending: None,
             over: false,
+            looking_on: false,
             ending_text: String::new(),
             stats: None,
             setup: None,
@@ -2461,6 +2469,7 @@ impl Menu {
             Action::Resume => Effect::Resume,
             Action::Restart => Effect::Restart,
             Action::Surrender => Effect::Surrender,
+            Action::Disconnect => Effect::Disconnect,
             Action::NextMap => Effect::NextMap,
             Action::Exit => Effect::Exit,
             Action::Inert | Action::EditName => Effect::None,
@@ -3691,6 +3700,12 @@ impl Menu {
                     if network && key == "rest" {
                         continue;
                     }
+                    // Who is out of the others' game leaves it there.
+                    let (key, action) = if key == "surr" && self.looking_on {
+                        ("disconnect", Action::Disconnect)
+                    } else {
+                        (key, action)
+                    };
                     let w = c.add(
                         r(x + 63, y + dy, 150, 25),
                         locale.label("menu", key),
@@ -5523,6 +5538,11 @@ mod tests {
         // Not from a game that ended, nor while watching one.
         menu.over = true;
         assert_eq!(button(&menu, surrender.clone()), Some((restart, false)));
+        // Who is out of a game that goes on may leave it.
+        menu.looking_on = true;
+        assert_eq!(button(&menu, surrender.clone()), None);
+        assert_eq!(button(&menu, Action::Disconnect), Some((restart, true)));
+        menu.looking_on = false;
         (menu.over, menu.watching) = (false, true);
         assert_eq!(button(&menu, surrender.clone()), Some((restart, false)));
         menu.watching = false;
@@ -5797,7 +5817,11 @@ mod tests {
                     | Ok(Effect::Exit | Effect::Load(_) | Effect::Restore(_) | Effect::Replay(_)) =>
                         {}
                     Ok(
-                        Effect::Save { .. } | Effect::Resume | Effect::Restart | Effect::Surrender,
+                        Effect::Save { .. }
+                        | Effect::Resume
+                        | Effect::Restart
+                        | Effect::Surrender
+                        | Effect::Disconnect,
                     ) => {}
                     Ok(Effect::NextMap | Effect::SettingsChanged) => {}
                     Ok(Effect::None) => {

@@ -1002,6 +1002,9 @@ pub struct HudState {
     /// name of the key that takes it back.
     #[serde(skip)]
     pub paused: Option<String>,
+    /// The player gave up, or left the game: they only look on and chat.
+    #[serde(skip)]
+    pub out: bool,
     pub command_menu: Option<String>,
     pub command_history: Vec<Option<String>>,
     pub contents_owner: Option<usize>,
@@ -1240,10 +1243,10 @@ fn say_buttons(b: &Bubble) -> (Rect, Rect) {
     )
 }
 impl HudState {
-    /// The game stands still at a player's wish: nobody gives orders. Who
-    /// watches a replay only stops the clock.
+    /// The player gives no orders: the game stands still at a player's wish,
+    /// or this one is out of it. Who watches a replay only stops the clock.
     pub fn halted(&self) -> bool {
-        self.paused.is_some() && self.watch.is_none()
+        (self.paused.is_some() || self.out) && self.watch.is_none()
     }
     /// Whether a control does nothing because the game stands still. The
     /// game's menu and the chat are not part of the game and work.
@@ -2056,8 +2059,9 @@ fn menu_commands(
             }
         }
     }
-    // While a building selected works at something that is not a unit, the
-    // other technologies stay out of sight: none waits in its queue.
+    // While a building selected works at something that is not a unit, its
+    // units and the other technologies stay out of sight: none waits in its
+    // queue.
     let working = if state.command_menu.is_none() {
         works(state, mission).len()
     } else {
@@ -2078,7 +2082,7 @@ fn menu_commands(
                         .to_ascii_lowercase()
                         .split_whitespace()
                         .next(),
-                    Some("technology" | "research" | "upgrade")
+                    Some("technology" | "research" | "upgrade" | "create")
                 ) && !key.eq_ignore_ascii_case("build_item")
         })
         // 0x49edb0 intersects class menus, and suppresses trade in groups.

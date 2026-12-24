@@ -23,7 +23,11 @@ todos ven lo mismo.
    la misma tecla. Mientras tanto nadie puede hacer nada en la partida, salvo
    escribir en el chat.
 8. Para darte por vencido, abre el menú de la partida y pulsa **RENDIRSE**.
-   Los demás siguen jugando.
+   Pierdes el control de tus unidades. Si solo erais dos, gana el otro y los
+   dos veis el mapa entero, sin niebla. Si sois más, los demás siguen jugando y
+   tú puedes mirar y usar el chat hasta que pulses **DESCONECTAR** en ese mismo
+   menú; ahí termina la partida para ti, con el mapa entero, la repetición y
+   las estadísticas.
 
 En todas las casillas de texto se puede pegar con **Ctrl+V**.
 

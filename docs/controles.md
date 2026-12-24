@@ -14,14 +14,17 @@ Los controles del juego original siguen igual. Esta versión añade:
   botón; siguen funcionando la vista, la selección, el chat y el menú de la
   partida. En red, cualquier jugador puede reanudarla.
 - **Rendirse**: en el menú de la partida, tras pedir confirmación, da la
-  partida por perdida. En red ocupa el lugar de Reiniciar y los demás siguen
-  jugando.
+  partida por perdida y se deja de controlar las unidades. Entre dos jugadores
+  gana el otro y se ve el mapa entero, sin niebla. Con más jugadores se puede
+  seguir mirando y usar el chat, hasta pulsar **Desconectar** en ese mismo
+  menú: entonces sale el mapa entero y la ventana de derrota, con la
+  repetición y las estadísticas.
 - **Explorar**: las unidades van siempre a zonas del mapa aún sin explorar,
   cada una a la suya, y se paran cuando no queda ninguna a su alcance.
 - **La mano**: en un edificio en construcción lo cancela y devuelve lo que
   corresponda; en uno que investiga o mejora algo, para ese trabajo y
-  devuelve su coste. Mientras trabaja, las demás tecnologías del edificio no
-  se muestran.
+  devuelve su coste. Mientras trabaja, el edificio no crea unidades, y sus
+  botones y los de las demás tecnologías no se muestran.
 - **Campesinos y vacas**: el título del campesino es su oficio de ese momento
   (Leñador, Minero, Vaquero, Recolector…), o Campesino si no hace nada. La
   vaca muestra la comida que dará, de 300 a 600, y su leche; al morir deja los
@@ -31,8 +34,8 @@ Los controles del juego original siguen igual. Esta versión añade:
   que tenga 50 de leche. Con el clic derecho en una vaca se la ordeña aunque
   tenga menos; al terminar, el campesino sigue con las que estén llenas. Si la
   vaca muere, primero recogen todos los jamones, con un segundo de espera en la
-  granja entre uno y otro, y luego van a otra vaca; si no hay ninguna, esperan. Una vaca suprimida
-  mientras la ordeñan muere cuando el campesino termina.
+  granja entre uno y otro, y luego van a otra vaca; si no hay ninguna, esperan.
+  Una vaca suprimida mientras la ordeñan muere cuando el campesino termina.
 - **Trabajo automático**: los campesinos que terminan un almacén, una serrería
   o una granja y pasan 10 segundos sin órdenes se ponen a trabajar solos de
   mineros, leñadores o vaqueros, si hay mina, árboles o vacas cerca.

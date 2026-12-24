@@ -147,9 +147,10 @@ fn a_building_works_at_one_technology_at_a_time() {
     assert!(ask(&mut sim, &mut m, &g, takes[1]).is_err());
     assert_eq!(m.kingdoms[0].resources, gold);
     assert_eq!(sim.gameplay.actors[castle].jobs.len(), 1);
-    // Units are still trained.
-    ask(&mut sim, &mut m, &g, "e_peon").unwrap();
-    assert_eq!(sim.gameplay.actors[castle].jobs.len(), 2);
+    // No unit is trained meanwhile either.
+    assert!(ask(&mut sim, &mut m, &g, "e_peon").is_err());
+    assert_eq!(m.kingdoms[0].resources, gold);
+    assert_eq!(sim.gameplay.actors[castle].jobs.len(), 1);
     // Free again once it is done.
     for _ in 0..200 {
         ticks(&mut sim, &mut m, &mut g, &lib, &c, 100);
@@ -157,6 +158,7 @@ fn a_building_works_at_one_technology_at_a_time() {
             break;
         }
     }
+    ask(&mut sim, &mut m, &g, "e_peon").unwrap();
     ask(&mut sim, &mut m, &g, takes[1]).unwrap();
 }
 
@@ -203,6 +205,8 @@ fn who_gives_up_loses_and_the_other_wins() {
     assert_eq!(network_outcome(&sim.gameplay.script, 1), None);
     resign(sim, m, 1);
     assert_eq!(sim.gameplay.script.over, None);
+    // Of two, the other has won at once, even in a pause.
+    assert_eq!(network_outcome(&sim.gameplay.script, 2), Some(true));
     ticks(sim, m, &mut g, &lib, &c, 40);
     assert_eq!(network_outcome(&sim.gameplay.script, 1), Some(false));
     assert_eq!(network_outcome(&sim.gameplay.script, 2), Some(true));
@@ -210,6 +214,34 @@ fn who_gives_up_loses_and_the_other_wins() {
     let told = sim.gameplay.script.outbox.0.len();
     resign(sim, m, 1);
     assert_eq!(sim.gameplay.script.outbox.0.len(), told);
+}
+
+#[test]
+#[ignore = "Requires the installed original game archives"]
+fn who_gives_up_among_three_leaves_the_others_playing() {
+    let (c, lib, mut m, mut g, mut sim) = setup(1);
+    m.kingdoms.push(m.kingdoms[1].clone());
+    for k in [2, 3] {
+        let at = 20 + 10 * k as u16;
+        new_unit(&mut sim, &mut m, &lib, class::CASTLE, k, 1, [at, at]).unwrap();
+        m.kingdoms[k as usize - 1].active = true;
+        m.kingdoms[k as usize - 1].computer = false;
+    }
+    m.network = true;
+    resign(&mut sim, &m, 1);
+    ticks(&mut sim, &mut m, &mut g, &lib, &c, 40);
+    let st = &sim.gameplay.script;
+    assert!(resigned(st, 1) && !st.decided);
+    assert_eq!(
+        [1, 2, 3].map(|p| network_outcome(st, p)),
+        [Some(false), None, None]
+    );
+    resign(&mut sim, &m, 3);
+    let st = &sim.gameplay.script;
+    assert_eq!(
+        [2, 3].map(|p| network_outcome(st, p)),
+        [Some(true), Some(false)]
+    );
 }
 
 /// A farm at (30, 30), and full cows at the given cells.

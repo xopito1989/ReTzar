@@ -1400,3 +1400,6 @@ zh: 火腿
 
 it: Latte
 zh: 牛奶
+
+it: Ti sei arreso: puoi guardare la partita e usare la chat. Per uscirne, apri il menu e premi DISCONNETTI
+zh: 你已投降：可以继续观看游戏并使用聊天。要离开，请打开菜单并点击“断开连接”

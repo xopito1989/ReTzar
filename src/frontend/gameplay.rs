@@ -654,6 +654,56 @@ fn freeze(world: &mut World, network: bool, editing: bool, settings: &retzar::me
     }
 }
 
+/// Who gave up, or left the game, keeps the view and the chat and nothing
+/// else. In a network game that goes on without them the menu lets them out.
+fn look_on(world: &mut World, network: bool) {
+    let Some((resigned, lost, decided)) = (world.resource::<Loaded>().scene.as_ref())
+        .filter(|s| s.watching.is_none())
+        .and_then(|s| {
+            let st = &s.mission.simulation.as_ref()?.gameplay.script;
+            let p = s.mission.player();
+            Some((
+                retzar::gameplay::resigned(st, p),
+                retzar::gameplay::network_outcome(st, p) == Some(false),
+                st.decided,
+            ))
+        })
+    else {
+        return;
+    };
+    let game = world.resource::<super::net::Net>().game.as_ref();
+    let left = network && game.is_some_and(|g| g.left);
+    let looking_on = network && lost && !decided && !left;
+    let out = resigned || left;
+    if world.resource::<MissionUi>().hud.out != out {
+        world.resource_mut::<MissionUi>().hud.out = out;
+        world.resource_mut::<MenuState>().dirty = true;
+        if looking_on {
+            let now = world.resource::<Time>().elapsed_secs();
+            let line = retzar::lang::t(
+                "Ti sei arreso: puoi guardare la partita e usare la chat. Per uscirne, apri il menu e premi DISCONNETTI",
+            );
+            super::mission::post(&mut world.resource_mut::<MissionUi>(), line.into(), now);
+        }
+    }
+    if world.resource::<MenuState>().looking_on != looking_on {
+        let mut menu = world.resource_mut::<MenuState>();
+        menu.looking_on = looking_on;
+        menu.dirty = true;
+    }
+}
+
+/// The whole map on the screen, without fog. Only what the interface of a
+/// network game sees: the simulation's sight is aside.
+fn reveal(sim: &mut retzar::simulation::Simulation, m: &retzar::world::MissionWorld) {
+    sim.memory.clear();
+    sim.fog.explore_all();
+    sim.fog.visible.fill(true);
+    sim.fog.visible_vertices.fill(true);
+    sim.fog.revision = sim.fog.revision.wrapping_add(1);
+    sim.measure(m);
+}
+
 pub fn update(world: &mut World) {
     if !world.contains_resource::<Renderer>() {
         world.init_resource::<Renderer>();
@@ -721,6 +771,7 @@ pub fn update(world: &mut World) {
         .as_ref()
         .is_some_and(|s| s.mission.network);
     let editing = world.contains_resource::<super::editor::EditorSession>();
+    look_on(world, network);
     freeze(world, network, editing, &settings);
     // The map editor's game stands still.
     let ui = world.resource::<MissionUi>();
@@ -1467,6 +1518,7 @@ fn script_shows(
         world.resource_mut::<super::view::MapView>().frame = frame;
         world.resource_mut::<MenuState>().dirty = true;
     }
+    let gone = (world.resource::<super::net::Net>().game.as_ref()).is_some_and(|g| g.left);
     let mut ui = world.resource_mut::<MissionUi>();
     // `$canusediplomacy = 0` (0x5877a0) keeps the window closed, and the
     // tribute window over it.
@@ -1478,17 +1530,31 @@ fn script_shows(
     {
         ui.hud.set_panel(None);
     }
-    // A network game ends for this computer's kingdom alone.
+    // A network game ends for this computer's kingdom alone. Who gave up
+    // sees the others' go on until it is decided, or they leave it.
+    let mut shown = false;
     let over = if scene.mission.network {
+        let st = &sim.gameplay.script;
+        let left = match &scene.watching {
+            Some(w) => w.playback.finished,
+            None => gone,
+        };
+        shown = st.decided || left;
         scene
             .mission
             .viewer
             .map(|v| scene.watching.as_ref().map_or(v, |w| w.recorder))
-            .and_then(|v| retzar::gameplay::network_outcome(&sim.gameplay.script, v))
+            .filter(|&v| shown || !retzar::gameplay::resigned(st, v))
+            .and_then(|v| retzar::gameplay::network_outcome(st, v))
             .map(|won| (won, 0))
     } else {
         sim.gameplay.script.over
     };
+    // Its map has no secrets any more.
+    if shown && !scene.revealed && scene.watching.is_none() {
+        scene.revealed = true;
+        reveal(sim, &scene.mission);
+    }
     if let Some((won, at)) = over
         && !ui.ended
         && sim.ticks * retzar::gameplay::TICK_MS >= at + retzar::gameplay::END_DELAY_MS
@@ -1506,6 +1572,18 @@ fn script_shows(
         menu.stats =
             (!scene.mission.campaign).then(|| retzar::gameplay::tally::report(sim, &scene.mission));
         menu.open(retzar::menu::Screen::End);
+        // A game of one player given up shows its map too, and its replay
+        // ends there.
+        if !scene.mission.network
+            && scene.watching.is_none()
+            && retzar::gameplay::resigned(&sim.gameplay.script, scene.mission.player())
+        {
+            *recorder = None;
+            scene.mission.game_rules.explored = true;
+            scene.mission.game_rules.no_fog = true;
+            sim.fog.explore_all();
+            sim.refresh_visibility(&scene.mission, None);
+        }
         if let Some(Err(e)) = recorded {
             menu.notice = retzar::lang::fill(
                 "Replica non salvata: {}",

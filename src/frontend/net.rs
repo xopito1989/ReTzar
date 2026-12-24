@@ -61,6 +61,8 @@ pub struct NetGame {
     replied: Option<u64>,
     /// A player stopped the game: the turns go on, the simulation does not.
     pub paused: bool,
+    /// The player left it and looks at the map as it was then.
+    pub left: bool,
 }
 
 /// What the simulation and the interface each keep of their own while the
@@ -537,6 +539,7 @@ fn begin(world: &mut World, net: &mut Net, game: serde_json::Value, seats: Vec<n
         cut: false,
         replied: None,
         paused: false,
+        left: false,
     });
     {
         let mut menu = world.resource_mut::<MenuState>();
@@ -626,7 +629,7 @@ pub fn step(world: &mut World, dt: Duration) {
             let Some(scene) = loaded.scene.as_mut() else {
                 return;
             };
-            let Some(g) = net.game.as_mut().filter(|g| g.ready && g.go) else {
+            let Some(g) = net.game.as_mut().filter(|g| g.ready && g.go && !g.left) else {
                 return;
             };
             let Some(mut sim) = scene.mission.simulation.take() else {
@@ -713,8 +716,7 @@ fn run(
                 // While the game stands still nobody does anything, and who
                 // gave up gives no more orders. Every computer skips the
                 // same orders.
-                let gone = (sim.gameplay.script.kingdoms.get(kingdom as usize))
-                    .is_some_and(|k| k.resigned);
+                let gone = gameplay::resigned(&sim.gameplay.script, kingdom);
                 if gone || (g.paused && !matches!(order, Order::Resign)) {
                     continue;
                 }
@@ -765,10 +767,27 @@ fn run(
     scene.mission.viewer = viewer;
     swap(sim, &mut stash);
     if sim.ticks != before {
-        sim.refresh_visibility(&scene.mission, None);
+        if scene.revealed {
+            sim.measure(&scene.mission);
+        } else {
+            sim.refresh_visibility(&scene.mission, None);
+        }
         sim.fog.changed.clear();
     }
     g.stash = Some(stash);
+}
+
+/// Who is out of the game ends its session: the others go on without them,
+/// and the end window follows.
+pub fn stop_watching(world: &mut World) {
+    let mut net = world.resource_mut::<Net>();
+    let Some(g) = net.game.as_mut().filter(|g| !g.left) else {
+        return;
+    };
+    g.left = true;
+    g.paused = false;
+    net.send(&ToServer::Quit);
+    world.resource_mut::<super::mission::MissionUi>().ended = false;
 }
 
 /// The lines the simulation left for `viewer` when it is not its own kingdom.

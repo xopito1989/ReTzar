@@ -38,7 +38,7 @@ pub use movement::{
 };
 pub use scripting::{
     END_DELAY_MS, Hero, ScriptState, Show, Trace, answer, close_window, heroes, network_outcome,
-    resign, restore_heroes,
+    resign, resigned, restore_heroes,
 };
 #[derive(Clone, Debug, Default)]
 pub struct Stats {
@@ -3837,10 +3837,10 @@ fn issue_as(
                     }
                     // In this version a building works at one technology or
                     // upgrade at a time: none waits in the queue behind it
-                    // (the buttons hide too, `hud::works`). Scripts and
-                    // computer players keep the original's queue.
-                    if actual != "create"
-                        && !script
+                    // (the buttons hide too, `hud::works`), and no unit is
+                    // trained meanwhile. Scripts and computer players keep
+                    // the original's queue.
+                    if !script
                         && sim.gameplay.actors[producer(sim, i)]
                             .jobs
                             .iter()
@@ -16284,27 +16284,6 @@ mod tests {
             .unwrap();
         }
         assert_eq!(sim.gameplay.actors[castle].jobs.len(), 30);
-        let research = c
-            .orders
-            .section_names()
-            .find(|key| {
-                c.action(key).eq_ignore_ascii_case("technology")
-                    && c.permitted(key, &m.objects[castle], &lib)
-                    && c.available(key, &m.objects[castle], &m).is_ok()
-            })
-            .map(str::to_owned);
-        if let Some(key) = research {
-            issue(
-                &mut sim,
-                &mut m,
-                &g,
-                &lib,
-                &c,
-                &Request::command(&key, vec![castle]),
-            )
-            .unwrap();
-            assert_eq!(sim.gameplay.actors[castle].jobs.len(), 31);
-        }
         // 0x41ec63: at most 250 units of one kind.
         for _ in 30..250 {
             issue(
@@ -16328,6 +16307,28 @@ mod tests {
             )
             .is_err()
         );
+        // The research comes last: no unit joins the queue behind it.
+        let research = c
+            .orders
+            .section_names()
+            .find(|key| {
+                c.action(key).eq_ignore_ascii_case("technology")
+                    && c.permitted(key, &m.objects[castle], &lib)
+                    && c.available(key, &m.objects[castle], &m).is_ok()
+            })
+            .map(str::to_owned);
+        if let Some(key) = research {
+            issue(
+                &mut sim,
+                &mut m,
+                &g,
+                &lib,
+                &c,
+                &Request::command(&key, vec![castle]),
+            )
+            .unwrap();
+            assert_eq!(sim.gameplay.actors[castle].jobs.len(), 251);
+        }
     }
     #[test]
     #[ignore = "Requires the installed original game archives"]

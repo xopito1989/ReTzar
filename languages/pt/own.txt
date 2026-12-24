@@ -2072,3 +2072,6 @@ pt: Presunto
 
 it: Latte
 pt: Leite
+
+it: Ti sei arreso: puoi guardare la partita e usare la chat. Per uscirne, apri il menu e premi DISCONNETTI
+pt: Rendeste-te: podes continuar a ver a partida e usar o chat. Para sair, abre o menu e carrega em DESLIGAR
