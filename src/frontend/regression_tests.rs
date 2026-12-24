@@ -232,16 +232,16 @@ fn regression_hands_idle_peasants_and_the_players_keys() {
     work(&mut mission, 1, JobKind::Research("te_temperiron".into()));
     assert_eq!(orders(&list(&state, &mission)), [hud::STOP_WORK]);
     assert_eq!(hud::works(&state, &mission), [(1, 0)]);
-    // The castle keeps its units, and the job is the one after the peasant;
-    // its S is the spy's, so the hand has no key.
+    // The castle hides its units too, and the job is the one after the
+    // peasant; its S is the spy's, so the hand has no key.
     state.selected = vec![0];
     work(&mut mission, 0, JobKind::Train(class::PEON));
     assert!(!orders(&list(&state, &mission)).contains(&hud::STOP_WORK.to_owned()));
     work(&mut mission, 0, JobKind::Research("te_feudalism".into()));
     let castle = list(&state, &mission);
     let names = orders(&castle);
-    assert!(names.contains(&"e_peon".to_owned()), "{names:?}");
-    assert!(!names.iter().any(|o| o.starts_with("te_")), "{names:?}");
+    let made = |o: &String| o.starts_with("te_") || o.starts_with("e_");
+    assert!(!names.iter().any(made), "{names:?}");
     assert_eq!(castle.last().unwrap().order, hud::STOP_WORK);
     assert_eq!(castle.last().unwrap().hotkey, "");
     assert_eq!(hud::works(&state, &mission), [(0, 1)]);

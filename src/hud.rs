@@ -2311,10 +2311,21 @@ fn menu_commands(
             .first()
             .map_or(("stop", ""), |(k, v)| (k.as_str(), v.trim()));
         let hotkey = state.command_keys.get(key).map_or(hotkey, String::as_str);
-        let taken = result.iter().any(|c| {
-            let c = state.command_keys.get(&c.order).unwrap_or(&c.hotkey);
-            crate::keys::command_key(c) == crate::keys::command_key(hotkey)
+        // The key of a unit out of sight does not stop the work either: who
+        // presses it wants the unit.
+        let units = menu_entries.iter().filter(|(key, _)| {
+            let action = skin.orders.get(key, "action").unwrap_or("").trim();
+            action.to_ascii_lowercase().starts_with("create")
         });
+        let taken = (result.iter().map(|c| (&c.order, &c.hotkey)))
+            .chain(units.map(|(key, hotkey)| (key, hotkey)))
+            .any(|(order, own)| {
+                let c = state
+                    .command_keys
+                    .get(&order.to_ascii_lowercase())
+                    .unwrap_or(own);
+                crate::keys::command_key(c.trim()) == crate::keys::command_key(hotkey)
+            });
         result.push(Command {
             unavailable: None,
             order: STOP_WORK.into(),
