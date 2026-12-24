@@ -148,6 +148,139 @@ fn regression_systemic_technology_catalog_and_group_production_hud_all_civilizat
 }
 
 #[test]
+fn regression_hands_idle_peasants_and_the_players_keys() {
+    use retzar::{
+        gameplay::{Intent, Job, JobKind},
+        simulation::Simulation,
+        world::{CLASSES, FLAG_CONSTRUCTION, MapObject, class},
+    };
+    let (_, menu, skin, library, mut mission) = selection_fixture();
+    let owner = mission.player();
+    let template = mission
+        .objects
+        .iter()
+        .find(|o| o.owner == owner && retzar::selection::unit(o))
+        .unwrap()
+        .clone();
+    let of = |name: &str| MapObject {
+        class: CLASSES.iter().position(|c| *c == name).unwrap(),
+        civilization: 1,
+        flags: 0x300,
+        health: 100,
+        max_health: 100,
+        ..template.clone()
+    };
+    // A castle, a blacksmith's, a tower and a peasant.
+    mission.objects = ["castle", "blacksmith", "tower_wood"].map(of).to_vec();
+    let peasant = mission.objects.len();
+    mission.objects.push(MapObject {
+        class: class::PEON,
+        civilization: 1,
+        ..template.clone()
+    });
+    let rules = &mut mission.rules[owner as usize - 1];
+    rules.forbidden_researches.clear();
+    rules.forbidden_upgrades.clear();
+    rules.forbidden_units.clear();
+    rules.forbidden_buildings.clear();
+    rules.initial_researches.clear();
+    let mut sim = Simulation::new(&mission, &library, 64, "grass");
+    sim.gameplay
+        .actors
+        .resize_with(mission.objects.len(), Default::default);
+    mission.simulation = Some(sim);
+    let mut state = hud::HudState::default();
+    let list = |state: &hud::HudState, mission: &retzar::world::MissionWorld| {
+        hud::commands(&skin, &menu.locale, state, mission, &library)
+    };
+    let orders =
+        |list: &[hud::Command]| -> Vec<String> { list.iter().map(|c| c.order.clone()).collect() };
+    // The button of the idle peasants is off while there are none.
+    let idle = |mission: &retzar::world::MissionWorld| {
+        let list = list(&hud::HudState::default(), mission);
+        let c = list.iter().find(|c| c.order == "nextidle").unwrap();
+        c.unavailable.is_none()
+    };
+    assert!(idle(&mission));
+    mission.simulation.as_mut().unwrap().gameplay.actors[peasant].intent =
+        Some(Intent::Move([9, 9]));
+    assert!(!idle(&mission));
+
+    // A building under construction has the hand alone.
+    state.selected = vec![1];
+    let whole = orders(&list(&state, &mission));
+    assert!(whole.iter().any(|o| o.starts_with("te_")), "{whole:?}");
+    mission.objects[1].flags |= FLAG_CONSTRUCTION;
+    let site = list(&state, &mission);
+    assert_eq!(orders(&site), ["destroy"]);
+    assert_eq!((site[0].icon, site[0].hotkey.as_str()), (109, "S"));
+    mission.objects[1].flags &= !FLAG_CONSTRUCTION;
+
+    // At work on a technology: the hand in the place of the others.
+    let work = |mission: &mut retzar::world::MissionWorld, i: usize, kind: JobKind| {
+        mission.simulation.as_mut().unwrap().gameplay.actors[i]
+            .jobs
+            .push_back(Job {
+                kind,
+                total: 100,
+                remaining: 50,
+                paid: [0; 4],
+                due_ms: None,
+                waiting: false,
+            });
+    };
+    work(&mut mission, 1, JobKind::Research("te_temperiron".into()));
+    assert_eq!(orders(&list(&state, &mission)), [hud::STOP_WORK]);
+    assert_eq!(hud::works(&state, &mission), [(1, 0)]);
+    // The castle keeps its units, and the job is the one after the peasant;
+    // its S is the spy's, so the hand has no key.
+    state.selected = vec![0];
+    work(&mut mission, 0, JobKind::Train(class::PEON));
+    assert!(!orders(&list(&state, &mission)).contains(&hud::STOP_WORK.to_owned()));
+    work(&mut mission, 0, JobKind::Research("te_feudalism".into()));
+    let castle = list(&state, &mission);
+    let names = orders(&castle);
+    assert!(names.contains(&"e_peon".to_owned()), "{names:?}");
+    assert!(!names.iter().any(|o| o.starts_with("te_")), "{names:?}");
+    assert_eq!(castle.last().unwrap().order, hud::STOP_WORK);
+    assert_eq!(castle.last().unwrap().hotkey, "");
+    assert_eq!(hud::works(&state, &mission), [(0, 1)]);
+    // A tower at work has one hand, and still attacks.
+    state.selected = vec![2];
+    work(
+        &mut mission,
+        2,
+        JobKind::Upgrade("tower_wood2".into(), None),
+    );
+    assert_eq!(orders(&list(&state, &mission)), ["attack", hud::STOP_WORK]);
+
+    // The keys of the submenus from «Costruisci», and the player's own.
+    state.selected = vec![peasant];
+    state.command_menu = Some("e_build".into());
+    let captured = hud::captured_commands(&skin, &menu.locale, &state, &mission, &library);
+    let key = |list: &[hud::Command], order: &str| {
+        list.iter()
+            .find(|c| c.order == order)
+            .unwrap()
+            .hotkey
+            .clone()
+    };
+    assert_eq!(key(&captured, "e_castle"), "C");
+    assert_eq!(key(&captured, "e_farm"), "F");
+    assert_eq!(key(&captured, "bridge"), "Q");
+    state.command_keys = std::sync::Arc::new(
+        [("e_farm".to_owned(), "F3".to_owned())]
+            .into_iter()
+            .collect(),
+    );
+    let captured = hud::captured_commands(&skin, &menu.locale, &state, &mission, &library);
+    assert_eq!(key(&captured, "e_farm"), "F3");
+    // Elsewhere no submenu is looked into.
+    state.command_menu = None;
+    assert!(hud::captured_commands(&skin, &menu.locale, &state, &mission, &library).is_empty());
+}
+
+#[test]
 fn regression_a_soul_gem_has_its_menu_only_while_held() {
     use retzar::world::{FLAG_HELD, MapObject, class};
     let (_, menu, skin, library, mut mission) = selection_fixture();
@@ -315,6 +448,7 @@ fn regression_systemic_partial_busy_group_keeps_technology_and_order_flags_relea
         cell: [20, 20],
         flag: true,
         target: None,
+        tree: None,
         color: orders::GREEN,
         cross: None,
         started: 0.,
@@ -404,6 +538,7 @@ fn regression_systemic_partial_busy_group_keeps_technology_and_order_flags_relea
         cell: [cell[0] as u16, cell[1] as u16],
         flag: false,
         target: Some(worker),
+        tree: None,
         color: orders::RED,
         cross: Some([cell[0] as f32 * 32. + 7., cell[1] as f32 * 32. + 9.]),
         started: now,

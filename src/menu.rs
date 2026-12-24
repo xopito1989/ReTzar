@@ -22,7 +22,7 @@ mod network;
 mod settings;
 mod stats;
 pub use network::{NetAction, NetChoice, NetField, NetMenu, NetRequest};
-pub use settings::SettingsTab;
+pub use settings::{KeySection, SettingsTab};
 
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
 #[serde(default)]
@@ -120,6 +120,9 @@ pub struct Settings {
     /// Keys chosen by the player for the commands of [`crate::keys::ACTIONS`];
     /// the others keep the original key. An empty name leaves a command unbound.
     pub keys: BTreeMap<String, String>,
+    /// The keys the player gave to orders of the menus
+    /// ([`crate::keys::CommandKeys`]); the others keep the original's.
+    pub command_keys: BTreeMap<String, String>,
     /// The folder of the original game the portable copy plays beside
     /// ([`crate::original::require`]), kept here.
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -256,6 +259,7 @@ impl Default for Settings {
             campaign_progress: true,
             player_name: default_player_name(),
             keys: BTreeMap::new(),
+            command_keys: BTreeMap::new(),
             original_folder: None,
         }
     }
@@ -340,6 +344,8 @@ impl Settings {
         self.keys.retain(|action, key| {
             crate::keys::ACTIONS.iter().any(|(a, _)| a == action) && key.len() <= 32
         });
+        self.command_keys
+            .retain(|order, key| order.len() <= 64 && key.len() <= 32);
     }
     pub fn save(&self, path: &Path) -> Result<()> {
         crate::write_atomic(path, &serde_json::to_vec_pretty(self)?)
@@ -507,8 +513,11 @@ pub enum Action {
     Inert,
     /// Start writing the player's name.
     EditName,
-    /// Wait for the new key of a command of [`crate::keys::ACTIONS`].
+    /// Wait for the new key of a command of [`crate::keys::ACTIONS`], or
+    /// past them of one of [`crate::keys::CommandKeys`].
     BindKey(usize),
+    /// A section of the keys, and its page.
+    KeyPage(KeySection, usize),
     /// A tab of the settings.
     Tab(SettingsTab),
     /// A setting given one of its choices, by index.
@@ -1121,6 +1130,10 @@ pub struct Menu {
     pub dropdown: Option<OptionKey>,
     /// The command of the keys page waiting for its new key.
     pub capturing: Option<usize>,
+    /// The section of the keys open, and its page.
+    pub key_page: (KeySection, usize),
+    /// The commands of the menus that take a key.
+    pub command_keys: crate::keys::CommandKeys,
     /// Hint mode of the «?» ball: hints under the pointer, buttons inert.
     pub help: bool,
     /// The dialogs the player dragged (0x47ef80), with their top-left
@@ -1165,6 +1178,7 @@ struct Texts {
     ai_scripts: Vec<(String, String)>,
     hero_names: Vec<String>,
     ai_resign_offered: bool,
+    command_keys: crate::keys::CommandKeys,
 }
 impl Texts {
     fn load(source: &Path) -> Result<Self> {
@@ -1209,6 +1223,8 @@ impl Texts {
             ai_scripts,
             hero_names,
             ai_resign_offered,
+            // A page without the menus' commands is no reason to stop.
+            command_keys: crate::keys::CommandKeys::load(&assets).unwrap_or_default(),
         })
     }
 }
@@ -1223,6 +1239,7 @@ impl Menu {
             ai_scripts,
             hero_names,
             ai_resign_offered,
+            command_keys,
         } = Texts::load(source)?;
         let original_ini =
             Ini::parse(&crate::vfs::read(&source.join("Tzar.ini")).unwrap_or_default());
@@ -1341,6 +1358,8 @@ impl Menu {
             editing_fps: None,
             dropdown: None,
             capturing: None,
+            key_page: Default::default(),
+            command_keys,
             help: false,
             moved: Vec::new(),
             pointer: None,
@@ -1443,6 +1462,9 @@ impl Menu {
         self.random_terrains = texts.random_terrains;
         self.ai_scripts = texts.ai_scripts;
         self.hero_names = texts.hero_names;
+        self.command_keys = texts.command_keys;
+        self.capturing = None;
+        self.key_page.1 = 0;
         self.saves = list_saves(&self.root, &self.catalog);
         self.dirty = true;
         Ok(())
@@ -1645,23 +1667,62 @@ impl Menu {
             self.dirty = true;
         }
     }
+    /// The keys of command `i` as the player has them.
+    pub fn command_keys_of(&self, i: usize) -> Vec<String> {
+        let c = &self.command_keys.commands[i];
+        match c.orders.iter().find_map(|o| self.draft.command_keys.get(o)) {
+            Some(key) if key.is_empty() => Vec::new(),
+            Some(key) => vec![key.clone()],
+            None => c.defaults.clone(),
+        }
+    }
     /// Give the captured command the key `name`. A command that had the same
-    /// key is left unbound, so a key never does two things.
+    /// key is left unbound, so a key never does two things: any command of
+    /// the map, and the orders of a menu that shows both.
     pub fn bind_key(&mut self, name: &str) {
-        let Some(i) = self.capturing.take() else {
+        let Some(i) = self.capturing else {
             return;
         };
-        let id = crate::keys::ACTIONS[i].0;
+        let order = i.checked_sub(crate::keys::ACTIONS.len());
+        // The digits are the groups', F11 and F12 the picture and the map:
+        // an order waits for another key.
+        if order.is_some() && (name.starts_with("Digit") || matches!(name, "F11" | "F12")) {
+            return;
+        }
+        self.capturing = None;
+        let id = crate::keys::ACTIONS.get(i).map(|a| a.0);
         for (other, _) in crate::keys::ACTIONS {
-            if other != id && self.draft.key(other) == name {
+            if Some(other) != id && self.draft.key(other) == name {
                 self.draft.keys.insert(other.into(), String::new());
             }
         }
-        self.draft.keys.insert(id.into(), name.into());
+        if let Some(id) = id {
+            self.draft.keys.insert(id.into(), name.into());
+        }
+        for other in 0..self.command_keys.commands.len() {
+            if order.is_none_or(|i| i != other && self.command_keys.together(i, other))
+                && self.command_keys_of(other).iter().any(|k| k == name)
+            {
+                self.set_command_key(other, "");
+            }
+        }
+        if let Some(i) = order {
+            self.set_command_key(i, name);
+        }
         self.draft
             .keys
             .retain(|action, key| *key != crate::keys::default_key(action));
         self.dirty = true;
+    }
+    fn set_command_key(&mut self, i: usize, key: &str) {
+        let c = &self.command_keys.commands[i];
+        for o in &c.orders {
+            if c.defaults == [key] {
+                self.draft.command_keys.remove(o);
+            } else {
+                self.draft.command_keys.insert(o.clone(), key.into());
+            }
+        }
     }
     pub fn cancel_capture(&mut self) {
         self.capturing = None;
@@ -1825,7 +1886,13 @@ impl Menu {
         }
         let effect = match action {
             Action::BindKey(i) => {
-                self.capturing = (i < crate::keys::ACTIONS.len()).then_some(i);
+                let known = crate::keys::ACTIONS.len() + self.command_keys.commands.len();
+                self.capturing = (i < known).then_some(i);
+                Effect::None
+            }
+            Action::KeyPage(section, page) => {
+                self.capturing = None;
+                self.key_page = (section, page.min(self.key_pages(section) - 1));
                 Effect::None
             }
             Action::Defaults => {
@@ -5737,6 +5804,62 @@ mod tests {
         };
         menu.bind_key("F5");
         assert_eq!(menu.current_settings().key(crate::keys::ACTIONS[i].0), "F5");
+        let _ = std::fs::remove_dir_all(root);
+    }
+    #[test]
+    #[ignore = "Requires installed original data"]
+    fn every_order_of_the_menus_takes_the_players_key() {
+        let root = std::env::temp_dir().join(format!("retzar-order-keys-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        let mut menu = Menu::new(crate::vfs::test_root(), italian(&root)).unwrap();
+        let skin = MenuSkin::load(&GameAssets::open(crate::vfs::test_root()).unwrap()).unwrap();
+        menu.open(Screen::Options);
+        menu.activate(Action::Tab(SettingsTab::Keys)).unwrap();
+        // The orders' keys: every command of the menus is on some page.
+        let mut shown = 0;
+        for section in KeySection::ALL {
+            for page in 0..menu.key_pages(section) {
+                menu.activate(Action::KeyPage(section, page)).unwrap();
+                shown += skin
+                    .widgets(&menu)
+                    .iter()
+                    .filter(|w| w.style == Style::KeyBox)
+                    .count();
+            }
+        }
+        let commands = menu.command_keys.commands.len();
+        assert_eq!(shown, crate::keys::ACTIONS.len() + commands);
+        let at = |menu: &Menu, order: &str| {
+            menu.command_keys
+                .commands
+                .iter()
+                .position(|c| c.orders.iter().any(|o| o == order))
+                .unwrap()
+        };
+        let bind = |menu: &mut Menu, order: &str, key: &str| {
+            let i = at(menu, order);
+            menu.activate(Action::BindKey(crate::keys::ACTIONS.len() + i))
+                .unwrap();
+            menu.bind_key(key);
+        };
+        let key = |menu: &Menu, order: &str| menu.command_keys_of(at(menu, order));
+        // The castle takes the barracks' key: both are under «Costruisci»,
+        // the barracks lose it; the bribe on the peasants' menu does not.
+        assert_eq!(key(&menu, "e_barrack"), ["KeyB"]);
+        bind(&mut menu, "e_castle", "KeyB");
+        assert_eq!(key(&menu, "e_castle"), ["KeyB"]);
+        assert!(key(&menu, "e_barrack").is_empty());
+        assert_eq!(key(&menu, "e_build"), ["KeyB"]);
+        // A key of the map leaves the map; the groups' digits are refused.
+        bind(&mut menu, "attack", "F5");
+        assert_eq!(key(&menu, "attack"), ["F5"]);
+        assert_eq!(menu.draft.key("diplomacy"), "");
+        bind(&mut menu, "attack", "Digit1");
+        assert!(menu.capturing.is_some());
+        menu.cancel_capture();
+        menu.activate(Action::Defaults).unwrap();
+        assert!(menu.draft.command_keys.is_empty());
+        assert_eq!(key(&menu, "e_barrack"), ["KeyB"]);
         let _ = std::fs::remove_dir_all(root);
     }
     #[test]

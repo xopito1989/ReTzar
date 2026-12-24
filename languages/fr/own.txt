@@ -2018,3 +2018,45 @@ fr: Regarder la partie du point de vue d'un autre joueur
 
 it: Guarda la partita con gli occhi di {}
 fr: Regarder la partie du point de vue de {}
+
+it: Pausa
+fr: Pause
+
+it: PAUSA
+fr: PAUSE
+
+it: Il gioco è fermo
+fr: Le jeu est arrêté
+
+it: Premi {} per riprendere
+fr: Appuyez sur {} pour reprendre
+
+it: {} ha messo in pausa la partita
+fr: {} a mis la partie en pause
+
+it: {} ha ripreso la partita
+fr: {} a repris la partie
+
+it: Interrompi il lavoro e recupera le risorse
+fr: Arrêter le travail et récupérer les ressources
+
+it: Ordini
+fr: Ordres
+
+it: Tecnologie
+fr: Technologies
+
+it: Precedente
+fr: Précédent
+
+it: Seguente
+fr: Suivant
+
+it: Pagina {} di {}
+fr: Page {} sur {}
+
+it: Fai clic e premi il nuovo tasto dell'ordine; Esc annulla. Le cifre, F11 e F12 non si possono usare.
+fr: Cliquez et appuyez sur la nouvelle touche de l'ordre ; Échap annule. Les chiffres, F11 et F12 sont exclus.
+
+it: I tasti della mappa, della partita e degli ordini di unità ed edifici.
+fr: Les touches de la carte, de la partie et des ordres des unités et des bâtiments.

@@ -270,9 +270,10 @@ fn turn(world: &mut World) {
 pub fn step(world: &mut World, dt: Duration, focused: bool, weather: bool) {
     // The windows of the scripts are part of the replay; the others stop it,
     // as they do a game.
-    let panel = world.resource::<MissionUi>().hud.panel;
+    let hud = &world.resource::<MissionUi>().hud;
+    let panel = hud.panel;
     let script = matches!(panel, Some(Panel::Story | Panel::Narration | Panel::Say));
-    let runs = focused && (panel.is_none() || script);
+    let runs = focused && hud.paused.is_none() && (panel.is_none() || script);
     let mut lines = Vec::new();
     let mut status = None;
     let mut closed = false;

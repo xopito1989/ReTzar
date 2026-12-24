@@ -976,3 +976,46 @@ fn a_unit_boards_a_ship_across_a_cell_of_shore() {
         [m.objects[ship].x, m.objects[ship].y]
     );
 }
+
+#[test]
+#[ignore = "Requires the installed original game archives"]
+fn a_right_click_on_a_selected_unit_stops_it_and_brings_the_others() {
+    let (c, lib, mut m, mut g, mut sim) = setup(1);
+    m.game_rules.no_fog = true;
+    let group: Vec<usize> = [[12, 7], [24, 20], [26, 24]]
+        .into_iter()
+        .map(|at| new_unit(&mut sim, &mut m, &lib, class::FOOTMAN, 1, 1, at).unwrap())
+        .collect();
+    let order = |sim: &mut Simulation, m: &mut MissionWorld, g: &MapGrid, r: &Request| {
+        issue(sim, m, g, &lib, &c, r).unwrap();
+    };
+    let away = request("move", group.clone(), [30, 40], None);
+    order(&mut sim, &mut m, &g, &away);
+    ticks(&mut sim, &mut m, &mut g, &lib, &c, 40);
+    let [chosen, a, b] = group[..] else {
+        unreachable!()
+    };
+    let at = [m.objects[chosen].x, m.objects[chosen].y];
+    assert_ne!(at, [12, 7]);
+    let click = request("context", group.clone(), at, Some(chosen));
+    order(&mut sim, &mut m, &g, &click);
+    assert_eq!(sim.gameplay.actors[chosen].intent, None);
+    assert!(
+        [a, b]
+            .iter()
+            .all(|&i| sim.gameplay.actors[i].intent.is_some())
+    );
+    ticks(&mut sim, &mut m, &mut g, &lib, &c, 1200);
+    let o = &m.objects[chosen];
+    // It ends the step it was taking, no more.
+    assert!(o.x.abs_diff(at[0]) <= 1 && o.y.abs_diff(at[1]) <= 1);
+    for i in [a, b] {
+        let u = &m.objects[i];
+        assert!(
+            u.x.abs_diff(o.x) <= 3 && u.y.abs_diff(o.y) <= 3,
+            "{:?} from {:?}",
+            [u.x, u.y],
+            [o.x, o.y]
+        );
+    }
+}

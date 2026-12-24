@@ -19,6 +19,8 @@ pub struct Feedback {
     pub color: [u8; 3],
     /// Where the red cross of a click on the ground shrinks (0x490627).
     pub cross: Option<[f32; 2]>,
+    /// The cell of the tree to chop, which blinks as an object does.
+    pub tree: Option<[u16; 2]>,
     pub started: f32,
     pub generation: u32,
 }
@@ -59,7 +61,12 @@ struct Mark {
     size: Vec2,
     centre: Vec2,
     color: Color,
+    z: f32,
 }
+/// The marks over the objects, and those of an order given on the ground,
+/// which show over the black of the unexplored map too.
+const OVER_OBJECTS: f32 = 421.;
+const OVER_FOG: f32 = 455.;
 
 fn flag(
     world: &mut World,
@@ -164,24 +171,27 @@ fn add_flag(
                 flag.hotspot.y - flag.size.y / 2.,
             ),
         color: Color::WHITE,
+        z: OVER_FOG,
     });
 }
 /// 0x4f2528: a blinking object shows a one-pixel frame in its colour, one
-/// pixel inside the rectangle of its selection.
-fn add_blink(marks: &mut Vec<Mark>, bounds: [f32; 4], color: [u8; 3]) {
+/// pixel inside the rectangle of its selection. `line` is the width of its
+/// sides in map pixels.
+fn add_blink(marks: &mut Vec<Mark>, bounds: [f32; 4], color: [u8; 3], line: f32) {
     let [l, b, w, h] = bounds;
     let (l, b, w, h) = (l + 1., b + 1., (w - 2.).max(1.), (h - 2.).max(1.));
     for r in [
-        [l, b + h - 1., w, 1.],
-        [l, b, w, 1.],
-        [l, b, 1., h],
-        [l + w - 1., b, 1., h],
+        [l, b + h - line, w, line],
+        [l, b, w, line],
+        [l, b, line, h],
+        [l + w - line, b, line, h],
     ] {
         marks.push(Mark {
             image: None,
             size: Vec2::new(r[2], r[3]),
             centre: Vec2::new(r[0] + r[2] / 2., r[1] + r[3] / 2.),
             color: Color::srgb_u8(color[0], color[1], color[2]),
+            z: OVER_OBJECTS,
         });
     }
 }
@@ -261,14 +271,20 @@ pub fn update(world: &mut World) {
                     add_flag(&mut marks, &state, ("wp_flag", None), f.cell, age);
                 }
                 // 0x5008c0 → 0x502a3b: on at 0, 200 and 400 ms, 100 ms each.
-                if age < 0.5
-                    && (age * 10.) as i32 % 2 == 0
-                    && let Some(v) = scene
+                if age < 0.5 && (age * 10.) as i32 % 2 == 0 {
+                    let line = window
+                        .as_ref()
+                        .map_or(1., |w| world.resource::<MapView>().line(Surface::of(w)));
+                    if let Some(v) = scene
                         .visuals
                         .iter()
                         .find(|v| v.layer == Layer::Body && Some(v.object) == f.target)
-                {
-                    add_blink(&mut marks, v.bounds, f.color);
+                    {
+                        add_blink(&mut marks, v.bounds, f.color, line);
+                    }
+                    if let Some([x, y]) = f.tree.map(|c| c.map(|v| v as f32 * 32.)) {
+                        add_blink(&mut marks, [x, -y - 32., 32., 32.], f.color, line);
+                    }
                 }
                 // 0x490627: `cursor`, ten frames in 600 ms on the point.
                 if let Some(p) = f.cross
@@ -285,6 +301,7 @@ pub fn update(world: &mut World) {
                                 cross.hotspot.y - cross.size.y / 2.,
                             ),
                         color: Color::WHITE,
+                        z: OVER_FOG,
                     });
                 }
             }
@@ -388,7 +405,7 @@ pub fn update(world: &mut World) {
         } else {
             Sprite::from_color(mark.color, mark.size)
         };
-        let transform = Transform::from_xyz(mark.centre.x, mark.centre.y, 421.);
+        let transform = Transform::from_xyz(mark.centre.x, mark.centre.y, mark.z);
         if let Some(&e) = state.entities.get(i) {
             world.entity_mut(e).insert((sprite, transform));
         } else {

@@ -1,13 +1,14 @@
 //! Menu pointer and keyboard handling, actions and background loading.
 use super::{
     Game, MenuState, Mode, PendingAction, WindowFit,
-    input::PointerFrame,
+    input::{self, PointerFrame},
     mission::{self, MissionUi, Overlay, opening_view},
     scene::{self, Loaded, PreparedScene},
     view::{MapView, Surface, canvas_base, canvas_layout, hud_layout, zoom_levels},
     window_settings,
 };
 use bevy::{
+    clipboard::Clipboard,
     input::{
         ButtonState,
         keyboard::{Key, KeyboardInput},
@@ -52,6 +53,7 @@ pub fn menu_input(
     scroll: Res<AccumulatedMouseScroll>,
     frame: Res<PointerFrame>,
     mut typed: MessageReader<KeyboardInput>,
+    mut clipboard: Option<ResMut<Clipboard>>,
 ) {
     // The keys page waits for a key; the player-name field takes the
     // keyboard while it is being written.
@@ -81,7 +83,7 @@ pub fn menu_input(
                 Key::Backspace => menu.erase_save_name(),
                 Key::Escape => {}
                 _ => {
-                    if let Some(t) = &e.text {
+                    if let Some(t) = &input::typed_text(e, &keys, clipboard.as_deref_mut()) {
                         menu.type_save_name(t);
                     }
                 }
@@ -98,7 +100,7 @@ pub fn menu_input(
                 }
                 Key::Backspace => menu.erase_fps(),
                 _ => {
-                    if let Some(t) = &e.text {
+                    if let Some(t) = &input::typed_text(e, &keys, clipboard.as_deref_mut()) {
                         menu.type_fps(t);
                     }
                 }
@@ -113,7 +115,7 @@ pub fn menu_input(
                 Key::Escape => menu.net.editing = None,
                 Key::Backspace => menu.net.erase(),
                 _ => {
-                    if let Some(t) = &e.text {
+                    if let Some(t) = &input::typed_text(e, &keys, clipboard.as_deref_mut()) {
                         menu.net.type_text(t);
                     }
                 }
@@ -128,7 +130,7 @@ pub fn menu_input(
             Key::Enter | Key::Escape => menu.stop_editing(),
             Key::Backspace => menu.erase_name(),
             _ => {
-                if let Some(t) = &e.text {
+                if let Some(t) = &input::typed_text(e, &keys, clipboard.as_deref_mut()) {
                     menu.type_name(t);
                 }
             }
@@ -485,6 +487,11 @@ pub fn menu_input(
                 }
                 _ => {}
             }
+        }
+        // The keys: the wheel and the page keys turn their pages.
+        let turn = if amount != 0. { -amount } else { page as f32 };
+        if let Some(turned) = menu.turned_key_page(turn.signum() as i32) {
+            action = Some(turned);
         }
     }
     if action.is_some() {
@@ -894,9 +901,9 @@ pub fn install_prepared(world: &mut World, mut prepared: PreparedScene, camera: 
         view.scale = c[2].clamp(0.02, 32.);
         let hud = hud_layout(surface, &settings);
         let m = view.magnification(surface);
-        // On a tie the middle level wins.
-        let [low, middle, high] = zoom_levels(&hud);
-        let nearest = [middle, low, high]
+        // On a tie the original framing wins.
+        let [a, b, middle, c, d] = zoom_levels(&hud);
+        let nearest = [middle, a, b, c, d]
             .into_iter()
             .min_by(|a, b| (a - m).abs().total_cmp(&(b - m).abs()))
             .unwrap_or(m);

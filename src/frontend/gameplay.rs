@@ -627,6 +627,30 @@ pub(super) fn change_speed(world: &mut World, speed: u8) {
     menu.dirty = true;
 }
 
+/// The key «Pausa»: the game stands still until it is pressed again. In a
+/// network game it is an order like the others: everybody's stops at the
+/// same turn, and anybody takes it back.
+fn freeze(world: &mut World, network: bool, editing: bool, settings: &retzar::menu::Settings) {
+    let pressed = std::mem::take(&mut world.resource_mut::<MissionUi>().freeze) && !editing;
+    let was = world.resource::<MissionUi>().hud.paused.is_some();
+    let now = if network {
+        let net = world.resource::<super::net::Net>();
+        let now = net.game.as_ref().is_some_and(|g| g.paused);
+        if pressed {
+            net.order(&retzar::net::Order::Pause(!now));
+        }
+        now
+    } else {
+        was != pressed
+    };
+    if now != was {
+        let key = retzar::keys::label(&settings.key("freeze"));
+        world.resource_mut::<MissionUi>().hud.paused =
+            now.then(|| retzar::lang::tr(&key).into_owned());
+        world.resource_mut::<MenuState>().dirty = true;
+    }
+}
+
 pub fn update(world: &mut World) {
     if !world.contains_resource::<Renderer>() {
         world.init_resource::<Renderer>();
@@ -687,16 +711,17 @@ pub fn update(world: &mut World) {
             }
             moved
         });
-    // The map editor's game stands still.
-    let paused = world.resource::<MissionUi>().hud.panel.is_some()
-        || !focused
-        || world.contains_resource::<super::editor::EditorSession>();
     // A network game runs by the server's turns, at the speed of its room.
     let network = world
         .resource::<Loaded>()
         .scene
         .as_ref()
         .is_some_and(|s| s.mission.network);
+    let editing = world.contains_resource::<super::editor::EditorSession>();
+    freeze(world, network, editing, &settings);
+    // The map editor's game stands still.
+    let ui = world.resource::<MissionUi>();
+    let paused = ui.hud.panel.is_some() || ui.hud.paused.is_some() || !focused || editing;
     let key = world.resource_mut::<MissionUi>().speed_key.take();
     // A replay runs by its orders, at the pace of who watches it.
     let watching = super::replay::watching(world);
@@ -841,7 +866,7 @@ pub fn update(world: &mut World) {
                 };
                 // The cheat panel's commands have no marker and no voice.
                 if result.is_ok() && request.order != "cheat" {
-                    if let Some(f) = order_marker(&sim, &scene.mission, &request) {
+                    if let Some(f) = order_marker(&sim, scene, &game.gameplay, &request) {
                         world.resource_mut::<MissionUi>().order_feedback =
                             Some(super::orders::Feedback {
                                 started: world.resource::<Time>().elapsed_secs(),
@@ -1494,17 +1519,20 @@ pub(super) fn update_statistics(world: &mut World) {
 /// What a map order shows (0x490160 for the right click, the command
 /// objects for the buttons): a right click on an object makes it blink, red
 /// for an attack or a capture and green otherwise, and one on the ground
-/// (or through an open gate or a bridge) leaves the red cross; a chosen
-/// tree blinks through `treeselection`, whose picture `anim_none` has no
-/// size. A command button makes its object blink red, blue for a guard, and
-/// leaves nothing on the ground. Shift shows the waypoint flag instead.
+/// (or through an open gate or a bridge) leaves the red cross. A command
+/// button makes its object blink red, blue for a guard. Shift shows the
+/// waypoint flag instead. In this version a tree to chop blinks green on
+/// its cell (the original's `treeselection` has a picture with no size,
+/// `anim_none`, so nothing showed), and a walk given with its button leaves
+/// the cross too.
 fn order_marker(
     sim: &retzar::simulation::Simulation,
-    mission: &retzar::world::MissionWorld,
+    scene: &Scene,
+    catalog: &retzar::gameplay::Catalog,
     request: &retzar::gameplay::Request,
 ) -> Option<super::orders::Feedback> {
     use super::orders::{BLUE, Feedback, GREEN, RED};
-    use retzar::gameplay::Intent;
+    let mission = &scene.mission;
     let cell = request.cell?;
     let first = *request.selected.first()?;
     let o = mission.objects.get(first)?;
@@ -1518,43 +1546,78 @@ fn order_marker(
         target: None,
         color: GREEN,
         cross: None,
+        tree: None,
         started: 0.,
         generation: 0,
     };
     if request.append {
         return Some(f);
     }
-    let intent = sim
-        .gameplay
-        .actors
-        .get(first)
-        .and_then(|a| a.intent.as_ref());
+    let action = catalog.action(&request.order);
     let target = request.target.filter(|&t| t < mission.objects.len());
+    // The tree the peasants go to chop. One nobody has seen yet stays a
+    // secret: the click on it looks like any other on the ground.
+    if target.is_none()
+        && matches!(action.as_str(), "context" | "harvest" | "chop")
+        && request.selected.iter().any(|&i| {
+            mission
+                .objects
+                .get(i)
+                .is_some_and(|o| o.class == world::class::PEON)
+        })
+        && let Some(tree) = retzar::gameplay::clicked_tree(&scene.grid, &scene.library, cell)
+        && sim.fog.at(cell[0] as usize, cell[1] as usize).0
+    {
+        f.tree = Some(tree);
+        return Some(f);
+    }
     if request.order != "context" {
         f.target = target;
         f.color = if request.order == "guard" { BLUE } else { RED };
+        // A walk given with its button shows where it goes, as with the
+        // right click.
+        if target.is_none()
+            && matches!(
+                action.as_str(),
+                "move" | "move_advance" | "move_sneak" | "explore"
+            )
+        {
+            f.cross = request.point;
+        }
         return Some(f);
     }
+    // What the click orders, not what the unit does: in a network game the
+    // order is carried out at a later turn.
+    let hostile = target.is_some()
+        && matches!(
+            retzar::gameplay::right_click(
+                sim,
+                mission,
+                &scene.grid,
+                &scene.library,
+                catalog,
+                first,
+                target,
+                Some(cell),
+            ),
+            "attack" | "capture"
+        );
     match target {
         Some(t)
             if matches!(
                 mission.objects[t].class,
                 world::class::GATE_WOOD | world::class::GATE_STONE | world::class::BRIDGE
-            ) && !matches!(intent, Some(Intent::Attack(_) | Intent::Capture(_))) =>
+            ) && !hostile =>
         {
             f.cross = request.point;
         }
         Some(t) => {
             f.target = Some(t);
             // Training on a dummy is action 0x42, not an attack: green.
-            if matches!(intent, Some(Intent::Attack(_) | Intent::Capture(_)))
-                && !rally
-                && mission.objects[t].class != world::class::DUMMY
-            {
+            if hostile && !rally && mission.objects[t].class != world::class::DUMMY {
                 f.color = RED;
             }
         }
-        None if matches!(intent, Some(Intent::Chop(_))) => {}
         None => f.cross = request.point,
     }
     Some(f)

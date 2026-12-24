@@ -29,7 +29,9 @@ png = "=0.18.1"
 bevy = { version = "=0.20.0", optional = true, default-features = false, features = [
     "std", "async_executor", "multi_threaded", "bevy_asset", "bevy_log",
     "2d_bevy_render", "bevy_winit", "keyboard", "mouse",
-    "bevy_state"
+    "bevy_state",
+    # Ctrl+V in the text fields.
+    "system_clipboard"
 ] }
 # Original cursors as hardware cursors. Enabled on the window crates directly:
 # bevy's own `custom_cursor` also names the unused bevy_feathers crate.

@@ -19,6 +19,10 @@ todos ven lo mismo.
    ajusta la partida y pulsa **JUGAR**. Los puestos que sobran los juega
    el ordenador.
 6. Durante la partida, Enter abre el chat.
+7. La tecla **Pausa** para la partida para todos; cualquiera la reanuda con
+   la misma tecla. Mientras tanto se pueden dar órdenes: se cumplen al seguir.
+
+En todas las casillas de texto se puede pegar con **Ctrl+V**.
 
 ## Montar el servidor
 

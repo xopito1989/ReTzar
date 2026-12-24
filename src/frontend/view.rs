@@ -120,13 +120,13 @@ pub fn default_zoom(hud: &UiLayout) -> f32 {
     hud.factor.round().max(1.)
 }
 
-/// The original had no zoom; this version has three levels chosen by the
+/// The original had no zoom; this version has five levels chosen by the
 /// player, as multiples of the original framing `f` (map pixels as large as
-/// interface pixels): 0.5, 0.75 and 1 × `f`, i.e. 1×, 1.5× and 2× on a
-/// 1440p screen where `f` is 2.
-pub fn zoom_levels(hud: &UiLayout) -> [f32; 3] {
+/// interface pixels): 0.5, 0.75, 1, 1.5 and 2 × `f`, i.e. from 1× to 4× on
+/// a 1440p screen where `f` is 2.
+pub fn zoom_levels(hud: &UiLayout) -> [f32; 5] {
     let f = default_zoom(hud);
-    [0.5 * f, 0.75 * f, f]
+    [0.5 * f, 0.75 * f, f, 1.5 * f, 2. * f]
 }
 
 /// Opening and Home zoom: the original framing, a whole number of physical
@@ -135,11 +135,12 @@ pub fn opening_zoom(hud: &UiLayout) -> f32 {
     default_zoom(hud)
 }
 
-/// The steps of «Zoom fluido», an option of this version: seven from the
-/// lowest to the highest level, each the same ratio from the last.
-pub fn glide_levels(levels: &[f32; 3]) -> [f32; 7] {
-    let (low, high) = (levels[0], levels[2]);
-    std::array::from_fn(|k| low * (high / low).powf(k as f32 / 6.))
+/// The steps of «Zoom fluido», an option of this version: thirteen from
+/// the lowest to the highest level, each the same ratio from the last, with
+/// the original framing in the middle.
+pub fn glide_levels(levels: &[f32; 5]) -> [f32; 13] {
+    let (low, high) = (levels[0], levels[4]);
+    std::array::from_fn(|k| low * (high / low).powf(k as f32 / 12.))
 }
 
 /// One frame of the glide of «Zoom fluido»: about a tenth of a second to
@@ -196,6 +197,12 @@ impl Default for MapView {
 impl MapView {
     pub fn magnification(&self, surface: Surface) -> f32 {
         surface.dpi / self.scale
+    }
+    /// The width in map pixels of a line drawn one map pixel wide: never
+    /// less than a pixel of the screen, or parts of it would not show with
+    /// the map zoomed out.
+    pub fn line(&self, surface: Surface) -> f32 {
+        (1. / self.magnification(surface)).max(1.)
     }
     pub fn set_magnification(&mut self, surface: Surface, magnification: f32) {
         self.scale = (surface.dpi / magnification).clamp(0.02, 32.);
@@ -297,10 +304,10 @@ mod tests {
         assert!(((c.x - hud.size.x / 2.) * hud.factor + s.physical.x / 2.).abs() < 1e-3);
     }
     #[test]
-    fn the_smooth_zoom_glides_through_seven_even_steps() {
-        let g = glide_levels(&[1., 1.5, 2.]);
-        assert_eq!((g[0], g[6]), (1., 2.));
-        for k in 1..7 {
+    fn the_smooth_zoom_glides_through_even_steps() {
+        let g = glide_levels(&[1., 1.5, 2., 3., 4.]);
+        assert_eq!((g[0], g[6], g[12]), (1., 2., 4.));
+        for k in 1..13 {
             assert!((g[k] / g[k - 1] - 2f32.powf(1. / 6.)).abs() < 1e-5);
         }
         let (mut scale, to) = (1., 0.5);
@@ -318,20 +325,28 @@ mod tests {
         let s = surface(2559., 1439., 1.25);
         let hud = hud_layout(s, &Settings::default());
         assert_eq!(default_zoom(&hud), 2.);
-        // The three levels chosen by the player, stopping at both ends.
+        // The levels chosen by the player, stopping at both ends.
         let levels = zoom_levels(&hud);
-        assert_eq!(levels, [1., 1.5, 2.]);
+        assert_eq!(levels, [1., 1.5, 2., 3., 4.]);
         assert_eq!(opening_zoom(&hud), 2.);
         assert_eq!(zoom_step(&levels, 1.5, 1), 2.);
-        assert_eq!(zoom_step(&levels, 2., 1), 2.);
+        assert_eq!(zoom_step(&levels, 2., 1), 3.);
+        assert_eq!(zoom_step(&levels, 4., 1), 4.);
         assert_eq!(zoom_step(&levels, 1.5, -1), 1.);
         assert_eq!(zoom_step(&levels, 1., -1), 1.);
         assert_eq!(zoom_step(&levels, 1.2, 1), 1.5);
-        assert_eq!(zoom_step(&levels, 8., 0), 2.);
+        assert_eq!(zoom_step(&levels, 8., 0), 4.);
         assert_eq!(
             zoom_levels(&hud_layout(surface(1920., 1080., 1.), &Settings::default())),
-            [0.5, 0.75, 1.]
+            [0.5, 0.75, 1., 1.5, 2.]
         );
+        // Lines keep a pixel of the screen however far out the map is.
+        let s1 = surface(1920., 1080., 1.);
+        let mut far = MapView::default();
+        for (magnification, line) in [(0.5, 2.), (1., 1.), (2., 1.)] {
+            far.set_magnification(s1, magnification);
+            assert_eq!(far.line(s1), line);
+        }
         let mut view = MapView::default();
         view.set_magnification(s, 2.);
         view.center = Vec2::new(1000.123, -777.777);

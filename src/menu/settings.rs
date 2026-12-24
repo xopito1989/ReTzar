@@ -6,6 +6,7 @@
 //! field's frame. The rows, the drop-down lists and the line that tells what
 //! the setting under the pointer does are this version's.
 use super::*;
+use crate::keys::CommandKind;
 
 /// The tabs of the settings, by subject.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -85,15 +86,62 @@ const STRIP: Rect = r(77, 498, 676, 34);
 const BUTTON_W: i32 = 160;
 /// «Predefiniti» on its own on the left, «Annulla» and «OK» on the right.
 const BUTTONS: [i32; 3] = [76, 422, 595];
-/// The keys tab: two columns of two groups.
+/// The sections of the keys: the commands of the map in two, then the
+/// orders of the menus by what they do.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum KeySection {
+    #[default]
+    View,
+    Game,
+    Orders,
+    Buildings,
+    Units,
+    Research,
+}
+impl KeySection {
+    pub const ALL: [Self; 6] = [
+        Self::View,
+        Self::Game,
+        Self::Orders,
+        Self::Buildings,
+        Self::Units,
+        Self::Research,
+    ];
+    fn title(self) -> &'static str {
+        match self {
+            Self::View => "Mappa",
+            Self::Game => "Partita",
+            Self::Orders => "Ordini",
+            Self::Buildings => "Edifici",
+            Self::Units => "Unità",
+            Self::Research => "Tecnologie",
+        }
+    }
+    /// The kind of commands of the menus it holds.
+    fn kind(self) -> Option<CommandKind> {
+        match self {
+            Self::View | Self::Game => None,
+            Self::Orders => Some(CommandKind::Order),
+            Self::Buildings => Some(CommandKind::Build),
+            Self::Units => Some(CommandKind::Train),
+            Self::Research => Some(CommandKind::Research),
+        }
+    }
+}
+/// The commands of the map, two groups to a section, a column each.
 const KEY_TITLES: [&str; 4] = ["VISUALE", "EVENTI E MAPPA", "FINESTRE", "PARTITA"];
 /// The commands of [`crate::keys::ACTIONS`] in each group, in its order.
 const KEY_GROUPS: [&[usize]; 4] = [
     &[0, 1, 2, 3, 4, 5, 9],
     &[6, 7, 8, 10, 11, 12, 27],
     &[18, 19, 21, 26, 22, 23, 25],
-    &[13, 14, 15, 16, 17, 24, 20],
+    &[28, 13, 14, 15, 16, 17, 24, 20],
 ];
+/// The sections over the keys, the first row under them, and the rows of a
+/// column with the line that turns the pages under them.
+const KEY_TOP: i32 = TOP + 34;
+const KEY_ROWS: usize = 14;
+const PAGER_Y: i32 = KEY_TOP + KEY_ROWS as i32 * KEY_ROW + 8;
 const KEY_ROW: i32 = 24;
 /// The width of a column of the keys tab, and of a key's slot.
 const KEY_COLUMN: i32 = (RIGHT - LABEL_X - 20) / 2;
@@ -679,53 +727,156 @@ impl Menu {
             }
         }
     }
-    /// The keys tab: the commands in four groups, their keys in slots.
+    /// The commands of the menus in a section of the keys, by index.
+    fn section_commands(&self, section: KeySection) -> Vec<usize> {
+        let commands = &self.command_keys.commands;
+        (0..commands.len())
+            .filter(|&i| Some(commands[i].kind) == section.kind())
+            .collect()
+    }
+    /// How many pages a section of the keys takes.
+    pub fn key_pages(&self, section: KeySection) -> usize {
+        self.section_commands(section)
+            .len()
+            .div_ceil(2 * KEY_ROWS)
+            .max(1)
+    }
+    /// The page `delta` away in the section of the keys open, if any.
+    pub fn turned_key_page(&self, delta: i32) -> Option<Action> {
+        let (section, page) = self.key_page;
+        let to = usize::try_from(page as i32 + delta).ok()?;
+        (self.screen.is_settings() && self.tab == SettingsTab::Keys && to < self.key_pages(section))
+            .then_some(Action::KeyPage(section, to))
+    }
+    /// The keys tab: the sections, then the commands of the one open in two
+    /// columns, their keys in slots.
     fn key_controls(&self, c: &mut Controls) {
-        let half = KEY_COLUMN;
-        for column in 0..2 {
-            let x = LABEL_X + column * (half + 20);
-            let mut y = TOP;
-            for group in [column as usize, column as usize + 2] {
+        let (section, page) = self.key_page;
+        let width = (RIGHT - LABEL_X + 6) / KeySection::ALL.len() as i32;
+        for (i, s) in KeySection::ALL.into_iter().enumerate() {
+            let w = c.add(
+                r(LABEL_X - 4 + i as i32 * width, TOP - 2, width - 4, 24),
+                s.title().into(),
+                Action::KeyPage(s, 0),
+                Style::Segment,
+            );
+            w.checked = Some(s == section);
+            w.hint = Some("ST_KEY_SECTION");
+        }
+        let column = |k: usize| LABEL_X + k as i32 * (KEY_COLUMN + 20);
+        let Some(_) = section.kind() else {
+            let first = if section == KeySection::View { 0 } else { 2 };
+            for k in 0..2 {
+                let group = first + k;
                 let w = c.add(
-                    r(x - 4, y + 6, half, 16),
+                    r(column(k) - 4, KEY_TOP + 6, KEY_COLUMN, 16),
                     KEY_TITLES[group].into(),
                     Action::Inert,
                     Style::Heading,
                 );
                 w.enabled = false;
-                y += HEADING_H;
+                let mut y = KEY_TOP + HEADING_H;
                 for &i in KEY_GROUPS[group] {
                     let (id, text) = crate::keys::ACTIONS[i];
-                    let first = c.0.len();
-                    let w = c.add(
-                        r(x - 6, y, half - KEY_BOX - 2, KEY_ROW),
-                        (*text).into(),
-                        Action::BindKey(i),
-                        Style::Row {
-                            dim: false,
-                            band: half + 6,
-                        },
-                    );
-                    w.hint = Some("ST_BIND_KEY");
-                    let w = c.add(
-                        r(x + half - KEY_BOX, y + 1, KEY_BOX, KEY_ROW - 2),
-                        if self.capturing == Some(i) {
-                            "Premi un tasto…".into()
-                        } else {
-                            crate::keys::label(&self.draft.key(id))
-                        },
-                        Action::BindKey(i),
-                        Style::KeyBox,
-                    );
-                    w.checked = Some(self.capturing == Some(i));
-                    w.hint = Some("ST_BIND_KEY");
-                    let lit = self.hover.is_some_and(|h| (first..c.0.len()).contains(&h));
-                    c.0[first].checked = Some(lit);
+                    let key = crate::keys::label(&self.draft.key(id));
+                    self.key_line(c, [column(k), y], text.into(), key, i, "ST_BIND_KEY");
                     y += KEY_ROW;
                 }
-                y += 4;
             }
+            return;
+        };
+        let commands = self.section_commands(section);
+        for (row, &i) in commands
+            .iter()
+            .skip(page * 2 * KEY_ROWS)
+            .take(2 * KEY_ROWS)
+            .enumerate()
+        {
+            let keys: Vec<String> = self
+                .command_keys_of(i)
+                .iter()
+                .map(|k| crate::lang::tr(&crate::keys::label(k)).into_owned())
+                .collect();
+            let key = if keys.is_empty() {
+                crate::keys::label("")
+            } else {
+                keys.join(" / ")
+            };
+            self.key_line(
+                c,
+                [
+                    column(row / KEY_ROWS),
+                    KEY_TOP + (row % KEY_ROWS) as i32 * KEY_ROW,
+                ],
+                self.command_keys.commands[i].label.clone(),
+                key,
+                crate::keys::ACTIONS.len() + i,
+                "ST_BIND_ORDER",
+            );
         }
+        let pages = self.key_pages(section);
+        if pages < 2 {
+            return;
+        }
+        for (x, label, delta) in [
+            (LABEL_X - 4, "Precedente", -1),
+            (RIGHT - 126, "Seguente", 1),
+        ] {
+            let turned = self.turned_key_page(delta);
+            let w = c.add(
+                r(x, PAGER_Y, 130, 24),
+                label.into(),
+                turned.clone().unwrap_or(Action::Inert),
+                Style::Segment,
+            );
+            w.enabled = turned.is_some();
+            w.checked = Some(false);
+            w.hint = Some("ST_KEY_SECTION");
+        }
+        let w = c.add(
+            r(LABEL_X + 140, PAGER_Y + 4, RIGHT - LABEL_X - 280, 16),
+            crate::lang::fill("Pagina {} di {}", &[&(page + 1), &pages]),
+            Action::Inert,
+            Style::Note,
+        );
+        w.enabled = false;
+    }
+    /// A command and its key.
+    fn key_line(
+        &self,
+        c: &mut Controls,
+        [x, y]: [i32; 2],
+        text: String,
+        key: String,
+        i: usize,
+        hint: &'static str,
+    ) {
+        let first = c.0.len();
+        let w = c.add(
+            r(x - 6, y, KEY_COLUMN - KEY_BOX - 2, KEY_ROW),
+            text,
+            Action::BindKey(i),
+            Style::Row {
+                dim: false,
+                band: KEY_COLUMN + 6,
+            },
+        );
+        w.hint = Some(hint);
+        let capturing = self.capturing == Some(i);
+        let w = c.add(
+            r(x + KEY_COLUMN - KEY_BOX, y + 1, KEY_BOX, KEY_ROW - 2),
+            if capturing {
+                "Premi un tasto…".into()
+            } else {
+                key
+            },
+            Action::BindKey(i),
+            Style::KeyBox,
+        );
+        w.checked = Some(capturing);
+        w.hint = Some(hint);
+        let lit = self.hover.is_some_and(|h| (first..c.0.len()).contains(&h));
+        c.0[first].checked = Some(lit);
     }
 
     /// The index of a choice, as its segments show it.
@@ -792,6 +943,7 @@ impl Menu {
             SettingsTab::Keys => {
                 self.capturing = None;
                 s.keys.clear();
+                s.command_keys.clear();
             }
         }
     }
@@ -865,7 +1017,7 @@ pub fn slider_fps(value: u8) -> u32 {
 
 /// What each setting does, for the line under the frame, and whether it is
 /// an addition of this version.
-pub(super) const SETTINGS_HINTS: [(&str, &str, bool); 42] = [
+pub(super) const SETTINGS_HINTS: [(&str, &str, bool); 44] = [
     ("ST_TAB_AUDIO", "Volumi, voci e suoni del gioco.", false),
     (
         "ST_TAB_GAME",
@@ -1049,6 +1201,16 @@ pub(super) const SETTINGS_HINTS: [(&str, &str, bool); 42] = [
         "ST_BIND_KEY",
         "Fai clic e premi il nuovo tasto del comando; Esc annulla.",
         false,
+    ),
+    (
+        "ST_BIND_ORDER",
+        "Fai clic e premi il nuovo tasto dell'ordine; Esc annulla. Le cifre, F11 e F12 non si possono usare.",
+        true,
+    ),
+    (
+        "ST_KEY_SECTION",
+        "I tasti della mappa, della partita e degli ordini di unità ed edifici.",
+        true,
     ),
     (
         "ST_DEFAULTS",

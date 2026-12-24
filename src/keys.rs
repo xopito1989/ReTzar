@@ -7,8 +7,10 @@
 //! Windows virtual keys, which follow the keyboard layout: its health-bar
 //! key VK_OEM_3 is «`» on a US keyboard and «ò» on an Italian one.
 
+use crate::assets::{GameAssets, Ini};
+
 /// Commands of the map that the player can bind, with their Italian label.
-pub const ACTIONS: [(&str, &str); 28] = [
+pub const ACTIONS: [(&str, &str); 29] = [
     ("scroll_left", "Scorri a sinistra"),
     ("scroll_right", "Scorri a destra"),
     ("scroll_up", "Scorri in alto"),
@@ -38,6 +40,8 @@ pub const ACTIONS: [(&str, &str); 28] = [
     ("tribute", "Tributi"),
     // The cheat panel of this version, while the game's options switch it on.
     ("cheats", "Pannello dei trucchi"),
+    // The game stands still, an addition of this version.
+    ("freeze", "Pausa"),
 ];
 
 /// The original key of a command.
@@ -74,6 +78,7 @@ pub fn default_key(action: &str) -> String {
         "options" => "F9".into(),
         "pause" => "F10".into(),
         "chat" => "Enter".into(),
+        "freeze" => "Pause".into(),
         _ => String::new(),
     }
 }
@@ -114,7 +119,8 @@ pub fn label(name: &str) -> String {
         return digit.into();
     }
     match name {
-        "" => "—".into(),
+        // The menus' fonts have no dash.
+        "" => "-".into(),
         "ArrowLeft" => "Freccia sinistra".into(),
         "ArrowRight" => "Freccia destra".into(),
         "ArrowUp" => "Freccia su".into(),
@@ -137,10 +143,138 @@ pub fn label(name: &str) -> String {
         "NumpadMultiply" => "* (tastierino)".into(),
         "NumpadDivide" => "/ (tastierino)".into(),
         "NumpadEnter" => "Invio (tastierino)".into(),
+        "Pause" => "Pausa".into(),
         other => other.strip_prefix("Numpad").map_or_else(
             || other.to_owned(),
             |n| crate::lang::fill("{} (tastierino)", &[&n]),
         ),
+    }
+}
+
+/// The key of a command of the original's menus (`DATA/MENU.INI`): one
+/// letter there, here with the name [`label`] and the front end know.
+pub fn command_key(hotkey: &str) -> String {
+    match hotkey.as_bytes() {
+        [letter] if letter.is_ascii_alphabetic() => {
+            format!("Key{}", letter.to_ascii_uppercase() as char)
+        }
+        _ => hotkey.to_owned(),
+    }
+}
+
+/// What the commands of the menus do, a page of the keys each.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub enum CommandKind {
+    Order,
+    Build,
+    Train,
+    Research,
+}
+
+/// Commands of the same name and kind, one or more for each civilization:
+/// they take the same key.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct CommandKey {
+    pub kind: CommandKind,
+    pub label: String,
+    pub orders: Vec<String>,
+    /// The keys of the original, more than one where its menus differ.
+    pub defaults: Vec<String>,
+}
+
+/// The commands of the menus, and which of them show together.
+#[derive(Clone, Debug, Default)]
+pub struct CommandKeys {
+    pub commands: Vec<CommandKey>,
+    menus: Vec<Vec<String>>,
+}
+impl CommandKeys {
+    pub fn load(assets: &GameAssets) -> crate::Result<Self> {
+        let menus = Ini::parse(&assets.get("DATA/MENU.INI")?);
+        let orders = Ini::parse(&assets.get("DATA/ORDERS.INI")?);
+        Ok(Self::read(&menus, &orders, &Ini::locale(assets)?))
+    }
+    fn read(menus: &Ini, orders: &Ini, locale: &Ini) -> Self {
+        let mut out = Self::default();
+        let names: Vec<String> = menus.section_names().map(str::to_owned).collect();
+        for menu in &names {
+            let mut together = Vec::new();
+            for (key, hotkey) in menus.entries(menu) {
+                let order = key.to_ascii_lowercase();
+                // `capturekeys`, `default` and what has no button.
+                if orders
+                    .get(&order, "img")
+                    .is_none_or(|v| v.trim().is_empty())
+                    || order == "default"
+                {
+                    continue;
+                }
+                together.push(order.clone());
+                let action = orders
+                    .get(&order, "action")
+                    .unwrap_or("")
+                    .trim()
+                    .to_ascii_lowercase();
+                let kind = match action.split_whitespace().next() {
+                    Some("build") => CommandKind::Build,
+                    Some("create") => CommandKind::Train,
+                    Some("technology" | "research" | "upgrade") => CommandKind::Research,
+                    _ => CommandKind::Order,
+                };
+                let label = locale.label("orders_names", key);
+                let hotkey = command_key(hotkey.trim());
+                let i = out
+                    .commands
+                    .iter()
+                    .position(|c| c.orders.contains(&order))
+                    .or_else(|| {
+                        out.commands
+                            .iter()
+                            .position(|c| c.kind == kind && c.label == label)
+                    })
+                    .unwrap_or_else(|| {
+                        out.commands.push(CommandKey {
+                            kind,
+                            label,
+                            orders: Vec::new(),
+                            defaults: Vec::new(),
+                        });
+                        out.commands.len() - 1
+                    });
+                let c = &mut out.commands[i];
+                if !c.orders.contains(&order) {
+                    c.orders.push(order);
+                }
+                if !hotkey.is_empty() && !c.defaults.contains(&hotkey) {
+                    c.defaults.push(hotkey);
+                }
+            }
+            // The keys of a menu that captures them reach its submenus too.
+            if menus.get(menu, "capturekeys").is_some() {
+                for order in together.clone() {
+                    if let Some(submenu) = orders.get(&order, "submenu") {
+                        together.extend(
+                            menus
+                                .entries(submenu.trim())
+                                .iter()
+                                .map(|(k, _)| k.to_ascii_lowercase()),
+                        );
+                    }
+                }
+            }
+            out.menus.push(together);
+        }
+        out.commands
+            .sort_by_key(|c| (c.kind, c.label.to_lowercase()));
+        out
+    }
+    /// Whether some menu shows an order of `a` and one of `b`.
+    pub fn together(&self, a: usize, b: usize) -> bool {
+        self.menus.iter().any(|menu| {
+            [a, b]
+                .iter()
+                .all(|&c| self.commands[c].orders.iter().any(|o| menu.contains(o)))
+        })
     }
 }
 
@@ -157,5 +291,31 @@ mod tests {
         assert_eq!(label("ArrowLeft"), "Freccia sinistra");
         assert_eq!(label("char:ò"), "Ò");
         assert_eq!(label("KeyW"), "W");
+    }
+    #[test]
+    fn commands_of_the_menus_by_name() {
+        let menus = Ini::parse(
+            b"[x_build]\ncapturekeys\nx_common =\nstore = S\n[x_common]\nx_farm = F\n\
+              [y_common]\ny_farm = A\n[x_farm]\ncow = F\n[stop]\nstop = S\n",
+        );
+        let orders = Ini::parse(
+            b"[x_common]\nimg=1\nsubmenu=x_common\n[store]\nimg=2\naction=build store\n\
+              [x_farm]\nimg=3\naction=build farm\n[y_farm]\nimg=3\naction=build farm\n\
+              [cow]\nimg=4\naction=create cow\n[stop]\nimg=5\naction=stop\n",
+        );
+        let locale =
+            Ini::parse(b"[orders_names]\nx_farm=Farm|F\ny_farm=Farm\ncow=Cow\nstore=Store\n");
+        let keys = CommandKeys::read(&menus, &orders, &locale);
+        let at = |label: &str| keys.commands.iter().position(|c| c.label == label).unwrap();
+        let farm = &keys.commands[at("Farm")];
+        assert_eq!(farm.orders, ["x_farm", "y_farm"]);
+        assert_eq!(farm.defaults, ["KeyF", "KeyA"]);
+        assert_eq!(farm.kind, CommandKind::Build);
+        assert_eq!(keys.commands[at("Cow")].kind, CommandKind::Train);
+        // A submenu's keys work from the menu above.
+        assert!(keys.together(at("Farm"), at("Store")));
+        assert!(!keys.together(at("Farm"), at("Cow")));
+        assert_eq!(command_key("s"), "KeyS");
+        assert_eq!(command_key("F2"), "F2");
     }
 }
