@@ -300,8 +300,17 @@ fn cowherds_fetch_the_meat_of_a_dead_cow_and_go_to_another() {
     assert_eq!(meat(&m), 3);
     let food = m.kingdoms[0].resources[2];
     let mut second = 0;
+    let (mut had, mut delivered, mut at) = (food, 0, [0; 2]);
     for _ in 0..4000 {
         ticks(&mut sim, &mut m, &mut g, &lib, &c, 1);
+        let o = &m.objects[man];
+        if m.kingdoms[0].resources[2] > had {
+            had = m.kingdoms[0].resources[2];
+            (delivered, at) = (sim.ticks, [o.x, o.y]);
+        } else if delivered > 0 && sim.ticks < delivered + 20 && meat(&m) > 0 {
+            // A second at the farm before the next piece.
+            assert_eq!([o.x, o.y], at, "{}", sim.ticks);
+        }
         assert!(sim.gameplay.actors[man].intent.is_some(), "{}", sim.ticks);
         if milkers(&sim, cows[1]) == 1 {
             second = sim.ticks;
@@ -324,6 +333,39 @@ fn cowherds_fetch_the_meat_of_a_dead_cow_and_go_to_another() {
     sim.objects[cow].mana = sim.objects[cow].max_mana;
     ticks(&mut sim, &mut m, &mut g, &lib, &c, 40);
     assert_eq!(sim.gameplay.actors[man].intent, Some(Intent::Harvest(cow)));
+}
+
+#[test]
+#[ignore = "Requires the installed original game archives"]
+fn a_cow_short_of_milk_is_milked_when_the_player_says_so() {
+    let (c, lib, mut m, mut g, mut sim) = setup(1);
+    let cows = pasture(&mut sim, &mut m, &lib, &[[38, 36], [46, 36], [30, 40]]);
+    sim.objects[cows[0]].mana = 12;
+    sim.objects[cows[2]].mana = 12;
+    let man = herders(&mut sim, &mut m, &lib)[0];
+    let mut order = request("harvest", vec![man], [38, 36], None);
+    order.target = Some(cows[0]);
+    issue(&mut sim, &mut m, &g, &lib, &c, &order).unwrap();
+    let food = m.kingdoms[0].resources[2];
+    let mut milked = Vec::new();
+    let mut first = 0;
+    for _ in 0..3000 {
+        ticks(&mut sim, &mut m, &mut g, &lib, &c, 1);
+        for &cow in &cows {
+            if milkers(&sim, cow) == 1 && milked.last() != Some(&cow) {
+                milked.push(cow);
+            }
+        }
+        if first == 0 {
+            first = m.kingdoms[0].resources[2] - food;
+        }
+        if milked.len() == 2 {
+            break;
+        }
+    }
+    // The chosen one first, its little milk delivered, then the full one.
+    assert_eq!(milked, cows[..2]);
+    assert!((12..50).contains(&first), "{first}");
 }
 
 #[test]

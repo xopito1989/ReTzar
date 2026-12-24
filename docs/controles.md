@@ -28,8 +28,10 @@ Los controles del juego original siguen igual. Esta versión añade:
   jamones en casillas distintas a su alrededor. Con un clic en un jamón se ve
   cuánta comida lleva.
 - **Vaqueros**: cada vaca la ordeña un solo campesino; los demás buscan otra
-  que tenga 50 de leche. Si la vaca muere, primero recogen todos los jamones y
-  luego van a otra vaca; si no hay ninguna, esperan. Una vaca suprimida
+  que tenga 50 de leche. Con el clic derecho en una vaca se la ordeña aunque
+  tenga menos; al terminar, el campesino sigue con las que estén llenas. Si la
+  vaca muere, primero recogen todos los jamones, con un segundo de espera en la
+  granja entre uno y otro, y luego van a otra vaca; si no hay ninguna, esperan. Una vaca suprimida
   mientras la ordeñan muere cuando el campesino termina.
 - **Trabajo automático**: los campesinos que terminan un almacén, una serrería
   o una granja y pasan 10 segundos sin órdenes se ponen a trabajar solos de
