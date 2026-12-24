@@ -3492,6 +3492,14 @@ fn issue_as(
         }
         let actual = if contextual && o.building() && !(39..=43).contains(&o.class) {
             "move"
+        } else if contextual && !script && req.target == Some(i) && mobile(&o) {
+            // An addition of this version: the unit of the group clicked by
+            // its own right click stops where it is, and the others go to it.
+            if req.append {
+                accepted += 1;
+                continue;
+            }
+            "stop"
         } else if contextual {
             right_click(sim, m, g, lib, c, i, req.target, req.cell)
         } else {

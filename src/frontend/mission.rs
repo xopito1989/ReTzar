@@ -37,6 +37,8 @@ use std::time::Instant;
 #[derive(Resource, Default)]
 pub struct MissionUi {
     pub target_order: Option<String>,
+    /// The key «Pausa» went down, for the game to take.
+    pub freeze: bool,
     pub requests: Vec<retzar::gameplay::Request>,
     /// Chat lines of the AI command (0x404880), for the next step.
     pub said: Vec<String>,
@@ -52,6 +54,12 @@ pub struct MissionUi {
     pub last_click: Option<(usize, Vec2, Instant)>,
     /// Last cursor position of a middle-button drag.
     pub drag: Option<Vec2>,
+    /// Where the middle button went down on the map, until the pointer
+    /// moves away: let go there, it was a click.
+    pub middle_click: Option<Vec2>,
+    /// The left button gave an order on the minimap: held, it does not
+    /// move the view.
+    pub minimap_order: bool,
     pub hud_scroll_grab: Option<f32>,
     /// The conversation bubble held by the right button and where the
     /// pointer took it, from its corner (+0x206, +0x20a).
@@ -206,10 +214,44 @@ pub(super) fn post(ui: &mut MissionUi, text: String, now: f32) {
     ui.messages.push(text);
     ui.messages_at = now;
 }
+/// The orders of the command grid that also take a point of the minimap.
+fn minimap_order(action: &str) -> bool {
+    matches!(action, "move" | "move_advance" | "move_sneak" | "explore")
+}
+/// The order of a click on the minimap at `cell`: the one of the button
+/// chosen, or the right click's. A right click with peasants only walks: a
+/// cell there is less than a pixel, and one of a forest's trees would be
+/// chopped by chance.
+fn minimap_request(
+    order: Option<String>,
+    selected: Vec<usize>,
+    mission: &MissionWorld,
+    cell: [u16; 2],
+    (ctrl, alt): (bool, bool),
+) -> retzar::gameplay::Request {
+    let peasants = selected.iter().any(|&i| {
+        mission
+            .objects
+            .get(i)
+            .is_some_and(|o| o.class == class::PEON)
+    });
+    let order = order.unwrap_or_else(|| if peasants { "move" } else { "context" }.into());
+    retzar::gameplay::Request {
+        order,
+        selected,
+        cell: Some(cell),
+        ctrl,
+        alt,
+        point: Some(cell.map(|c| c as f32 * 32. + 16.)),
+        ..Default::default()
+    }
+}
 /// The original draws its rectangle past 8 map pixels and selects with it
 /// past 16 (0x4f4998, 0x4f4ef8); selection is this version's modern part,
 /// and a drag of a few pixels is already a box.
 const BOX_PIXELS: f32 = 4.;
+/// How far, in screen pixels, the wheel's click may slip.
+const CLICK_PIXELS: f32 = 4.;
 /// The cells of the wall row dragged from `from` to the cursor's cell, and
 /// whether each can take a segment (0x4fb23f).
 pub(super) fn wall_preview(
@@ -572,11 +614,6 @@ const LETTERS: [KeyCode; 26] = [
     KeyCode::KeyY,
     KeyCode::KeyZ,
 ];
-fn hotkey_pressed(keys: &ButtonInput<KeyCode>, hotkey: &str) -> bool {
-    hotkey.len() == 1
-        && hotkey.as_bytes()[0].is_ascii_alphabetic()
-        && keys.just_pressed(LETTERS[(hotkey.as_bytes()[0].to_ascii_uppercase() - b'A') as usize])
-}
 fn open_help(menu: &mut MenuState, next: &mut NextState<Mode>) {
     menu.open(Screen::Help);
     next.set(Mode::Menu);
@@ -621,24 +658,7 @@ fn run_command(
             if ui.view_lock.is_some() {
                 return;
             }
-            let player = s.mission.player();
-            let peons: Vec<usize> = s
-                .mission
-                .objects
-                .iter()
-                .enumerate()
-                .filter(|(i, o)| {
-                    o.owner == player
-                        && o.class == class::PEON
-                        && o.selectable()
-                        && s.mission
-                            .simulation
-                            .as_ref()
-                            .and_then(|sim| sim.gameplay.actors.get(*i))
-                            .is_none_or(|a| a.intent.is_none())
-                })
-                .map(|(i, _)| i)
-                .collect();
+            let peons = hud::idle_peasants(&s.mission);
             if peons.is_empty() {
                 return;
             }
@@ -648,6 +668,32 @@ fn run_command(
             focus_selection(view, surface, hud, settings, loaded, &[i]);
         }
         "onlinehelp" => open_help(menu, next),
+        // The hand of an unfinished building: the site dies, as with the
+        // Delete key, and its cost comes back (0x41d6a8).
+        "destroy" => {
+            let Some(s) = &loaded.scene else { return };
+            let sites: Vec<usize> = (ui.hud.selected.iter().copied())
+                .filter(|&i| {
+                    s.mission.commands_at(i)
+                        && s.mission.objects.get(i).is_some_and(|o| {
+                            o.building() && o.flags & retzar::world::FLAG_CONSTRUCTION != 0
+                        })
+                })
+                .collect();
+            if !sites.is_empty() {
+                ui.requests
+                    .push(retzar::gameplay::Request::command("die", sites));
+            }
+        }
+        // The hand of a building at work.
+        hud::STOP_WORK => {
+            let Some(s) = &loaded.scene else { return };
+            for (producer, slot) in hud::works(&ui.hud, &s.mission) {
+                let mut req = retzar::gameplay::Request::command("cancel_job", vec![producer]);
+                req.target = Some(slot);
+                ui.requests.push(req);
+            }
+        }
         "gamble" | "trade1" | "build_item" | "trade" | "trade_ship" => {
             open_dialog(&command.order, ui, menu, loaded)
         }
@@ -865,11 +911,17 @@ pub fn mission_input(
     mut pending: ResMut<PendingAction>,
     mut next: ResMut<NextState<Mode>>,
     mut typed: MessageReader<KeyboardInput>,
+    mut clipboard: Option<ResMut<bevy::clipboard::Clipboard>>,
 ) {
     let Some(scene) = &loaded.scene else { return };
     if !window.focused {
         typed.clear();
         return;
+    }
+    // The player's keys for the orders, as the options have them.
+    if *ui.hud.command_keys != menu.current_settings().command_keys {
+        ui.hud.command_keys = std::sync::Arc::new(menu.current_settings().command_keys.clone());
+        menu.dirty = true;
     }
     // The chat window takes the keyboard: Enter sends, Backspace deletes.
     // So does the map editor's name while it is written.
@@ -886,9 +938,7 @@ pub fn mission_input(
                 Key::Escape => Some(Typed::Done),
                 Key::Enter => Some(Typed::Enter),
                 Key::Backspace => Some(Typed::Back),
-                _ => e
-                    .text
-                    .as_ref()
+                _ => input::typed_text(e, &keys, clipboard.as_deref_mut())
                     .map(|t| t.chars().filter(|c| !c.is_control()).collect::<String>())
                     .filter(|t| !t.is_empty())
                     .map(Typed::Text),
@@ -906,7 +956,7 @@ pub fn mission_input(
                     ui.hud.editor.title.pop();
                 }
                 _ => {
-                    if let Some(t) = &e.text {
+                    if let Some(t) = input::typed_text(e, &keys, clipboard.as_deref_mut()) {
                         for c in t.chars().filter(|c| !c.is_control()) {
                             if ui.hud.editor.title.chars().count() < 60 {
                                 ui.hud.editor.title.push(c);
@@ -945,7 +995,7 @@ pub fn mission_input(
                 menu.dirty = true;
             }
             _ => {
-                if let Some(t) = &e.text {
+                if let Some(t) = input::typed_text(e, &keys, clipboard.as_deref_mut()) {
                     for c in t.chars().filter(|c| !c.is_control()) {
                         if ui.hud.chat.text.chars().count() < 200 {
                             ui.hud.chat.text.push(c);
@@ -1168,6 +1218,9 @@ pub fn mission_input(
         menu.dirty = true;
         return;
     }
+    if hit("freeze") {
+        ui.freeze = true;
+    }
     if gated("quick_save") {
         pending.0 = Some(Action::QuickSave);
         return;
@@ -1310,15 +1363,28 @@ pub fn mission_input(
             &scene.mission,
             &scene.library,
         );
-        let free = |hotkey: &str| {
-            !bound.values().any(|k| {
-                k.strip_prefix("Key")
-                    .is_some_and(|l| l.eq_ignore_ascii_case(hotkey))
-            })
+        let pressed = |hotkey: &str| {
+            let key = retzar::keys::command_key(hotkey);
+            !key.is_empty()
+                && !bound.values().any(|k| *k == key)
+                && input::hit(&keys, &typed_keys, &key)
+        };
+        // The keys of the building submenus work from «Costruisci» itself.
+        let captured = if keys.get_just_pressed().next().is_some() {
+            hud::captured_commands(
+                &game.classic,
+                &game.skin.locale,
+                &ui.hud,
+                &scene.mission,
+                &scene.library,
+            )
+        } else {
+            Vec::new()
         };
         if let Some(command) = commands
             .iter()
-            .find(|c| free(&c.hotkey) && hotkey_pressed(&keys, &c.hotkey))
+            .chain(&captured)
+            .find(|c| pressed(&c.hotkey))
         {
             run_command(
                 command,
@@ -1337,7 +1403,7 @@ pub fn mission_input(
         if game
             .classic
             .ownership_hotkey("onlinehelp")
-            .is_some_and(|key| hotkey_pressed(&keys, key))
+            .is_some_and(&pressed)
         {
             open_help(&mut menu, &mut next);
             ui.select_start = None;
@@ -1437,6 +1503,51 @@ pub fn mission_input(
             ui.say_drag = None;
         }
         if mouse.just_pressed(MouseButton::Right) {
+            return;
+        }
+    }
+
+    // An order on the minimap: the right click's, or that of a walking
+    // command chosen in the grid with the left button.
+    let on_minimap = point.filter(|_| ui.hud.panel.is_none() && !ui.hud.editor.on);
+    if !mouse.pressed(MouseButton::Left) {
+        ui.minimap_order = false;
+    }
+    let minimap = hud::map_rect(width, height, left, ui.hud.frame());
+    if let Some(p) = on_minimap
+        && ui.hud.frame().minimap()
+        && minimap.has(p.x, p.y)
+        && !hover.is_some_and(|i| widgets[i].action != HudAction::Inert)
+    {
+        let chosen = ui
+            .target_order
+            .clone()
+            .filter(|o| minimap_order(&game.gameplay.action(o)));
+        let right = mouse.just_pressed(MouseButton::Right);
+        if right && ui.target_order.take().is_some() {
+            menu.notice.clear();
+            menu.dirty = true;
+            return;
+        }
+        let selected = command_selection(&ui);
+        if !selected.is_empty()
+            && (right || (chosen.is_some() && mouse.just_pressed(MouseButton::Left)))
+        {
+            let at = |v: f32, from: i32, size: i32| {
+                (((v - from as f32) / size as f32 * side as f32) as usize).min(side - 1) as u16
+            };
+            let cell = [at(p.x, minimap.x, minimap.w), at(p.y, minimap.y, minimap.h)];
+            let request = minimap_request(chosen, selected, &scene.mission, cell, (ctrl, alt));
+            ui.target_order = None;
+            ui.minimap_order = !right;
+            if shift {
+                if ui.waypoints.len() < 32 {
+                    ui.waypoints.push(request);
+                }
+            } else {
+                ui.requests.push(request);
+            }
+            menu.dirty = true;
             return;
         }
     }
@@ -1971,6 +2082,7 @@ pub fn mission_input(
                     cell: p,
                     flag: false,
                     target: None,
+                    tree: None,
                     color: super::orders::GREEN,
                     cross: Some([center.x, -center.y]),
                     started: time.elapsed_secs(),
@@ -1980,15 +2092,40 @@ pub fn mission_input(
         }
     }
     let dt = time.delta_secs().min(0.1);
+    // A click of the wheel, let go where it went down, brings back the
+    // original zoom; moved, it drags the map.
+    if mouse.just_pressed(MouseButton::Middle) {
+        ui.middle_click = cursor.filter(|_| over_map);
+    }
+    if let Some(down) = ui.middle_click
+        && cursor.is_none_or(|c| (c - down).abs().max_element() > CLICK_PIXELS)
+    {
+        ui.middle_click = None;
+    }
+    if !mouse.pressed(MouseButton::Middle)
+        && let Some(at) = ui.middle_click.take()
+    {
+        let target = (surface.dpi / opening_zoom(&hud)).clamp(0.02, 32.);
+        ui.wheel = 0.;
+        if settings.smooth_zoom {
+            ui.glide = Some((target, Some(at), view.scale));
+        } else {
+            view.zoom_at(surface, Some(at), target);
+        }
+    }
     if mouse.pressed(MouseButton::Middle)
         && (ui.drag.is_some() || (over_map && ui.select_start.is_none()))
     {
-        if let (Some(prev), Some(now)) = (ui.drag, cursor) {
+        if ui.middle_click.is_none()
+            && let (Some(prev), Some(now)) = (ui.drag, cursor)
+        {
             let d = now - prev;
             let scale = view.scale;
             view.center += Vec2::new(-d.x, d.y) * scale;
         }
-        ui.drag = cursor.or(ui.drag);
+        if ui.middle_click.is_none() || ui.drag.is_none() {
+            ui.drag = cursor.or(ui.drag);
+        }
     } else {
         ui.drag = None;
         let mut d = Vec2::ZERO;
@@ -2163,7 +2300,6 @@ pub fn mission_input(
         menu.dirty = true;
     }
 
-    let minimap = hud::map_rect(width, height, left, ui.hud.frame());
     if mouse.just_pressed(MouseButton::Left) {
         let press = frame.press.or(cursor);
         let press_hud = press.map(|p| hud.point(surface, p));
@@ -2260,6 +2396,7 @@ pub fn mission_input(
         && ui.hud.press.is_none()
         && ui.hud_scroll_grab.is_none()
         && ui.hud.grab.is_none()
+        && !ui.minimap_order
         && minimap.has(p.x, p.y)
     {
         let edge = side as f32 * 32.;
@@ -2917,6 +3054,8 @@ fn cheat_control(
 pub struct Overlay {
     outlines: Vec<Entity>,
     outline_bounds: Vec<[f32; 4]>,
+    /// The width of their lines ([`MapView::line`]).
+    line: f32,
     bars: Vec<Entity>,
     band: Vec<Entity>,
     selection: Vec<usize>,
@@ -2984,34 +3123,53 @@ fn bar(commands: &mut Commands, out: &mut Vec<Entity>, r: [f32; 4], color: Color
 /// The original selection mark: six-pixel corner brackets, one pixel thick
 /// (map pixels), around the object's selection box. `r` is left, bottom,
 /// width, height in world units.
-fn brackets(commands: &mut Commands, out: &mut Vec<Entity>, r: [f32; 4], color: Color, z: f32) {
-    for piece in bracket_pieces(r) {
+fn brackets(
+    commands: &mut Commands,
+    out: &mut Vec<Entity>,
+    r: [f32; 4],
+    line: f32,
+    color: Color,
+    z: f32,
+) {
+    for piece in bracket_pieces(r, line) {
         bar(commands, out, piece, color, z);
     }
 }
-pub(super) fn bracket_pieces(r: [f32; 4]) -> [[f32; 4]; 8] {
+/// `line` is the width of the lines ([`MapView::line`]).
+pub(super) fn bracket_pieces(r: [f32; 4], line: f32) -> [[f32; 4]; 8] {
     let [l, b, w, h] = r;
     let (lx, ly) = (6f32.min(w), 6f32.min(h));
     [
-        [l, b + h - 1., lx, 1.],
-        [l + w - lx, b + h - 1., lx, 1.],
-        [l, b, lx, 1.],
-        [l + w - lx, b, lx, 1.],
-        [l, b + h - ly, 1., ly],
-        [l + w - 1., b + h - ly, 1., ly],
-        [l, b, 1., ly],
-        [l + w - 1., b, 1., ly],
+        [l, b + h - line, lx, line],
+        [l + w - lx, b + h - line, lx, line],
+        [l, b, lx, line],
+        [l + w - lx, b, lx, line],
+        [l, b + h - ly, line, ly],
+        [l + w - line, b + h - ly, line, ly],
+        [l, b, line, ly],
+        [l + w - line, b, line, ly],
     ]
 }
 
-fn frame_lines(commands: &mut Commands, out: &mut Vec<Entity>, r: [f32; 4], color: Color, z: f32) {
+/// The four sides of a frame, `line` wide.
+pub(super) fn frame_pieces(r: [f32; 4], line: f32) -> [[f32; 4]; 4] {
     let [l, b, w, h] = r;
-    for piece in [
-        [l, b + h - 1., w, 1.],
-        [l, b, w, 1.],
-        [l, b, 1., h],
-        [l + w - 1., b, 1., h],
-    ] {
+    [
+        [l, b + h - line, w, line],
+        [l, b, w, line],
+        [l, b, line, h],
+        [l + w - line, b, line, h],
+    ]
+}
+fn frame_lines(
+    commands: &mut Commands,
+    out: &mut Vec<Entity>,
+    r: [f32; 4],
+    line: f32,
+    color: Color,
+    z: f32,
+) {
+    for piece in frame_pieces(r, line) {
         bar(commands, out, piece, color, z);
     }
 }
@@ -3037,6 +3195,7 @@ pub fn update_overlay(
         return;
     };
     let surface = Surface::of(&window);
+    let line = view.line(surface);
     let selected_bounds = ui
         .hud
         .selected
@@ -3068,25 +3227,27 @@ pub fn update_overlay(
                     &mut commands,
                     &mut out,
                     v.bounds,
+                    line,
                     Color::srgb_u8(r, g, b),
                     420.,
                 );
             }
         }
         overlay.outlines = out;
+        overlay.line = line;
         overlay.selection = ui.hud.selected.clone();
         overlay.outline_bounds = selected_bounds.clone();
         overlay.generation = loaded.generation;
         // The bars follow the objects of the new mission.
         overlay.health_view = [u64::MAX; 9];
-    } else if overlay.outline_bounds != selected_bounds {
+    } else if overlay.outline_bounds != selected_bounds || overlay.line != line {
         // Reuse the eight line entities instead of spawning new ones on every
         // moving frame. Bounds include the sprite's interpolated position.
-        for (&entity, r) in overlay
-            .outlines
-            .iter()
-            .zip(selected_bounds.iter().flat_map(|&r| bracket_pieces(r)))
-        {
+        for (&entity, r) in overlay.outlines.iter().zip(
+            selected_bounds
+                .iter()
+                .flat_map(|&r| bracket_pieces(r, line)),
+        ) {
             if let Ok((mut sprite, mut transform)) = geometry.get_mut(entity) {
                 sprite.custom_size = Some(Vec2::new(r[2], r[3]));
                 transform.translation.x = r[0] + r[2] / 2.;
@@ -3094,6 +3255,7 @@ pub fn update_overlay(
             }
         }
         overlay.outline_bounds = selected_bounds;
+        overlay.line = line;
     }
 
     // 0x4f24c5: a selected object of a numbered group shows the number in
@@ -3351,6 +3513,7 @@ pub fn update_overlay(
             &mut commands,
             &mut band,
             [lo.x, lo.y, hi.x - lo.x, hi.y - lo.y],
+            line,
             Color::WHITE,
             460.,
         );

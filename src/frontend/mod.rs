@@ -684,7 +684,10 @@ fn animate(
     mut sprites: Query<(&mut Sprite, &mut Transform)>,
 ) {
     // Like the original, the scene stands still while the game is in the background.
-    if (!window.focused && background.is_none()) || ui.hud.panel.is_some() {
+    if (!window.focused && background.is_none())
+        || ui.hud.panel.is_some()
+        || ui.hud.paused.is_some()
+    {
         return;
     }
     if let Some(scene) = loaded.scene.as_mut() {
@@ -1210,7 +1213,7 @@ fn sync_audio(
         });
         let moment = retzar::audio::Moment {
             now: time.elapsed().as_millis() as u64,
-            paused: ui.hud.panel.is_some() || !window.focused,
+            paused: ui.hud.panel.is_some() || ui.hud.paused.is_some() || !window.focused,
             nature,
             raining: s.weather && sim.weather == retzar::simulation::Weather::Rain,
             biome: &scene.biome,

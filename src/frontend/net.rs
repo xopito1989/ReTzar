@@ -59,6 +59,8 @@ pub struct NetGame {
     pub cut: bool,
     /// The turn at which the player last answered a script's window.
     replied: Option<u64>,
+    /// A player stopped the game: the turns go on, the simulation does not.
+    pub paused: bool,
 }
 
 /// What the simulation and the interface each keep of their own while the
@@ -534,6 +536,7 @@ fn begin(world: &mut World, net: &mut Net, game: serde_json::Value, seats: Vec<n
         lines: Vec::new(),
         cut: false,
         replied: None,
+        paused: false,
     });
     {
         let mut menu = world.resource_mut::<MenuState>();
@@ -688,12 +691,24 @@ fn run(
                 checks.push((n, gameplay::fingerprint(sim, &scene.mission)));
             }
             for (id, data) in orders {
-                let Some(&(_, kingdom, _)) = g.seats.iter().find(|s| s.0 == id) else {
+                let Some((_, kingdom, name)) = g.seats.iter().find(|s| s.0 == id) else {
                     continue;
                 };
+                let kingdom = *kingdom;
                 let Ok(order) = serde_json::from_value::<Order>(data) else {
                     continue;
                 };
+                if let Order::Pause(on) = order {
+                    if on != g.paused {
+                        g.paused = on;
+                        lines.push(if on {
+                            retzar::lang::fill("{} ha messo in pausa la partita", &[name])
+                        } else {
+                            retzar::lang::fill("{} ha ripreso la partita", &[name])
+                        });
+                    }
+                    continue;
+                }
                 apply(scene, sim, game, kingdom, order, viewer, lines);
                 // What the order told its kingdom.
                 let notices = std::mem::take(&mut sim.gameplay.notices);
@@ -706,6 +721,11 @@ fn run(
         let step = budget.min(g.applied * TURN_NS - g.real_ns);
         if step == 0 {
             break;
+        }
+        if g.paused {
+            g.real_ns += step;
+            budget -= step;
+            continue;
         }
         let from = sim.ticks;
         gameplay::advance_with_diplomacy(

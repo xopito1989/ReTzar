@@ -139,6 +139,8 @@ pub fn carry_out(
                 }
             }
         }
+        // The clock of who plays, not the simulation's: no replay has it.
+        Order::Pause(_) => m.acting = acting,
     }
     m.acting = acting;
     result

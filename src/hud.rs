@@ -26,6 +26,7 @@ use std::collections::{BTreeMap, HashMap};
 
 pub mod cheat_panel;
 pub mod editor_bar;
+mod pause;
 pub mod props_panel;
 pub mod rules_panel;
 mod watch_bar;
@@ -975,6 +976,13 @@ pub struct HudButton {
 #[derive(Clone, Debug, Default, serde::Serialize, serde::Deserialize)]
 pub struct HudState {
     pub selection_event: u64,
+    /// The keys the player gave to the orders ([`crate::menu::Settings`]).
+    #[serde(skip)]
+    pub command_keys: std::sync::Arc<BTreeMap<String, String>>,
+    /// The game stands still at a player's wish (the key «Pausa»), with the
+    /// name of the key that takes it back.
+    #[serde(skip)]
+    pub paused: Option<String>,
     pub command_menu: Option<String>,
     pub command_history: Vec<Option<String>>,
     pub contents_owner: Option<usize>,
@@ -1601,10 +1609,106 @@ fn queued_count(state: &HudState, mission: &MissionWorld, skin: &HudSkin, order:
         .sum()
 }
 
+/// The peasants of the player that wait for something to do.
+pub fn idle_peasants(mission: &MissionWorld) -> Vec<usize> {
+    let player = mission.player();
+    let actors = mission.simulation.as_ref().map(|s| &s.gameplay.actors);
+    mission
+        .objects
+        .iter()
+        .enumerate()
+        .filter(|(i, o)| {
+            o.owner == player
+                && o.class == crate::world::class::PEON
+                && o.selectable()
+                && actors
+                    .and_then(|a| a.get(*i))
+                    .is_none_or(|a| a.intent.is_none())
+        })
+        .map(|(i, _)| i)
+        .collect()
+}
+
+/// What a building works at that is not a unit, by producer and place in
+/// its queue: a technology, an upgrade, an item of the workshop.
+pub fn works(state: &HudState, mission: &MissionWorld) -> Vec<(usize, usize)> {
+    let Some(sim) = mission.simulation.as_ref() else {
+        return Vec::new();
+    };
+    let mut out = Vec::new();
+    for &i in &state.selected {
+        if !mission.commands_at(i) {
+            continue;
+        }
+        let i = crate::gameplay::producer(sim, i);
+        if out.iter().any(|&(j, _)| j == i) {
+            continue;
+        }
+        if let Some(slot) = sim.gameplay.actors.get(i).and_then(|a| {
+            a.jobs
+                .iter()
+                .position(|j| !matches!(j.kind, crate::gameplay::JobKind::Train(_)))
+        }) {
+            out.push((i, slot));
+        }
+    }
+    out
+}
+/// The hand of a building at work, an addition of this version: it stops
+/// the technology, the upgrade or the item ([`works`]).
+pub const STOP_WORK: &str = "stop_work";
+
+/// The commands of the selection, with the keys the player gave them.
+pub fn commands(
+    skin: &HudSkin,
+    locale: &Ini,
+    state: &HudState,
+    mission: &MissionWorld,
+    library: &ObjectLibrary,
+) -> Vec<Command> {
+    let mut list = menu_commands(skin, locale, state, mission, library);
+    for c in &mut list {
+        if let Some(key) = state.command_keys.get(&c.order) {
+            c.hotkey.clone_from(key);
+        }
+    }
+    list
+}
+
+/// The commands under the submenus of the menu open, when it captures their
+/// keys (`capturekeys` of the building menus): their keys work from there,
+/// with no need to open the submenu first.
+pub fn captured_commands(
+    skin: &HudSkin,
+    locale: &Ini,
+    state: &HudState,
+    mission: &MissionWorld,
+    library: &ObjectLibrary,
+) -> Vec<Command> {
+    let captures = state
+        .command_menu
+        .as_deref()
+        .is_some_and(|m| skin.menus.get(m, "capturekeys").is_some());
+    if !captures {
+        return Vec::new();
+    }
+    commands(skin, locale, state, mission, library)
+        .into_iter()
+        .filter_map(|c| c.submenu)
+        .flat_map(|submenu| {
+            let state = HudState {
+                command_menu: Some(submenu),
+                ..state.clone()
+            };
+            commands(skin, locale, &state, mission, library)
+        })
+        .collect()
+}
+
 /// The commands the original lists for the selection: the class menu of
 /// the player's own object (`menu` key, `DATA\MENU.INI`), the `ownership`
 /// menu when nothing is selected, nothing for anyone else's objects.
-pub fn commands(
+fn menu_commands(
     skin: &HudSkin,
     locale: &Ini,
     state: &HudState,
@@ -1630,6 +1734,14 @@ pub fn commands(
         })
         .unwrap_or(1);
     let civ = civ_section(civ_code);
+    // An unfinished building has only the hand (`menu_destroy`), which
+    // takes it off the map and gives back what is due.
+    let object_menu = |o: &MapObject, i: usize| {
+        if o.building() && o.flags & crate::world::FLAG_CONSTRUCTION != 0 {
+            return Some("menu_destroy".to_owned());
+        }
+        crate::gameplay::object_menu(mission.simulation.as_ref(), library, o, i)
+    };
     let menu = match state.selected.first().map(|&i| &mission.objects[i]) {
         None => Some("ownership".to_owned()),
         // 0x506c30: the objects the player commands, a unit hiding the
@@ -1656,12 +1768,7 @@ pub fn commands(
             {
                 Some("ninja_cloaked".into())
             } else {
-                crate::gameplay::object_menu(
-                    mission.simulation.as_ref(),
-                    library,
-                    o,
-                    state.selected[0],
-                )
+                object_menu(o, state.selected[0])
             }
         }
         Some(_) => None,
@@ -1835,9 +1942,43 @@ pub fn commands(
             }
         }
     }
-    let result: Vec<Command> = menu_entries
+    // While every building selected works at something that is not a unit,
+    // the other technologies stay out of sight.
+    let working = if state.command_menu.is_none() {
+        works(state, mission).len()
+    } else {
+        0
+    };
+    let all_working = working > 0
+        && state.selected.iter().all(|&i| {
+            mission
+                .simulation
+                .as_ref()
+                .and_then(|s| s.gameplay.actors.get(crate::gameplay::producer(s, i)))
+                .is_some_and(|a| {
+                    a.jobs
+                        .iter()
+                        .any(|j| !matches!(j.kind, crate::gameplay::JobKind::Train(_)))
+                })
+        });
+    let mut result: Vec<Command> = menu_entries
         .iter()
         .filter(|(key, _)| !key.eq_ignore_ascii_case("default"))
+        // A tower at work has one hand, the work's.
+        .filter(|(key, _)| working == 0 || !key.eq_ignore_ascii_case("stop"))
+        .filter(|(key, _)| {
+            !all_working
+                || !matches!(
+                    skin.orders
+                        .get(key, "action")
+                        .unwrap_or("")
+                        .trim()
+                        .to_ascii_lowercase()
+                        .split_whitespace()
+                        .next(),
+                    Some("technology" | "research" | "upgrade")
+                ) && !key.eq_ignore_ascii_case("build_item")
+        })
         // 0x49edb0 intersects class menus, and suppresses trade in groups.
         // Tab changes information, not the group commands.
         .filter(|(key, _)| {
@@ -1849,13 +1990,7 @@ pub fn commands(
                             return false;
                         };
                         o.owner == mission.player()
-                            && crate::gameplay::object_menu(
-                                mission.simulation.as_ref(),
-                                library,
-                                o,
-                                i,
-                            )
-                            .is_some_and(|menu| {
+                            && object_menu(o, i).is_some_and(|menu| {
                                 skin.menus
                                     .entries(&menu)
                                     .iter()
@@ -2007,6 +2142,7 @@ pub fn commands(
                 "view_heroes" => list_entries(ListKind::Heroes, mission).is_empty(),
                 "view_spys" => crate::gameplay::spy_count(mission, mission.player()) == 0,
                 "view_items" => list_entries(ListKind::Items, mission).is_empty(),
+                "nextidle" => idle_peasants(mission).is_empty(),
                 _ => false,
             };
             let unavailable = missing_research
@@ -2062,6 +2198,31 @@ pub fn commands(
             })
         })
         .collect();
+    if working > 0 {
+        let (key, hotkey) = skin
+            .menus
+            .entries("menu_stop")
+            .first()
+            .map_or(("stop", ""), |(k, v)| (k.as_str(), v.trim()));
+        let hotkey = state.command_keys.get(key).map_or(hotkey, String::as_str);
+        let taken = result.iter().any(|c| {
+            let c = state.command_keys.get(&c.order).unwrap_or(&c.hotkey);
+            crate::keys::command_key(c) == crate::keys::command_key(hotkey)
+        });
+        result.push(Command {
+            unavailable: None,
+            order: STOP_WORK.into(),
+            icon: skin
+                .orders
+                .get(key, "img")
+                .and_then(|v| v.trim().parse().ok())
+                .unwrap_or(109),
+            label: crate::lang::t("Interrompi il lavoro e recupera le risorse").into(),
+            hotkey: if taken { String::new() } else { hotkey.into() },
+            cost: None,
+            submenu: None,
+        });
+    }
     result
 }
 fn pages(count: usize) -> usize {
@@ -2445,7 +2606,8 @@ pub fn widgets(
             c.label.clone()
         } else {
             // The original's hint (0x4e6540): "Nome - 'T' ( pietra:200 cibo:200 )".
-            format!("{} - '{}'", c.label, c.hotkey)
+            let key = crate::keys::label(&crate::keys::command_key(&c.hotkey));
+            format!("{} - '{}'", c.label, crate::lang::tr(&key))
         };
         if let Some(cost) = &c.cost {
             label = format!("{label} ( {cost} )");
@@ -3752,6 +3914,7 @@ pub fn render(skin: &MenuSkin, classic: &HudSkin, base: Bitmap, v: HudView<'_>) 
     let map = layout.map_window(v.state.frame());
     message_list(classic, &mut b, &v, map, layout.left);
     watch_bar::draw(skin, classic, &mut b, &v, &buttons);
+    pause::draw(skin, &mut b, &v);
     hints(skin, &mut b, &v, layout, map, &buttons);
     b
 }

@@ -458,6 +458,7 @@ fn key_of(name: &str) -> KeyCode {
         "F8" => KeyCode::F8,
         "F9" => KeyCode::F9,
         "F10" => KeyCode::F10,
+        "Pause" => KeyCode::Pause,
         _ => panic!("tasto {name}"),
     }
 }
@@ -546,7 +547,8 @@ fn every_bound_key_does_its_work() {
                 .and_then(|s| s.mission.simulation.as_ref())
                 .map(|s| s.speed);
             format!(
-                "{} {} {speed:?} {bars} {}",
+                "{} {} {} {speed:?} {bars} {}",
+                ui.hud.paused.is_some(),
                 ui.transparent_trees,
                 ui.event_cursor,
                 w.contains_resource::<menu_ui::LoadJob>()

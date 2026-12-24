@@ -1435,6 +1435,29 @@ pub const ENGLISH: &[(&str, &str)] = &[
         "Guarda la partita con gli occhi di {}",
         "Watch the game from {}'s point of view",
     ),
+    ("Pausa", "Pause"),
+    ("PAUSA", "PAUSED"),
+    ("Il gioco è fermo", "The game is paused"),
+    ("Premi {} per riprendere", "Press {} to go on"),
+    ("{} ha messo in pausa la partita", "{} paused the game"),
+    ("{} ha ripreso la partita", "{} resumed the game"),
+    (
+        "Interrompi il lavoro e recupera le risorse",
+        "Stop the work and get the resources back",
+    ),
+    ("Ordini", "Orders"),
+    ("Tecnologie", "Technologies"),
+    ("Precedente", "Previous"),
+    ("Seguente", "Next"),
+    ("Pagina {} di {}", "Page {} of {}"),
+    (
+        "Fai clic e premi il nuovo tasto dell'ordine; Esc annulla. Le cifre, F11 e F12 non si possono usare.",
+        "Click and press the order's new key; Esc cancels. Digits, F11 and F12 cannot be used.",
+    ),
+    (
+        "I tasti della mappa, della partita e degli ordini di unità ed edifici.",
+        "The keys of the map, of the game and of the orders of units and buildings.",
+    ),
 ];
 
 /// The catalog of ReTzar's own texts in a language translated by this

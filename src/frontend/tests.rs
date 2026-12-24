@@ -177,15 +177,20 @@ fn the_settings_change_the_window_at_once_and_cancel_brings_it_back() {
     let _ = std::fs::remove_dir_all(root);
 }
 
+/// The game data of the tests: an installation, or a ReTzar.dat, mounted.
 fn source() -> PathBuf {
-    std::env::var_os("TZAR_DATA_ROOT")
+    let named = std::env::var_os("TZAR_DATA_ROOT")
         .map(PathBuf::from)
         .unwrap_or_else(|| {
             PathBuf::from(env!("CARGO_MANIFEST_DIR"))
                 .parent()
                 .unwrap()
                 .to_path_buf()
-        })
+        });
+    if named.is_file() {
+        retzar::vfs::mount(&named).unwrap();
+    }
+    named
 }
 
 fn headless(root: &Path, resolution: WindowResolution) -> (App, Entity) {
@@ -872,11 +877,14 @@ fn complete_menu_and_scene_ecs_operate_without_render_or_window_plugins() {
     let s = surface(&app, window);
     let magnification = app.world().resource::<MapView>().magnification(s);
     assert_eq!(magnification, 2., "the map opens on the original framing");
-    // The wheel moves through the three levels and stops at both ends.
+    // The wheel moves through the five levels and stops at both ends.
     move_to(&mut app, window, Vec2::new(900., 700.));
     for (lines, expected) in [
-        (1., 2.),
-        (1., 2.),
+        (1., 3.),
+        (1., 4.),
+        (1., 4.),
+        (-1., 3.),
+        (-1., 2.),
         (-1., 1.5),
         (-1., 1.),
         (-1., 1.),
@@ -893,7 +901,7 @@ fn complete_menu_and_scene_ecs_operate_without_render_or_window_plugins() {
         assert!((m - expected).abs() < 1e-3, "zoom {m}, expected {expected}");
     }
     // «Zoom fluido», an option of this version: a notch sets the next of
-    // seven steps as the glide's target instead of jumping to it.
+    // thirteen steps as the glide's target instead of jumping to it.
     app.world_mut()
         .resource_mut::<MenuState>()
         .settings
@@ -908,7 +916,7 @@ fn complete_menu_and_scene_ecs_operate_without_render_or_window_plugins() {
     let m = app.world().resource::<MapView>().magnification(s);
     assert!((m - 1.5).abs() < 1e-3, "no jump, zoom {m}");
     let (to, _, _) = app.world().resource::<mission::MissionUi>().glide.unwrap();
-    let next = view::glide_levels(&[1., 1.5, 2.])[4];
+    let next = view::glide_levels(&[1., 1.5, 2., 3., 4.])[4];
     assert!((s.dpi / to - next).abs() < 1e-3, "target {}", s.dpi / to);
     app.world_mut()
         .resource_mut::<MenuState>()

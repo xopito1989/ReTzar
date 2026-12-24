@@ -1346,3 +1346,45 @@ zh: 以其他玩家的视角观看对局
 
 it: Guarda la partita con gli occhi di {}
 zh: 以 {} 的视角观看对局
+
+it: Pausa
+zh: 暂停
+
+it: PAUSA
+zh: 暂停
+
+it: Il gioco è fermo
+zh: 游戏已暂停
+
+it: Premi {} per riprendere
+zh: 按 {} 继续
+
+it: {} ha messo in pausa la partita
+zh: {} 暂停了游戏
+
+it: {} ha ripreso la partita
+zh: {} 继续了游戏
+
+it: Interrompi il lavoro e recupera le risorse
+zh: 停止工作并收回资源
+
+it: Ordini
+zh: 命令
+
+it: Tecnologie
+zh: 科技
+
+it: Precedente
+zh: 上一页
+
+it: Seguente
+zh: 下一页
+
+it: Pagina {} di {}
+zh: 第 {} 页，共 {} 页
+
+it: Fai clic e premi il nuovo tasto dell'ordine; Esc annulla. Le cifre, F11 e F12 non si possono usare.
+zh: 点击后按下命令的新按键；Esc 取消。数字键、F11 和 F12 不可使用。
+
+it: I tasti della mappa, della partita e degli ordini di unità ed edifici.
+zh: 地图、对局以及单位和建筑命令的按键。

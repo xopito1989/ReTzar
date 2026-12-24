@@ -2,6 +2,7 @@
 //! press when a fast drag ends in the same frame, and modifiers held at the
 //! moment a group key was pressed.
 use bevy::{
+    clipboard::Clipboard,
     input::{
         ButtonState,
         keyboard::{Key, KeyboardInput},
@@ -264,6 +265,36 @@ fn key_codes() -> &'static std::collections::HashMap<String, KeyCode> {
     })
 }
 
+/// What a key press writes in a text field: its characters, or the text of
+/// the clipboard with Ctrl+V or Shift+Ins. The other chords of Ctrl write
+/// nothing, but AltGr, which Windows gives as Ctrl+Alt, does.
+pub fn typed_text(
+    event: &KeyboardInput,
+    keys: &ButtonInput<KeyCode>,
+    clipboard: Option<&mut Clipboard>,
+) -> Option<String> {
+    let ctrl = keys.any_pressed([KeyCode::ControlLeft, KeyCode::ControlRight]);
+    let alt = keys.any_pressed([KeyCode::AltLeft, KeyCode::AltRight]);
+    let shift = keys.any_pressed([KeyCode::ShiftLeft, KeyCode::ShiftRight]);
+    // The letter of the layout; the key's place where it types no Latin one.
+    let v = match &event.logical_key {
+        Key::Character(c) if c.is_ascii() => c.eq_ignore_ascii_case("v"),
+        _ => event.key_code == KeyCode::KeyV,
+    };
+    if ctrl && !alt && v || shift && event.key_code == KeyCode::Insert {
+        // One line: the fields have no others.
+        let text = clipboard?.fetch_text().poll_result()?.ok()?;
+        return text
+            .lines()
+            .find(|l| !l.trim().is_empty())
+            .map(|l| l.trim().to_owned());
+    }
+    if ctrl && !alt {
+        return None;
+    }
+    event.text.as_ref().map(|t| t.to_string())
+}
+
 /// The name under which a key press is bound, or `None` for keys that
 /// cannot carry a command (modifiers, Escape).
 pub fn key_name(event: &KeyboardInput) -> Option<String> {
@@ -324,5 +355,26 @@ mod tests {
         frame.groups = [None; 9];
         frame.record(&keyboard_event(KeyCode::Digit9, ButtonState::Pressed));
         assert_eq!(frame.groups[8], Some(true));
+    }
+
+    #[test]
+    fn chords_of_ctrl_write_nothing_but_altgr_does() {
+        let press = |key_code, text: &str| KeyboardInput {
+            key_code,
+            logical_key: Key::Character(text.into()),
+            state: ButtonState::Pressed,
+            text: Some(text.into()),
+            repeat: false,
+            window: Entity::PLACEHOLDER,
+        };
+        let mut keys = ButtonInput::<KeyCode>::default();
+        let v = press(KeyCode::KeyV, "v");
+        let at = press(KeyCode::Digit2, "@");
+        assert_eq!(typed_text(&v, &keys, None).as_deref(), Some("v"));
+        keys.press(KeyCode::ControlLeft);
+        assert_eq!(typed_text(&v, &keys, None), None);
+        assert_eq!(typed_text(&at, &keys, None), None);
+        keys.press(KeyCode::AltRight);
+        assert_eq!(typed_text(&at, &keys, None).as_deref(), Some("@"));
     }
 }

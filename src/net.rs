@@ -24,7 +24,7 @@ use std::{
 
 /// Changes whenever the messages or the simulation change in a way that
 /// makes two versions unable to play together.
-pub const PROTOCOL: u32 = 1;
+pub const PROTOCOL: u32 = 2;
 /// The server's port when the address names none.
 pub const DEFAULT_PORT: u16 = 47_600;
 /// Real time between two turns.
@@ -354,6 +354,9 @@ pub enum Order {
     /// The answer to the script's window that stops the game: a choice of
     /// a conversation, or 0 to close a story or a message.
     Reply(usize),
+    /// The game stands still, or goes on: whoever asks, for everybody. The
+    /// turns go on, and the orders given meanwhile with them.
+    Pause(bool),
 }
 
 #[cfg(test)]
