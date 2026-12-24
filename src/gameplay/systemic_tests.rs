@@ -393,7 +393,7 @@ fn a_milked_cow_keeps_grazing_where_it_stands() {
 
 #[test]
 #[ignore = "Requires installed original archives"]
-fn destroyed_buildings_leave_rubble_that_crumbles_away() {
+fn destroyed_buildings_leave_rubble_until_something_is_built_over() {
     let (c, lib, mut m, mut g, mut sim) = setup(1);
     m.game_rules.no_fog = true;
     let rubble = |m: &MissionWorld| {
@@ -403,7 +403,7 @@ fn destroyed_buildings_leave_rubble_that_crumbles_away() {
             .unwrap()
     };
     // 0x41dba0: `debris<W>x<H>` on the building's cell, a frame every 2 s
-    // from frame 0, gone past the last (0x444bd0).
+    // from frame 0 (0x444bd0). In this version it stays on its last…
     let barrack = new_unit(&mut sim, &mut m, &lib, class::BARRACK, 2, 1, [40, 40]).unwrap();
     m.objects[barrack].flags &= !FLAG_CONSTRUCTION;
     let [w, h] = footprint(&lib, &m.objects[barrack]);
@@ -419,7 +419,13 @@ fn destroyed_buildings_leave_rubble_that_crumbles_away() {
     run(&mut sim, &mut m, &mut g, &lib, &c, 80, |_, _| {});
     assert_eq!(m.objects[d].variant, 3);
     assert_eq!(m.objects[d].flags & FLAG_INACTIVE, 0);
-    run(&mut sim, &mut m, &mut g, &lib, &c, 40, |_, _| {});
+    run(&mut sim, &mut m, &mut g, &lib, &c, 400, |_, _| {});
+    assert_eq!(m.objects[d].variant, 3);
+    assert_eq!(m.objects[d].flags & FLAG_INACTIVE, 0);
+    // …until a building rises over it.
+    let site = [40 + w as u16 - 1, 40];
+    new_unit(&mut sim, &mut m, &lib, class::HOUSE, 2, 1, site).unwrap();
+    run(&mut sim, &mut m, &mut g, &lib, &c, 10, |_, _| {});
     assert_ne!(m.objects[d].flags & FLAG_INACTIVE, 0);
     // 0x4fbd10: a wall's rubble lasts.
     let wall = new_unit(&mut sim, &mut m, &lib, class::WALL_WOOD, 2, 1, [20, 40]).unwrap();

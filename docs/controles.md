@@ -23,9 +23,25 @@ Los controles del juego original siguen igual. Esta versión añade:
   devuelve su coste. Mientras trabaja, las demás tecnologías del edificio no
   se muestran.
 - **Campesinos y vacas**: el título del campesino es su oficio de ese momento
-  (Leñador, Minero, Vaquero, Recolector…) y queda vacío si no hace nada. La
+  (Leñador, Minero, Vaquero, Recolector…), o Campesino si no hace nada. La
   vaca muestra la comida que dará, de 300 a 600, y su leche; al morir deja los
-  jamones en casillas distintas a su alrededor.
+  jamones en casillas distintas a su alrededor. Con un clic en un jamón se ve
+  cuánta comida lleva.
+- **Vaqueros**: cada vaca la ordeña un solo campesino; los demás buscan otra
+  que tenga 50 de leche. Si la vaca muere, primero recogen todos los jamones y
+  luego van a otra vaca; si no hay ninguna, esperan. Una vaca suprimida
+  mientras la ordeñan muere cuando el campesino termina.
+- **Trabajo automático**: los campesinos que terminan un almacén, una serrería
+  o una granja y pasan 10 segundos sin órdenes se ponen a trabajar solos de
+  mineros, leñadores o vaqueros, si hay mina, árboles o vacas cerca.
+- **Reparar**: con campesinos seleccionados, el clic derecho en un edificio
+  dañado siempre lo repara, aunque vayan cargados.
+- **Restos**: los de un edificio destruido o suprimido se quedan en el suelo
+  hasta que se construye encima.
+- **Cruzada**: al convocarla aparece su estandarte. Con un clic en él se ve
+  cuántos cruzados quedan, y su botón los selecciona a todos.
+- **Inventario**: cada objeto muestra su cantidad; los iguales van juntos, y
+  los libros enseñan los usos que les quedan.
 - **Atajos de construcción**: las teclas de Comunes, Especiales y los demás
   submenús funcionan desde Construir, sin abrirlos.
 

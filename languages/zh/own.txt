@@ -1394,3 +1394,9 @@ zh: 确定要投降吗？你将输掉这局游戏。
 
 it: L'edificio sta già lavorando a un'altra ricerca
 zh: 该建筑正在进行另一项研究
+
+it: Prosciutto
+zh: 火腿
+
+it: Latte
+zh: 牛奶

@@ -724,6 +724,7 @@ fn run(
                 if Some(kingdom) == viewer {
                     lines.extend(notices);
                 }
+                lines.extend(others(sim, viewer));
             }
             g.applied += 1;
         }
@@ -756,6 +757,7 @@ fn run(
         if viewer == Some(anchor) {
             lines.extend(notices);
         }
+        lines.extend(others(sim, viewer));
         g.real_ns += step;
         budget -= step;
     }
@@ -767,6 +769,14 @@ fn run(
         sim.fog.changed.clear();
     }
     g.stash = Some(stash);
+}
+
+/// The lines the simulation left for `viewer` when it is not its own kingdom.
+fn others(sim: &mut Simulation, viewer: Option<u8>) -> impl Iterator<Item = String> + use<> {
+    std::mem::take(&mut sim.gameplay.others_notices)
+        .into_iter()
+        .filter(move |(owner, _)| Some(*owner) == viewer)
+        .map(|(_, line)| line)
 }
 
 fn apply(

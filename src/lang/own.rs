@@ -1466,6 +1466,8 @@ pub const ENGLISH: &[(&str, &str)] = &[
         "L'edificio sta già lavorando a un'altra ricerca",
         "The building is already working on another research",
     ),
+    ("Prosciutto", "Ham"),
+    ("Latte", "Milk"),
 ];
 
 /// The catalog of ReTzar's own texts in a language translated by this

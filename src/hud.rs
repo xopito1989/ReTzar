@@ -513,6 +513,25 @@ impl HudSkin {
             },
         ))
     }
+    /// The picture of an order's button without its empty border.
+    pub fn order_picture(&self, order: &str) -> Option<Bitmap> {
+        let index: usize = self.orders.get(order, "img")?.trim().parse().ok()?;
+        let (w, sheet) = (self.commands.width as usize, &self.commands.rgba);
+        let icon = sheet.get(index * w * w * 4..(index + 1) * w * w * 4)?;
+        let drawn = |x: usize, y: usize| icon[(y * w + x) * 4 + 3] != 0;
+        let xs: Vec<usize> = (0..w).filter(|&x| (0..w).any(|y| drawn(x, y))).collect();
+        let ys: Vec<usize> = (0..w).filter(|&y| (0..w).any(|x| drawn(x, y))).collect();
+        let (&x0, &x1) = (xs.first()?, xs.last()?);
+        let (&y0, &y1) = (ys.first()?, ys.last()?);
+        Some(Bitmap {
+            width: (x1 - x0 + 1) as u32,
+            height: (y1 - y0 + 1) as u32,
+            rgba: (y0..=y1)
+                .flat_map(|y| &icon[(y * w + x0) * 4..(y * w + x1 + 1) * 4])
+                .copied()
+                .collect(),
+        })
+    }
     /// Base statistics of a class for the object's civilization, falling
     /// back to the common tables.
     pub fn class_stats(&self, o: &MapObject) -> Option<ClassStats> {
@@ -1653,6 +1672,17 @@ pub fn profession(
         Intent::Chop(_) => "chop",
         Intent::Harvest(j) => match mission.objects.get(*j)?.class {
             class::COW => "tend cows",
+            // A cowherd fetching the meat goes back to the cows.
+            class::RESITEM
+                if actor.queued.front().is_some_and(|next| {
+                    matches!(next, Intent::Harvest(k) if mission
+                        .objects
+                        .get(*k)
+                        .is_some_and(|o| o.class == class::COW))
+                }) =>
+            {
+                "tend cows"
+            }
             class::RES_GOLD | class::RES_STONE => "mine",
             class::RESITEM => "Gather Resource Items",
             _ => "dig",
@@ -1682,10 +1712,13 @@ pub fn profession(
     Some(locale.label("peons", key))
 }
 
-/// The peasants of the player that wait for something to do.
+/// The peasants of the player that wait for something to do, the cowherds
+/// among them when no cow is left.
 pub fn idle_peasants(mission: &MissionWorld) -> Vec<usize> {
     let player = mission.player();
     let actors = mission.simulation.as_ref().map(|s| &s.gameplay.actors);
+    let cows = (mission.objects.iter())
+        .any(|o| o.owner == player && o.class == class::COW && o.selectable());
     mission
         .objects
         .iter()
@@ -1696,7 +1729,15 @@ pub fn idle_peasants(mission: &MissionWorld) -> Vec<usize> {
                 && o.selectable()
                 && actors
                     .and_then(|a| a.get(*i))
-                    .is_none_or(|a| a.intent.is_none())
+                    .is_none_or(|a| match a.intent {
+                        None => true,
+                        Some(crate::gameplay::Intent::Harvest(j)) => {
+                            !cows
+                                && a.cargo == [0; 4]
+                                && (mission.objects.get(j)).is_some_and(|t| t.class == class::COW)
+                        }
+                        _ => false,
+                    })
         })
         .map(|(i, _)| i)
         .collect()
@@ -2295,9 +2336,45 @@ pub fn contents<'a>(state: &HudState, mission: &'a MissionWorld) -> &'a [usize] 
         .and_then(|i| mission.simulation.as_ref()?.objects.get(i))
         .map_or(&[], |o| o.contents.as_slice())
 }
+/// The buttons of the open inventory. In this version items that are the
+/// same share one, with how many there are: of a magic book, its charges.
+/// The other occupants have one each, without a number.
+pub fn stacks(state: &HudState, mission: &MissionWorld) -> Vec<(Vec<usize>, Option<u32>)> {
+    let same = |a: &MapObject, b: &MapObject| {
+        a.class == b.class
+            && !matches!(a.class, class::ITEM_MAGIC | class::ITEM_SCROLL)
+            && a.custom_image == b.custom_image
+            && a.name == b.name
+            // What the item gives, as `object_statistics` reads it.
+            && [0x12, 0x16, 0x18, 0x1c, 0x24, 0x60]
+                .iter()
+                .all(|&at| a.word(at) == b.word(at))
+    };
+    let mut out: Vec<(Vec<usize>, Option<u32>)> = Vec::new();
+    for &i in contents(state, mission) {
+        let Some(o) = mission.objects.get(i) else {
+            continue;
+        };
+        if !o.item() {
+            out.push((vec![i], None));
+        } else if o.class == class::ITEM_MAGIC {
+            // 0xffff: a book without end.
+            let n = o.word(0x66);
+            out.push((vec![i], (n != u16::MAX).then_some(u32::from(n))));
+        } else if let Some((members, count)) =
+            (out.iter_mut()).find(|(k, _)| same(&mission.objects[k[0]], o))
+        {
+            members.push(i);
+            *count = Some(members.len() as u32);
+        } else {
+            out.push((vec![i], Some(1)));
+        }
+    }
+    out
+}
 fn page_count(state: &HudState, mission: &MissionWorld, commands: usize) -> usize {
     pages(if state.contents_owner.is_some() {
-        contents(state, mission).len()
+        stacks(state, mission).len()
     } else if let Some(kind) = listing(state) {
         list_entries(kind, mission).len()
     } else {
@@ -2610,10 +2687,20 @@ pub fn widgets(
         COMMANDS_PER_PAGE
     };
     if state.contents_owner.is_some() && state.dialog.is_none() {
-        let on_page = contents(state, mission)
+        let stacks = stacks(state, mission);
+        // The active one of a stack answers for it.
+        let on_page = stacks
             .iter()
             .skip(page * COMMANDS_PER_PAGE)
-            .take(COMMANDS_PER_PAGE);
+            .take(COMMANDS_PER_PAGE)
+            .map(|(members, _)| {
+                let active = |i: &&usize| {
+                    (mission.simulation.as_ref())
+                        .and_then(|s| s.objects.get(**i))
+                        .is_some_and(|x| x.active)
+                };
+                members.iter().find(active).unwrap_or(&members[0])
+            });
         // The active item's button is checked (0x4a1435), and the panel
         // keeps one checked button (+0x25c, 0x4a1cf0): each marked item
         // takes the check from the one before, so the page's last shows it.
@@ -3649,6 +3736,16 @@ pub fn object_statistics(
     if matches!(o.class, class::RES_GOLD | class::RES_STONE) {
         return statistics(skin, o);
     }
+    if o.class == class::RESITEM {
+        return vec![(ObjectLibrary::resource_icon(o), o.word(0x62).to_string())];
+    }
+    // The banner of a crusade tells how many crusaders gathered round it.
+    if o.class == class::CRUSADEANCHOR {
+        let n = (mission.simulation.as_ref())
+            .and_then(|s| s.gameplay.treasury.get(&o.owner)?.crusade.as_ref())
+            .map_or(0, |c| c.crusaders.len());
+        return vec![("respopulation", n.to_string())];
+    }
     let Some(state) = mission
         .simulation
         .as_ref()
@@ -3736,7 +3833,13 @@ pub fn object_statistics(
         rows.push(("resfood", meat.to_string()));
     }
     if state.max_mana > 0 {
-        rows.push(("mannaicon", format!("{}/{}", state.mana, state.max_mana)));
+        // A cow keeps its milk where the others have their mana.
+        let icon = if o.class == class::COW {
+            "resmilk"
+        } else {
+            "mannaicon"
+        };
+        rows.push((icon, format!("{}/{}", state.mana, state.max_mana)));
     }
     rows
 }
@@ -3901,6 +4004,19 @@ pub fn render(skin: &MenuSkin, classic: &HudSkin, base: Bitmap, v: HudView<'_>) 
                 dim(&mut b, button.rect);
             }
             blit(&mut b, frame, whole(frame), button.rect);
+            let count = (matches!(button.action, HudAction::InspectContent(_)))
+                .then(|| stacks(v.state, v.mission))
+                .and_then(|s| s.into_iter().find(|(k, _)| k.contains(&index))?.1);
+            if let Some(count) = count {
+                let r = Rect {
+                    x: button.rect.x + 24,
+                    y: button.rect.y + 31,
+                    w: 24,
+                    h: 15,
+                };
+                let count = format!("{count:3}");
+                text(&classic.font, &mut b, &count, r, WHITE, false);
+            }
             continue;
         }
         if button.action == HudAction::OpenCheats {
@@ -4745,8 +4861,8 @@ pub fn name_lines(
         };
         return (top, format!("{kind} ({energy})"));
     }
-    // In this version a peasant shows its profession instead of its class,
-    // and nothing while it has none; those of the kingdoms whose sight the
+    // In this version a peasant shows its profession instead of its class
+    // while it has one; those of the kingdoms whose sight the
     // player does not share keep their secret.
     let watched = o.class == class::PEON
         && sim.is_some()
@@ -4758,9 +4874,7 @@ pub fn name_lines(
         work
     } else if !o.subtitle.is_empty() {
         o.subtitle.clone()
-    } else if watched {
-        String::new()
-    } else if o.item() {
+    } else if o.item() || o.class == class::RESITEM {
         library.item_description(o)
     } else {
         library.class_label(o)

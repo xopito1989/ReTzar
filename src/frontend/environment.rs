@@ -279,7 +279,8 @@ pub fn update(
                 {
                     // Others' buildings show only once seen, as remembered
                     // while the fog covers them (0x4204b0).
-                    *visible = if !o.selectable()
+                    let rubble = o.class == retzar::world::class::DEBRIS;
+                    *visible = if !(o.selectable() || rubble)
                         || sim.visible(o)
                         || (!retzar::selection::unit(o)
                             && sim.known(o)

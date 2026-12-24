@@ -1,6 +1,7 @@
 //! What this version does otherwise than the original, asked for by those
 //! who play it: exploration of the whole map, one technology at a time, the
-//! meat of a cow around it, professions of the peasants, and giving up.
+//! meat of a cow around it, professions of the peasants, cowherds that share
+//! the cows, and giving up.
 
 use super::tests::{request, setup, ticks};
 use super::*;
@@ -161,7 +162,7 @@ fn a_building_works_at_one_technology_at_a_time() {
 
 #[test]
 #[ignore = "Requires the installed original game archives"]
-fn a_peasant_shows_its_profession_and_nothing_when_idle() {
+fn a_peasant_shows_its_profession_and_its_class_when_idle() {
     let (_, lib, mut m, _, mut sim) = setup(1);
     let field = new_unit(&mut sim, &mut m, &lib, class::FARM, 1, 1, [30, 30]).unwrap();
     let cow = new_unit(&mut sim, &mut m, &lib, class::COW, 1, 1, [40, 30]).unwrap();
@@ -172,8 +173,10 @@ fn a_peasant_shows_its_profession_and_nothing_when_idle() {
         crate::hud::name_lines(&w, &lib, &lib.locale, "Io", 1).1
     };
     let name = |key: &str| lib.locale.label("peons", key);
-    assert_eq!(shown(None), "");
-    assert_eq!(shown(Some(Intent::Move([9, 9]))), "");
+    let class = lib.class_label(&m.objects[1]);
+    assert!(!class.is_empty());
+    assert_eq!(shown(None), class);
+    assert_eq!(shown(Some(Intent::Move([9, 9]))), class);
     assert_eq!(shown(Some(Intent::Chop([9, 9]))), name("chop"));
     assert_eq!(shown(Some(Intent::Harvest(field))), name("dig"));
     assert_eq!(shown(Some(Intent::Harvest(cow))), name("tend cows"));
@@ -207,4 +210,252 @@ fn who_gives_up_loses_and_the_other_wins() {
     let told = sim.gameplay.script.outbox.0.len();
     resign(sim, m, 1);
     assert_eq!(sim.gameplay.script.outbox.0.len(), told);
+}
+
+/// A farm at (30, 30), and full cows at the given cells.
+fn pasture(
+    sim: &mut Simulation,
+    m: &mut MissionWorld,
+    lib: &ObjectLibrary,
+    cows: &[[u16; 2]],
+) -> Vec<usize> {
+    let farm = new_unit(sim, m, lib, class::FARM, 1, 1, [30, 30]).unwrap();
+    m.objects[farm].flags &= !FLAG_CONSTRUCTION;
+    (cows.iter())
+        .map(|&p| {
+            let cow = new_unit(sim, m, lib, class::COW, 1, 1, p).unwrap();
+            sim.objects[cow].mana = sim.objects[cow].max_mana;
+            cow
+        })
+        .collect()
+}
+fn milkers(sim: &Simulation, cow: usize) -> usize {
+    (sim.gameplay.actors.iter())
+        .filter(|a| a.intent == Some(Intent::Harvest(cow)) && a.work_target == Some(cow))
+        .count()
+}
+/// Three peasants beside the pasture.
+fn herders(sim: &mut Simulation, m: &mut MissionWorld, lib: &ObjectLibrary) -> Vec<usize> {
+    [[38, 38], [39, 40], [38, 42]]
+        .iter()
+        .map(|&p| new_unit(sim, m, lib, class::PEON, 1, 1, p).unwrap())
+        .collect()
+}
+
+#[test]
+#[ignore = "Requires the installed original game archives"]
+fn a_cow_is_milked_by_one_peasant_and_the_others_go_to_other_cows() {
+    let (c, lib, mut m, mut g, mut sim) = setup(1);
+    let cows = pasture(&mut sim, &mut m, &lib, &[[36, 36], [44, 36], [36, 44]]);
+    let men = herders(&mut sim, &mut m, &lib);
+    let mut order = request("harvest", men.clone(), [36, 36], None);
+    order.target = Some(cows[0]);
+    issue(&mut sim, &mut m, &g, &lib, &c, &order).unwrap();
+    let food = m.kingdoms[0].resources[2];
+    let mut milked_at = BTreeSet::new();
+    for _ in 0..3000 {
+        ticks(&mut sim, &mut m, &mut g, &lib, &c, 1);
+        for &cow in &cows {
+            let n = milkers(&sim, cow);
+            assert!(n <= 1, "{n} milk {cow} at {}", sim.ticks);
+            if n == 1 {
+                milked_at.insert(cow);
+            }
+        }
+    }
+    assert_eq!(milked_at.len(), 3, "{milked_at:?}");
+    assert!(m.kingdoms[0].resources[2] >= food + 150);
+    for &i in &men {
+        assert!(matches!(
+            sim.gameplay.actors[i].intent,
+            Some(Intent::Harvest(_))
+        ));
+    }
+}
+
+#[test]
+#[ignore = "Requires the installed original game archives"]
+fn cowherds_fetch_the_meat_of_a_dead_cow_and_go_to_another() {
+    let (c, lib, mut m, mut g, mut sim) = setup(1);
+    let cows = pasture(&mut sim, &mut m, &lib, &[[38, 36], [46, 36]]);
+    let man = herders(&mut sim, &mut m, &lib)[0];
+    let mut order = request("harvest", vec![man], [38, 36], None);
+    order.target = Some(cows[0]);
+    issue(&mut sim, &mut m, &g, &lib, &c, &order).unwrap();
+    for _ in 0..600 {
+        ticks(&mut sim, &mut m, &mut g, &lib, &c, 1);
+        if milkers(&sim, cows[0]) == 1 {
+            break;
+        }
+    }
+    assert_eq!(milkers(&sim, cows[0]), 1);
+    sim.gameplay.meat.insert(cows[0], 300);
+    kill(&mut sim, &mut m, &g, &lib, cows[0]);
+    let meat = |m: &MissionWorld| {
+        (m.objects.iter())
+            .filter(|o| o.class == class::RESITEM && o.flags & (FLAG_INACTIVE | FLAG_HELD) == 0)
+            .count()
+    };
+    ticks(&mut sim, &mut m, &mut g, &lib, &c, 1);
+    assert_eq!(meat(&m), 3);
+    let food = m.kingdoms[0].resources[2];
+    let mut second = 0;
+    for _ in 0..4000 {
+        ticks(&mut sim, &mut m, &mut g, &lib, &c, 1);
+        assert!(sim.gameplay.actors[man].intent.is_some(), "{}", sim.ticks);
+        if milkers(&sim, cows[1]) == 1 {
+            second = sim.ticks;
+            break;
+        }
+    }
+    assert_ne!(second, 0);
+    assert_eq!(meat(&m), 0);
+    assert!(m.kingdoms[0].resources[2] >= food + 300);
+    // With no cow at all it waits, a cowherd still.
+    kill(&mut sim, &mut m, &g, &lib, cows[1]);
+    ticks(&mut sim, &mut m, &mut g, &lib, &c, 4000);
+    assert_eq!(meat(&m), 0);
+    assert!(matches!(
+        sim.gameplay.actors[man].intent,
+        Some(Intent::Harvest(_))
+    ));
+    // A new one is taken by itself.
+    let cow = new_unit(&mut sim, &mut m, &lib, class::COW, 1, 1, [40, 36]).unwrap();
+    sim.objects[cow].mana = sim.objects[cow].max_mana;
+    ticks(&mut sim, &mut m, &mut g, &lib, &c, 40);
+    assert_eq!(sim.gameplay.actors[man].intent, Some(Intent::Harvest(cow)));
+}
+
+#[test]
+#[ignore = "Requires the installed original game archives"]
+fn a_cow_deleted_while_milked_dies_when_the_peasant_is_done() {
+    let (c, lib, mut m, mut g, mut sim) = setup(1);
+    let cows = pasture(&mut sim, &mut m, &lib, &[[38, 36], [46, 36]]);
+    let man = herders(&mut sim, &mut m, &lib)[0];
+    let mut order = request("harvest", vec![man], [38, 36], None);
+    order.target = Some(cows[0]);
+    issue(&mut sim, &mut m, &g, &lib, &c, &order).unwrap();
+    for _ in 0..600 {
+        ticks(&mut sim, &mut m, &mut g, &lib, &c, 1);
+        if milkers(&sim, cows[0]) == 1 {
+            break;
+        }
+    }
+    let die = Request::command("die", cows.clone());
+    issue(&mut sim, &mut m, &g, &lib, &c, &die).unwrap();
+    // The one nobody milks dies at once.
+    assert!(alive(&m.objects[cows[0]]) && !alive(&m.objects[cows[1]]));
+    let mut full = false;
+    for _ in 0..2000 {
+        if milkers(&sim, cows[0]) == 0 {
+            // The next step kills it.
+            ticks(&mut sim, &mut m, &mut g, &lib, &c, 1);
+            assert!(!alive(&m.objects[cows[0]]));
+        } else {
+            assert!(alive(&m.objects[cows[0]]));
+        }
+        if !alive(&m.objects[cows[0]]) {
+            full = sim.gameplay.actors[man].cargo[2] == 50;
+            break;
+        }
+        ticks(&mut sim, &mut m, &mut g, &lib, &c, 1);
+    }
+    assert!(full, "{:?}", sim.gameplay.actors[man].cargo);
+}
+
+#[test]
+#[ignore = "Requires the installed original game archives"]
+fn a_loaded_peasant_repairs_a_damaged_store_and_delivers_to_a_whole_one() {
+    let (c, lib, mut m, g, mut sim) = setup(1);
+    pasture(&mut sim, &mut m, &lib, &[]);
+    let farm = m.objects.len() - 1;
+    let man = herders(&mut sim, &mut m, &lib)[0];
+    sim.gameplay.actors[man].cargo[2] = 50;
+    let action = |sim: &Simulation, m: &MissionWorld| {
+        right_click(sim, m, &g, &lib, &c, man, Some(farm), None)
+    };
+    assert_eq!(action(&sim, &m), "deliver");
+    m.objects[farm].health -= 10;
+    assert_eq!(action(&sim, &m), "repair");
+    sim.gameplay.actors[man].cargo[2] = 0;
+    assert_eq!(action(&sim, &m), "repair");
+}
+
+#[test]
+#[ignore = "Requires the installed original game archives"]
+fn peasants_left_alone_after_building_a_store_go_to_work_for_it() {
+    for (kind, at) in [
+        (class::STORAGE, [20, 20]),
+        (class::LUMBER, [20, 20]),
+        (class::FARM, [20, 20]),
+    ] {
+        let (c, lib, mut m, mut g, mut sim) = setup(1);
+        let mine = new_unit(&mut sim, &mut m, &lib, class::RES_GOLD, 0, 1, [28, 20]).unwrap();
+        m.objects[mine].data.resize(0x60, 0);
+        m.objects[mine].data[0x3f] = 1;
+        let cow = new_unit(&mut sim, &mut m, &lib, class::COW, 1, 1, [28, 28]).unwrap();
+        g.cells[26 * g.side + 18] = 0x90 | 4 << 11;
+        let site = new_unit(&mut sim, &mut m, &lib, kind, 1, 1, at).unwrap();
+        m.objects[site].flags |= FLAG_CONSTRUCTION;
+        let a = &mut sim.gameplay.actors[site];
+        a.construction_total = 40;
+        a.construction = 40;
+        let men: Vec<usize> = [[18, 24], [20, 25], [22, 25]]
+            .iter()
+            .map(|&p| new_unit(&mut sim, &mut m, &lib, class::PEON, 1, 1, p).unwrap())
+            .collect();
+        for &i in &men {
+            sim.gameplay.actors[i].intent = Some(Intent::Build(site));
+        }
+        let mut done = 0;
+        for _ in 0..600 {
+            ticks(&mut sim, &mut m, &mut g, &lib, &c, 1);
+            if men.iter().all(|&i| sim.gameplay.actors[i].intent.is_none()) {
+                done = sim.ticks;
+                break;
+            }
+        }
+        assert_ne!(done, 0, "class {kind}");
+        // One of them gets another order and keeps to it.
+        let stop = Request::command("stop", vec![men[2]]);
+        issue(&mut sim, &mut m, &g, &lib, &c, &stop).unwrap();
+        ticks(&mut sim, &mut m, &mut g, &lib, &c, 150);
+        assert!(men.iter().all(|&i| sim.gameplay.actors[i].intent.is_none()));
+        ticks(&mut sim, &mut m, &mut g, &lib, &c, 60);
+        for &i in &men[..2] {
+            let intent = sim.gameplay.actors[i].intent.clone();
+            let works = match (kind, &intent) {
+                (class::STORAGE, Some(Intent::Harvest(j))) => *j == mine,
+                (class::LUMBER, Some(Intent::Chop(_))) => true,
+                (class::FARM, Some(Intent::Harvest(j))) => *j == cow,
+                _ => false,
+            };
+            assert!(works, "class {kind}: {intent:?}");
+        }
+        assert!(sim.gameplay.actors[men[2]].intent.is_none());
+    }
+}
+
+#[test]
+#[ignore = "Requires the installed original game archives"]
+fn every_person_of_a_network_game_is_told_of_its_own_units() {
+    let (_, lib, mut m, _, mut sim) = setup(1);
+    m.network = true;
+    let them = new_unit(&mut sim, &mut m, &lib, class::PEON, 2, 1, [30, 30]).unwrap();
+    m.kingdoms[1].active = true;
+    m.kingdoms[1].computer = false;
+    for i in [1, them] {
+        event(&mut sim, &m, &lib, 3, i, i);
+        assert!(sim.sounds.iter().any(|s| s.object == i));
+        tell(&mut sim, &m, m.objects[i].owner, "x".into());
+    }
+    assert_eq!(sim.gameplay.notices.len(), 1);
+    assert_eq!(sim.gameplay.others_notices, [(2, "x".to_owned())]);
+    let owners: Vec<u8> = sim.gameplay.events.iter().map(|e| e.owner).collect();
+    assert_eq!(owners, [2, 1]);
+    // A computer player hears nothing.
+    m.kingdoms[1].computer = true;
+    sim.sounds.clear();
+    event(&mut sim, &m, &lib, 3, them, them);
+    assert!(sim.sounds.is_empty());
 }

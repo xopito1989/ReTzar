@@ -137,8 +137,9 @@ pub fn click(
     if let Some(i) = pointed(mission, lib, visuals, p, |_, o| seen(o)) {
         return Some(Pick::Object(i));
     }
-    let cell = cy as usize * grid.side + cx as usize;
-    standing_tree(lib, grid, cell).then_some(Pick::Tree(cell))
+    // In this version a tree is taken by its crown too, as by a right click.
+    crate::gameplay::clicked_tree(grid, lib, [cx as u16, cy as u16])
+        .map(|[x, y]| Pick::Tree(y as usize * grid.side + x as usize))
 }
 /// The object at the world point `p` as the original finds it for a click
 /// and for the target of a right click or an order (0x4e4280 and 0x4533b0
@@ -201,6 +202,11 @@ pub fn pointed(
         }
         let [w, h] = lib.cell_footprint(o);
         let [ox, oy] = [o.x as usize, o.y as usize];
+        // The banner of a crusade is taken by its cloth too, two cells above
+        // its foot.
+        if o.class == class::CRUSADEANCHOR {
+            return ox == ux && (oy.saturating_sub(2)..=oy).contains(&uy);
+        }
         (ox..ox + w).contains(&ux)
             && (oy..oy + h).contains(&uy)
             && !lib.free_drawn_cell(o, ux - ox, uy - oy)

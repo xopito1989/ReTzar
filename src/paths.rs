@@ -29,6 +29,53 @@ fn project_root(start: &Path) -> Option<PathBuf> {
     })
 }
 
+/// Whether files can be made and replaced in `dir`: not in «Program Files»,
+/// in a folder the system protects or on a read-only disk.
+fn writable(dir: &Path) -> bool {
+    let probe = dir.join(format!(".retzar-{}", std::process::id()));
+    let made = std::fs::write(&probe, b"ReTzar").is_ok();
+    let _ = std::fs::remove_file(&probe);
+    // A settings file of another user may be closed in an open folder.
+    let settings = dir.join("settings.json");
+    made && (!settings.exists()
+        || std::fs::metadata(&settings).is_ok_and(|m| m.permissions().readonly())
+        || std::fs::OpenOptions::new()
+            .append(true)
+            .open(&settings)
+            .is_ok())
+}
+/// The user's own folder for ReTzar, where one can always write.
+fn user_folder() -> Option<PathBuf> {
+    let var = |key: &str| {
+        std::env::var_os(key)
+            .filter(|v| !v.is_empty())
+            .map(PathBuf::from)
+    };
+    let base = if cfg!(windows) {
+        var("APPDATA")
+    } else if cfg!(target_os = "macos") {
+        var("HOME").map(|h| h.join("Library/Application Support"))
+    } else {
+        var("XDG_DATA_HOME").or_else(|| var("HOME").map(|h| h.join(".local/share")))
+    }?;
+    Some(base.join("ReTzar"))
+}
+/// The copy's settings go to the user's folder the first time; the copy's
+/// own folder stays when that one cannot be written either.
+fn settle_in(root: &Path, own: PathBuf) -> PathBuf {
+    if std::fs::create_dir_all(&own).is_err() || !writable(&own) {
+        return root.to_path_buf();
+    }
+    for name in ["settings.json", "setup-options.json"] {
+        let (from, to) = (root.join(name), own.join(name));
+        if from.is_file() && !to.exists() {
+            // Read and written, so that a read-only mark stays behind.
+            let _ = std::fs::read(from).and_then(|bytes| std::fs::write(to, bytes));
+        }
+    }
+    own
+}
+
 /// The original game is recognized by its map folder and its data, on disk
 /// or in a mounted pack: the archives of `Packs`, or the loose `DATA` and
 /// `IMAGES` of the digital releases.
@@ -50,9 +97,15 @@ impl Locations {
             .ok()
             .and_then(|p| p.parent().map(Path::to_path_buf))
             .unwrap_or_else(|| PathBuf::from("."));
-        let found = Self::resolve_with(args, |key| std::env::var_os(key), &exe_dir)?;
+        let mut found = Self::resolve_with(args, |key| std::env::var_os(key), &exe_dir)?;
         if found.source.is_file() {
             crate::vfs::mount(&found.source)?;
+            if argument(args, "--root").is_none()
+                && !writable(&found.root)
+                && let Some(own) = user_folder()
+            {
+                found.root = settle_in(&found.root, own);
+            }
         }
         Ok(found)
     }
@@ -120,6 +173,24 @@ impl Locations {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn settings_move_to_the_users_folder_when_the_copys_is_closed() {
+        let base = std::env::temp_dir().join(format!("retzar-closed-{}", std::process::id()));
+        let (root, own) = (base.join("game"), base.join("user/ReTzar"));
+        std::fs::create_dir_all(&root).unwrap();
+        std::fs::write(root.join("settings.json"), b"{}").unwrap();
+        assert!(writable(&root) && !writable(&base.join("missing")));
+        assert_eq!(settle_in(&root, own.clone()), own);
+        assert_eq!(std::fs::read(own.join("settings.json")).unwrap(), b"{}");
+        // A closed file is replaced all the same.
+        let file = root.join("settings.json");
+        let mut closed = std::fs::metadata(&file).unwrap().permissions();
+        closed.set_readonly(true);
+        std::fs::set_permissions(&file, closed).unwrap();
+        crate::write_atomic(&file, b"new").unwrap();
+        assert_eq!(std::fs::read(&file).unwrap(), b"new");
+        std::fs::remove_dir_all(base).unwrap();
+    }
     #[cfg(not(windows))]
     #[test]
     fn outside_windows_remembers_the_selected_installation_and_honors_overrides() {

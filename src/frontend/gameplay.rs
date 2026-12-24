@@ -219,6 +219,8 @@ fn synchronize(
                     | world::class::RES_GOLD
                     | world::class::RES_STONE
                     | world::class::RESITEM
+                    | world::class::DEBRIS
+                    | world::class::CRUSADEANCHOR
                     | world::class::FISHPATCH
             ))
         {

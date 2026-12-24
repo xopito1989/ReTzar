@@ -2066,3 +2066,9 @@ es: ¿Seguro que quieres rendirte? Perderás la partida.
 
 it: L'edificio sta già lavorando a un'altra ricerca
 es: El edificio ya está trabajando en otra investigación
+
+it: Prosciutto
+es: Jamón
+
+it: Latte
+es: Leche

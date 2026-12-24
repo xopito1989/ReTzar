@@ -362,7 +362,7 @@ fn object_at(scene: &super::scene::Scene, world: Vec2) -> Option<usize> {
         [world.x, world.y],
         |i, o| {
             // Rubble is never a target (no `selection`, 0x444aa0).
-            o.class != retzar::world::class::DEBRIS
+            !matches!(o.class, class::DEBRIS | class::CRUSADEANCHOR)
                 && o.flags & (FLAG_INACTIVE | FLAG_DYING) == 0
                 && sim.is_none_or(|s| {
                     s.visible(o)
@@ -2069,6 +2069,7 @@ pub fn mission_input(
             .gameplay
             .events
             .iter()
+            .filter(|e| e.owner == 0 || e.owner == scene.mission.player())
             .filter(|e| !alt || e.kind == 1)
             .collect();
         if !events.is_empty() {

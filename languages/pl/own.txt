@@ -2066,3 +2066,9 @@ pl: Czy na pewno chcesz się poddać? Przegrasz grę.
 
 it: L'edificio sta già lavorando a un'altra ricerca
 pl: Budynek pracuje już nad innym badaniem
+
+it: Prosciutto
+pl: Szynka
+
+it: Latte
+pl: Mleko

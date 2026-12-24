@@ -45,6 +45,10 @@ Hay tres maneras, de la más cómoda a la más sencilla:
 Todos los jugadores deben tener la misma versión de ReTzar; el servidor
 rechaza versiones distintas.
 
+Si Windows no deja escribir en la carpeta de ReTzar (por ejemplo, dentro de
+«Archivos de programa»), las opciones y las partidas se guardan en
+`%APPDATA%\ReTzar`; en Linux, en `~/.local/share/ReTzar`.
+
 ## Mapas propios
 
 Pon los mapas (`.wmp`) en una carpeta `Maps` junto a `ReTzar.exe` (al lado

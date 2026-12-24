@@ -243,7 +243,6 @@ pub mod class {
             FOG_REVEALER,
             OPEN_NEXT_MAP,
             FISHPATCH,
-            CRUSADEANCHOR,
             FAKEBUILDING,
             FAKERESOURCE,
             SOUND_OBJECT,
@@ -424,8 +423,10 @@ impl MapObject {
                 class::RES_GOLD,
                 class::RES_STONE,
                 class::ITEM,
+                class::RESITEM,
                 class::COW,
                 class::DUMMY,
+                class::CRUSADEANCHOR,
                 class::FISHING_BOAT,
             ]
             .contains(&self.class))
@@ -1915,6 +1916,11 @@ impl ObjectLibrary {
             .find(|s| self.images.get(s, "image").is_some())
     }
     pub fn icon_for<'a>(&'a self, o: &'a MapObject) -> Option<&'a str> {
+        // Resources on the ground have no icon of their own (`NOICON`): they
+        // show that of what they are.
+        if o.class == class::RESITEM {
+            return Some(Self::resource_icon(o));
+        }
         if o.item() {
             // ITEM_MAGIC's native virtual icon getter (0x464320) resolves
             // the contained spell through 0x4722c0, independently of the
@@ -1965,7 +1971,25 @@ impl ObjectLibrary {
             })
             .collect()
     }
+    /// The small icon of what a resource item gives.
+    pub fn resource_icon(o: &MapObject) -> &'static str {
+        match (o.byte(0x60), o.custom_image.as_str()) {
+            (0, _) => "resgold",
+            (1, _) => "resstone",
+            (2, "item_milk") => "resmilk",
+            (2, _) => "resfood",
+            _ => "reswood",
+        }
+    }
     pub fn item_description(&self, o: &MapObject) -> String {
+        if o.class == class::RESITEM {
+            // The original has no names for these two.
+            match o.custom_image.as_str() {
+                "item_meat" => return crate::lang::t("Prosciutto").into(),
+                "item_milk" => return crate::lang::t("Latte").into(),
+                _ => {}
+            }
+        }
         if o.class == class::ITEM_SCROLL {
             return legacy_text(
                 o.data
@@ -2328,6 +2352,8 @@ impl ObjectLibrary {
             // Native ITEM_FLAG activation 0x465570–0x46559c starts
             // a 1000/fps timer. Capture logic remains inactive here.
             class::ITEM_FLAG => Timeline::stepped(&self.images, section, rows, 0),
+            // This version's: the banner of a crusade waves as the flag does.
+            class::CRUSADEANCHOR => Timeline::stepped(&self.images, section, rows, 8),
             class::ANIMATION | class::GROUND_OBJECT | class::GROUND_PATCH => {
                 let own = self
                     .images

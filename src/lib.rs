@@ -82,6 +82,9 @@ pub(crate) fn read_at(file: &std::fs::File, offset: u64, len: usize) -> Result<V
 /// Replace a file only after its new content is complete. `rename` replaces
 /// the destination atomically on Windows and Unix, so a crash leaves either
 /// the previous or the new version, never a missing or truncated file.
+/// An antivirus or a folder kept in the cloud may hold the file for a moment,
+/// or refuse the replacement: it is tried again, and at last the file is
+/// written in its place.
 pub fn write_atomic(path: &std::path::Path, bytes: &[u8]) -> Result<()> {
     if let Some(parent) = path.parent() {
         std::fs::create_dir_all(parent)?;
@@ -89,7 +92,29 @@ pub fn write_atomic(path: &std::path::Path, bytes: &[u8]) -> Result<()> {
     let mut staging = path.as_os_str().to_owned();
     staging.push(".tmp");
     let staging = std::path::PathBuf::from(staging);
-    std::fs::write(&staging, bytes)?;
-    std::fs::rename(&staging, path)?;
-    Ok(())
+    let mut result = std::fs::write(&staging, bytes);
+    if result.is_ok() {
+        for wait in [0, 20, 60, 150, 300] {
+            std::thread::sleep(std::time::Duration::from_millis(wait));
+            result = std::fs::rename(&staging, path);
+            if result.is_ok() {
+                return Ok(());
+            }
+        }
+    }
+    let _ = std::fs::remove_file(&staging);
+    if path.is_dir() {
+        result?;
+    }
+    if let Ok(meta) = std::fs::metadata(path)
+        && meta.permissions().readonly()
+    {
+        #[allow(clippy::permissions_set_readonly_false)]
+        {
+            let mut free = meta.permissions();
+            free.set_readonly(false);
+            let _ = std::fs::set_permissions(path, free);
+        }
+    }
+    std::fs::write(path, bytes).map_err(|e| invalid(format!("{}: {e}", path.display())))
 }

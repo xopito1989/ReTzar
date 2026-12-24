@@ -2066,3 +2066,9 @@ pt: Tem certeza de que quer se render? Você perderá a partida.
 
 it: L'edificio sta già lavorando a un'altra ricerca
 pt: O edifício já está trabalhando em outra pesquisa
+
+it: Prosciutto
+pt: Presunto
+
+it: Latte
+pt: Leite

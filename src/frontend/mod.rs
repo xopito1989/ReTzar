@@ -1042,7 +1042,13 @@ fn update_cursor(
     let (handle, hotspot) = match cache.iter().find(|(k, _, _)| k == key) {
         Some((_, h, hot)) => (h.clone(), *hot),
         None => {
-            let (art, hot) = if !cursor.is_empty() {
+            let (art, hot) = if shape == "cs_explore" {
+                let Some(art) = game.classic.order_picture("explore") else {
+                    return;
+                };
+                let hot = (art.width as u16 / 2, art.height as u16 / 2);
+                (art, hot)
+            } else if !cursor.is_empty() {
                 let ini = retzar::assets::Ini::parse(
                     &game.assets.get("DATA/IMAGES.INI").unwrap_or_default(),
                 );

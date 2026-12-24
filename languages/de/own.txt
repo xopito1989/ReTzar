@@ -2066,3 +2066,9 @@ de: Willst du wirklich aufgeben? Du verlierst die Partie.
 
 it: L'edificio sta già lavorando a un'altra ricerca
 de: Das Gebäude arbeitet bereits an einer anderen Forschung
+
+it: Prosciutto
+de: Schinken
+
+it: Latte
+de: Milch

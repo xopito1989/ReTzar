@@ -1446,6 +1446,34 @@ fn selection_fixture() -> (
 }
 
 #[test]
+fn regression_hams_cows_and_the_banner_of_a_crusade_show_what_they_hold() {
+    use retzar::world::class;
+    let (_, _, skin, library, mut mission) = selection_fixture();
+    let i = (mission.objects.iter())
+        .position(|o| o.owner == mission.player() && retzar::selection::unit(o))
+        .unwrap();
+    mission.objects[i].data.resize(0x70, 0);
+    mission.objects[i].class = class::RESITEM;
+    mission.objects[i].custom_image = "item_meat".into();
+    mission.objects[i].data[0x60] = 2;
+    mission.objects[i].data[0x62] = 100;
+    let ham = &mission.objects[i];
+    assert!(ham.selectable());
+    assert_eq!(library.icon_for(ham), Some("resfood"));
+    assert_eq!(library.item_description(ham), retzar::lang::t("Prosciutto"));
+    assert_eq!(
+        hud::object_statistics(&skin, &mission, i),
+        [("resfood", "100".to_owned())]
+    );
+    mission.objects[i].class = class::CRUSADEANCHOR;
+    assert!(mission.objects[i].selectable());
+    assert_eq!(
+        hud::object_statistics(&skin, &mission, i),
+        [("respopulation", "0".to_owned())]
+    );
+}
+
+#[test]
 fn regression_spy_orders_join_only_a_selection_that_carries_a_spy() {
     let (_, menu, skin, library, mut mission) = selection_fixture();
     let spy_orders = |mission: &retzar::world::MissionWorld, selected: Vec<usize>| {
