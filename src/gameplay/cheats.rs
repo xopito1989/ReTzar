@@ -305,6 +305,9 @@ pub(super) fn apply(
             if !spawn_site(sim, m, g, lib, &probe) {
                 return Err(String::new());
             }
+            if m.left_out(crate::world::CLASSES[class]) {
+                return Err(super::no_magic());
+            }
             if super::siege_full(m, owner, class) {
                 return Err(super::siege_refusal());
             }

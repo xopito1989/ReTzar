@@ -174,6 +174,8 @@ pub mod class {
     pub const TOWER_STONE: usize = 39;
     /// The wooden tower (`tower_wood`).
     pub const TOWER_WOOD: usize = 40;
+    /// The last tower (`tower_rocket`).
+    pub const TOWER_ROCKET: usize = 43;
     pub const WALL_STONE: usize = 61;
     pub const WALL_WOOD: usize = 62;
     pub const BRIDGE: usize = 64;
@@ -189,6 +191,7 @@ pub mod class {
     pub const OUTPOST: usize = 52;
     pub const WORKSHOP: usize = 59;
     pub const MAGE: usize = 17;
+    pub const MAGETOWER: usize = 60;
     pub const PRIEST: usize = 18;
     pub const MARKET: usize = 53;
     pub const FIELD: usize = 63;
@@ -773,6 +776,10 @@ pub struct GameSetup {
     /// computer; the others are computer players. `human` is one of them.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub humans: Vec<usize>,
+    /// A network game: the kingdom records that take part, whichever they
+    /// are; empty when `players` says how many.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub records: Vec<usize>,
 }
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 pub struct KingdomChoice {
@@ -811,6 +818,18 @@ pub struct GameRules {
     /// «Resa dell'IA» (`AIRESIGN`, 0x5cf6d4): the computer kingdoms may
     /// resign, from the setup of the game.
     pub ai_resign: bool,
+    /// At most two catapults a player ([`crate::gameplay::SIEGE_LIMIT`]).
+    /// This and the rules below are chosen on the settings page of a network
+    /// game; every other game has them as in [`GameRules::default`].
+    pub siege_limit: bool,
+    /// The mage tower and what it gives.
+    pub magic: bool,
+    /// People may call the AI assistant («AI full» and the like).
+    pub ai_assist: bool,
+    /// Kingdoms may share their resources and send tributes.
+    pub share_resources: bool,
+    /// Every tower takes a place of the population limit.
+    pub towers_pop: bool,
 }
 impl Default for GameRules {
     fn default() -> Self {
@@ -824,6 +843,11 @@ impl Default for GameRules {
             victory_limit: 30,
             resource_level: 3,
             ai_resign: false,
+            siege_limit: true,
+            magic: true,
+            ai_assist: true,
+            share_resources: true,
+            towers_pop: false,
         }
     }
 }
@@ -867,7 +891,7 @@ impl GameRules {
             victory_limit: u32_at(header, if byte(0x127) == 2 { 0x12a } else { 0x12e })
                 .unwrap_or(30),
             resource_level: 3,
-            ai_resign: false,
+            ..Self::default()
         }
     }
 }
@@ -934,7 +958,18 @@ impl MissionWorld {
         let n = setup.heroes_taken.max(self.heroes_taken.len());
         self.heroes_taken.resize(n, false);
         self.heroes_taken[..setup.heroes_taken].fill(true);
-        if let Some(count) = setup.players {
+        if !setup.records.is_empty() {
+            for (i, k) in self.kingdoms.iter_mut().enumerate() {
+                k.active &= setup.records.contains(&i);
+            }
+            self.objects.retain(|o| {
+                o.owner == 0
+                    || self
+                        .kingdoms
+                        .get(o.owner as usize - 1)
+                        .is_none_or(|k| k.active)
+            });
+        } else if let Some(count) = setup.players {
             let human = self.player() as usize - 1;
             // The other people of a network game keep their kingdoms.
             let people = |i: usize| i != human && setup.humans.contains(&i);
@@ -1153,6 +1188,14 @@ impl MissionWorld {
             .position(|k| k.active && !k.computer)
             .or_else(|| self.kingdoms.iter().position(|k| k.active))
             .map_or(1, |i| i as u8 + 1)
+    }
+    /// Whether the rules of the game leave out the class `name`: without
+    /// magic, the mage tower and its mages.
+    pub fn left_out(&self, name: &str) -> bool {
+        !self.game_rules.magic
+            && [class::MAGETOWER, class::MAGE]
+                .iter()
+                .any(|&c| CLASSES[c].eq_ignore_ascii_case(name))
     }
     /// «notech» for kingdom `k`.
     pub fn no_tech(&self, k: u8) -> bool {

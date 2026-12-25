@@ -19,9 +19,11 @@ use std::{
 
 mod flags;
 mod network;
+mod room;
 mod settings;
 mod stats;
-pub use network::{NetAction, NetChoice, NetField, NetMenu, NetRequest};
+pub use network::{NetAction, NetField, NetMenu, NetRequest};
+pub use room::{ChatLine, RoomDraft, RoomOption, RoomStart};
 pub use settings::{KeySection, SettingsTab};
 
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
@@ -186,12 +188,15 @@ fn ini_lines(data: &[u8], section: &str) -> Vec<(String, String)> {
 }
 // Original random-screen update (0x4cae70): small maps disable entries,
 // rather than accepting the same player count and geography at every size.
-fn random_player_limit(side: usize) -> usize {
-    match side {
-        64 => 4,
-        96 => 6,
-        _ => 8,
-    }
+/// The rules the header of a mission does not let the setup change: type,
+/// victory, difficulty and population.
+fn setup_locks(header: &[u8]) -> [bool; 4] {
+    [
+        header.get(0x126) == Some(&3),
+        header.get(0x127) == Some(&4),
+        header.get(0x50) == Some(&3),
+        header.get(0x128..0x12a) == Some(&[0, 0]),
+    ]
 }
 fn random_kind_allowed(side: usize, kind: usize) -> bool {
     !matches!((side, kind), (64, 1 | 2 | 4) | (96, 1 | 4) | (128, 1))
@@ -202,7 +207,7 @@ fn constrain_random(
     rows: &mut [SetupRow],
     options: &mut crate::random_map::Options,
 ) {
-    *players = (*players).clamp(2, random_player_limit(side));
+    *players = (*players).clamp(2, crate::random_map::player_limit(side));
     if !random_kind_allowed(side, options.kind) {
         options.kind = 0;
     }
@@ -387,6 +392,8 @@ pub enum Screen {
     Multiplayer,
     /// The room of a network game (`S_MULTIPLAYER`).
     Lobby,
+    /// The settings of the room's game, for its host (`D_MAPSETTINGS`).
+    RoomSetup,
     Credits,
     Help,
     Pause,
@@ -765,6 +772,13 @@ pub enum Style {
     /// (`label`) written beside.
     Slider,
     Check,
+    /// A light, green or red (`checked`), with its words and «Sì» or «No»
+    /// beside it when there is room.
+    Lamp,
+    /// The words of a cell of a room's row, `bright` for the player's own.
+    Slot {
+        bright: bool,
+    },
     Scroll,
     /// A click area without artwork.
     Hidden,
@@ -969,6 +983,8 @@ const VALUE_SELECTOR: Rect = r(66, 541, 191, 27);
 pub enum ScrollTarget {
     List,
     Description(usize),
+    /// The chat of a room.
+    Chat,
 }
 #[derive(Clone, Copy, Debug)]
 pub struct Scrollbar {
@@ -1841,24 +1857,7 @@ impl Menu {
             .screen
             .is_settings()
             .then(|| self.current_settings().outside());
-        let before_selection = self.selection.clone();
         let effect = self.act(action)?;
-        // The host of a network room chose its game on the usual screens.
-        if self.net.choosing
-            && let Effect::Load(selection) = &effect
-        {
-            let selection = selection.clone();
-            self.selection = before_selection;
-            if self.setup.as_ref().is_none_or(|s| s.human.is_none()) {
-                self.notice = crate::lang::t(
-                    "Per giocare in rete apri l'impostazione della missione e scegli i regni",
-                )
-                .into();
-                return Ok(Effect::None);
-            }
-            self.net_chosen(selection);
-            return Ok(Effect::None);
-        }
         // Back in the game the menu window is gone: it opens centred again.
         if matches!(effect, Effect::Resume) {
             self.moved.clear();
@@ -1908,6 +1907,9 @@ impl Menu {
             return Ok(Effect::None);
         }
         if self.screen == Screen::Random && self.random_setup_action(&action) {
+            return Ok(Effect::None);
+        }
+        if self.screen == Screen::Lobby && self.room_ai_action(&action) {
             return Ok(Effect::None);
         }
         let effect = match action {
@@ -1991,7 +1993,7 @@ impl Menu {
                 Effect::Load(selection)
             }
             Action::Net(a) => {
-                self.net_action(a);
+                self.net_action(a)?;
                 Effect::None
             }
             Action::Back => {
@@ -2008,11 +2010,6 @@ impl Menu {
                 if self.net.editing.take().is_some() {
                     return Ok(Effect::None);
                 }
-                if self.net.choosing && matches!(self.screen, Screen::Random | Screen::Missions) {
-                    self.net.choosing = false;
-                    self.open(Screen::Lobby);
-                    return Ok(Effect::None);
-                }
                 match self.screen {
                     Screen::Multiplayer => self.net.requests.push(NetRequest::Disconnect),
                     Screen::Lobby => self.net.requests.push(NetRequest::Leave),
@@ -2025,6 +2022,10 @@ impl Menu {
                 let to = match self.screen {
                     Screen::Main => Screen::Quit,
                     Screen::Lobby => Screen::Multiplayer,
+                    Screen::RoomSetup => {
+                        self.net.draft = None;
+                        Screen::Lobby
+                    }
                     Screen::Single | Screen::Credits | Screen::Multiplayer | Screen::Quit => {
                         Screen::Main
                     }
@@ -2488,12 +2489,7 @@ impl Menu {
                 let m = &self.catalog.missions[self.custom];
                 let header = m.container()?.get(&m.header)?;
                 self.setup_options = GameRules::from_header(&header);
-                self.setup_locks = [
-                    header.get(0x126) == Some(&3),
-                    header.get(0x127) == Some(&4),
-                    header.get(0x50) == Some(&3),
-                    header.get(0x128..0x12a) == Some(&[0, 0]),
-                ];
+                self.setup_locks = setup_locks(&header);
                 self.setup_map_options = self.setup_options.clone();
                 self.setup_map_races = self.setup_rows.iter().map(|r| r.race).collect();
                 self.setup_players = self.setup_rows.len();
@@ -2653,6 +2649,7 @@ impl Menu {
                     ScrollTarget::Description(panel) => {
                         *self.description_scroll.get(panel).unwrap_or(&0)
                     }
+                    ScrollTarget::Chat => self.net.chat_scroll.min(max),
                 };
                 self.set_scroll(
                     target,
@@ -2727,7 +2724,7 @@ impl Menu {
                     K::Players => {
                         self.random_players = 2 + cycle(
                             self.random_players.saturating_sub(2),
-                            random_player_limit(self.random_side) - 1,
+                            crate::random_map::player_limit(self.random_side) - 1,
                         );
                     }
                     K::GameType => o.game_type = cycle(o.game_type, 2),
@@ -2824,6 +2821,7 @@ impl Menu {
                     *v = offset;
                 }
             }
+            ScrollTarget::Chat => self.net.chat_scroll = offset,
         }
     }
     /// The name of a save in the load and save lists: the player's name, or
@@ -2937,10 +2935,13 @@ impl Menu {
     /// The kingdoms of the selected custom mission, as its setup screen
     /// lists them: the active kingdom records, in order.
     fn setup_rows(&self) -> Result<Vec<SetupRow>> {
+        self.mission_rows(self.custom)
+    }
+    fn mission_rows(&self, mission: usize) -> Result<Vec<SetupRow>> {
         let m = self
             .catalog
             .missions
-            .get(self.custom)
+            .get(mission)
             .ok_or("Nessuna missione selezionata")?;
         let c = m.container()?;
         let world = MissionWorld::read(&c, &MapGrid::read(&c, &m.header)?)?;
@@ -2968,7 +2969,9 @@ impl Menu {
     /// Interactive controls of the current screen, in focus order.
     pub fn widgets(&self, locale: &Ini) -> Vec<Widget> {
         match &self.choose_ai {
-            Some(d) if self.screen == Screen::Random => self.choose_ai_widgets(d, locale),
+            Some(d) if matches!(self.screen, Screen::Random | Screen::Lobby) => {
+                self.choose_ai_widgets(d, locale)
+            }
             _ => self.screen_widgets(self.screen, locale),
         }
     }
@@ -3741,7 +3744,9 @@ impl Menu {
                     Style::Button("D_MSGWND/BTN"),
                 );
             }
-            Screen::Multiplayer | Screen::Lobby => self.net_widgets(screen, locale, &mut c),
+            Screen::Multiplayer | Screen::Lobby | Screen::RoomSetup => {
+                self.net_widgets(screen, locale, &mut c)
+            }
             Screen::Help => {
                 let (x, y) = self.dialog_at();
                 c.add(
@@ -3827,6 +3832,8 @@ impl Menu {
             | Screen::Missions
             | Screen::Setup
             | Screen::Random
+            | Screen::Lobby
+            | Screen::RoomSetup
             | Screen::Options => Some((0, 0, 57, 74, "COMMON/BTN_HELP_B")),
             Screen::Load | Screen::Save => {
                 Some((FILE_AT.0, FILE_AT.1, 50, 43, "COMMON/BTN_HELP_S"))
@@ -3922,7 +3929,10 @@ impl Menu {
                 ] {
                     let mut text = locale.label(s, key);
                     if key == "t_num_players" {
-                        text.push_str(&format!(" (2 - {})", random_player_limit(self.random_side)));
+                        text.push_str(&format!(
+                            " (2 - {})",
+                            crate::random_map::player_limit(self.random_side)
+                        ));
                     }
                     label(r(x, y, 190, 13), text);
                 }
@@ -3995,7 +4005,9 @@ impl Menu {
                     centered: false,
                 });
             }
-            Screen::Multiplayer | Screen::Lobby => self.net_texts(locale, &mut out),
+            Screen::Multiplayer | Screen::Lobby | Screen::RoomSetup => {
+                self.net_texts(locale, &mut out)
+            }
             Screen::Stats => self.stats_texts(&mut out),
             Screen::Quit | Screen::Resign | Screen::Surrender | Screen::Help => {
                 let (x, y) = self.dialog_at();
@@ -4097,10 +4109,65 @@ impl Controls {
 /// Hints of the controls this version adds outside the settings, whose
 /// own are in `settings.rs`. `LOCAL/HELP.INI` has none for them; they
 /// follow its style.
-const EXTRA_HINTS: [(&str, &str); 1] = [(
-    "RZ_AI_RESIGN",
-    "RESA DELL'IA: con la BANDIERA bianca i regni del computer si arrendono quando perdono, con le SPADE combattono fino alla fine",
-)];
+const EXTRA_HINTS: [(&str, &str); 18] = [
+    (
+        "RZ_AI_RESIGN",
+        "RESA DELL'IA: con la BANDIERA bianca i regni del computer si arrendono quando perdono, con le SPADE combattono fino alla fine",
+    ),
+    (
+        "NR_READY",
+        "Luce VERDE: il giocatore è pronto. Luce ROSSA: non ancora. La partita comincia quando lo sono tutti",
+    ),
+    ("NR_TAKE", "Siediti in questo POSTO libero"),
+    (
+        "NR_WHO",
+        "Chi gioca in questo POSTO: disponibile per un giocatore, il computer, o nessuno",
+    ),
+    (
+        "NR_AI",
+        "Scegli il COMPORTAMENTO di questo giocatore del computer",
+    ),
+    ("NR_CHAT", "Scrivi un messaggio ai giocatori della stanza"),
+    ("NR_SETTINGS", "Scegli la MAPPA e le REGOLE della partita"),
+    ("NR_START", "COMINCIA la partita"),
+    ("NR_LEAVE", "Esci dalla stanza"),
+    (
+        "NR_DETAILS",
+        "DETTAGLI PREDEFINITI. Verde: la missione com'è, con le sue forze e le sue regole. Rosso: ognuno comincia con un castello e i contadini, e le regole le scegli tu",
+    ),
+    (
+        "NR_NO_FOG",
+        "SENZA NEBBIA. Verde: si vede sempre quello che succede nelle zone già esplorate. Rosso: solo dove arrivano le tue unità",
+    ),
+    (
+        "NR_EXPLORED",
+        "ESPLORARE. Verde: la mappa si conosce tutta dall'inizio. Rosso: bisogna esplorarla",
+    ),
+    (
+        "NR_SIEGE",
+        "MASSIMO 2 CATAPULTE. Verde: ogni giocatore può avere solo 2 catapulte alla volta. Rosso: senza limite",
+    ),
+    (
+        "NR_MAGIC",
+        "MAGIA. Verde: si può costruire la torre magica. Rosso: niente torre magica né maghi",
+    ),
+    (
+        "NR_SHARE",
+        "CONDIVIDERE LE RISORSE. Verde: gli alleati possono condividere le risorse e mandarsi tributi. Rosso: ognuno usa solo le sue",
+    ),
+    (
+        "NR_TOWERS_POP",
+        "TORRI NEL LIMITE DI POPOLAZIONE. Verde: ogni torre occupa un posto del limite. Rosso: le torri non contano",
+    ),
+    (
+        "NR_AI_ASSIST",
+        "ASSISTENTE IA. Verde: i giocatori possono farsi aiutare dal computer. Rosso: ognuno gioca da solo",
+    ),
+    (
+        "NR_AI_RESIGN",
+        "RESA DELL'IA. Verde: i regni del computer si arrendono quando perdono. Rosso: combattono fino alla fine",
+    ),
+];
 /// Depth of the bevel of the options' frames.
 const BEVEL: i32 = 8;
 
@@ -4169,11 +4236,14 @@ const BACKGROUNDS: [&str; 9] = [
 ];
 /// The pictures of the network screens; a background is kept under the
 /// name of its folder.
-const NETWORK_ART: [&str; 4] = [
+const NETWORK_ART: [&str; 7] = [
     "S_MULTISETUP/BACK",
     "S_MULTIPLAYER/BACK",
     "S_MULTISETUP/BTN",
     "S_MULTIPLAYER/ROW NAME",
+    "S_MULTIPLAYER/ROW TEXT",
+    "S_MULTIPLAYER/ROW EDIT",
+    "D_MAPSETTINGS/BACK",
 ];
 const PARTS: [&str; 41] = [
     "D_ENDGAME/BACK",
@@ -4330,6 +4400,7 @@ impl MenuSkin {
             Screen::Main | Screen::Quit => "S_MAIN",
             Screen::Multiplayer => "S_MULTISETUP",
             Screen::Lobby => "S_MULTIPLAYER",
+            Screen::RoomSetup => "D_MAPSETTINGS",
             Screen::Single | Screen::Load => "S_SINGLEPLAYER",
             Screen::Campaign => "S_CAMPAIGN",
             Screen::Missions => "S_SINGLECHOOSEMAP",
@@ -4395,6 +4466,7 @@ impl MenuSkin {
                 menu.catalog.missions.get(menu.custom)?.description.as_str(),
                 r(555, 64, 179, 223),
             ),
+            (Screen::RoomSetup, 0) => Self::room_description(menu)?,
             _ => return None,
         };
         let rows = (rect.h / self.line()).max(1) as usize;
@@ -4471,7 +4543,7 @@ impl MenuSkin {
             )),
             Screen::Credits => Some((self.credit_lines.len(), 20, CREDITS_PAGE, false)),
             // The list of «COMPORTAMENTO IA» and its bar at (423, 88).
-            Screen::Random if menu.choose_ai.is_some() => Some((
+            Screen::Random | Screen::Lobby if menu.choose_ai.is_some() => Some((
                 menu.ai_scripts.len(),
                 AI_ROWS,
                 r(CHOOSE_AI_AT.0 + 423, CHOOSE_AI_AT.1 + 88, 26, 144),
@@ -4494,6 +4566,7 @@ impl MenuSkin {
                 let track = match (menu.screen, panel) {
                     (Screen::Campaign, 0) => r(743, 40, 26, 256),
                     (Screen::Setup, _) => r(736, 62, 26, 226),
+                    (Screen::RoomSetup, _) => r(257, 340, 26, 136),
                     _ => r(745, 349, 26, 150),
                 };
                 bars.push(Scrollbar {
@@ -4506,6 +4579,7 @@ impl MenuSkin {
                 });
             }
         }
+        self.room_bars(menu, &mut bars);
         bars
     }
 
@@ -4550,16 +4624,7 @@ impl MenuSkin {
                 rgba: vec![0; 800 * 600 * 4],
             },
         };
-        // The room's players, each on a row of the original.
-        if menu.screen == Screen::Lobby
-            && let (Some(row), Some(room)) =
-                (self.art.get("S_MULTIPLAYER/ROW NAME"), &menu.net.room)
-        {
-            for i in 0..room.members.len() as i32 {
-                let (w, h) = (row.width as i32, row.height as i32);
-                blit(&mut out, row, whole(row), r(70, 40 + 34 * i, w, h));
-            }
-        }
+        self.room_backdrop(&mut out, menu);
         // The screen a dialog was opened from stays visible around it.
         let beneath = match menu.screen {
             Screen::Quit => Some(Screen::Main),
@@ -4600,9 +4665,9 @@ impl MenuSkin {
         let dialog = menu
             .choose_ai
             .as_ref()
-            .filter(|_| menu.screen == Screen::Random);
+            .filter(|_| matches!(menu.screen, Screen::Random | Screen::Lobby));
         let widgets = if dialog.is_some() {
-            menu.screen_widgets(Screen::Random, &self.locale)
+            menu.screen_widgets(menu.screen, &self.locale)
         } else {
             self.widgets(menu)
         };
@@ -4758,6 +4823,7 @@ impl MenuSkin {
             self.settings_overlay(&mut out, menu, &widgets);
             self.settings_strip(&mut out, menu, &widgets);
         }
+        self.room_help(&mut out, menu, &widgets);
         // The hint of the control under the pointer, as the original draws it
         // (0x45c6c6): Arial12B in black on cream, 20 pixels below the
         // pointer, its width the text's plus 20, pushed left in proportion to
@@ -4785,7 +4851,7 @@ impl MenuSkin {
             });
             write(&self.small, &mut out, &text, r, color::BLACK, true);
         }
-        if !menu.notice.is_empty() {
+        if !menu.notice.is_empty() && menu.screen != Screen::RoomSetup {
             let rect = r(40, 556, 720, 22);
             veil(&mut out, rect, 210);
             write(
@@ -4943,11 +5009,19 @@ impl MenuSkin {
                 } else {
                     color::DARK_GOLD
                 };
+                let width = rect.x + rect.w - x;
+                // The narrow list of the room cuts its titles instead of
+                // writing them too small.
+                let label = if w.hint == Some("MPS_MAPS_LIST") {
+                    self.cut(&w.label, width)
+                } else {
+                    w.label.clone()
+                };
                 write(
                     &self.small,
                     out,
-                    &w.label,
-                    r(x, rect.y, rect.x + rect.w - x, rect.h),
+                    &label,
+                    r(x, rect.y, width, rect.h),
                     c,
                     false,
                 );
@@ -5132,6 +5206,8 @@ impl MenuSkin {
                 let row = if w.checked == Some(true) { 0 } else { 1 };
                 blit(out, b, r(column * fw, row * fh, fw, fh), rect);
             }
+            Style::Lamp => self.lamp(out, w, lit),
+            Style::Slot { bright } => self.slot(out, w, lit, bright),
             Style::Scroll | Style::Hidden => {}
         }
     }

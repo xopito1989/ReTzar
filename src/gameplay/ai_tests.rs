@@ -458,14 +458,14 @@ fn the_chat_gives_the_ai_command() {
     let (_, _, m, _, mut sim) = setup(1);
     // 0x404880 in any case: «AI 2 talk on» shows kingdom 2's SAY lines
     // (0x404677), «talk off» hides them; the digit needs no space after.
-    ai::chat(&mut sim, &m, "ai 2 TALK ON");
+    ai::chat(&mut sim, &m, "ai 2 TALK ON").unwrap();
     assert_ne!(sim.gameplay.ai.players[&2].mode & ai::TALK, 0);
-    ai::chat(&mut sim, &m, "AI 2talk off");
+    ai::chat(&mut sim, &m, "AI 2talk off").unwrap();
     assert_eq!(sim.gameplay.ai.players[&2].mode & ai::TALK, 0);
     // Without a digit, the local kingdom: «full» gives it a computer
     // player, with its line (0x404766).
     sim.gameplay.script.outbox.clear();
-    ai::chat(&mut sim, &m, "AI full");
+    ai::chat(&mut sim, &m, "AI full").unwrap();
     assert_eq!(sim.gameplay.ai.players[&1].mode & 3, 3);
     assert!(matches!(
         sim.gameplay.script.outbox.0.last(),
@@ -473,9 +473,9 @@ fn the_chat_gives_the_ai_command() {
     ));
     // «off» takes every computer player away (0x4044a4); «on» makes those
     // of the start again (0x402760), the local kingdom not among them.
-    ai::chat(&mut sim, &m, "AI off");
+    ai::chat(&mut sim, &m, "AI off").unwrap();
     assert!(sim.gameplay.ai.players.is_empty());
-    ai::chat(&mut sim, &m, "AI on");
+    ai::chat(&mut sim, &m, "AI on").unwrap();
     assert_eq!(
         sim.gameplay.ai.players.keys().copied().collect::<Vec<_>>(),
         [2]

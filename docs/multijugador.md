@@ -15,9 +15,9 @@ todos ven lo mismo.
    contraseña, escríbela antes en **Contraseña**).
 4. O pulsa **CREAR** para abrir tu propia sala. Con contraseña la sala es
    privada: solo entra quien la sepa.
-5. En la sala, el anfitrión elige **MAPA ALEATORIO** o **MISIÓN EXISTENTE**,
-   ajusta la partida y pulsa **JUGAR**. Los puestos que sobran los juega
-   el ordenador.
+5. En la sala, cada uno elige su color, su civilización y su equipo, y pulsa
+   **ESTOY LISTO**. Cuando todas las luces están en verde, el anfitrión pulsa
+   **JUGAR**. Más abajo está [todo lo de la sala](#la-sala).
 6. Durante la partida, Enter abre el chat.
 7. La tecla **Pausa** para la partida para todos; cualquiera la reanuda con
    la misma tecla. Mientras tanto nadie puede hacer nada en la partida, salvo
@@ -30,6 +30,48 @@ todos ven lo mismo.
    las estadísticas.
 
 En todas las casillas de texto se puede pegar con **Ctrl+V**.
+
+## La sala
+
+Cada fila es un puesto: la luz (verde, listo; roja, todavía no), el color, el
+nombre, la civilización y el equipo. En la tuya, un clic en el color o en el
+equipo lo cambia. Con la flecha de un puesto **DISPONIBLE** te sientas en él.
+Dos jugadores con el mismo número de equipo son aliados; sin número, cada uno
+va por su cuenta.
+
+El anfitrión decide además:
+
+- **Quién juega en cada puesto**: un clic en el nombre pasa de DISPONIBLE a
+  ORDENADOR y a DESACTIVADO. Los puestos disponibles en los que no se sienta
+  nadie no juegan. El icono del ordenador elige cómo se comporta.
+- **La partida**, con **DETALLES**. A la derecha de la sala todos ven lo que ha
+  elegido. Si la cambia, los demás tienen que volver a pulsar ESTOY LISTO.
+
+### Detalles de la partida
+
+- **MAPA ALEATORIO**: tamaño, tipo, terreno, recursos, torres, objetos
+  mágicos, animales, montañas y puertas mágicas.
+- **MISIÓN EXISTENTE**: la lista de los mapas, también los tuyos (los de la
+  carpeta `Maps`). Con **Detalles predefinidos** en verde se juega el mapa tal
+  como es; en rojo, cada uno empieza con un castillo y campesinos, y puedes
+  cambiar los parámetros de la partida.
+- **PARTIDA**: tipo, dificultad, recursos iniciales, límite de población,
+  condición de victoria, sin niebla y explorar.
+- **REGLAS**, una bombilla cada una (verde, sí; roja, no):
+  - **Máximo 2 catapultas**: en verde, cada jugador puede tener 2 a la vez,
+    sumando balistas, catapultas y catapultas pesadas. En rojo no hay límite.
+  - **Magia**: en rojo no se puede construir la torre mágica ni hay magos,
+    tampoco para el ordenador. Los sacerdotes y los objetos mágicos siguen.
+  - **Compartir recursos**: en rojo, los aliados ni comparten recursos ni se
+    mandan tributos.
+  - **Torres dentro del límite de población**: en verde, cada torre ocupa un
+    puesto de la población.
+  - **Asistente IA**: en verde se puede pedir ayuda al ordenador con las
+    órdenes `AI` del chat.
+  - **Rendición de la IA**: en verde, el ordenador se rinde cuando va perdiendo.
+
+Abajo a la izquierda se explica la opción que señalas. La próxima sala que
+crees empieza con los últimos parámetros que aceptaste.
 
 ## Montar el servidor
 

@@ -385,6 +385,13 @@ impl Catalog {
         let name = self.class_name(key);
         let full = self.action(key);
         let action = full.split_whitespace().next().unwrap_or("");
+        // A tower the map brings is as dead as one not built.
+        let dead = !m.game_rules.magic
+            && o.class == class::MAGETOWER
+            && matches!(action, "create" | "technology" | "upgrade" | "research");
+        if dead || m.left_out(&name) {
+            return Err(no_magic());
+        }
         // «notech» (0x494bbf, 0x494c90): neither the forbidden lists nor
         // what the type depends on are asked; a research done stays done.
         let free = m.no_tech(o.owner);
@@ -1757,11 +1764,34 @@ fn population_parts(m: &MissionWorld, lib: &ObjectLibrary, owner: u8) -> (usize,
         Some(&[cap, then]) => (cap, bonus.saturating_sub(then)),
         None => (limit, bonus),
     };
-    (
-        count,
-        housing,
-        base.saturating_add(limit * 25 / 100 * counted),
-    )
+    let cap = base.saturating_add(limit * 25 / 100 * counted);
+    // Each tower takes a place, where the game says so.
+    let towers = if m.game_rules.towers_pop {
+        m.objects
+            .iter()
+            .filter(|o| o.owner == owner && alive(o) && tower(o.class))
+            .count()
+    } else {
+        0
+    };
+    (count, housing, cap.saturating_sub(towers))
+}
+/// The five kinds of tower.
+fn tower(class: usize) -> bool {
+    (class::TOWER_STONE..=class::TOWER_ROCKET).contains(&class)
+}
+/// Whether kingdom `owner` has no place left for a tower: only where the
+/// towers count within the population limit, which one more would break.
+pub(crate) fn tower_full(m: &MissionWorld, lib: &ObjectLibrary, owner: u8, class: usize) -> bool {
+    if !m.game_rules.towers_pop || !tower(class) || !(1..=8).contains(&owner) {
+        return false;
+    }
+    let (count, _, cap) = population_parts(m, lib, owner);
+    count >= cap
+}
+/// The refusal of the mage tower and its orders in a game without magic.
+pub(crate) fn no_magic() -> String {
+    crate::lang::t("In questa partita non c'è magia").into()
 }
 /// How many catapults a kingdom may have at once, whatever their kind (a
 /// rule of this version).
@@ -1779,9 +1809,10 @@ pub fn siege_count(m: &MissionWorld, owner: u8) -> usize {
 }
 /// Whether this game limits the catapults: every one over the network, and
 /// alone those without a script. The missions of the campaigns are made for
-/// more: the fifth lesson asks for three, others begin with ten.
+/// more: the fifth lesson asks for three, others begin with ten. The host of
+/// a network game may lift it.
 pub fn siege_limited(m: &MissionWorld) -> bool {
-    m.network || m.script.rules.is_empty()
+    m.game_rules.siege_limit && (m.network || m.script.rules.is_empty())
 }
 /// Whether kingdom `owner` has all the catapults it may have. Only the
 /// kingdoms somebody plays have the limit.
@@ -3559,6 +3590,9 @@ fn issue_as(
     // Send of the tribute window (0x447bd1): an amount of a resource from
     // the player to the kingdom of a row (0x490dd0).
     if req.order == "tribute" {
+        if !m.game_rules.share_resources {
+            return Err(crate::lang::t("In questa partita non si condividono le risorse").into());
+        }
         let player = m.player();
         let to = req
             .target
@@ -3799,6 +3833,9 @@ fn issue_as(
                         .iter()
                         .position(|&s| s == name)
                         .ok_or("Edificio sconosciuto")?;
+                    if tower_full(m, lib, o.owner, class) {
+                        return Err(c.poplimit[1].clone());
+                    }
                     let p = point(req, g)?;
                     // As the preview tests it (`building_at`): a fresh record.
                     let mut probe = o.clone();
@@ -7947,6 +7984,12 @@ fn relation(m: &MissionWorld, a: u8, b: u8) -> u32 {
             .get((a - 1) as usize * 8 + (b - 1) as usize)
             .copied()
             .unwrap_or(0);
+        // Nobody's resources are anybody else's where the game says so.
+        let d = if m.game_rules.share_resources {
+            d
+        } else {
+            d & !2
+        };
         let players = m.kingdoms.len() as u8;
         if d & 0x70 == 0 && a <= players && b <= players {
             d | 0x10
@@ -15052,6 +15095,10 @@ mod playtest_tests;
 #[cfg(test)]
 #[path = "gameplay/production_tests.rs"]
 mod production_tests;
+#[cfg(test)]
+#[path = "gameplay/room_rules_tests.rs"]
+mod room_rules_tests;
+
 #[cfg(test)]
 #[path = "gameplay/save_stress_tests.rs"]
 mod save_stress_tests;

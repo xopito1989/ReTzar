@@ -1080,9 +1080,6 @@ zh: 无法生成游戏数据：{}
 it: Scegli una partita dell'elenco
 zh: 请从列表中选择一个游戏
 
-it: Scegli prima la mappa
-zh: 请先选择地图
-
 it: Mappa casuale {}×{}
 zh: 随机地图 {}×{}
 
@@ -1130,18 +1127,6 @@ zh: 有密码
 
 it: Senza password
 zh: 无密码
-
-it: Ospite della stanza
-zh: 房主
-
-it: Scegli la mappa con i pulsanti qui sotto
-zh: 用下方按钮选择地图
-
-it: L'ospite sta scegliendo la mappa
-zh: 房主正在选择地图
-
-it: Per giocare in rete apri l'impostazione della missione e scegli i regni
-zh: 联网游戏请打开任务设置并选择王国
 
 it: Scrivi l'indirizzo del server
 zh: 请输入服务器地址
@@ -1451,3 +1436,111 @@ zh: 使用中的处理器：{}
 
 it: Processi in esecuzione: {} ({})
 zh: 正在运行的进程：{}（{}）
+
+it: {} è uscito dalla stanza
+zh: {} 离开了房间
+
+it: In questa partita non c'è magia
+zh: 本局游戏没有魔法
+
+it: In questa partita non si condividono le risorse
+zh: 本局游戏不能共享资源
+
+it: In questa partita non c'è l'assistente IA
+zh: 本局游戏没有 AI 助手
+
+it: Luce VERDE: il giocatore è pronto. Luce ROSSA: non ancora. La partita comincia quando lo sono tutti
+zh: 绿灯：玩家已准备好。红灯：尚未准备。所有人准备好后游戏开始
+
+it: Siediti in questo POSTO libero
+zh: 坐到这个空位
+
+it: Chi gioca in questo POSTO: disponibile per un giocatore, il computer, o nessuno
+zh: 谁在这个位置：留给玩家、电脑，或无人
+
+it: Scegli il COMPORTAMENTO di questo giocatore del computer
+zh: 选择这个电脑玩家的行为
+
+it: Scrivi un messaggio ai giocatori della stanza
+zh: 给房间里的玩家发消息
+
+it: Scegli la MAPPA e le REGOLE della partita
+zh: 选择游戏的地图和规则
+
+it: COMINCIA la partita
+zh: 开始游戏
+
+it: Esci dalla stanza
+zh: 离开房间
+
+it: DETTAGLI PREDEFINITI. Verde: la missione com'è, con le sue forze e le sue regole. Rosso: ognuno comincia con un castello e i contadini, e le regole le scegli tu
+zh: 默认设置。绿色：任务保持原样，使用自带的部队和规则。红色：每人从一座城堡和农民开始，规则由你选择
+
+it: SENZA NEBBIA. Verde: si vede sempre quello che succede nelle zone già esplorate. Rosso: solo dove arrivano le tue unità
+zh: 无迷雾。绿色：已探索区域的情况始终可见。红色：只能看到你的单位视野内的情况
+
+it: ESPLORARE. Verde: la mappa si conosce tutta dall'inizio. Rosso: bisogna esplorarla
+zh: 已探索。绿色：从一开始就知道整张地图。红色：需要自己探索
+
+it: MASSIMO 2 CATAPULTE. Verde: ogni giocatore può avere solo 2 catapulte alla volta. Rosso: senza limite
+zh: 最多 2 台投石车。绿色：每位玩家同时只能拥有 2 台投石车。红色：无限制
+
+it: MAGIA. Verde: si può costruire la torre magica. Rosso: niente torre magica né maghi
+zh: 魔法。绿色：可以建造法师塔。红色：没有法师塔，也没有法师
+
+it: CONDIVIDERE LE RISORSE. Verde: gli alleati possono condividere le risorse e mandarsi tributi. Rosso: ognuno usa solo le sue
+zh: 共享资源。绿色：盟友可以共享资源并互送贡品。红色：每人只能使用自己的资源
+
+it: TORRI NEL LIMITE DI POPOLAZIONE. Verde: ogni torre occupa un posto del limite. Rosso: le torri non contano
+zh: 塔计入人口上限。绿色：每座塔占用一个人口。红色：塔不计入
+
+it: ASSISTENTE IA. Verde: i giocatori possono farsi aiutare dal computer. Rosso: ognuno gioca da solo
+zh: AI 助手。绿色：玩家可以让电脑帮忙。红色：每人独自作战
+
+it: RESA DELL'IA. Verde: i regni del computer si arrendono quando perdono. Rosso: combattono fino alla fine
+zh: AI 投降。绿色：电脑王国在败局时会投降。红色：战斗到底
+
+it: Mancano giocatori pronti
+zh: 还有玩家没有准备好
+
+it: Servono almeno {} regni: aspetta un giocatore o aggiungi il computer
+zh: 至少需要 {} 个王国：等待玩家或添加电脑
+
+it: Massimo 2 catapulte
+zh: 最多 2 台投石车
+
+it: Magia
+zh: 魔法
+
+it: PRONTO
+zh: 准备
+
+it: SONO PRONTO
+zh: 我准备好了
+
+it: NON SONO PRONTO
+zh: 取消准备
+
+it: Siediti qui
+zh: 坐在这里
+
+it: Tutti pronti: premi GIOCA per cominciare
+zh: 全部准备就绪：点击开始游戏
+
+it: Aspetta che l'ospite cominci la partita
+zh: 等待房主开始游戏
+
+it: Scegli colore, civiltà e squadra, poi premi SONO PRONTO
+zh: 选择颜色、文明和队伍，然后点击“我准备好了”
+
+it: Passa il puntatore su un'opzione per sapere cosa fa
+zh: 将指针移到选项上查看说明
+
+it: La mappa scelta ha meno regni dei giocatori della stanza
+zh: 所选地图的王国数少于房间里的玩家数
+
+it: Servono più giocatori: apri un posto o aggiungi il computer
+zh: 需要更多玩家：开放一个位置或添加电脑
+
+it: Scegli la squadra, poi premi SONO PRONTO
+zh: 选择队伍，然后点击“我准备好了”

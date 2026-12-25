@@ -156,7 +156,7 @@ fn disconnect(net: &mut Net, menu: &mut retzar::menu::Menu) {
     menu.net.room = None;
     menu.net.rooms.clear();
     menu.net.picked = None;
-    menu.net.choice = None;
+    menu.net.draft = None;
 }
 
 /// The menu's requests, the server's messages, and the end of a game.
@@ -225,8 +225,8 @@ fn requests(world: &mut World, net: &mut Net) {
                     net.send(&ToServer::Create {
                         name: retzar::lang::fill("Partita di {}", &[&name]),
                         password: menu.net.password.clone(),
+                        game: Box::new(menu.room_game()),
                     });
-                    menu.net.choice = None;
                     menu.net.chat.clear();
                 }
             }
@@ -236,18 +236,20 @@ fn requests(world: &mut World, net: &mut Net) {
                         room,
                         password: menu.net.password.clone(),
                     });
-                    menu.net.choice = None;
                     menu.net.chat.clear();
                 }
             }
             NetRequest::Leave => {
                 net.send(&ToServer::Leave);
                 menu.net.room = None;
-                menu.net.choice = None;
+                menu.net.draft = None;
             }
             NetRequest::Disconnect => disconnect(net, menu),
             NetRequest::Chat(text) => net.chat(&text),
-            NetRequest::Describe(text) => net.send(&ToServer::Describe { text }),
+            NetRequest::Game(game) => net.send(&ToServer::Game {
+                game: Box::new(game),
+            }),
+            NetRequest::Seat(seat, change) => net.send(&ToServer::Seat { seat, change }),
             NetRequest::LocalServer => {
                 if let Some(h) = net.server.take() {
                     h.stop();
@@ -281,86 +283,43 @@ fn requests(world: &mut World, net: &mut Net) {
     }
 }
 
-/// The host starts the game: the seats get kingdoms, the people's rows
-/// their names.
+/// The host starts the game of the room.
 fn start(net: &mut Net, menu: &mut retzar::menu::Menu) {
-    let (Some(room), Some(choice)) = (menu.net.room.clone(), menu.net.choice.clone()) else {
-        return;
-    };
-    let Some(mut setup) = choice.setup.clone() else {
-        return;
-    };
-    let Some(human) = setup.human else {
-        return;
-    };
-    // The rows that take part, the host's first.
-    let mut rows: Vec<usize> = vec![human];
-    rows.extend(
-        setup
-            .kingdoms
-            .iter()
-            .map(|k| k.record)
-            .filter(|&r| r != human),
-    );
-    if let Some(n) = setup.players {
-        rows.truncate(n.max(1));
-    }
-    // The host's seat is the first; the others follow the server's order.
-    let mut seats = room.members.clone();
-    if let Some(i) = seats.iter().position(|m| m.id == room.host) {
-        let host = seats.remove(i);
-        seats.insert(0, host);
-    }
-    if seats.len() > rows.len() {
-        menu.net.status = retzar::lang::fill(
-            "La mappa ha {} regni per {} giocatori: scegline un'altra",
-            &[&rows.len(), &seats.len()],
-        );
-        return;
-    }
-    let kingdoms: Vec<u8> = rows[..seats.len()].iter().map(|&r| r as u8 + 1).collect();
-    setup.humans = rows[..seats.len()].to_vec();
-    for (seat, &row) in seats.iter().zip(&rows).skip(1) {
-        if let Some(k) = setup.kingdoms.iter_mut().find(|k| k.record == row) {
-            k.name = Some(seat.name.clone());
-            k.ai.clear();
+    let start = match menu.room_start() {
+        Ok(start) => start,
+        Err(e) => {
+            menu.net.status = e.to_string();
+            return;
         }
-    }
-    let game = GameStart {
-        selection: choice.selection.clone(),
-        setup: Some(setup),
-        kingdoms,
-        speed: menu.settings.speed,
-        title: choice.title.clone(),
-        mission: match choice.selection {
-            Selection::Scenario {
-                campaign: None,
-                mission,
-            } => menu.catalog.missions.get(mission).map(|m| m.id.clone()),
-            _ => None,
-        },
     };
-    // The order of the seats the server will give is that of the room:
-    // send the kingdoms by player number.
-    let by_id: Vec<(u32, u8)> = seats
-        .iter()
-        .zip(&game.kingdoms)
-        .map(|(s, &k)| (s.id, k))
-        .collect();
+    let game = GameStart {
+        selection: start.selection,
+        setup: Some(start.setup),
+        kingdoms: start.kingdoms.iter().map(|&(_, k)| k).collect(),
+        speed: menu.settings.speed,
+        title: start.title,
+        mission: start.mission,
+    };
+    // The order of the players the server will give is its own: send the
+    // kingdoms by player number.
     if let Ok(mut value) = serde_json::to_value(&game) {
-        value["by_id"] = serde_json::json!(by_id);
+        value["by_id"] = serde_json::json!(start.kingdoms);
         net.send(&ToServer::Start { game: value });
     }
 }
 
-fn post(world: &mut World, net: &mut Net, line: String) {
-    if net.game.is_some() {
-        if let Some(g) = net.game.as_mut() {
-            g.lines.push(line.clone());
-        }
+/// A line of the chat (`from` who wrote it) or of the news, in the game and
+/// in the room.
+fn post(world: &mut World, net: &mut Net, from: Option<String>, text: String) {
+    if let Some(g) = net.game.as_mut() {
+        g.lines.push(match &from {
+            Some(name) => format!("{name}: {text}"),
+            None => text.clone(),
+        });
     }
-    world.resource_mut::<MenuState>().net.say(line);
-    world.resource_mut::<MenuState>().dirty = true;
+    let mut menu = world.resource_mut::<MenuState>();
+    menu.net.say(from, text);
+    menu.dirty = true;
 }
 
 fn messages(world: &mut World, net: &mut Net) {
@@ -396,17 +355,32 @@ fn messages(world: &mut World, net: &mut Net) {
             }
             FromServer::Room { room } => {
                 let mut menu = world.resource_mut::<MenuState>();
-                if let Some(old) = &menu.net.room {
+                if let Some(old_members) = menu.net.room.as_ref().map(|r| r.members.clone()) {
                     let joined: Vec<String> = room
                         .members
                         .iter()
-                        .filter(|m| !old.members.contains(m))
+                        .filter(|m| !old_members.contains(m))
                         .map(|m| m.name.clone())
                         .collect();
                     for name in joined {
-                        menu.net
-                            .say(retzar::lang::fill("{} è entrato nella stanza", &[&name]));
+                        menu.net.say(
+                            None,
+                            retzar::lang::fill("{} è entrato nella stanza", &[&name]),
+                        );
                     }
+                    let left: Vec<String> = old_members
+                        .iter()
+                        .filter(|m| !room.members.contains(m))
+                        .map(|m| m.name.clone())
+                        .collect();
+                    for name in left {
+                        menu.net.say(
+                            None,
+                            retzar::lang::fill("{} è uscito dalla stanza", &[&name]),
+                        );
+                    }
+                    // What stopped the game may be over.
+                    menu.net.status.clear();
                 }
                 menu.net.room = Some(room);
                 if menu.screen == Screen::Multiplayer {
@@ -417,11 +391,11 @@ fn messages(world: &mut World, net: &mut Net) {
             FromServer::Left { reason } => {
                 let mut menu = world.resource_mut::<MenuState>();
                 menu.net.room = None;
-                menu.net.choice = None;
+                menu.net.draft = None;
                 if !reason.is_empty() {
                     menu.net.status = retzar::lang::tr(&reason).into_owned();
                 }
-                if menu.screen == Screen::Lobby {
+                if matches!(menu.screen, Screen::Lobby | Screen::RoomSetup) {
                     menu.open(Screen::Multiplayer);
                 }
             }
@@ -439,10 +413,10 @@ fn messages(world: &mut World, net: &mut Net) {
                     g.received += 1;
                 }
             }
-            FromServer::Chat { from, text } => post(world, net, format!("{from}: {text}")),
+            FromServer::Chat { from, text } => post(world, net, Some(from), text),
             FromServer::Gone { name, .. } => {
                 let line = retzar::lang::fill("{} ha lasciato la partita", &[&name]);
-                post(world, net, line);
+                post(world, net, None, line);
             }
             FromServer::Desync { turn } => {
                 let text = world
@@ -451,12 +425,12 @@ fn messages(world: &mut World, net: &mut Net) {
                     .locale
                     .label("err", "netasyncbad");
                 warn!("Partita in rete non più sincronizzata al turno {turn}");
-                post(world, net, text);
+                post(world, net, None, text);
             }
             FromServer::Error { text } => {
                 let text = retzar::lang::tr(&text).into_owned();
                 if net.game.is_some() {
-                    post(world, net, text);
+                    post(world, net, None, text);
                 } else {
                     world.resource_mut::<MenuState>().net.status = text;
                 }
@@ -469,7 +443,7 @@ fn messages(world: &mut World, net: &mut Net) {
         disconnect(net, &mut menu);
         let text = retzar::lang::fill("Connessione persa: {}", &[&retzar::lang::tr(&reason)]);
         menu.net.status = text.clone();
-        if menu.screen == Screen::Lobby {
+        if matches!(menu.screen, Screen::Lobby | Screen::RoomSetup) {
             menu.open(Screen::Multiplayer);
         }
         if let Some(g) = net.game.as_mut() {
@@ -605,7 +579,6 @@ fn leave_if_gone(world: &mut World, net: &mut Net) {
         let mut menu = world.resource_mut::<MenuState>();
         menu.net.playing = false;
         menu.net.room = None;
-        menu.net.choice = None;
         if failed {
             let notice = menu.notice.clone();
             menu.net.status = notice;
@@ -822,7 +795,9 @@ fn apply(
     if let Some(r) = &mut scene.recorder {
         r.order(sim, Some(kingdom), &order);
     }
-    let cheat = matches!(&order, Order::Request(req) if req.order == "cheat");
+    // What the rules of the room refuse is always told.
+    let told = matches!(&order, Order::Command(_))
+        || matches!(&order, Order::Request(req) if matches!(req.order.as_str(), "cheat" | "tribute"));
     let result = retzar::replay::carry_out(
         sim,
         &mut scene.mission,
@@ -834,7 +809,7 @@ fn apply(
     );
     if let Err(e) = result
         && Some(kingdom) == viewer
-        && (game.gameplay.said(&e) || cheat && !e.is_empty())
+        && (game.gameplay.said(&e) || told && !e.is_empty())
     {
         lines.push(retzar::lang::tr(&e).into_owned());
     }

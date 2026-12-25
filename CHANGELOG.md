@@ -5,6 +5,28 @@ más antiguo. La base es [ReTzar](https://github.com/ColCarlo/ReTzar), de
 ColCarlo, una recreación libre de *Tzar: El poder de la Corona*; aquí solo
 aparece lo que se ha añadido o cambiado sobre ella.
 
+## 25 de diciembre de 2026: la sala del multijugador
+
+*Para jugar en red, todos los jugadores y el servidor necesitan esta versión.*
+
+### La sala
+- Es como la del juego original: una fila por jugador con su luz de listo,
+  color, nombre, civilización y equipo; el chat con los nombres en rojo y su
+  barra; y a la derecha, todos los parámetros de la partida.
+- Cada jugador elige su color, civilización, equipo y puesto, y pulsa ESTOY
+  LISTO. La partida no empieza hasta que lo están todos.
+- El anfitrión decide en cada puesto si puede entrar un jugador, juega el
+  ordenador o no juega nadie.
+
+### Los parámetros de la partida
+- Una pantalla nueva, DETALLES, con todo lo del mapa aleatorio, la lista de
+  mapas y misiones (también los tuyos) y las reglas, cada una explicada.
+- **Máximo 2 catapultas**: en verde, dos por jugador; en rojo, sin límite.
+- **Magia**: en rojo no hay torre mágica ni magos.
+- También se puede elegir compartir recursos, contar las torres en la
+  población, el asistente IA y la rendición de la IA.
+- La siguiente sala que creas empieza con los últimos parámetros aceptados.
+
 ## 25 de diciembre de 2026: criaturas de los magos y hechizos
 
 *Para jugar en red, todos los jugadores y el servidor necesitan esta versión.*

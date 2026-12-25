@@ -1086,9 +1086,6 @@ pt: Também o terreno do pacote HD, se tiver um.
 it: Scegli una partita dell'elenco
 pt: Escolha um jogo da lista
 
-it: Scegli prima la mappa
-pt: Escolha primeiro o mapa
-
 it: Mappa casuale {}×{}
 pt: Mapa aleatório {}×{}
 
@@ -1136,18 +1133,6 @@ pt: Com senha
 
 it: Senza password
 pt: Sem senha
-
-it: Ospite della stanza
-pt: Anfitrião da sala
-
-it: Scegli la mappa con i pulsanti qui sotto
-pt: Escolha o mapa com os botões abaixo
-
-it: L'ospite sta scegliendo la mappa
-pt: O anfitrião está a escolher o mapa
-
-it: Per giocare in rete apri l'impostazione della missione e scegli i regni
-pt: Para jogar em rede, abra a configuração da missão e escolha os reinos
 
 it: Scrivi l'indirizzo del server
 pt: Escreva o endereço do servidor
@@ -2123,3 +2108,111 @@ pt: Processadores em uso: {}
 
 it: Processi in esecuzione: {} ({})
 pt: Processos em execução: {} ({})
+
+it: {} è uscito dalla stanza
+pt: {} saiu da sala
+
+it: In questa partita non c'è magia
+pt: Nesta partida não há magia
+
+it: In questa partita non si condividono le risorse
+pt: Nesta partida não se partilham os recursos
+
+it: In questa partita non c'è l'assistente IA
+pt: Nesta partida não há assistente IA
+
+it: Luce VERDE: il giocatore è pronto. Luce ROSSA: non ancora. La partita comincia quando lo sono tutti
+pt: Luz VERDE: o jogador está pronto. Luz VERMELHA: ainda não. A partida começa quando todos estiverem
+
+it: Siediti in questo POSTO libero
+pt: Ocupe este LUGAR livre
+
+it: Chi gioca in questo POSTO: disponibile per un giocatore, il computer, o nessuno
+pt: Quem joga neste LUGAR: disponível para um jogador, o computador ou ninguém
+
+it: Scegli il COMPORTAMENTO di questo giocatore del computer
+pt: Escolha o COMPORTAMENTO deste jogador do computador
+
+it: Scrivi un messaggio ai giocatori della stanza
+pt: Escreva uma mensagem aos jogadores da sala
+
+it: Scegli la MAPPA e le REGOLE della partita
+pt: Escolha o MAPA e as REGRAS da partida
+
+it: COMINCIA la partita
+pt: COMEÇA a partida
+
+it: Esci dalla stanza
+pt: Sair da sala
+
+it: DETTAGLI PREDEFINITI. Verde: la missione com'è, con le sue forze e le sue regole. Rosso: ognuno comincia con un castello e i contadini, e le regole le scegli tu
+pt: DETALHES PREDEFINIDOS. Verde: a missão tal como é, com as suas forças e regras. Vermelho: cada um começa com um castelo e camponeses, e as regras escolhe você
+
+it: SENZA NEBBIA. Verde: si vede sempre quello che succede nelle zone già esplorate. Rosso: solo dove arrivano le tue unità
+pt: SEM NÉVOA. Verde: vê-se sempre o que acontece nas zonas já exploradas. Vermelho: só onde as suas unidades alcançam
+
+it: ESPLORARE. Verde: la mappa si conosce tutta dall'inizio. Rosso: bisogna esplorarla
+pt: EXPLORAR. Verde: o mapa todo é conhecido desde o início. Vermelho: é preciso explorá-lo
+
+it: MASSIMO 2 CATAPULTE. Verde: ogni giocatore può avere solo 2 catapulte alla volta. Rosso: senza limite
+pt: MÁXIMO 2 CATAPULTAS. Verde: cada jogador só pode ter 2 catapultas de cada vez. Vermelho: sem limite
+
+it: MAGIA. Verde: si può costruire la torre magica. Rosso: niente torre magica né maghi
+pt: MAGIA. Verde: pode-se construir a torre mágica. Vermelho: sem torre mágica nem magos
+
+it: CONDIVIDERE LE RISORSE. Verde: gli alleati possono condividere le risorse e mandarsi tributi. Rosso: ognuno usa solo le sue
+pt: PARTILHAR RECURSOS. Verde: os aliados podem partilhar recursos e enviar tributos. Vermelho: cada um usa só os seus
+
+it: TORRI NEL LIMITE DI POPOLAZIONE. Verde: ogni torre occupa un posto del limite. Rosso: le torri non contano
+pt: TORRES NO LIMITE DE POPULAÇÃO. Verde: cada torre ocupa um lugar do limite. Vermelho: as torres não contam
+
+it: ASSISTENTE IA. Verde: i giocatori possono farsi aiutare dal computer. Rosso: ognuno gioca da solo
+pt: ASSISTENTE IA. Verde: os jogadores podem pedir ajuda ao computador. Vermelho: cada um joga sozinho
+
+it: RESA DELL'IA. Verde: i regni del computer si arrendono quando perdono. Rosso: combattono fino alla fine
+pt: RENDIÇÃO DA IA. Verde: os reinos do computador rendem-se quando estão a perder. Vermelho: lutam até ao fim
+
+it: Mancano giocatori pronti
+pt: Ainda há jogadores que não estão prontos
+
+it: Servono almeno {} regni: aspetta un giocatore o aggiungi il computer
+pt: São precisos pelo menos {} reinos: espere por um jogador ou adicione o computador
+
+it: Massimo 2 catapulte
+pt: Máximo 2 catapultas
+
+it: Magia
+pt: Magia
+
+it: PRONTO
+pt: PRONTO
+
+it: SONO PRONTO
+pt: ESTOU PRONTO
+
+it: NON SONO PRONTO
+pt: NÃO ESTOU PRONTO
+
+it: Siediti qui
+pt: Sente-se aqui
+
+it: Tutti pronti: premi GIOCA per cominciare
+pt: Todos prontos: prima JOGAR para começar
+
+it: Aspetta che l'ospite cominci la partita
+pt: Espere que o anfitrião comece a partida
+
+it: Scegli colore, civiltà e squadra, poi premi SONO PRONTO
+pt: Escolha cor, civilização e equipa, e prima ESTOU PRONTO
+
+it: Passa il puntatore su un'opzione per sapere cosa fa
+pt: Passe o ponteiro por uma opção para saber o que faz
+
+it: La mappa scelta ha meno regni dei giocatori della stanza
+pt: O mapa escolhido tem menos reinos do que jogadores na sala
+
+it: Servono più giocatori: apri un posto o aggiungi il computer
+pt: São precisos mais jogadores: abra um lugar ou adicione o computador
+
+it: Scegli la squadra, poi premi SONO PRONTO
+pt: Escolha a equipa e prima ESTOU PRONTO

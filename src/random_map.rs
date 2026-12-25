@@ -70,6 +70,15 @@ impl Options {
     }
 }
 
+/// How many kingdoms a map of `side` cells has room for (0x4cae70).
+pub fn player_limit(side: usize) -> usize {
+    match side {
+        64 => 4,
+        96 => 6,
+        _ => 8,
+    }
+}
+
 struct Rng(u64);
 impl Rng {
     fn next(&mut self) -> u64 {
