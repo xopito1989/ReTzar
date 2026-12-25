@@ -949,6 +949,10 @@ pub fn install_prepared(world: &mut World, mut prepared: PreparedScene, camera: 
         world.resource_mut::<Overlay>().show_health(false);
     }
     world.insert_resource(ui);
+    {
+        let mut menu = world.resource_mut::<MenuState>();
+        (menu.over, menu.looking_on) = (false, false);
+    }
     match replay {
         Some(r) => super::replay::watch(world, &mut scene, r),
         None => super::replay::record(world, &mut scene, origin),
@@ -1063,6 +1067,18 @@ fn action(world: &mut World, a: Action) -> Result<()> {
         }
         Effect::Resume => {
             if world.resource::<Loaded>().scene.is_some() {
+                world.resource_mut::<NextState<Mode>>().set(Mode::Mission);
+            }
+        }
+        Effect::Surrender => {
+            if world.resource::<Loaded>().scene.is_some() {
+                world.resource_mut::<super::mission::MissionUi>().resign = true;
+                world.resource_mut::<NextState<Mode>>().set(Mode::Mission);
+            }
+        }
+        Effect::Disconnect => {
+            if world.resource::<Loaded>().scene.is_some() {
+                super::net::stop_watching(world);
                 world.resource_mut::<NextState<Mode>>().set(Mode::Mission);
             }
         }

@@ -232,19 +232,30 @@ fn regression_hands_idle_peasants_and_the_players_keys() {
     work(&mut mission, 1, JobKind::Research("te_temperiron".into()));
     assert_eq!(orders(&list(&state, &mission)), [hud::STOP_WORK]);
     assert_eq!(hud::works(&state, &mission), [(1, 0)]);
-    // The castle keeps its units, and the job is the one after the peasant;
-    // its S is the spy's, so the hand has no key.
+    // The castle hides its units too, and the job is the one after the
+    // peasant; its S is the spy's, so the hand has no key.
     state.selected = vec![0];
     work(&mut mission, 0, JobKind::Train(class::PEON));
     assert!(!orders(&list(&state, &mission)).contains(&hud::STOP_WORK.to_owned()));
     work(&mut mission, 0, JobKind::Research("te_feudalism".into()));
     let castle = list(&state, &mission);
     let names = orders(&castle);
-    assert!(names.contains(&"e_peon".to_owned()), "{names:?}");
-    assert!(!names.iter().any(|o| o.starts_with("te_")), "{names:?}");
+    let made = |o: &String| o.starts_with("te_") || o.starts_with("e_");
+    assert!(!names.iter().any(made), "{names:?}");
     assert_eq!(castle.last().unwrap().order, hud::STOP_WORK);
     assert_eq!(castle.last().unwrap().hotkey, "");
     assert_eq!(hud::works(&state, &mission), [(0, 1)]);
+    // With another castle that rests selected too, nothing can be queued
+    // either.
+    mission.objects.push(mission.objects[0].clone());
+    let other = mission.objects.len() - 1;
+    mission.objects[other].id = 60_000;
+    let sim = mission.simulation.as_mut().unwrap();
+    sim.gameplay.actors.push(Default::default());
+    state.selected = vec![0, other];
+    let both = orders(&list(&state, &mission));
+    assert!(!both.iter().any(|o| o.starts_with("te_")), "{both:?}");
+    assert!(both.contains(&hud::STOP_WORK.to_owned()), "{both:?}");
     // A tower at work has one hand, and still attacks.
     state.selected = vec![2];
     work(
@@ -1432,6 +1443,34 @@ fn selection_fixture() -> (
     let skin = MenuSkin::load(&a).unwrap();
     let hud = HudSkin::load(&a).unwrap();
     (a, skin, hud, library, mission)
+}
+
+#[test]
+fn regression_hams_cows_and_the_banner_of_a_crusade_show_what_they_hold() {
+    use retzar::world::class;
+    let (_, _, skin, library, mut mission) = selection_fixture();
+    let i = (mission.objects.iter())
+        .position(|o| o.owner == mission.player() && retzar::selection::unit(o))
+        .unwrap();
+    mission.objects[i].data.resize(0x70, 0);
+    mission.objects[i].class = class::RESITEM;
+    mission.objects[i].custom_image = "item_meat".into();
+    mission.objects[i].data[0x60] = 2;
+    mission.objects[i].data[0x62] = 100;
+    let ham = &mission.objects[i];
+    assert!(ham.selectable());
+    assert_eq!(library.icon_for(ham), Some("resfood"));
+    assert_eq!(library.item_description(ham), retzar::lang::t("Prosciutto"));
+    assert_eq!(
+        hud::object_statistics(&skin, &mission, i),
+        [("resfood", "100".to_owned())]
+    );
+    mission.objects[i].class = class::CRUSADEANCHOR;
+    assert!(mission.objects[i].selectable());
+    assert_eq!(
+        hud::object_statistics(&skin, &mission, i),
+        [("respopulation", "0".to_owned())]
+    );
 }
 
 #[test]
@@ -2662,4 +2701,25 @@ fn regression_texts_over_the_map_keep_a_shadow_and_take_the_optional_styles() {
     let band = dark(2, 128);
     assert!(band > 5 * dark(0, 128));
     assert_eq!(dark(2, 0), shadow, "the band keeps the original's shadow");
+}
+
+#[test]
+fn regression_a_game_that_stands_still_blocks_every_control_but_menu_and_chat() {
+    use hud::HudAction;
+    let mut state = hud::HudState::default();
+    let orders = [HudAction::Command(0), HudAction::Tribute, HudAction::Holder];
+    assert!(!state.halted() && orders.iter().all(|&a| !state.blocked(a)));
+    state.paused = Some(Default::default());
+    assert!(state.halted() && orders.iter().all(|&a| state.blocked(a)));
+    for free in [HudAction::Pause, HudAction::Chat, HudAction::Close] {
+        assert!(!state.blocked(free));
+    }
+    // Who gave up only has the view and the chat.
+    (state.paused, state.out) = (None, true);
+    assert!(state.halted() && orders.iter().all(|&a| state.blocked(a)));
+    assert!(!state.blocked(HudAction::Chat));
+    state.paused = Some(Default::default());
+    // Who watches a replay only stops the clock.
+    state.watch = Some(Default::default());
+    assert!(!state.halted() && !state.blocked(orders[0]));
 }

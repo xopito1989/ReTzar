@@ -38,7 +38,7 @@ pub use movement::{
 };
 pub use scripting::{
     END_DELAY_MS, Hero, ScriptState, Show, Trace, answer, close_window, heroes, network_outcome,
-    restore_heroes,
+    resign, resigned, restore_heroes,
 };
 #[derive(Clone, Debug, Default)]
 pub struct Stats {
@@ -743,6 +743,18 @@ pub struct Actor {
     pub appearing_until: u64,
     /// Rubble (class 87): its next frame, and whether it stays on its last.
     pub rubble: Option<Rubble>,
+    /// A cow the player deleted while a peasant milks it: it dies as soon as
+    /// nobody does.
+    pub doomed: bool,
+    /// The cows the player sent this peasant to: it milks them even with
+    /// their milk not full.
+    pub chosen_cows: Vec<usize>,
+    /// The cow or the meat a cowherd could not get to, and until which tick
+    /// it leaves it alone.
+    pub shunned: Option<(usize, u64)>,
+    /// The store this peasant built last, and since when it has had nothing
+    /// to do: left alone, it goes to work for it.
+    pub settle: Option<(usize, Option<u64>)>,
     /// A ninja hidden on its own mana (+0x124).
     pub cloak_drain: bool,
     /// The 8×8 sector the object stands in, and when it came in: the game
@@ -952,6 +964,9 @@ pub struct Runtime {
     pub treasury: BTreeMap<u8, Treasury>,
     /// Meat of each cow (+0x120), 300 until its first tick.
     pub meat: BTreeMap<usize, u16>,
+    /// The map as the other players of a network game have explored it
+    /// ([`Simulation::look_for_the_others`]).
+    pub explored: BTreeMap<u8, crate::simulation::Fog>,
     /// The number of the next tavern or market offer.
     pub next_hire: u32,
     /// The Asian market's items of each kingdom (Jewelry).
@@ -1010,6 +1025,9 @@ pub struct Runtime {
     pub distributing: bool,
     #[serde(skip)]
     pub notices: Vec<String>,
+    /// The lines for the other persons of a network game, by kingdom.
+    #[serde(skip)]
+    pub others_notices: Vec<(u8, String)>,
     /// A line for the status line at the bottom of the map and how many
     /// milliseconds it stays (0x4f8350), until a hint takes its place.
     #[serde(skip)]
@@ -1135,6 +1153,9 @@ pub struct Vision {
 /// 3 unit produced, 4 technology, 5 upgrade.
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
 pub struct GameEvent {
+    /// The kingdom it is an event of; 0, in older saves, the player's.
+    #[serde(default)]
+    pub owner: u8,
     pub kind: u8,
     pub cell: [u16; 2],
     pub object: usize,
@@ -1201,7 +1222,26 @@ fn flash(sim: &mut Simulation, flash: Flash) {
         sim.flashes.push(flash);
     }
 }
-/// Record an event of the local player (0x4931e0) at the centre of `at`
+/// Whether the interface tells kingdom `owner` what happens to it: the
+/// player's, and in a network game that of every person, since all the
+/// computers run the same simulation and each shows its own kingdom's.
+fn told(m: &MissionWorld, owner: u8) -> bool {
+    owner == m.player()
+        || (m.network
+            && (m.kingdoms.get(usize::from(owner).wrapping_sub(1)))
+                .is_some_and(|k| k.active && !k.computer))
+}
+/// A line for the player of kingdom `owner`.
+fn tell(sim: &mut Simulation, m: &MissionWorld, owner: u8, line: String) {
+    if owner == m.player() {
+        if sim.gameplay.notices.len() < 16 {
+            sim.gameplay.notices.push(line);
+        }
+    } else if told(m, owner) && sim.gameplay.others_notices.len() < 64 {
+        sim.gameplay.others_notices.push((owner, line));
+    }
+}
+/// Record an event of a player (0x4931e0, there the local one) at the centre of `at`
 /// (the attack adds half the width to both coordinates, 0x4dda4d), about
 /// `object`, and give its notice in the voices of units (attack, unit
 /// ready: category 24) or of buildings (25), from where it happened. An
@@ -1221,9 +1261,10 @@ fn event(
     let Some(o) = m.objects.get(at) else {
         return;
     };
-    if o.owner != m.player() || (kind == 1 && o.class == class::DUMMY) {
+    if !told(m, o.owner) || (kind == 1 && o.class == class::DUMMY) {
         return;
     }
+    let owner = o.owner;
     let [w, h] = footprint(lib, o).map(|n| n as u16 / 2);
     let cell = [o.x + w, o.y + if kind == 1 { w } else { h }];
     let class = m.objects.get(object).map(|o| o.class);
@@ -1232,10 +1273,12 @@ fn event(
     let renewed = events.iter().position(|e| {
         matches!(kind, 1 | 3)
             && e.kind == kind
+            && e.owner == owner
             && (kind == 1 || m.objects.get(e.object).map(|o| o.class) == class)
             && e.cell[0].abs_diff(cell[0]).max(e.cell[1].abs_diff(cell[1])) <= 24
     });
     let fresh = GameEvent {
+        owner,
         kind,
         cell,
         object,
@@ -1255,7 +1298,12 @@ fn event(
         }
         None => {
             events.push_front(fresh);
-            events.truncate(10);
+            // Ten of each kingdom.
+            let mut kept = 0;
+            events.retain(|e| {
+                kept += u8::from(e.owner == owner);
+                e.owner != owner || kept <= 10
+            });
         }
     }
     let (property, category, channel) = match kind {
@@ -1849,6 +1897,17 @@ pub(super) fn complete_site(
 /// first (0x48f160), then the nearest unfinished one; with none the program
 /// ends.
 fn next_site(sim: &mut Simulation, m: &MissionWorld, lib: &ObjectLibrary, i: usize) {
+    if let Some(Intent::Build(j)) = sim.gameplay.actors[i].intent
+        && m.objects.get(j).is_some_and(|x| {
+            matches!(x.class_name(), "storage" | "lumber" | "farm")
+                && alive(x)
+                && x.flags & FLAG_CONSTRUCTION == 0
+                && x.owner == m.objects[i].owner
+        })
+        && !ai_managed(sim, m, i)
+    {
+        sim.gameplay.actors[i].settle = Some((j, None));
+    }
     let a = &mut sim.gameplay.actors[i];
     if let Some(Intent::Build(k)) = a.queued.front().cloned() {
         // Steps of the same program: the build picture stays on.
@@ -1865,6 +1924,66 @@ fn next_site(sim: &mut Simulation, m: &MissionWorld, lib: &ObjectLibrary, i: usi
             halt(a);
         }
         None => finish(sim, i),
+    }
+}
+/// How long a peasant that built a store waits for an order.
+const SETTLE_TICKS: u64 = 10_000 / TICK_MS;
+/// In this version the peasants that built a storehouse, a sawmill or a farm
+/// and get no other order for ten seconds go to work for it: at the nearest
+/// mine, tree or own cow within 20 cells of it.
+fn settle_down(sim: &mut Simulation, m: &MissionWorld, g: &MapGrid, lib: &ObjectLibrary) {
+    for i in 0..sim.gameplay.actors.len().min(m.objects.len()) {
+        let Some((store, since)) = sim.gameplay.actors[i].settle else {
+            continue;
+        };
+        let (o, s) = (&m.objects[i], &m.objects[store]);
+        if !alive(o) || !alive(s) || s.owner != o.owner {
+            sim.gameplay.actors[i].settle = None;
+            continue;
+        }
+        match sim.gameplay.actors[i].intent {
+            None => {}
+            // The other sites it goes on to.
+            Some(Intent::Build(_)) => {
+                sim.gameplay.actors[i].settle = Some((store, None));
+                continue;
+            }
+            Some(_) => {
+                sim.gameplay.actors[i].settle = None;
+                continue;
+            }
+        }
+        let since = since.unwrap_or(sim.ticks);
+        sim.gameplay.actors[i].settle = Some((store, Some(since)));
+        if sim.ticks < since + SETTLE_TICKS || o.flags & FLAG_HELD != 0 {
+            continue;
+        }
+        sim.gameplay.actors[i].settle = None;
+        if s.class_name() == "lumber" {
+            next_tree(sim, m, g, lib, i);
+            continue;
+        }
+        let cows = s.class_name() == "farm";
+        let work = (m.objects.iter().enumerate())
+            .filter(|(_, x)| {
+                alive(x)
+                    && if cows {
+                        x.class == class::COW && x.owner == o.owner
+                    } else {
+                        matches!(x.class, class::RES_GOLD | class::RES_STONE)
+                    }
+            })
+            .map(|(j, x)| (distance(lib, s, x), j))
+            .filter(|&(d, _)| d <= 20)
+            .min();
+        if let Some((_, j)) = work {
+            let a = &mut sim.gameplay.actors[i];
+            a.intent = Some(Intent::Harvest(j));
+            halt(a);
+        } else if cows {
+            // It waits for the first cow of the farm.
+            sim.gameplay.actors[i].settle = Some((store, Some(since + 2000 / TICK_MS)));
+        }
     }
 }
 /// What a peasant of `owner` repairs (0x4adc20): a damaged complete
@@ -2366,7 +2485,8 @@ pub fn object_menu(
     i: usize,
 ) -> Option<String> {
     // 0x463d70: an item has its menu only inside a holder (0x400000).
-    if o.item() && o.flags & FLAG_HELD == 0 {
+    // Nor have resources on the ground, which are only shown.
+    if (o.item() && o.flags & FLAG_HELD == 0) || o.class == class::RESITEM {
         return None;
     }
     let menu = lib.property(o, "menu")?;
@@ -2620,8 +2740,8 @@ fn transfer(
     if from != 0 {
         spend(m, from, cost);
     }
-    if to != 0 && to == m.player() {
-        sim.gameplay.notices.push(c.resadded.clone());
+    if to != 0 {
+        tell(sim, m, to, c.resadded.clone());
     }
     amount
 }
@@ -2784,6 +2904,7 @@ fn set_order(
         a.queued.push_back(intent);
     } else {
         give_way(a);
+        a.settle = None;
         a.intent = Some(intent);
         a.automatic = false;
         a.resume = None;
@@ -2806,6 +2927,8 @@ fn set_order(
         a.explore_target = None;
         a.move_target = None;
         a.dig_again = false;
+        a.chosen_cows.clear();
+        a.shunned = None;
         // A new program: its first op starts again (vt+0x168).
         a.advance_due_ms = None;
         a.orders = a.orders.wrapping_add(1);
@@ -3194,6 +3317,7 @@ pub fn right_click(
         }
     } else if o.class == class::PEON
         && loaded
+        && !(t.building() && repairable(m, o.owner, j))
         && relation(m, t.owner, o.owner) & 2 != 0
         && t.flags & FLAG_CONSTRUCTION == 0
         && store_accepts(t, sim.gameplay.actors[i].cargo, naval(o))
@@ -3202,6 +3326,7 @@ pub fn right_click(
         "deliver"
     } else if o.class == class::PEON
         && loaded
+        && !repairable(m, o.owner, j)
         && matches!(t.class, class::MARKET | class::HARBOR)
         && t.flags & FLAG_CONSTRUCTION == 0
     {
@@ -3579,6 +3704,7 @@ fn issue_as(
                     let a = &mut sim.gameplay.actors[i];
                     give_way(a);
                     a.ordered_idle = true;
+                    a.settle = None;
                     a.intent = None;
                     halt(a);
                     a.queued.clear();
@@ -3710,6 +3836,19 @@ fn issue_as(
                         .count();
                     if actual == "create" && queued >= JOB_TYPE_LIMIT {
                         return Err("Coda di produzione piena".into());
+                    }
+                    // In this version a building works at one technology or
+                    // upgrade at a time: none waits in the queue behind it
+                    // (the buttons hide too, `hud::works`), and no unit is
+                    // trained meanwhile. Scripts and computer players keep
+                    // the original's queue.
+                    if !script
+                        && sim.gameplay.actors[producer(sim, i)]
+                            .jobs
+                            .iter()
+                            .any(|j| !matches!(j.kind, JobKind::Train(_)))
+                    {
+                        return Err("L'edificio sta già lavorando a un'altra ricerca".into());
                     }
                     let stats = c.stats(&o, &name, researches(m, o.owner));
                     let kind = match actual {
@@ -3961,6 +4100,9 @@ fn issue_as(
                         return Err("Risorsa non raccoglibile".into());
                     }
                     set_order(sim, i, Intent::Harvest(j), req.append)?;
+                    if m.objects[j].class == class::COW && !ai_managed(sim, m, i) {
+                        sim.gameplay.actors[i].chosen_cows.push(j);
+                    }
                 }
                 "deliver" => {
                     let j = target(req, m)?;
@@ -4238,9 +4380,14 @@ fn issue_as(
                     if o.class == class::MAGIC_GATEWAY {
                         return Ok(());
                     }
-                    if (1..=8).contains(&o.owner) {
+                    if (1..=8).contains(&o.owner) && !sim.gameplay.actors[i].doomed {
                         let s = sim.gameplay.score.entry(o.owner).or_default();
                         *s = s.saturating_sub(100);
+                    }
+                    // A cow under milking dies when the peasant is done.
+                    if o.class == class::COW && milked(sim, i) {
+                        sim.gameplay.actors[i].doomed = true;
+                        return Ok(());
                     }
                     refund_site(sim, m, c, i);
                     kill(sim, m, g, lib, i);
@@ -4674,6 +4821,7 @@ fn occupied_by<'a>(
             || o.flags & FLAG_HELD != 0
             || carried(o)
             || world::class::is_marker(o.class)
+            || o.class == class::CRUSADEANCHOR
         {
             continue;
         }
@@ -5310,25 +5458,51 @@ fn free_near_reserved(
     }
     None
 }
-/// Op 0x41, Find unexplored tile (0x4e299e → 0x415860): the engine's flood
-/// over the eight neighbours from the unit's cell, through the cells its
-/// layer may enter now (0x415940 → 0x4a9820, 0x4a9ac0, 0x4a9b40). A cell
-/// none of whose four vertices the kingdom explored is a candidate; the
-/// nearest to the program's point (Chebyshev, 0x454dc0) wins, the first on
-/// a tie. The flood ends at depth 32 or, with a candidate known, at the
-/// first cell of a depth that is a multiple of 3. The explored vertices are
-/// the player's (0x5b7828 keeps a bit for each kingdom).
+/// Whether the kingdom of unit `i` has explored nothing of a cell: none of
+/// its four vertices.
+fn unknown_cell(fog: &crate::simulation::Fog, p: [i32; 2]) -> bool {
+    ![[0, 0], [1, 0], [0, 1], [1, 1]]
+        .iter()
+        .any(|d| fog.vertex((p[0] + d[0]) as usize, (p[1] + d[1]) as usize).0)
+}
+/// The cells between two explorers of a kingdom, when there is room.
+const EXPLORERS_APART: i32 = 12;
+/// Op 0x41, Find unexplored tile (0x4e299e → 0x415860): a flood over the
+/// eight neighbours from the unit's cell, through the cells its layer may
+/// enter now (0x415940 → 0x4a9820, 0x4a9ac0, 0x4a9b40). A cell none of whose
+/// four vertices its kingdom explored is a candidate (0x5b7828 keeps a bit
+/// for each kingdom).
+///
+/// The original takes the candidate nearest to the point clicked within 32
+/// cells of the unit, so units crossed the ground they knew again and again,
+/// and stopped with most of the map unexplored. Here the flood covers all the
+/// map: with a `point` the nearest to it wins, else the nearest to the unit
+/// on foot. Either way the units of a kingdom spread out: a cell where
+/// another one is going counts as farther.
 fn unexplored(
     sim: &Simulation,
     m: &MissionWorld,
     g: &MapGrid,
     lib: &ObjectLibrary,
     i: usize,
-    point: [u16; 2],
+    point: Option<[u16; 2]>,
 ) -> Option<[u16; 2]> {
     let o = &m.objects[i];
     let layer = lib.layer(o);
     let cells = movement::cells_now(sim, m, g, lib);
+    let fog = sim.explored_by(m, o.owner);
+    let apart =
+        |p: [i32; 2], q: [u16; 2]| (p[0] - q[0] as i32).abs().max((p[1] - q[1] as i32).abs());
+    let others: Vec<[u16; 2]> = (0..m.objects.len())
+        .filter(|&k| k != i && m.objects[k].owner == o.owner && alive(&m.objects[k]))
+        .filter_map(|k| {
+            let a = &sim.gameplay.actors[k];
+            matches!(a.intent, Some(Intent::Explore(_)))
+                .then_some(a.explore_target)
+                .flatten()
+        })
+        .collect();
+    let crowded = |p: [i32; 2]| others.iter().any(|&q| apart(p, q) < EXPLORERS_APART);
     let side = g.side as i32;
     let mut flood =
         ai::build::Flood::new([o.x as i32, o.y as i32], [0, 0, side - 1, side - 1], g.side);
@@ -5337,16 +5511,11 @@ fn unexplored(
         if !cells.enterable(layer, p) {
             return false;
         }
-        *stop = level >= 32 || (best.is_some() && level % 3 == 0);
-        let explored = [[0, 0], [1, 0], [0, 1], [1, 1]].iter().any(|d| {
-            sim.fog
-                .vertex((p[0] + d[0]) as usize, (p[1] + d[1]) as usize)
-                .0
-        });
-        if !explored {
-            let d = (p[0] - point[0] as i32)
-                .abs()
-                .max((p[1] - point[1] as i32).abs());
+        // Farther than the best on foot, nothing can be nearer.
+        *stop = point.is_none() && best.is_some_and(|(_, b)| level >= b);
+        if unknown_cell(fog, p) {
+            let d = point.map_or(level, |q| apart(p, q))
+                + if crowded(p) { 2 * EXPLORERS_APART } else { 0 };
             if best.is_none_or(|(_, b)| d < b) {
                 best = Some((p, d));
             }
@@ -5356,7 +5525,8 @@ fn unexplored(
     best.map(|(p, _)| [p[0] as u16, p[1] as u16])
 }
 /// The Explore program after its Move (0x42f3a0): op 0x41 gives the next
-/// cell to walk to, or the program ends.
+/// cell to walk to, or the program ends. A program that finds nothing to
+/// explore as it starts walks to its point.
 fn explore_on(
     sim: &mut Simulation,
     m: &MissionWorld,
@@ -5365,12 +5535,14 @@ fn explore_on(
     i: usize,
     point: [u16; 2],
 ) {
-    match unexplored(sim, m, g, lib, i, point) {
+    let starting = sim.gameplay.actors[i].explore_target.is_none();
+    match unexplored(sim, m, g, lib, i, starting.then_some(point)) {
         Some(p) => {
             let a = &mut sim.gameplay.actors[i];
             a.explore_target = Some(p);
             halt(a);
         }
+        None if starting => sim.gameplay.actors[i].intent = Some(Intent::Move(point)),
         None => finish(sim, i),
     }
 }
@@ -6055,9 +6227,11 @@ fn leave(sim: &mut Simulation, m: &mut MissionWorld, h: usize, j: usize, q: [u16
 /// `debris` object (class 87) on its cell, `debris<W>x<H>` of its size up to
 /// 6 (`debris3x3` without one, 0x41dba0, 0x444aa0); the harbor `debris
 /// harbor` (0x45b420), the bridge its own (0x41c770), the dummy
-/// `dummy1_demol` or `dummy2_demol` by its picture (0x448110). Gates
-/// (`g{w|s}<n>_demol`, 0x4578c0) and walls (`walls_{wood|stone}_debris`,
-/// 0x4fbd10) leave lasting rubble. Fields die as units do, with none.
+/// `dummy1_demol` or `dummy2_demol` by its picture (0x448110), gates
+/// `g{w|s}<n>_demol` (0x4578c0) and walls `walls_{wood|stone}_debris`
+/// (0x4fbd10). Only that of gates and walls lasted in the original; here all
+/// of it does, but a bridge's, until something is built over it. Fields die
+/// as units do, with none.
 fn leave_debris(sim: &mut Simulation, m: &mut MissionWorld, lib: &ObjectLibrary, i: usize) {
     let o = &m.objects[i];
     let stone = matches!(o.class, class::WALL_STONE | class::GATE_STONE);
@@ -6066,12 +6240,12 @@ fn leave_debris(sim: &mut Simulation, m: &mut MissionWorld, lib: &ObjectLibrary,
             let [w, h] = footprint(lib, o).map(|n| n.min(6));
             let named = format!("debris{w}x{h}");
             if lib.images.get(&named, "image").is_some() {
-                (named, false)
+                (named, true)
             } else {
-                ("debris3x3".to_owned(), false)
+                ("debris3x3".to_owned(), true)
             }
         }
-        class::HARBOR => ("debris harbor".to_owned(), false),
+        class::HARBOR => ("debris harbor".to_owned(), true),
         // 0x41c770, by the bridge's way.
         class::BRIDGE => (
             if o.data.get(56).copied().unwrap_or(0) == 0 {
@@ -6089,7 +6263,7 @@ fn leave_debris(sim: &mut Simulation, m: &mut MissionWorld, lib: &ObjectLibrary,
                 "dummy2_demol"
             }
             .to_owned(),
-            false,
+            true,
         ),
         class::GATE_WOOD | class::GATE_STONE => {
             let n = o.byte(0x38);
@@ -6120,9 +6294,13 @@ fn leave_debris(sim: &mut Simulation, m: &mut MissionWorld, lib: &ObjectLibrary,
     });
 }
 /// Rubble's timer (0x444bd0), every 2000 ms: the next frame; past the last
-/// the rubble goes, or stays on its last frame when lasting (+0xca).
+/// the rubble goes, or stays on its last frame when lasting (+0xca), until a
+/// building rises over it.
 fn crumble(sim: &mut Simulation, m: &mut MissionWorld, lib: &ObjectLibrary) {
     let now = sim.ticks * TICK_MS;
+    if sim.ticks % 10 == 0 {
+        clear_rubble(sim, m, lib);
+    }
     for i in 0..m.objects.len() {
         let o = &m.objects[i];
         if o.class != class::DEBRIS || o.flags & FLAG_INACTIVE != 0 {
@@ -6146,6 +6324,36 @@ fn crumble(sim: &mut Simulation, m: &mut MissionWorld, lib: &ObjectLibrary) {
             m.objects[i].variant = rows - 1;
             sim.gameplay.actors[i].rubble = None;
         } else {
+            vanish(sim, m, i);
+        }
+    }
+}
+/// The rubble under a building, or under a site, goes.
+fn clear_rubble(sim: &mut Simulation, m: &mut MissionWorld, lib: &ObjectLibrary) {
+    let lying: Vec<usize> = (0..m.objects.len())
+        .filter(|&i| m.objects[i].class == class::DEBRIS && m.objects[i].flags & FLAG_INACTIVE == 0)
+        .collect();
+    if lying.is_empty() {
+        return;
+    }
+    let built: Vec<[i32; 4]> = (m.objects.iter())
+        .filter(|o| o.building() && o.flags & FLAG_INACTIVE == 0)
+        .map(|o| movement::footprint_rect(lib, o))
+        .collect();
+    for i in lying {
+        // It lies on the cells of the box its picture names.
+        let o = &m.objects[i];
+        let size: Vec<i32> = (lib
+            .images
+            .get(&o.custom_image, "object")
+            .unwrap_or_default())
+        .split(',')
+        .filter_map(|n| n.trim().parse().ok())
+        .collect();
+        let [w, h] = [2, 3].map(|n| size.get(n).map_or(1, |s| (s / 32).max(1)));
+        let [x, y] = [o.x as i32, o.y as i32];
+        let r = [x, y, x + w - 1, y + h - 1];
+        if (built.iter()).any(|b| r[0] <= b[2] && b[0] <= r[2] && r[1] <= b[3] && b[1] <= r[3]) {
             vanish(sim, m, i);
         }
     }
@@ -9391,9 +9599,7 @@ fn complete(
                 job.due_ms = Some(due + 2000);
                 if !job.waiting {
                     job.waiting = true;
-                    if o.owner == m.player() && sim.gameplay.notices.len() < 16 {
-                        sim.gameplay.notices.push(message.clone());
-                    }
+                    tell(sim, m, o.owner, message.clone());
                 }
                 sim.gameplay.actors[i].production_blocked = Some(message);
                 return false;
@@ -9596,11 +9802,8 @@ fn create_item(
                 if charges == 0 {
                     // The book is discarded and the gold stays spent.
                     let least = 4 * d;
-                    if sim.gameplay.notices.len() < 16 {
-                        sim.gameplay.notices.push(format!(
-                            "Questo libro magico richiede almeno {least} unità d'oro"
-                        ));
-                    }
+                    let line = format!("Questo libro magico richiede almeno {least} unità d'oro");
+                    tell(sim, m, o.owner, line);
                     return;
                 }
                 let charges = charges.min(u16::MAX as u32) as u16;
@@ -9908,9 +10111,7 @@ fn work(
                     a.search_at = Some(sim.ticks + 2000 / TICK_MS);
                 }
                 Err(error) => {
-                    if sim.gameplay.notices.len() < 16 {
-                        sim.gameplay.notices.push(error);
-                    }
+                    tell(sim, m, o.owner, error);
                     finish(sim, i);
                 }
             }
@@ -9942,9 +10143,11 @@ fn work(
                 next_picture(sim, m, lib, i, due, lead, period);
             }
         }
-        // The Explore program (0x42f3a0): Move to the point, then to each
-        // cell op 0x41 finds; after a failed Move, a Delay of 2 s and op 0x41
-        // from where the unit stands.
+        // The Explore program (0x42f3a0): Move to the cell op 0x41 finds
+        // nearest to the point, then to each next one; after a failed Move,
+        // a Delay of 2 s and op 0x41 from where the unit stands. A cell that
+        // came into sight on the way is explored: the unit goes on to the
+        // next without walking up to it.
         Intent::Explore(point) => {
             if let Some(due) = sim.gameplay.actors[i].search_at {
                 if sim.ticks >= due {
@@ -9953,7 +10156,13 @@ fn work(
                 }
                 return;
             }
-            let target = sim.gameplay.actors[i].explore_target.unwrap_or(point);
+            let target = sim.gameplay.actors[i]
+                .explore_target
+                .filter(|p| unknown_cell(sim.explored_by(m, o.owner), p.map(i32::from)));
+            let Some(target) = target else {
+                explore_on(sim, m, g, lib, i, point);
+                return;
+            };
             if approach(sim, m, g, lib, i, target, 0) {
                 explore_on(sim, m, g, lib, i, point);
             } else if unreachable(sim, i) {
@@ -9981,9 +10190,7 @@ fn work(
             let rect = movement::footprint_rect(lib, &m.objects[j]);
             face(sim, m, lib, i, rect, Some(murder_image(lib, &o)));
             if sim.objects[i].mana < 60 {
-                if o.owner == m.player() && sim.gameplay.notices.len() < 16 {
-                    sim.gameplay.notices.push(c.notmanna.clone());
-                }
+                tell(sim, m, o.owner, c.notmanna.clone());
                 finish(sim, i);
                 return;
             }
@@ -10011,9 +10218,7 @@ fn work(
             // moves into the new unit and the host stays as it was.
             if let Some(mole) = sim.gameplay.actors[i].mole.clone() {
                 if mole.energy < 60 {
-                    if mole.kingdom == m.player() && sim.gameplay.notices.len() < 16 {
-                        sim.gameplay.notices.push(c.notmanna.clone());
-                    }
+                    tell(sim, m, mole.kingdom, c.notmanna.clone());
                     finish(sim, i);
                     return;
                 }
@@ -10034,9 +10239,7 @@ fn work(
                 return;
             }
             if sim.gameplay.actors[i].spy_energy < 60 {
-                if o.owner == m.player() && sim.gameplay.notices.len() < 16 {
-                    sim.gameplay.notices.push(c.notmanna.clone());
-                }
+                tell(sim, m, o.owner, c.notmanna.clone());
                 finish(sim, i);
                 return;
             }
@@ -10177,9 +10380,11 @@ fn work(
             if t.class == class::RESITEM && alive(&t) && sim.gameplay.actors[i].depositing.is_none()
             {
                 // Gather Resource Items (program 0x1e): the peasant walks to
-                // the item and takes it (0x464f60).
-                if distance(lib, &o, &t) > 1 {
-                    if !approach_object(sim, m, g, lib, i, j, 0) && unreachable(sim, i) {
+                // the item and takes it (0x464f60), in this version only from
+                // under its feet, as the other items.
+                if distance(lib, &o, &t) > 0 {
+                    if !approach_inside(sim, m, g, lib, i, j) && unreachable(sim, i) {
+                        shun(sim, i, j);
                         finish(sim, i);
                     }
                     return;
@@ -10204,11 +10409,26 @@ fn work(
             let milked_out = milking && sim.objects[j].mana == 0;
             // A boat goes on fishing until it holds 50 (HasFish, 0x4e92be).
             let full = cargo[2] >= 50 || !alive(&t);
+            let lost = !alive(&t) || (milking && enemy(m, o.owner, t.owner));
+            // In this version who milks stays a cowherd when the cow dies,
+            // and a cow has one milker: who comes later goes to another. A cow
+            // short of milk is only milked when the player chose it. Whoever
+            // leaves a cow delivers the milk in hand first.
+            let short = milking
+                && sim.objects[j].mana < sim.objects[j].max_mana
+                && (sim.objects[j].mana == 0 || !sim.gameplay.actors[i].chosen_cows.contains(&j));
+            let elsewhere = milking
+                && (lost
+                    || (sim.gameplay.actors[i].work_target != Some(j)
+                        && (short
+                            || shunned(sim, i, j)
+                            || sim.gameplay.actors[j].doomed
+                            || milked(sim, j))));
             // 'Has mine res?' (0x4ad1da) sends to the store first only a load
             // of gold or stone; other loads are dropped when the new one is
             // taken.
             let deliver_first = if milking {
-                milked_out || !alive(&t)
+                milked_out || elsewhere
             } else if fishing {
                 full
             } else if mine {
@@ -10216,6 +10436,13 @@ fn work(
             } else {
                 true
             };
+            if milked_out && sim.gameplay.actors[i].work_target == Some(j) {
+                // The cow is free: its milk comes back, or it dies if the
+                // player deleted it.
+                let a = &mut sim.gameplay.actors[i];
+                a.work_target = None;
+                a.chosen_cows.retain(|&k| k != j);
+            }
             if sim.gameplay.actors[i].depositing.is_some() || (carrying && deliver_first) {
                 deposit(sim, m, g, lib, i);
                 if field
@@ -10247,18 +10474,18 @@ fn work(
                 }
                 return;
             }
-            if !alive(&t) || (milking && enemy(m, o.owner, t.owner)) {
+            if lost && (!milking || ai_managed(sim, m, i)) {
                 finish(sim, i);
                 return;
             }
-            if milking
-                && sim.gameplay.actors[i].work_target != Some(j)
-                && sim.objects[j].mana < sim.objects[j].max_mana
-            {
+            if elsewhere {
+                // The milking picture ends here.
+                sim.objects[i].order = OrderState::Idle;
+                sim.gameplay.actors[i].chosen_cows.retain(|&k| k != j);
                 // Step 0xe comes before every search for a cow: the nearest
                 // food item is fetched and delivered first (steps 0xf, 0x10,
                 // then 1).
-                if !carrying && let Some(k) = food_item(sim, m, g, lib, i) {
+                if !carrying && let Some(k) = food_item(sim, m, g, lib, i, j) {
                     let a = &mut sim.gameplay.actors[i];
                     a.queued.push_front(Intent::Harvest(j));
                     a.intent = Some(Intent::Harvest(k));
@@ -10267,31 +10494,18 @@ fn work(
                 }
                 // Find a cow to milk (0x4acade): the nearest own cow with full
                 // milk; with none, the peasant waits for one to refill.
-                let full = m
-                    .objects
-                    .iter()
-                    .enumerate()
-                    .filter(|&(k, x)| {
-                        x.class == class::COW
-                            && alive(x)
-                            && !enemy(m, o.owner, x.owner)
-                            && sim.objects[k].mana >= sim.objects[k].max_mana
-                            && !sim
-                                .gameplay
-                                .actors
-                                .iter()
-                                .enumerate()
-                                .any(|(w, a)| w != i && a.intent == Some(Intent::Harvest(k)))
-                    })
-                    .min_by_key(|(_, x)| distance(lib, &o, x))
-                    .map(|(k, _)| k);
-                match full {
+                match full_cow(sim, m, g, lib, i, j) {
                     Some(k) => {
                         let a = &mut sim.gameplay.actors[i];
                         a.intent = Some(Intent::Harvest(k));
                         halt(a);
                     }
-                    None => sim.objects[i].order = OrderState::Idle,
+                    // Orders given with Shift follow a cow that died.
+                    None if lost && !sim.gameplay.actors[i].queued.is_empty() => finish(sim, i),
+                    None => {
+                        halt(&mut sim.gameplay.actors[i]);
+                        sim.objects[i].order = OrderState::Idle;
+                    }
                 }
                 return;
             }
@@ -10323,7 +10537,22 @@ fn work(
                 }
             } else if distance_to_area([o.x, o.y], [t.x, t.y], size) > 1 {
                 if !approach_object(sim, m, g, lib, i, j, 0) && unreachable(sim, i) {
-                    finish(sim, i);
+                    // A cowherd that cannot get to its cow takes another, or
+                    // waits a little.
+                    if milking && !ai_managed(sim, m, i) {
+                        shun(sim, i, j);
+                        halt(&mut sim.gameplay.actors[i]);
+                        sim.objects[i].order = OrderState::Idle;
+                        return;
+                    }
+                    match milking.then(|| full_cow(sim, m, g, lib, i, j)).flatten() {
+                        Some(k) => {
+                            let a = &mut sim.gameplay.actors[i];
+                            a.intent = Some(Intent::Harvest(k));
+                            halt(a);
+                        }
+                        None => finish(sim, i),
+                    }
                 }
                 return;
             }
@@ -11051,8 +11280,7 @@ fn work(
             let cost = [(sim.objects[j].level as u32 + 20) * 10 / 4, 0, 0, 0];
             match debit(c, m, o.owner, cost) {
                 Ok(()) => transfer_owner(sim, m, lib, j, o.owner),
-                Err(e) if sim.gameplay.notices.len() < 16 => sim.gameplay.notices.push(e),
-                Err(_) => {}
+                Err(e) => tell(sim, m, o.owner, e),
             }
             finish(sim, i);
         }
@@ -12983,6 +13211,7 @@ fn step(
     market_jewels(sim, m);
     cow_meat(sim, m, g, lib);
     crumble(sim, m, lib);
+    settle_down(sim, m, g, lib);
     arrive_in_sectors(sim, m);
     ai::places::watch(sim, m, lib, c);
     ai::think::watch(sim, m, g, lib, c);
@@ -13173,6 +13402,7 @@ fn step(
     }
     if sim.ticks % SIGHT_EVERY == 0 {
         sim.refresh_visibility(m, diplomacy);
+        sim.look_for_the_others(m);
         settle_stumps(sim, g, lib);
     }
 }
@@ -13333,7 +13563,9 @@ fn flag_elsewhere(
     let lying: BTreeSet<[i32; 2]> = m
         .objects
         .iter()
-        .filter(|o| o.item() && o.flags & (FLAG_INACTIVE | FLAG_HELD) == 0)
+        .filter(|o| {
+            (o.item() || o.class == class::RESITEM) && o.flags & (FLAG_INACTIVE | FLAG_HELD) == 0
+        })
         .map(|o| [o.x as i32, o.y as i32])
         .collect();
     // Land with no static object and no standing tree (the count also leaves
@@ -13653,30 +13885,91 @@ fn resource_item_entered(
         m.objects[j].flags = (m.objects[j].flags & !FLAG_HELD) | FLAG_INACTIVE;
     }
 }
+/// The nearest cow peasant `i` may milk besides `j`: full, of no enemy, not
+/// about to die, that no other peasant milks or goes to, and within reach.
+fn full_cow(
+    sim: &mut Simulation,
+    m: &MissionWorld,
+    g: &MapGrid,
+    lib: &ObjectLibrary,
+    i: usize,
+    j: usize,
+) -> Option<usize> {
+    let o = &m.objects[i];
+    let taken: BTreeSet<usize> = (sim.gameplay.actors.iter().enumerate())
+        .filter(|&(w, _)| w != i)
+        .filter_map(|(_, a)| match a.intent {
+            Some(Intent::Harvest(k)) => Some(k),
+            _ => None,
+        })
+        .collect();
+    let mut found: Vec<(u32, usize)> = (m.objects.iter().enumerate())
+        .filter(|&(k, x)| {
+            k != j
+                && x.class == class::COW
+                && !shunned(sim, i, k)
+                && alive(x)
+                && !enemy(m, o.owner, x.owner)
+                && sim.objects[k].mana >= sim.objects[k].max_mana
+                && !sim.gameplay.actors[k].doomed
+                && !taken.contains(&k)
+        })
+        .map(|(k, x)| (distance(lib, o, x), k))
+        .collect();
+    found.sort_unstable();
+    found.into_iter().map(|(_, k)| k).find(|&k| {
+        let t = &m.objects[k];
+        distance(lib, o, t) <= 1 || movement::reachable(sim, m, g, lib, i, [t.x, t.y])
+    })
+}
+/// How long a cowherd leaves alone what it could not get to.
+const SHUN_TICKS: u64 = 5_000 / TICK_MS;
+fn shun(sim: &mut Simulation, i: usize, j: usize) {
+    sim.gameplay.actors[i].shunned = Some((j, sim.ticks + SHUN_TICKS));
+}
+fn shunned(sim: &Simulation, i: usize, j: usize) -> bool {
+    (sim.gameplay.actors[i].shunned).is_some_and(|(k, until)| k == j && sim.ticks < until)
+}
 /// Find nearest resource item (op 0x43, 0x4e0c66) of Tend Cows: within 8
 /// cells around the peasant (0x44e8a0), a food item on the ground on its row
 /// or column, or else on a cell it can reach (vt+0x90); the nearest wins
-/// (0x44d870).
+/// (0x44d870). In this version also within 8 cells of its cow `cow`, dead or
+/// alive, so that it comes back from the farm for the rest of the meat; what
+/// another peasant is going to take is left to it, and nothing is taken
+/// with no store to bring it to.
 fn food_item(
     sim: &mut Simulation,
     m: &MissionWorld,
     g: &MapGrid,
     lib: &ObjectLibrary,
     i: usize,
+    cow: usize,
 ) -> Option<usize> {
     let o = &m.objects[i];
+    let near = |t: &MapObject, p: &MapObject| t.x.abs_diff(p.x) <= 8 && t.y.abs_diff(p.y) <= 8;
     let mut found: Vec<(u32, usize)> = (0..m.objects.len())
         .filter(|&k| {
             let t = &m.objects[k];
             t.class == class::RESITEM
                 && alive(t)
                 && t.byte(0x60) == 2
+                && !shunned(sim, i, k)
                 && sim.objects.get(k).is_some_and(|s| s.holder.is_none())
-                && (t.x as i32 - o.x as i32).abs() <= 8
-                && (t.y as i32 - o.y as i32).abs() <= 8
+                && (near(t, o) || near(t, &m.objects[cow]))
+                && !(sim.gameplay.actors.iter().enumerate())
+                    .any(|(w, a)| w != i && a.intent == Some(Intent::Harvest(k)))
         })
         .map(|k| (distance(lib, o, &m.objects[k]), k))
         .collect();
+    let store = |s: &MapObject| {
+        s.owner == o.owner
+            && alive(s)
+            && s.flags & FLAG_CONSTRUCTION == 0
+            && store_accepts(s, [0, 0, 1, 0], false)
+    };
+    if found.is_empty() || !m.objects.iter().any(store) {
+        return None;
+    }
     found.sort_by_key(|&(d, _)| d);
     found.into_iter().map(|(_, k)| k).find(|&k| {
         let t = &m.objects[k];
@@ -13816,17 +14109,22 @@ fn poach_cows(sim: &mut Simulation, m: &mut MissionWorld, lib: &ObjectLibrary) {
         };
         let owner = m.objects[thief].owner;
         transfer_owner(sim, m, lib, cow, owner);
+        sim.gameplay.actors[cow].doomed = false;
         sim.gameplay.actors[thief].effect_until = 0;
     }
 }
 /// Meat of the cows (+0x120): 300 at birth, +2 a second up to 600 while
 /// neither frozen nor stone (0x4ecf2c). A dying cow leaves it as items of
-/// at most 100 food within reach (0x4ed1ad, 0x4ed200, 0x4e5570).
+/// at most 100 food within reach (0x4ed1ad, 0x4ed200, 0x4e5570), here each on
+/// a cell of its own.
 fn cow_meat(sim: &mut Simulation, m: &mut MissionWorld, g: &MapGrid, lib: &ObjectLibrary) {
     let count = m.objects.len();
     for i in 0..count {
         if m.objects[i].class != class::COW {
             continue;
+        }
+        if sim.gameplay.actors[i].doomed && alive(&m.objects[i]) && !milked(sim, i) {
+            kill(sim, m, g, lib, i);
         }
         if m.objects[i].flags & FLAG_DYING != 0 {
             let mut meat = sim.gameplay.meat.get(&i).copied().unwrap_or(300);
@@ -13834,10 +14132,30 @@ fn cow_meat(sim: &mut Simulation, m: &mut MissionWorld, g: &MapGrid, lib: &Objec
                 continue;
             }
             let at = [m.objects[i].x, m.objects[i].y];
+            // Each piece on a cell of its own around the cow, none where
+            // something already lies.
+            let mut taken: BTreeSet<[u16; 2]> = m
+                .objects
+                .iter()
+                .filter(|o| {
+                    (o.item() || o.class == class::RESITEM)
+                        && o.flags & (FLAG_INACTIVE | FLAG_HELD) == 0
+                })
+                .map(|o| [o.x, o.y])
+                .collect();
+            taken.insert(at);
             while meat > 0 {
                 let piece = meat.min(100);
                 meat -= piece;
-                spawn_resources(sim, m, g, lib, at, 2, piece as u32, "item_meat");
+                let Some(j) = spawn_resources(sim, m, g, lib, at, 2, piece as u32, "item_meat")
+                else {
+                    continue;
+                };
+                let item = m.objects[j].clone();
+                if let Some(q) = free_near_reserved(g, m, lib, &item, at, Some(j), &taken) {
+                    position(&mut m.objects[j], q);
+                }
+                taken.insert([m.objects[j].x, m.objects[j].y]);
             }
             sim.gameplay.meat.insert(i, 0);
         } else if alive(&m.objects[i])
@@ -14524,6 +14842,9 @@ mod movement_tests;
 #[cfg(test)]
 #[path = "gameplay/pathing_stress_tests.rs"]
 mod pathing_stress_tests;
+#[cfg(test)]
+#[path = "gameplay/playtest_tests.rs"]
+mod playtest_tests;
 #[cfg(test)]
 #[path = "gameplay/production_tests.rs"]
 mod production_tests;
@@ -15979,27 +16300,6 @@ mod tests {
             .unwrap();
         }
         assert_eq!(sim.gameplay.actors[castle].jobs.len(), 30);
-        let research = c
-            .orders
-            .section_names()
-            .find(|key| {
-                c.action(key).eq_ignore_ascii_case("technology")
-                    && c.permitted(key, &m.objects[castle], &lib)
-                    && c.available(key, &m.objects[castle], &m).is_ok()
-            })
-            .map(str::to_owned);
-        if let Some(key) = research {
-            issue(
-                &mut sim,
-                &mut m,
-                &g,
-                &lib,
-                &c,
-                &Request::command(&key, vec![castle]),
-            )
-            .unwrap();
-            assert_eq!(sim.gameplay.actors[castle].jobs.len(), 31);
-        }
         // 0x41ec63: at most 250 units of one kind.
         for _ in 30..250 {
             issue(
@@ -16023,6 +16323,28 @@ mod tests {
             )
             .is_err()
         );
+        // The research comes last: no unit joins the queue behind it.
+        let research = c
+            .orders
+            .section_names()
+            .find(|key| {
+                c.action(key).eq_ignore_ascii_case("technology")
+                    && c.permitted(key, &m.objects[castle], &lib)
+                    && c.available(key, &m.objects[castle], &m).is_ok()
+            })
+            .map(str::to_owned);
+        if let Some(key) = research {
+            issue(
+                &mut sim,
+                &mut m,
+                &g,
+                &lib,
+                &c,
+                &Request::command(&key, vec![castle]),
+            )
+            .unwrap();
+            assert_eq!(sim.gameplay.actors[castle].jobs.len(), 251);
+        }
     }
     #[test]
     #[ignore = "Requires the installed original game archives"]
@@ -16766,14 +17088,13 @@ mod tests {
         // The order takes a point (PLACE = command_explore).
         assert!(issue(&mut sim, &mut m, &g, &lib, &c, &order(None)).is_err());
         // 0x415860: the flood from the unit finds a cell with four
-        // unexplored corners, the nearest to the point; east of the unit
-        // for a point far east, within the 32 levels of the flood.
-        let p = unexplored(&sim, &m, &g, &lib, 1, [63, 5]).unwrap();
+        // unexplored corners, the nearest to the point, however far.
+        let p = unexplored(&sim, &m, &g, &lib, 1, Some([63, 5])).unwrap();
         let n = g.side + 1;
         for (x, y) in [(0, 0), (1, 0), (0, 1), (1, 1)] {
             assert!(!sim.fog.explored_vertices[(p[1] as usize + y) * n + p[0] as usize + x]);
         }
-        assert!(p[0] > m.objects[1].x && p[0].abs_diff(m.objects[1].x) <= 33);
+        assert!(p[0] >= 60 && p[1].abs_diff(5) <= 3, "{p:?}");
         issue(&mut sim, &mut m, &g, &lib, &c, &order(Some([40, 5]))).unwrap();
         assert_eq!(
             sim.gameplay.actors[1].intent,

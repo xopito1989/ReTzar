@@ -2060,3 +2060,18 @@ es: Haz clic y pulsa la nueva tecla de la orden; Esc cancela. Los números, F11 
 
 it: I tasti della mappa, della partita e degli ordini di unità ed edifici.
 es: Las teclas del mapa, de la partida y de las órdenes de unidades y edificios.
+
+it: Sicuro di volerti arrendere? Perderai la partita.
+es: ¿Seguro que quieres rendirte? Perderás la partida.
+
+it: L'edificio sta già lavorando a un'altra ricerca
+es: El edificio ya está trabajando en otra investigación
+
+it: Prosciutto
+es: Jamón
+
+it: Latte
+es: Leche
+
+it: Ti sei arreso: puoi guardare la partita e usare la chat. Per uscirne, apri il menu e premi DISCONNETTI
+es: Te has rendido: puedes seguir mirando la partida y usar el chat. Para salir, abre el menú y pulsa DESCONECTAR

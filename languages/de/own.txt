@@ -2060,3 +2060,18 @@ de: Klicken und die neue Taste des Befehls drücken; Esc bricht ab. Ziffern, F11
 
 it: I tasti della mappa, della partita e degli ordini di unità ed edifici.
 de: Die Tasten der Karte, der Partie und der Befehle von Einheiten und Gebäuden.
+
+it: Sicuro di volerti arrendere? Perderai la partita.
+de: Willst du wirklich aufgeben? Du verlierst die Partie.
+
+it: L'edificio sta già lavorando a un'altra ricerca
+de: Das Gebäude arbeitet bereits an einer anderen Forschung
+
+it: Prosciutto
+de: Schinken
+
+it: Latte
+de: Milch
+
+it: Ti sei arreso: puoi guardare la partita e usare la chat. Per uscirne, apri il menu e premi DISCONNETTI
+de: Du hast aufgegeben: Du kannst weiter zusehen und den Chat nutzen. Zum Verlassen öffne das Menü und klicke auf TRENNEN

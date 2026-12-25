@@ -2060,3 +2060,18 @@ pl: Kliknij i naciśnij nowy klawisz rozkazu; Esc anuluje. Cyfr, F11 i F12 nie m
 
 it: I tasti della mappa, della partita e degli ordini di unità ed edifici.
 pl: Klawisze mapy, gry oraz rozkazów jednostek i budynków.
+
+it: Sicuro di volerti arrendere? Perderai la partita.
+pl: Czy na pewno chcesz się poddać? Przegrasz grę.
+
+it: L'edificio sta già lavorando a un'altra ricerca
+pl: Budynek pracuje już nad innym badaniem
+
+it: Prosciutto
+pl: Szynka
+
+it: Latte
+pl: Mleko
+
+it: Ti sei arreso: puoi guardare la partita e usare la chat. Per uscirne, apri il menu e premi DISCONNETTI
+pl: Poddałeś się: możesz dalej oglądać grę i używać czatu. Aby wyjść, otwórz menu i kliknij ROZŁĄCZ

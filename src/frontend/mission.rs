@@ -37,6 +37,8 @@ use std::time::Instant;
 #[derive(Resource, Default)]
 pub struct MissionUi {
     pub target_order: Option<String>,
+    /// The player gave up in the game's menu, for the game to carry out.
+    pub resign: bool,
     /// The key «Pausa» went down, for the game to take.
     pub freeze: bool,
     pub requests: Vec<retzar::gameplay::Request>,
@@ -360,7 +362,7 @@ fn object_at(scene: &super::scene::Scene, world: Vec2) -> Option<usize> {
         [world.x, world.y],
         |i, o| {
             // Rubble is never a target (no `selection`, 0x444aa0).
-            o.class != retzar::world::class::DEBRIS
+            !matches!(o.class, class::DEBRIS | class::CRUSADEANCHOR)
                 && o.flags & (FLAG_INACTIVE | FLAG_DYING) == 0
                 && sim.is_none_or(|s| {
                     s.visible(o)
@@ -633,8 +635,9 @@ fn run_command(
     loaded: &Loaded,
     game: &Game,
 ) {
-    // A grey command does nothing; its hint tells what it needs.
-    if command.unavailable.is_some() {
+    // A grey command does nothing; its hint tells what it needs. None works
+    // while the game stands still.
+    if command.unavailable.is_some() || ui.hud.halted() {
         return;
     }
     // Heroes, spies and items are lists in the grid, by their submenus
@@ -1221,12 +1224,39 @@ pub fn mission_input(
     if hit("freeze") {
         ui.freeze = true;
     }
+    // While the game stands still nothing is ordered or prepared: what was
+    // under way is dropped, the windows that give orders close.
+    let halted = ui.hud.halted();
+    if halted {
+        ui.waypoints.clear();
+        ui.wall_from = None;
+        ui.speed_key = None;
+        let mut dropped = ui.target_order.take().is_some();
+        dropped |= ui.spawning.take().is_some();
+        dropped |= ui.pointing.take().is_some();
+        if ui.hud.dialog.is_some() {
+            ui.hud.close_dialog();
+            dropped = true;
+        }
+        if matches!(
+            ui.hud.panel,
+            Some(Panel::Diplomacy | Panel::Tribute | Panel::Cheats)
+        ) {
+            ui.hud.set_panel(None);
+            dropped = true;
+        }
+        if dropped {
+            menu.notice.clear();
+            menu.dirty = true;
+        }
+    }
+    let gated_play = |action: &str| !halted && gated(action);
     if gated("quick_save") {
         pending.0 = Some(Action::QuickSave);
         return;
     }
     // The cheat panel's key, as its button: only while the button shows.
-    if ui.hud.cheats && gated("cheats") {
+    if ui.hud.cheats && gated_play("cheats") {
         if ui.hud.panel == Some(Panel::Cheats) {
             ui.hud.set_panel(None);
         } else if hud::cheats_button(&ui.hud) || ui.hud.editor.on {
@@ -1258,7 +1288,7 @@ pub fn mission_input(
         return;
     }
     for (action, target) in [("diplomacy", Panel::Diplomacy), ("quests", Panel::Quests)] {
-        if gated(action) {
+        if gated_play(action) {
             let panel = (ui.hud.panel != Some(target)).then_some(target);
             ui.hud.set_panel(panel);
             menu.dirty = true;
@@ -1267,7 +1297,7 @@ pub fn mission_input(
     }
     // F6 (0x4f5d66): the diplomacy window with the tribute window over it
     // (`$canusediplomacy = 0` closes both, see `frontend::gameplay`).
-    if gated("tribute") {
+    if gated_play("tribute") {
         if ui.hud.panel != Some(Panel::Tribute) {
             ui.hud.set_panel(Some(Panel::Tribute));
         }
@@ -1302,11 +1332,11 @@ pub fn mission_input(
         ("speed_up", SpeedKey::Faster),
         ("speed_down", SpeedKey::Slower),
     ] {
-        if hit(action) {
+        if !halted && hit(action) {
             ui.speed_key = Some(key);
         }
     }
-    if !chatting && keys.just_pressed(KeyCode::NumpadMultiply) {
+    if !halted && !chatting && keys.just_pressed(KeyCode::NumpadMultiply) {
         ui.speed_key = Some(SpeedKey::Turbo);
     }
     if !chatting && keys.just_pressed(KeyCode::F11) {
@@ -1325,7 +1355,7 @@ pub fn mission_input(
             .push(super::editor::EditOp::Rotate(if shift { -1 } else { 1 }));
         menu.dirty = true;
     }
-    if ui.hud.panel.is_none() && hit("delete") {
+    if !halted && ui.hud.panel.is_none() && hit("delete") {
         // The map editor takes the selection off the map.
         if ui.hud.editor.on {
             ui.editor_ops.push(super::editor::EditOp::EraseSelected);
@@ -1518,6 +1548,7 @@ pub fn mission_input(
         && ui.hud.frame().minimap()
         && minimap.has(p.x, p.y)
         && !hover.is_some_and(|i| widgets[i].action != HudAction::Inert)
+        && !halted
     {
         let chosen = ui
             .target_order
@@ -1552,6 +1583,9 @@ pub fn mission_input(
         }
     }
 
+    if halted && mouse.just_pressed(MouseButton::Right) {
+        return;
+    }
     if mouse.just_pressed(MouseButton::Right) && !over_map {
         // A right click takes 100 from a tribute amount, 500 with Shift
         // (message 0x3f2, 0x447b11).
@@ -2035,6 +2069,7 @@ pub fn mission_input(
             .gameplay
             .events
             .iter()
+            .filter(|e| e.owner == 0 || e.owner == scene.mission.player())
             .filter(|e| !alt || e.kind == 1)
             .collect();
         if !events.is_empty() {
@@ -2234,6 +2269,7 @@ pub fn mission_input(
     // object's active item, else its last book, else its first potion
     // (0x4f625c), used as by a left click on it (0x4f62b4–0x4f62e7).
     if navigating
+        && !halted
         && !chatting
         && keys.just_released(KeyCode::Backspace)
         && let Some(&first) = ui.hud.selected.first()
@@ -2420,6 +2456,7 @@ pub fn mission_input(
         ui.hud_scroll_grab = None;
         if let Some(action) = ui.hud.press.take()
             && hover.is_some_and(|i| widgets[i].action == action)
+            && !ui.hud.blocked(action)
         {
             match action {
                 HudAction::Pause => {

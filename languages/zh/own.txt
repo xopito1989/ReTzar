@@ -1388,3 +1388,18 @@ zh: 点击后按下命令的新按键；Esc 取消。数字键、F11 和 F12 不
 
 it: I tasti della mappa, della partita e degli ordini di unità ed edifici.
 zh: 地图、对局以及单位和建筑命令的按键。
+
+it: Sicuro di volerti arrendere? Perderai la partita.
+zh: 确定要投降吗？你将输掉这局游戏。
+
+it: L'edificio sta già lavorando a un'altra ricerca
+zh: 该建筑正在进行另一项研究
+
+it: Prosciutto
+zh: 火腿
+
+it: Latte
+zh: 牛奶
+
+it: Ti sei arreso: puoi guardare la partita e usare la chat. Per uscirne, apri il menu e premi DISCONNETTI
+zh: 你已投降：可以继续观看游戏并使用聊天。要离开，请打开菜单并点击“断开连接”

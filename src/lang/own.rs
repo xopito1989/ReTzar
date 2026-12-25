@@ -1458,6 +1458,20 @@ pub const ENGLISH: &[(&str, &str)] = &[
         "I tasti della mappa, della partita e degli ordini di unità ed edifici.",
         "The keys of the map, of the game and of the orders of units and buildings.",
     ),
+    (
+        "Sicuro di volerti arrendere? Perderai la partita.",
+        "Are you sure you want to surrender? You will lose the game.",
+    ),
+    (
+        "L'edificio sta già lavorando a un'altra ricerca",
+        "The building is already working on another research",
+    ),
+    ("Prosciutto", "Ham"),
+    ("Latte", "Milk"),
+    (
+        "Ti sei arreso: puoi guardare la partita e usare la chat. Per uscirne, apri il menu e premi DISCONNETTI",
+        "You surrendered: you can keep watching the game and use the chat. To leave it, open the menu and press DISCONNECT",
+    ),
 ];
 
 /// The catalog of ReTzar's own texts in a language translated by this

@@ -263,11 +263,46 @@ pub fn update(world: &mut World) {
                 }
             }
             state.rally = std::mem::take(&mut rally);
+            // In this version a chosen tree has the mark of what is selected,
+            // round its cell and the two its crown covers.
+            if let Some((cell, _)) = ui.hud.tree {
+                let line = window
+                    .as_ref()
+                    .map_or(1., |w| world.resource::<MapView>().line(Surface::of(w)));
+                let side = scene.grid.side;
+                let (x, y) = ((cell % side) as f32 * 32., (cell / side) as f32 * 32.);
+                let [red, g, b] = scene.selection_color;
+                for r in super::mission::bracket_pieces([x - 8., -y - 32., 48., 80.], line) {
+                    marks.push(Mark {
+                        image: None,
+                        size: Vec2::new(r[2], r[3]),
+                        centre: Vec2::new(r[0] + r[2] / 2., r[1] + r[3] / 2.),
+                        color: Color::srgb_u8(red, g, b),
+                        z: OVER_OBJECTS,
+                    });
+                }
+            }
+            // In this version every click of a route shows its flag from the
+            // moment it is made until Shift is released and the route leaves.
+            for stage in &ui.waypoints {
+                let building = stage
+                    .selected
+                    .first()
+                    .and_then(|&i| scene.mission.objects.get(i))
+                    .is_some_and(|o| o.building());
+                if let Some(cell) = stage.cell.filter(|_| !building) {
+                    add_flag(&mut marks, &state, ("wp_flag", None), cell, time);
+                }
+            }
             if let Some(f) = &ui.order_feedback
                 && f.generation == loaded.generation
             {
                 let age = time - f.started;
-                if f.flag && age < 1.2 {
+                let keys = world.resource::<ButtonInput<KeyCode>>();
+                if f.flag
+                    && age < 1.2
+                    && keys.any_pressed([KeyCode::ShiftLeft, KeyCode::ShiftRight])
+                {
                     add_flag(&mut marks, &state, ("wp_flag", None), f.cell, age);
                 }
                 // 0x5008c0 → 0x502a3b: on at 0, 200 and 400 ms, 100 ms each.
@@ -336,7 +371,9 @@ pub fn update(world: &mut World) {
                                     // 0x43a8c1: the table loads no
                                     // `cs_patrol`; ids 4 and 6 are both
                                     // `cs_patrol_ex`.
-                                    "patrol" | "explore" => "cs_patrol_ex",
+                                    "patrol" => "cs_patrol_ex",
+                                    // This version's: the eye of the button.
+                                    "explore" => "cs_explore",
                                     "pick_item" => "cs_pick",
                                     "spell" | "spell_item" => "cs_spell",
                                     _ => "",
@@ -353,8 +390,11 @@ pub fn update(world: &mut World) {
                             &scene.visuals,
                             [p.x, p.y],
                             |_, o| {
-                                o.class != retzar::world::class::DEBRIS
-                                    && sim.is_none_or(|s| s.visible(o))
+                                !matches!(
+                                    o.class,
+                                    retzar::world::class::DEBRIS
+                                        | retzar::world::class::CRUSADEANCHOR
+                                ) && sim.is_none_or(|s| s.visible(o))
                             },
                         );
                         let cell = (p.x >= 0. && p.y <= 0.)
@@ -366,6 +406,7 @@ pub fn update(world: &mut World) {
                             && let Some(sim) = scene.mission.simulation.as_ref()
                             && let Some([x, y]) = cell
                             && sim.fog.at(x, y).0
+                            && !ui.hud.halted()
                         {
                             let keys = world.resource::<ButtonInput<KeyCode>>();
                             let alt =

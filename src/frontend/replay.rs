@@ -316,6 +316,10 @@ pub fn step(world: &mut World, dt: Duration, focused: bool, weather: bool) {
             if viewer.is_some_and(|v| v != scene.mission.player()) {
                 sim.gameplay.notices.clear();
             }
+            let others = std::mem::take(&mut sim.gameplay.others_notices);
+            sim.gameplay
+                .notices
+                .extend(others.into_iter().filter(|o| Some(o.0) == viewer).map(|o| o.1));
             scene.mission.viewer = viewer;
             if sim.ticks != before || w.redraw {
                 w.redraw = false;

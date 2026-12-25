@@ -1513,7 +1513,16 @@ pub(super) fn walk(
     loop {
         let due = sim.gameplay.actors[i].movement.as_ref()?.due_ms;
         if due > t {
-            sim.objects[i].order = OrderState::Moving;
+            // A peasant held up by others for half a second stands, instead of
+            // walking where it is.
+            let held = m.objects[i].class == class::PEON
+                && (sim.gameplay.actors[i].movement.as_ref())
+                    .is_some_and(|mv| mv.state == 2 && mv.waits >= 2);
+            sim.objects[i].order = if held {
+                OrderState::Idle
+            } else {
+                OrderState::Moving
+            };
             return None;
         }
         match op(sim, m, lib, i, due) {
@@ -1544,6 +1553,7 @@ pub(super) fn walk(
 /// occupied but no longer in transit, so nobody waits behind a unit that
 /// has stopped to work.
 pub(super) fn settle(sim: &mut Simulation, m: &MissionWorld, lib: &ObjectLibrary, i: usize) {
+    let still = m.objects[i].class == class::PEON && !stepping(sim, i);
     match sim.gameplay.actors[i].movement.as_mut() {
         Some(mv) if mv.ran => mv.ran = false,
         Some(_) => {
@@ -1554,6 +1564,9 @@ pub(super) fn settle(sim: &mut Simulation, m: &MissionWorld, lib: &ObjectLibrary
             a.waiting_for = None;
             a.movement = None;
         }
+        // The program dropped the walk itself. Only for the peasants: the
+        // battles go as in the original.
+        None if still => clear_transit(sim, m, lib, i),
         None => {}
     }
 }

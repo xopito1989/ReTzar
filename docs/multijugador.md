@@ -20,7 +20,14 @@ todos ven lo mismo.
    el ordenador.
 6. Durante la partida, Enter abre el chat.
 7. La tecla **Pausa** para la partida para todos; cualquiera la reanuda con
-   la misma tecla. Mientras tanto se pueden dar órdenes: se cumplen al seguir.
+   la misma tecla. Mientras tanto nadie puede hacer nada en la partida, salvo
+   escribir en el chat.
+8. Para darte por vencido, abre el menú de la partida y pulsa **RENDIRSE**.
+   Pierdes el control de tus unidades. Si solo erais dos, gana el otro y los
+   dos veis el mapa entero, sin niebla. Si sois más, los demás siguen jugando y
+   tú puedes mirar y usar el chat hasta que pulses **DESCONECTAR** en ese mismo
+   menú; ahí termina la partida para ti, con el mapa entero, la repetición y
+   las estadísticas.
 
 En todas las casillas de texto se puede pegar con **Ctrl+V**.
 
@@ -41,6 +48,10 @@ Hay tres maneras, de la más cómoda a la más sencilla:
 
 Todos los jugadores deben tener la misma versión de ReTzar; el servidor
 rechaza versiones distintas.
+
+Si Windows no deja escribir en la carpeta de ReTzar (por ejemplo, dentro de
+«Archivos de programa»), las opciones y las partidas se guardan en
+`%APPDATA%\ReTzar`; en Linux, en `~/.local/share/ReTzar`.
 
 ## Mapas propios
 

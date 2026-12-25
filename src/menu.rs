@@ -393,13 +393,16 @@ pub enum Screen {
     Quit,
     /// "Sei sicuro di volere abbandonare?" from the mission menu.
     Resign,
+    /// «Seguro que quieres abandonar?» before giving up: the game is lost,
+    /// and its end window follows.
+    Surrender,
     /// The end of a game (0x442700): won or lost, with its buttons.
     End,
     /// The statistics of the game, from the end window.
     Stats,
 }
 impl Screen {
-    pub const ALL: [Screen; 18] = [
+    pub const ALL: [Screen; 19] = [
         Self::Main,
         Self::Single,
         Self::Campaign,
@@ -416,6 +419,7 @@ impl Screen {
         Self::Pause,
         Self::Quit,
         Self::Resign,
+        Self::Surrender,
         Self::End,
         Self::Stats,
     ];
@@ -501,6 +505,10 @@ pub enum Action {
     QuickLoad,
     Resume,
     Restart,
+    /// «RENDIRSE», confirmed: the open game is lost.
+    Surrender,
+    /// «DISCONNETTI»: who is out of a network game stops watching it.
+    Disconnect,
     /// «CONTINUA»: the map the script chose.
     NextMap,
     Exit,
@@ -873,7 +881,12 @@ impl Menu {
     pub fn draggable(screen: Screen) -> bool {
         matches!(
             screen,
-            Screen::Pause | Screen::Quit | Screen::Resign | Screen::Help | Screen::End
+            Screen::Pause
+                | Screen::Quit
+                | Screen::Resign
+                | Screen::Surrender
+                | Screen::Help
+                | Screen::End
         )
     }
     /// Where the dialog of the open screen opens: centred.
@@ -1021,6 +1034,10 @@ pub enum Effect {
     },
     Resume,
     Restart,
+    /// The player gives up the open game.
+    Surrender,
+    /// Who is out of a network game stops watching it.
+    Disconnect,
     NextMap,
 }
 
@@ -1141,6 +1158,11 @@ pub struct Menu {
     pub moved: Vec<(Screen, (i32, i32))>,
     /// The game that ended: won, and whether a next map was chosen.
     pub ending: Option<(bool, bool)>,
+    /// The open game has shown its end window: it cannot be given up.
+    pub over: bool,
+    /// The player is out of a network game the others still play: they may
+    /// watch it until they disconnect.
+    pub looking_on: bool,
     /// The text the script gave the end window (`PlayerWin`, `PlayerLose`).
     pub ending_text: String,
     /// What each kingdom did in the game that ended; `None` where the end
@@ -1364,6 +1386,8 @@ impl Menu {
             moved: Vec::new(),
             pointer: None,
             ending: None,
+            over: false,
+            looking_on: false,
             ending_text: String::new(),
             stats: None,
             setup: None,
@@ -1534,6 +1558,7 @@ impl Menu {
                 | Screen::Save
                 | Screen::Help
                 | Screen::Resign
+                | Screen::Surrender
                 | Screen::End
                 | Screen::Stats => true,
                 Screen::Load => self.return_load == Screen::Pause,
@@ -1747,6 +1772,7 @@ impl Menu {
                     Screen::Pause
                         | Screen::Help
                         | Screen::Resign
+                        | Screen::Surrender
                         | Screen::Load
                         | Screen::Save
                         | Screen::Options
@@ -2004,7 +2030,9 @@ impl Menu {
                     }
                     Screen::Options => self.return_options,
                     Screen::Pause | Screen::End => return Ok(Effect::Resume),
-                    Screen::Save | Screen::Help | Screen::Resign => Screen::Pause,
+                    Screen::Save | Screen::Help | Screen::Resign | Screen::Surrender => {
+                        Screen::Pause
+                    }
                     Screen::Load => self.return_load,
                     Screen::Stats => Screen::End,
                     Screen::Setup => Screen::Missions,
@@ -2440,6 +2468,8 @@ impl Menu {
             }
             Action::Resume => Effect::Resume,
             Action::Restart => Effect::Restart,
+            Action::Surrender => Effect::Surrender,
+            Action::Disconnect => Effect::Disconnect,
             Action::NextMap => Effect::NextMap,
             Action::Exit => Effect::Exit,
             Action::Inert | Action::EditName => Effect::None,
@@ -3649,6 +3679,10 @@ impl Menu {
             }
             Screen::Pause => {
                 let (x, y) = self.dialog_at();
+                // «RENDIRSE» (`surr`) takes the place of the restart in a
+                // network game, as in the original; a game of one player
+                // has it too, in the row the original leaves empty.
+                let network = self.net.playing;
                 for (key, dy, action) in [
                     ("inst", 46, Action::Open(Screen::Help)),
                     ("load", 86, Action::Open(Screen::Load)),
@@ -3656,31 +3690,47 @@ impl Menu {
                     ("opti", 166, Action::Open(Screen::Options)),
                     ("rest", 206, Action::Restart),
                     ("quit", 246, Action::Open(Screen::Resign)),
+                    (
+                        "surr",
+                        if network { 206 } else { 286 },
+                        Action::Open(Screen::Surrender),
+                    ),
                     ("back", 326, Action::Resume),
                 ] {
+                    if network && key == "rest" {
+                        continue;
+                    }
+                    // Who is out of the others' game leaves it there.
+                    let (key, action) = if key == "surr" && self.looking_on {
+                        ("disconnect", Action::Disconnect)
+                    } else {
+                        (key, action)
+                    };
                     let w = c.add(
                         r(x + 63, y + dy, 150, 25),
                         locale.label("menu", key),
                         action,
                         Style::Button("D_MENU/BTN BACK"),
                     );
-                    // A network game is neither saved, loaded nor restarted.
-                    if self.net.playing && matches!(key, "load" | "save" | "rest")
-                        || self.watching && key == "save"
+                    // A network game is neither saved nor loaded; a replay
+                    // is neither saved nor given up, nor a game that ended.
+                    if network && matches!(key, "load" | "save")
+                        || self.watching && matches!(key, "save" | "surr")
+                        || self.over && key == "surr"
                     {
                         w.enabled = false;
                     }
                 }
             }
-            Screen::Quit | Screen::Resign => {
+            Screen::Quit | Screen::Resign | Screen::Surrender => {
                 let (x, y) = self.dialog_at();
                 c.add(
                     r(x + 50, y + 258, 189, 27),
                     locale.label("general", "yes"),
-                    if screen == Screen::Quit {
-                        Action::Exit
-                    } else {
-                        Action::Open(Screen::Main)
+                    match screen {
+                        Screen::Quit => Action::Exit,
+                        Screen::Surrender => Action::Surrender,
+                        _ => Action::Open(Screen::Main),
                     },
                     Style::Button("D_MSGWND/BTN"),
                 );
@@ -3947,11 +3997,15 @@ impl Menu {
             }
             Screen::Multiplayer | Screen::Lobby => self.net_texts(locale, &mut out),
             Screen::Stats => self.stats_texts(&mut out),
-            Screen::Quit | Screen::Resign | Screen::Help => {
+            Screen::Quit | Screen::Resign | Screen::Surrender | Screen::Help => {
                 let (x, y) = self.dialog_at();
                 let (title, body) = match self.screen {
                     Screen::Quit => (locale.label("q", "quit_title"), locale.label("q", "quit")),
                     Screen::Resign => (locale.label("menu", "quit"), locale.label("q", "resign")),
+                    Screen::Surrender => (
+                        locale.label("menu", "surr"),
+                        crate::lang::t("Sicuro di volerti arrendere? Perderai la partita.").into(),
+                    ),
                     Screen::Help => (locale.label("menu", "inst"), String::new()),
                     _ => (String::new(), String::new()),
                 };
@@ -4302,7 +4356,7 @@ impl MenuSkin {
             Screen::Pause => Some(("D_MENU", menu.dialog_at())),
             Screen::Load => Some(("D_LOAD/BACK", FILE_AT)),
             Screen::Save => Some(("D_SAVE/BACK", FILE_AT)),
-            Screen::Quit | Screen::Resign | Screen::Help => {
+            Screen::Quit | Screen::Resign | Screen::Surrender | Screen::Help => {
                 Some(("D_MSGWND/BACK", menu.dialog_at()))
             }
             Screen::End if menu.ending_text.is_empty() => {
@@ -5462,6 +5516,51 @@ mod tests {
 
     #[test]
     #[ignore = "Requires installed original archives; no window"]
+    fn the_games_menu_offers_to_give_up() {
+        let source = crate::vfs::test_root();
+        let skin = MenuSkin::load(&GameAssets::open(source).unwrap()).unwrap();
+        let root = std::env::temp_dir().join(format!("retzar-surrender-{}", std::process::id()));
+        let mut menu = Menu::new(source, italian(&root)).unwrap();
+        menu.open(Screen::Pause);
+        let button = |menu: &Menu, action: Action| {
+            (skin.widgets(menu).into_iter())
+                .find(|w| w.action == action)
+                .map(|w| (w.rect.y, w.enabled))
+        };
+        let surrender = Action::Open(Screen::Surrender);
+        // Alone, beside the restart; in a network game, in its place.
+        let (restart, _) = button(&menu, Action::Restart).unwrap();
+        let (y, enabled) = button(&menu, surrender.clone()).unwrap();
+        assert!(enabled && y > restart);
+        menu.net.playing = true;
+        assert_eq!(button(&menu, Action::Restart), None);
+        assert_eq!(button(&menu, surrender.clone()), Some((restart, true)));
+        // Not from a game that ended, nor while watching one.
+        menu.over = true;
+        assert_eq!(button(&menu, surrender.clone()), Some((restart, false)));
+        // Who is out of a game that goes on may leave it.
+        menu.looking_on = true;
+        assert_eq!(button(&menu, surrender.clone()), None);
+        assert_eq!(button(&menu, Action::Disconnect), Some((restart, true)));
+        menu.looking_on = false;
+        (menu.over, menu.watching) = (false, true);
+        assert_eq!(button(&menu, surrender.clone()), Some((restart, false)));
+        menu.watching = false;
+        // It asks first.
+        assert!(matches!(menu.activate(surrender.clone()), Ok(Effect::None)));
+        assert_eq!(menu.screen, Screen::Surrender);
+        assert!(matches!(menu.activate(Action::Back), Ok(Effect::None)));
+        assert_eq!(menu.screen, Screen::Pause);
+        menu.activate(surrender).unwrap();
+        assert!(matches!(
+            menu.activate(Action::Surrender),
+            Ok(Effect::Surrender)
+        ));
+        let _ = std::fs::remove_dir_all(root);
+    }
+
+    #[test]
+    #[ignore = "Requires installed original archives; no window"]
     fn victory_limit_selector_has_its_frame_and_every_control_its_hint() {
         let source = crate::vfs::test_root();
         let assets = GameAssets::open(source).unwrap();
@@ -5684,7 +5783,9 @@ mod tests {
                     vec![Screen::Single]
                 }
                 Screen::Setup => vec![Screen::Single, Screen::Missions],
-                Screen::Save | Screen::Help | Screen::Resign => vec![Screen::Pause],
+                Screen::Save | Screen::Help | Screen::Resign | Screen::Surrender => {
+                    vec![Screen::Pause]
+                }
                 _ => vec![],
             };
             for s in from {
@@ -5715,7 +5816,13 @@ mod tests {
                     Err(_)
                     | Ok(Effect::Exit | Effect::Load(_) | Effect::Restore(_) | Effect::Replay(_)) =>
                         {}
-                    Ok(Effect::Save { .. } | Effect::Resume | Effect::Restart) => {}
+                    Ok(
+                        Effect::Save { .. }
+                        | Effect::Resume
+                        | Effect::Restart
+                        | Effect::Surrender
+                        | Effect::Disconnect,
+                    ) => {}
                     Ok(Effect::NextMap | Effect::SettingsChanged) => {}
                     Ok(Effect::None) => {
                         // A choice already made may stay as it is.
