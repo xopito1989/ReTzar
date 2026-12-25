@@ -3838,6 +3838,16 @@ pub fn object_statistics(
                 ["resgold", "resstone", "resfood", "reswood"][resource],
                 actor.cargo[resource].to_string(),
             ));
+        } else if o.class_name() == "trader" || actor.route.is_some() {
+            // The trade goods, at every moment: also while there are none.
+            let (resource, cargo) = (actor.route.as_ref()).map_or((0, 0), |r| match r.cargo {
+                0 => (r.resources[0], 0),
+                n => (r.cargo_type, n),
+            });
+            rows.push((
+                ["resgold", "resstone", "resfood", "reswood"][usize::from(resource.min(3))],
+                cargo.to_string(),
+            ));
         }
     }
     // The food a cow leaves, which grows with it.
@@ -3848,13 +3858,13 @@ pub fn object_statistics(
         rows.push(("resfood", meat.to_string()));
     }
     if state.max_mana > 0 {
-        // A cow keeps its milk where the others have their mana.
-        let icon = if o.class == class::COW {
-            "resmilk"
+        // A cow keeps its milk where the others have their mana, whose
+        // maximum the blue bar under the health shows.
+        rows.push(if o.class == class::COW {
+            ("resmilk", format!("{}/{}", state.mana, state.max_mana))
         } else {
-            "mannaicon"
-        };
-        rows.push((icon, format!("{}/{}", state.mana, state.max_mana)));
+            ("mannaicon", state.mana.to_string())
+        });
     }
     rows
 }
@@ -4627,6 +4637,8 @@ fn map_text(font: &BitmapFont, b: &mut Bitmap, s: &str, r: Rect, ink: [u8; 3], s
     text(font, b, s, r, ink, false);
 }
 
+/// The health missing on the bar of the selection, red in this version.
+const LOST: [u8; 4] = [200, 24, 24, 255];
 /// The selection view of the original: portrait, hit points, name and
 /// statistics of one object, or MULTISELECT and mean health for a group.
 fn selection_view(classic: &HudSkin, locale: &Ini, b: &mut Bitmap, v: &HudView, layout: Layout) {
@@ -4701,9 +4713,13 @@ fn selection_view(classic: &HudSkin, locale: &Ini, b: &mut Bitmap, v: &HudView, 
                 false,
             );
             let bar = at(3, 81, 54, 3);
-            fill(b, bar, [16, 16, 16, 255]);
+            fill(b, bar, LOST);
             let width = (o.health as i32 * 54 / o.max_health as i32).clamp(0, 54);
             fill(b, Rect { w: width, ..bar }, [32, 200, 32, 255]);
+        }
+        if let Some(percent) = group_mana(&[v.state.inspected_object().unwrap_or(first)], v.mission)
+        {
+            mana_bar(b, at(3, 86, 54, 3), percent);
         }
         // Two lines as in the original (0x49c080, 0x49d0e8), white.
         let index = v.state.inspected_object().unwrap_or(first);
@@ -4744,7 +4760,7 @@ fn selection_view(classic: &HudSkin, locale: &Ini, b: &mut Bitmap, v: &HudView, 
             false,
         );
         let bar = at(3, 81, 54, 3);
-        fill(b, bar, [16, 16, 16, 255]);
+        fill(b, bar, LOST);
         fill(
             b,
             Rect {
@@ -4753,6 +4769,9 @@ fn selection_view(classic: &HudSkin, locale: &Ini, b: &mut Bitmap, v: &HudView, 
             },
             [32, 200, 32, 255],
         );
+        if let Some(percent) = group_mana(&v.state.selected, v.mission) {
+            mana_bar(b, at(3, 86, 54, 3), percent);
+        }
         text(
             &classic.font,
             b,
@@ -4762,6 +4781,27 @@ fn selection_view(classic: &HudSkin, locale: &Ini, b: &mut Bitmap, v: &HudView, 
             false,
         );
     }
+}
+
+/// The blue bar of the mana, under that of the health.
+fn mana_bar(b: &mut Bitmap, bar: Rect, percent: u32) {
+    fill(b, bar, [16, 16, 16, 255]);
+    let w = percent as i32 * bar.w / 100;
+    fill(b, Rect { w, ..bar }, [48, 96, 255, 255]);
+}
+/// The mean percentage of mana of the units given; none when one of them
+/// has no mana. A cow's is its milk.
+pub fn group_mana(units: &[usize], mission: &MissionWorld) -> Option<u32> {
+    let sim = mission.simulation.as_ref()?;
+    let mut sum = 0;
+    for &i in units {
+        let (o, s) = (mission.objects.get(i)?, sim.objects.get(i)?);
+        if s.max_mana == 0 || o.class == class::COW || !crate::selection::unit(o) {
+            return None;
+        }
+        sum += (s.mana as u32 * 100 / s.max_mana as u32).min(100);
+    }
+    (!units.is_empty()).then(|| sum / units.len() as u32)
 }
 
 /// 0x49cccf averages each member's integer percentage, not total HP/max HP.

@@ -877,7 +877,7 @@ pub const DISCORD_OWNER: u8 = 10;
 pub fn still(sim: &Simulation, i: usize) -> bool {
     has_effect(sim, i, effect::FREEZE) || has_effect(sim, i, effect::STONE)
 }
-pub(crate) fn has_effect(sim: &Simulation, i: usize, kind: u8) -> bool {
+pub fn has_effect(sim: &Simulation, i: usize, kind: u8) -> bool {
     sim.gameplay.actors.get(i).is_some_and(|a| {
         a.effects
             .iter()
@@ -4568,6 +4568,14 @@ fn issue_as(
                             position(&mut m.objects[j], p);
                         }
                         add_levels(sim, m, lib, j, offer.level);
+                        // This version: the levels it comes with bring the
+                        // health of Body Building, as those it earns.
+                        let more = experience_rules(m, o.owner)
+                            .health
+                            .saturating_mul(sim.objects[j].level);
+                        let x = &mut m.objects[j];
+                        x.max_health = x.max_health.saturating_add(more);
+                        x.health = x.health.saturating_add(more);
                         if list == 1 {
                             become_hero(m, c, j);
                         }
@@ -4700,7 +4708,10 @@ fn issue_as(
                 a if a.starts_with("spell ") => {
                     let key = a.trim_start_matches("spell ");
                     let (_, cost) = spell_parameters(c, m, &o, key);
-                    if sim.objects[i].mana < cost {
+                    // Of several healers those short of mana go too: the
+                    // Heal program waits for it by itself.
+                    let waits = key == "spell_heal" && selected.len() > 1;
+                    if sim.objects[i].mana < cost && !waits {
                         return Err(c.notmanna.clone());
                     }
                     let p = req
@@ -4740,11 +4751,16 @@ fn issue_as(
             }
             Err(e) => failure = Some(e),
         }
-        // Placement and spells use one executor, rather than charging every selected worker;
+        // Placement and spells use one executor, rather than charging every
+        // selected worker, but every selected priest heals and blesses (this
+        // version's);
         // a research runs once, in the first of several selected buildings that
         // takes it (a selection of buildings is this version's).
         if accepted > 0
-            && (actual == "build" || actual.starts_with("spell ") || actual == "technology")
+            && (actual == "build"
+                || (actual.starts_with("spell ")
+                    && !matches!(actual, "spell spell_heal" | "spell spell_bless"))
+                || actual == "technology")
         {
             break;
         }
@@ -5785,6 +5801,8 @@ fn burn(sim: &mut Simulation, m: &MissionWorld, lib: &ObjectLibrary, j: usize) {
     }
     let pct = (o.health as i32 * 100 / o.max_health.max(1) as i32) as u16;
     let level = match pct {
+        // This version: neither the training dummy nor the fields burn.
+        _ if matches!(o.class, class::DUMMY | class::FIELD) => 0,
         51.. => 0,
         36.. => 1,
         16.. => 2,
@@ -6504,10 +6522,7 @@ fn attack(
     }
     // 0x4df884: training on the dummy ends at level 8 or at the cap, and
     // never starts for what answers 1 to 0x2729.
-    if m.objects[j].class == class::DUMMY
-        && (untrainable(&m.objects[i])
-            || sim.objects[i].level >= experience_rules(m, m.objects[i].owner).cap.min(8))
-    {
+    if m.objects[j].class == class::DUMMY && !trains(sim, m, i) {
         sim.objects[i].order = OrderState::Idle;
         return Strike::Over;
     }
@@ -7777,8 +7792,98 @@ fn next_target(sim: &mut Simulation, m: &MissionWorld, lib: &ObjectLibrary, c: &
             a.automatic = true;
             halt(a);
         }
-        None => end_engagement(sim, i),
+        None => match next_dummy(sim, m, lib, c, i) {
+            Some(k) => train_on(sim, i, k),
+            None => end_engagement(sim, i),
+        },
     }
+}
+/// Whether training teaches unit `i` anything more: up to level 8, or to
+/// what its kingdom's technologies and academies allow (0x4df884).
+fn trains(sim: &Simulation, m: &MissionWorld, i: usize) -> bool {
+    !untrainable(&m.objects[i])
+        && sim.objects[i].level < experience_rules(m, m.objects[i].owner).cap.min(8)
+}
+/// The cells from which unit `i` can strike the dummy `j` that nobody
+/// stands on.
+fn dummy_room(
+    sim: &Simulation,
+    m: &MissionWorld,
+    lib: &ObjectLibrary,
+    c: &Catalog,
+    i: usize,
+    j: usize,
+) -> usize {
+    let r = combat::max_range(m, c, i) as i32;
+    let rect = movement::target_rect(sim, m, lib, j);
+    let cells = &sim.gameplay.pathing.cells;
+    let last = cells.side as i32 - 1;
+    let (x0, y0) = ((rect[0] - r).max(0), (rect[1] - r).max(0));
+    let (x1, y1) = ((rect[2] + r).min(last), (rect[3] + r).min(last));
+    (y0..=y1)
+        .flat_map(|y| (x0..=x1).map(move |x| [x, y]))
+        .filter(|&p| cells.passable(p))
+        .count()
+}
+/// This version: a unit whose dummy fell, or has no room left round it,
+/// goes on with the nearest finished one of its kingdom or an ally within
+/// 20 cells that has room for it, those on their way there counted. The
+/// computer players keep their own search.
+fn next_dummy(
+    sim: &Simulation,
+    m: &MissionWorld,
+    lib: &ObjectLibrary,
+    c: &Catalog,
+    i: usize,
+) -> Option<usize> {
+    let a = &sim.gameplay.actors[i];
+    let Some(Intent::Attack(old)) = a.intent else {
+        return None;
+    };
+    if m.objects[old].class != class::DUMMY
+        || !a.queued.is_empty()
+        || ai_managed(sim, m, i)
+        || !combat::free(sim, m, i)
+        || !trains(sim, m, i)
+    {
+        return None;
+    }
+    let owner = side(sim, m, i);
+    let range = combat::max_range(m, c, i);
+    let mut found: Vec<(u32, usize)> = (0..m.objects.len())
+        .filter(|&k| {
+            let x = &m.objects[k];
+            k != old
+                && x.class == class::DUMMY
+                && x.flags & FLAG_CONSTRUCTION == 0
+                && standing(m, k)
+                && relation(m, x.owner, owner) & 0x40 != 0
+                && target_known(sim, m, owner, k)
+        })
+        .map(|k| (distance(lib, &m.objects[i], &m.objects[k]) as u32, k))
+        .filter(|&(d, _)| d <= 20)
+        .collect();
+    found.sort_unstable();
+    found.into_iter().map(|(_, k)| k).find(|&k| {
+        let coming = (0..m.objects.len())
+            .filter(|&u| {
+                u != i
+                    && sim.gameplay.actors[u].intent == Some(Intent::Attack(k))
+                    && standing(m, u)
+                    && !movement::in_range(sim, m, lib, u, k, range)
+            })
+            .count();
+        combat::can_attack(sim, m, lib, c, i, k, true) && dummy_room(sim, m, lib, c, i, k) > coming
+    })
+}
+/// Unit `i` goes to train on the dummy `k`, as by an order.
+fn train_on(sim: &mut Simulation, i: usize, k: usize) {
+    let a = &mut sim.gameplay.actors[i];
+    a.action_image.clear();
+    a.search_at = None;
+    a.intent = Some(Intent::Attack(k));
+    a.automatic = false;
+    halt(a);
 }
 /// What follows a run of the Attack op.
 fn struck(
@@ -11221,7 +11326,18 @@ fn work(
             // Step 12 (Can I move): a unit keeping its place looks elsewhere.
             if !combat::free(sim, m, i) {
                 next_target(sim, m, lib, c, i);
-            } else if !approach_object(sim, m, g, lib, i, j, range) && unreachable(sim, i) {
+                return;
+            }
+            // Twice a second: no room left round a training dummy.
+            if m.objects[j].class == class::DUMMY
+                && (sim.ticks + i as u64).is_multiple_of(500 / TICK_MS)
+                && dummy_room(sim, m, lib, c, i, j) == 0
+                && let Some(k) = next_dummy(sim, m, lib, c, i)
+            {
+                train_on(sim, i, k);
+                return;
+            }
+            if !approach_object(sim, m, g, lib, i, j, range) && unreachable(sim, i) {
                 sim.gameplay.actors[i].search_at = Some(sim.ticks + 500 / TICK_MS);
             }
         }

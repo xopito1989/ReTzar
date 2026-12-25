@@ -606,3 +606,109 @@ fn crowded_cowherds_never_get_stuck() {
         }
     }
 }
+
+#[test]
+#[ignore = "Requires the installed original game archives"]
+fn every_selected_priest_heals_and_blesses() {
+    let (c, lib, mut m, mut g, mut sim) = setup(1);
+    m.game_rules.no_fog = true;
+    m.rules[0].initial_researches.push("te_healing".into());
+    m.rules[0].initial_researches.push("te_bless".into());
+    let priests: Vec<usize> = (0..4)
+        .map(|k| {
+            let p = new_unit(&mut sim, &mut m, &lib, 18, 1, 1, [28 + 2 * k, 30]).unwrap();
+            sim.objects[p].max_mana = 500;
+            sim.objects[p].mana = 500;
+            p
+        })
+        .collect();
+    let hurt = new_unit(&mut sim, &mut m, &lib, class::FOOTMAN, 1, 1, [31, 33]).unwrap();
+    m.objects[hurt].max_health = 2000;
+    m.objects[hurt].health = 1;
+    // One without mana goes too, and waits for it.
+    sim.objects[priests[3]].mana = 0;
+    let heals = |sim: &Simulation, i: usize| {
+        matches!(&sim.gameplay.actors[i].intent,
+            Some(Intent::Cast { key, target, .. }) if key == "spell_heal" && *target == Some(hurt))
+    };
+    for order in ["spell_heal", "context"] {
+        for &p in &priests {
+            finish(&mut sim, p);
+        }
+        let order = request(order, priests.clone(), [31, 33], Some(hurt));
+        issue(&mut sim, &mut m, &g, &lib, &c, &order).unwrap();
+        assert!(priests.iter().all(|&p| heals(&sim, p)));
+    }
+    ticks(&mut sim, &mut m, &mut g, &lib, &c, 200);
+    assert!(priests[..3].iter().all(|&p| sim.objects[p].mana < 500));
+    assert!(m.objects[hurt].health > 1);
+    let before: Vec<u16> = priests.iter().map(|&p| sim.objects[p].mana).collect();
+    let order = request("spell_bless", priests[..3].to_vec(), [31, 32], None);
+    issue(&mut sim, &mut m, &g, &lib, &c, &order).unwrap();
+    ticks(&mut sim, &mut m, &mut g, &lib, &c, 200);
+    for k in 0..3 {
+        assert!(
+            sim.objects[priests[k]].mana + 20 < before[k],
+            "{k}: {} {}",
+            sim.objects[priests[k]].mana,
+            before[k]
+        );
+    }
+    assert!(has_effect(&sim, hurt, effect::BLESS));
+}
+
+#[test]
+#[ignore = "Requires the installed original game archives"]
+fn trainees_go_on_with_another_dummy() {
+    let (c, lib, mut m, mut g, mut sim) = setup(1);
+    m.game_rules.no_fog = true;
+    m.rules[0].initial_researches.push("te_learning".into());
+    let mut dummy = |sim: &mut Simulation, m: &mut MissionWorld, owner: u8, p: [u16; 2]| {
+        let j = new_unit(sim, m, &lib, class::DUMMY, owner, 1, p).unwrap();
+        m.objects[j].max_health = 60000;
+        m.objects[j].health = 60000;
+        j
+    };
+    let near = dummy(&mut sim, &mut m, 1, [30, 30]);
+    let far = dummy(&mut sim, &mut m, 1, [40, 30]);
+    let foe = dummy(&mut sim, &mut m, 2, [34, 36]);
+    // More than fit round one of them.
+    let units: Vec<usize> = (0..20)
+        .map(|k| {
+            let p = [24 + k % 5, 38 + k / 5];
+            new_unit(&mut sim, &mut m, &lib, class::FOOTMAN, 1, 1, p).unwrap()
+        })
+        .collect();
+    let order = request("context", units.clone(), [30, 30], Some(near));
+    issue(&mut sim, &mut m, &g, &lib, &c, &order).unwrap();
+    let on = |sim: &Simulation, j: usize| {
+        (units.iter())
+            .filter(|&&u| sim.gameplay.actors[u].intent == Some(Intent::Attack(j)))
+            .count()
+    };
+    ticks(&mut sim, &mut m, &mut g, &lib, &c, 600);
+    let first = on(&sim, near);
+    assert!(
+        first >= 6 && on(&sim, far) >= 6,
+        "{first} {}",
+        on(&sim, far)
+    );
+    assert_eq!(on(&sim, foe), 0);
+    // It burns no more than a field does.
+    m.objects[far].health = 6000;
+    burn(&mut sim, &m, &lib, far);
+    assert_eq!(sim.gameplay.actors[far].fire_level, 0);
+    // One falls: its trainees go to the others with room, and those who
+    // have learnt all they can stop.
+    let third = dummy(&mut sim, &mut m, 1, [30, 24]);
+    let learnt = *(units.iter())
+        .find(|&&u| sim.gameplay.actors[u].intent == Some(Intent::Attack(near)))
+        .unwrap();
+    set_level(&mut sim, &mut m, &lib, learnt, 4);
+    kill(&mut sim, &mut m, &g, &lib, near);
+    ticks(&mut sim, &mut m, &mut g, &lib, &c, 300);
+    assert_eq!(on(&sim, near), 0);
+    assert!(on(&sim, third) >= 5, "{}", on(&sim, third));
+    assert_eq!(sim.gameplay.actors[learnt].intent, None);
+    assert!(m.objects[third].health < 60000);
+}

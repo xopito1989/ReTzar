@@ -358,7 +358,11 @@ pub fn update(world: &mut World) {
                         },
                     ) {
                         let p = world.resource::<MapView>().world(surface, cursor);
-                        if let Some(key) = &ui.target_order {
+                        // D_TRADE waiting for one of its markets.
+                        let market = (ui.hud.dialog.as_ref()).is_some_and(|d| d.picking.is_some());
+                        if market {
+                            state.cursor = "cs_market";
+                        } else if let Some(key) = &ui.target_order {
                             let action = world.resource::<Game>().gameplay.action(key);
                             state.cursor =
                                 match action.split_whitespace().next().unwrap_or_default() {
@@ -401,6 +405,7 @@ pub fn update(world: &mut World) {
                             .then(|| [(p.x / 32.) as usize, (-p.y / 32.) as usize])
                             .filter(|&[x, y]| x < scene.side && y < scene.side);
                         if ui.target_order.is_none()
+                            && !market
                             && let Some(&i) = ui.hud.selected.first()
                             && scene.mission.commands_at(i)
                             && let Some(sim) = scene.mission.simulation.as_ref()

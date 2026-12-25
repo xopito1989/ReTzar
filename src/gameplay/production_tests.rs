@@ -626,7 +626,12 @@ fn cancelling_the_last_unit_under_way_drops_the_research_queued_after_it() {
 fn taverns_offer_mercenaries_and_heroes_like_the_original() {
     let (c, lib, mut m, mut g, mut sim) = setup(1);
     sim.fog.explore_all();
-    for r in ["te_mercenaries", "te_heroesquest", "te_fame"] {
+    for r in [
+        "te_mercenaries",
+        "te_heroesquest",
+        "te_fame",
+        "te_bodybuilding",
+    ] {
         m.rules[0].initial_researches.push(r.into());
     }
     let tavern = new_unit(&mut sim, &mut m, &lib, class::TAVERN, 1, 1, [30, 30]).unwrap();
@@ -694,6 +699,9 @@ fn taverns_offer_mercenaries_and_heroes_like_the_original() {
         (hero.class, hero.civilization, 1)
     );
     assert_eq!(sim.objects[j].level, hero.level);
+    // This version: with the 5 points a level of Body Building.
+    let own = lib.attributes.get(o).health;
+    assert_eq!((o.health, o.max_health), (own + 5 * hero.level, o.health));
     assert!(super::hero(o) && !o.name.is_empty());
     assert!(o.x.abs_diff(30) <= 4 && o.y.abs_diff(30) <= 4);
     for r in 0..4 {

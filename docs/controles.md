@@ -50,6 +50,23 @@ Los controles del juego original siguen igual. Esta versión añade:
   los libros enseñan los usos que les quedan.
 - **Selección**: se pueden seleccionar hasta 250 unidades a la vez, y cada grupo
   guarda otras tantas.
+- **Curar y bendecir**: con varios sacerdotes seleccionados, la orden vale para
+  todos: cada uno cura o bendice con su propio maná, y el que no tiene
+  bastante para curar espera a recuperarlo.
+- **Maná**: los magos y sacerdotes tienen una barra azul debajo de la de vida, y
+  el icono de maná enseña el que les queda. En un grupo, la barra es la de
+  todos juntos.
+- **Vida**: la parte perdida de la barra se ve en rojo, en unidades y edificios.
+- **Congelación**: las unidades congeladas se ven azules, como de hielo, hasta
+  que se les pasa.
+- **Carretas de comerciantes**: con un clic en una se ve siempre el oro que
+  lleva, aunque sea 0. Al elegir los mercados de su ruta, el cursor es una X
+  dorada.
+- **Muñecos de entrenamiento**: quien se queda sin sitio o sin muñeco sigue con
+  el más cercano que tenga sitio, tuyo o de un aliado, a 20 casillas como
+  mucho, mientras pueda subir de nivel. Ni los muñecos ni los campos arden.
+- **Tabernas**: los héroes y las unidades que salen con nivel por la Fama
+  tienen la vida de ese nivel si tu reino conoce la Preparación física.
 - **Catapultas**: cada jugador, también el ordenador, puede tener dos a la vez,
   de cualquiera de los tres tipos. La siguiente se queda al 100% en su taller
   hasta que se pierde una. Las misiones de campaña y las lecciones no tienen

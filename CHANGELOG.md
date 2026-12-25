@@ -1,0 +1,142 @@
+# Cambios de ReTzar
+
+Todo lo que se ha hecho en este proyecto desde que empezó, de lo más nuevo a lo
+más antiguo. La base es [ReTzar](https://github.com/ColCarlo/ReTzar), de
+ColCarlo, una recreación libre de *Tzar: El poder de la Corona*; aquí solo
+aparece lo que se ha añadido o cambiado sobre ella.
+
+## 25 de diciembre de 2026: sacerdotes, hielo, maná y muñecos
+
+*Para jugar en red, todos los jugadores y el servidor necesitan esta versión.*
+
+### Unidades y magia
+- Con varios sacerdotes seleccionados, todos curan y todos bendicen, no solo
+  uno.
+- Las unidades congeladas se ven azules, como de hielo, hasta que se les pasa.
+- Los héroes de las tabernas salen con la vida que les toca por su nivel si se
+  conoce la Preparación física. Lo mismo las unidades que salen con nivel
+  gracias a la Fama.
+- Las unidades que se quedan sin muñeco de entrenamiento, o sin sitio a su
+  alrededor, siguen en otro cercano mientras puedan subir de nivel.
+- Los muñecos de entrenamiento y los campos de cultivo ya no arden.
+
+### Panel y cursores
+- Los magos y sacerdotes tienen una barra azul de maná debajo de la de vida, y
+  el icono de maná enseña solo el que les queda.
+- La parte perdida de la barra de vida es roja, en unidades y edificios.
+- Las carretas de comerciantes enseñan siempre el oro que llevan.
+- El cursor es una X dorada al elegir los mercados de una carreta.
+
+## 25 de diciembre de 2026: selección, catapultas y trucos
+
+- Se pueden seleccionar hasta 250 unidades a la vez (antes 50), y cada grupo
+  guarda otras tantas.
+- Cada jugador puede tener dos catapultas a la vez, de cualquiera de los tres
+  tipos. La siguiente espera al 100% en su taller hasta que se pierde una. Las
+  campañas y las lecciones no tienen este límite.
+- Trucos escritos en el chat, todos en `trucos.md`. En red solo funcionan
+  cuando todos los jugadores han escrito `hmprettypleasewithsugarontop`.
+- Las águilas y gaviotas vuelan por su cuenta.
+
+## 24 y 25 de diciembre de 2026: arreglos tras jugar con un amigo
+
+### Partida
+- La pausa para todo: nadie puede dar órdenes mientras dura, y cualquier
+  jugador puede quitarla.
+- Rendirse, con confirmación. Entre dos jugadores gana el otro y se ve el mapa
+  entero; con más, quien se rinde puede seguir mirando y usar el chat hasta
+  pulsar Desconectar.
+- El segundo jugador ya oye los sonidos y lee los avisos de su reino.
+- Los ajustes se guardan aunque la carpeta del juego esté protegida.
+- Arreglado el bloqueo del ordenador al ir a colocar una granja. La causa exacta
+  no se pudo demostrar, pero la cuadrícula se dibuja ahora de otra forma y no ha
+  vuelto a pasar en las pruebas.
+- Registro `retzar.log` para investigar fallos, y vigilancia de la memoria en
+  Linux.
+
+### Campesinos y vacas
+- El título del campesino es su oficio: Leñador, Minero, Vaquero, Recolector…
+- La vaca muestra su comida y su leche, y al morir deja jamones separados que se
+  pueden seleccionar para ver cuánta comida llevan.
+- Cada vaca la ordeña un solo campesino, y los vaqueros buscan solos otra vaca o
+  recogen primero los jamones.
+- Los vaqueros ya no se quedan atascados.
+- Tras construir un almacén, una serrería o una granja, los campesinos se ponen
+  a trabajar solos a los 10 segundos.
+- El árbol elegido para talar queda marcado.
+- Cursor de reparar sobre los edificios dañados.
+
+### Edificios, exploración y mapa
+- Mientras un edificio investiga, no crea unidades y se ocultan las demás
+  tecnologías.
+- Los restos de los edificios se quedan en el suelo hasta que se construye
+  encima.
+- El fuego de los edificios es más fluido.
+- Explorar lleva a cada unidad a zonas sin descubrir y tiene su propio cursor.
+- Con Mayús, cada clic de una ruta deja un banderín.
+
+### Cruzada e inventario
+- El estandarte de la cruzada enseña cuántos cruzados quedan y tiene un botón
+  para seleccionarlos a todos.
+- El inventario muestra el icono y la cantidad de cada objeto.
+
+## 24 de diciembre de 2026: controles
+
+- Zoom con la rueda del ratón, de 0,5 a 2 aumentos.
+- Teclas de órdenes, edificios, unidades y tecnologías que se pueden cambiar en
+  Opciones.
+- Las teclas de los submenús de construcción funcionan sin abrirlos.
+- La tecla Pausa funciona también en red.
+- El botón de campesinos parados se apaga cuando no hay ninguno.
+- La mano cancela una obra o una investigación y devuelve su coste.
+- Órdenes de movimiento hacia zonas sin explorar y con el clic derecho en el
+  minimapa.
+- El clic derecho sobre una unidad del propio grupo ya funciona, y el recuadro de
+  los árboles está en su sitio.
+- Pegar texto con Ctrl+V.
+
+## 23 de diciembre de 2026: repeticiones
+
+- Las partidas en mapas aleatorios y en red se graban solas al terminar, en
+  `Demos/tzar.wdm`, y se pueden guardar con otro nombre.
+- Al verlas se puede cambiar la velocidad, mostrar el mapa entero y elegir el
+  jugador cuya vista se sigue.
+
+## 22 de diciembre de 2026: campañas, estadísticas y muertos
+
+- Campañas propias en carpetas, y una nueva: *El clan TH*, de seis misiones.
+- Página de estadísticas al terminar: militar, economía y resumen.
+- Los muertos conservan el color de su reino.
+
+## 21 y 22 de diciembre de 2026: editor de mapas
+
+- Editor dentro del juego, con su propia pantalla: terreno, árboles, recursos,
+  unidades y edificios, en mapas nuevos o ya hechos.
+- Ventana de reglas, eventos y acciones para crear misiones.
+- Duplicar, girar, seleccionar con un recuadro y cambiar las propiedades de cada
+  objeto.
+- Los bordes entre terrenos ya no dejan cuadros marcados.
+
+## 21 de diciembre de 2026: multijugador
+
+- Partidas en red con salas, contraseñas y chat, y un servidor propio que
+  también se puede abrir desde el juego.
+- Linux y Windows juegan juntos.
+- Si las partidas de dos jugadores dejan de coincidir, el juego lo detecta y
+  avisa.
+- Mapas propios en la carpeta `Maps`.
+- Textos nuevos traducidos a los idiomas del juego.
+
+## 21 de diciembre de 2026: versión portátil
+
+- El juego funciona sin tener instalado el Tzar original: todo va en
+  `ReTzar.dat`.
+- Versiones para Windows y para Linux, esta también en sistemas menos recientes.
+
+## 21 de diciembre de 2026: los comienzos
+
+- Catálogo de los gráficos y sonidos originales, y un programa para convertirlos.
+- Primer prototipo en Godot, con vista isométrica, dos civilizaciones,
+  movimiento y combate.
+- Decisión de seguir sobre ReTzar, que ya tenía casi todo el juego, con su vista
+  original. El prototipo de Godot quedó en pausa.

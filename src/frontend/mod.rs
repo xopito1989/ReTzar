@@ -1028,11 +1028,15 @@ fn update_cursor(
     // only picks up items.
     let system = menu.current_settings().system_cursor;
     let shape = indicators.as_ref().map_or("", |s| s.cursor);
+    // Choosing the markets of a route (this version's): the X of the
+    // software set, whichever the set in use.
+    let market = shape == "cs_market";
+    let shape = if market { "cs_move" } else { shape };
     // HWCURSOR: the shapes of the hardware set, `ch_*` of `h_*.bmp`, as
     // H_DEF for the arrow (0x43ab31); the software set is `cs_*`.
     let hardware = shape
         .strip_prefix("cs_")
-        .filter(|_| system)
+        .filter(|_| system && !market)
         .map(|s| format!("ch_{s}"));
     let cursor = hardware.as_deref().unwrap_or(shape);
     let key = if cursor.is_empty() {

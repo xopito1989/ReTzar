@@ -24,7 +24,7 @@ use std::{
 
 /// Changes whenever the messages or the simulation change in a way that
 /// makes two versions unable to play together.
-pub const PROTOCOL: u32 = 8;
+pub const PROTOCOL: u32 = 9;
 /// The server's port when the address names none.
 pub const DEFAULT_PORT: u16 = 47_600;
 /// Real time between two turns.

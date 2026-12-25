@@ -52,6 +52,24 @@ fn remembered(s: &Scene, i: usize) -> Option<&world::MapObject> {
 /// also renews them without changing the picture (where a fish patch is,
 /// when a cow's grazing picture started).
 type Signature = (String, String);
+fn frozen(sim: &retzar::simulation::Simulation, i: usize) -> bool {
+    retzar::gameplay::has_effect(sim, i, retzar::gameplay::effect::FREEZE)
+}
+/// The colours of ice (this version's): the picture's own light and dark
+/// from deep blue to white, with a little of its colours left.
+fn ice(b: &mut retzar::bitmap::Bitmap) {
+    for p in b.rgba.chunks_exact_mut(4) {
+        let light = (p[0] as u32 * 30 + p[1] as u32 * 59 + p[2] as u32 * 11) / 100;
+        // The shadow drawn with the unit stays as it is.
+        if p[3] < 255 || light < 10 {
+            continue;
+        }
+        let cold = [20 + light * 7 / 10, 60 + light * 9 / 10, 110 + light];
+        for (v, cold) in p.iter_mut().zip(cold) {
+            *v = ((*v as u32 + 3 * cold.min(255)) / 4) as u8;
+        }
+    }
+}
 fn signature(s: &Scene, i: usize) -> Signature {
     let hidden = || ("hidden".into(), String::new());
     let sim = s.mission.simulation.as_ref().unwrap();
@@ -159,6 +177,9 @@ fn signature(s: &Scene, i: usize) -> Signature {
     }
     if actor.is_some_and(|a| a.effect_until > sim.ticks) {
         key.push_str(":cloak");
+    }
+    if actor.is_some() && frozen(sim, i) {
+        key.push_str(":frozen");
     }
     if let Some(a) = actor {
         if let Some(image) = s.library.carrying_image(o, a.cargo, a.cargo_source) {
@@ -333,7 +354,19 @@ fn synchronize(
             if let Some(live) = live {
                 s.mission.objects[i] = live;
             }
-            let built = built?;
+            let mut built = built?;
+            if key.ends_with(":frozen") || key.contains(":frozen:") {
+                let mut body = BTreeSet::new();
+                for v in built.visuals.iter().filter(|v| v.layer == Layer::Body) {
+                    body.insert(v.image);
+                    if let Some(j) = v.animation {
+                        body.extend(built.animations[j].frames.iter().copied());
+                    }
+                }
+                for k in body {
+                    ice(&mut built.images[k]);
+                }
+            }
             if !built.missing.is_empty() {
                 return Err(built.missing.join("; ").into());
             }
@@ -1244,9 +1277,13 @@ pub fn update(world: &mut World) {
                         generation,
                         ..Default::default()
                     };
-                    // Imported sprites already match their restored action and direction.
+                    // Imported sprites already match their restored action and direction,
+                    // but for the frozen ones, which take their colour now.
+                    let sim = scene.mission.simulation.as_ref();
                     for i in 0..scene.mission.objects.len() {
-                        renderer.signatures.insert(i, signature(scene, i));
+                        if !sim.is_some_and(|s| frozen(s, i)) {
+                            renderer.signatures.insert(i, signature(scene, i));
+                        }
                     }
                 }
                 if let Err(e) = synchronize(world, scene, &mut renderer, &game.assets) {
