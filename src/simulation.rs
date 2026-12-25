@@ -590,10 +590,11 @@ impl Simulation {
     }
     /// 0x42b520: the day clock to `hour` (under 24) and minute 0, its step
     /// (hour × 60) / 3; the next one comes at the clock's usual time.
-    pub fn set_hour(&mut self, hour: u8) {
-        if hour < 24 {
+    /// This version takes the minutes too.
+    pub fn set_clock(&mut self, minutes: u16) {
+        if minutes < 24 * 60 {
             let now = (200 + self.elapsed.as_millis() / 3750) % 480;
-            self.day_shift = ((hour as u128 * 20 + 480 - now) % 480) as u16;
+            self.day_shift = ((minutes as u128 / 3 + 480 - now) % 480) as u16;
         }
     }
     pub fn night_amount(&self) -> f32 {
@@ -710,10 +711,13 @@ impl Simulation {
             self.fog.reveal(x, y, r);
         }
         self.fog.note_changes(previous);
+        if mission.cheats.explored & crate::world::Cheats::bit(player) != 0 {
+            self.fog.explore_all();
+        }
         self.fog.remember();
         // No fog removes the shroud over previously explored ground, while
         // exploration controls the initial black, undiscovered part of the map.
-        if mission.game_rules.no_fog {
+        if mission.no_fog(player) {
             self.fog.visible.clone_from(&self.fog.explored);
             self.fog
                 .visible_vertices
@@ -823,6 +827,9 @@ impl Simulation {
             fog.clear_visible();
             for [x, y, r] in self.sights(mission, &mission.diplomacy, k) {
                 fog.reveal(x, y, r);
+            }
+            if mission.cheats.explored & crate::world::Cheats::bit(k) != 0 {
+                fog.explore_all();
             }
             fog.remember();
         }

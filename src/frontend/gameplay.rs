@@ -195,6 +195,80 @@ fn remove_objects(world: &mut World, s: &mut Scene, objects: &BTreeSet<usize>) {
     s.visuals = keep;
     s.visual_entities = entities;
 }
+fn flyer(class: usize) -> bool {
+    matches!(class, world::class::BIRD | world::class::EAGLE)
+}
+/// An eagle or a seagull put on the map during the game takes wing as those
+/// the map came with. They keep the order of the objects, as a save needs.
+fn launch_flyers(
+    world: &mut World,
+    s: &mut Scene,
+    renderer: &mut Renderer,
+    assets: &retzar::assets::GameAssets,
+) -> retzar::Result<()> {
+    for i in 0..s.mission.objects.len() {
+        if !flyer(s.mission.objects[i].class) || renderer.signatures.contains_key(&i) {
+            continue;
+        }
+        renderer
+            .signatures
+            .insert(i, ("flyer".into(), String::new()));
+        let only = BTreeSet::from([i]);
+        let built = (s.library).build_indices(assets, &s.mission, s.side, Some(&only))?;
+        let sizes: Vec<_> = (built.images.iter())
+            .map(|b| Vec2::new(b.width as f32, b.height as f32))
+            .collect();
+        let images: Vec<_> = (built.images.into_iter())
+            .map(|b| world.resource_mut::<Assets<Image>>().add(gpu_image(b)))
+            .collect();
+        s.images.extend(images.iter().cloned());
+        let mut entities = Vec::new();
+        for v in &built.visuals {
+            let size = sizes[v.image];
+            let depth = if v.layer == Layer::Air {
+                world::AIR_DEPTH
+            } else {
+                world::SHADOW_DEPTH
+            };
+            let e = world
+                .spawn((
+                    Sprite {
+                        custom_size: Some(size),
+                        ..Sprite::from_image(images[v.image].clone())
+                    },
+                    Transform::from_xyz(
+                        v.top_left[0] + size.x / 2.,
+                        v.top_left[1] - size.y / 2.,
+                        depth,
+                    ),
+                    RenderLayers::layer(1),
+                ))
+                .id();
+            entities.push(e);
+            s.entities.push(e);
+            s.visual_entities.push(e);
+            s.visuals.push(*v);
+        }
+        let handles = |frames: &Vec<Vec<usize>>| -> Vec<Vec<Handle<Image>>> {
+            (frames.iter())
+                .map(|c| c.iter().map(|&k| images[k].clone()).collect())
+                .collect()
+        };
+        for spec in built.flights {
+            s.flights.push(super::scene::FlyingSprite {
+                flyer: retzar::flight::Flyer::new(&spec),
+                body: entities[spec.body],
+                shadow: spec.shadow.map(|k| entities[k]),
+                size: sizes[built.visuals[spec.body].image],
+                frames: handles(&spec.frames),
+                shadow_frames: handles(&spec.shadow_frames),
+                last: (usize::MAX, usize::MAX),
+                spec,
+            });
+        }
+    }
+    Ok(())
+}
 fn synchronize(
     world: &mut World,
     s: &mut Scene,
@@ -204,11 +278,16 @@ fn synchronize(
     if s.visual_entities.len() != s.visuals.len() {
         return Ok(());
     }
+    launch_flyers(world, s, renderer, assets)?;
     let mut removed = BTreeSet::new();
     let count = s.mission.objects.len();
     let mut changes = Vec::new();
     for i in 0..count {
         let o = &s.mission.objects[i];
+        // The flyers move by themselves ([`launch_flyers`]).
+        if flyer(o.class) {
+            continue;
+        }
         if !(world::class::is_unit(o.class)
             || o.building()
             || o.item()
@@ -975,8 +1054,9 @@ pub fn update(world: &mut World) {
                 // A refusal the original says goes to the message list
                 // (vt+0x40, 0x501470); an order given says nothing.
                 if let Err(e) = result
-                    && game.gameplay.said(&e)
+                    && (game.gameplay.said(&e) || request.order == "cheat" && !e.is_empty())
                 {
+                    let e = retzar::lang::tr(&e).into_owned();
                     let now = world.resource::<Time>().elapsed_secs();
                     super::mission::post(&mut world.resource_mut::<MissionUi>(), e, now);
                     world.resource_mut::<MenuState>().dirty = true;

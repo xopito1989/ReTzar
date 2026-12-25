@@ -140,7 +140,7 @@ pub fn available(
     let r = m.rules.get((k as usize).wrapping_sub(1)).unwrap_or(&none);
     // «notech» (0x494bbf, 0x494c71, 0x494c90): neither the forbidden lists
     // nor what the type depends on are asked.
-    let free = m.cheats.no_tech;
+    let free = m.no_tech(k);
     if !free && forbidden(r, name) {
         return false;
     }

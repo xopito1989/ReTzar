@@ -1555,7 +1555,7 @@ impl Host for Ctx<'_> {
             // byte, under 24) and minute 0, its step (hour × 60) / 3; the
             // next one comes at the clock's usual time. Gives 1.
             Function::SetTime => {
-                self.sim.set_hour(a[0] as u8);
+                self.sim.set_clock(u16::from(a[0] as u8) * 60);
                 1
             }
             // 0x42b560: the hour of the day clock.

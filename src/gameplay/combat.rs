@@ -530,7 +530,7 @@ fn candidates(
             !(r[2] < area[0]
                 || r[3] < area[1]
                 || !target_known(sim, m, owner, t)
-                || (watched && !m.game_rules.no_fog && !sim.visible(x))
+                || (watched && !m.no_fog(owner) && !sim.visible(x))
                 || (tower && !in_reach(sim, m, lib, c, u, t)))
         })
         .collect();

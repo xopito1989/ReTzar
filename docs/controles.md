@@ -48,6 +48,12 @@ Los controles del juego original siguen igual. Esta versión añade:
   cuántos cruzados quedan, y su botón los selecciona a todos.
 - **Inventario**: cada objeto muestra su cantidad; los iguales van juntos, y
   los libros enseñan los usos que les quedan.
+- **Selección**: se pueden seleccionar hasta 250 unidades a la vez, y cada grupo
+  guarda otras tantas.
+- **Catapultas**: cada jugador, también el ordenador, puede tener dos a la vez,
+  de cualquiera de los tres tipos. La siguiente se queda al 100% en su taller
+  hasta que se pierde una.
+- **Trucos**: se escriben en el chat; están todos en `trucos.md`.
 - **Atajos de construcción**: las teclas de Comunes, Especiales y los demás
   submenús funcionan desde Construir, sin abrirlos.
 

@@ -720,7 +720,19 @@ fn run(
                 if gone || (g.paused && !matches!(order, Order::Resign)) {
                     continue;
                 }
+                let agreed = scene.mission.cheats.agreed;
                 apply(scene, sim, game, kingdom, order, viewer, lines);
+                if scene.mission.cheats.agreed != agreed {
+                    let (yes, all) =
+                        gameplay::cheats::agreement(&sim.gameplay.script, &scene.mission);
+                    lines.push(retzar::lang::fill(
+                        "{} accetta i trucchi ({} di {})",
+                        &[name, &yes, &all],
+                    ));
+                    if yes == all {
+                        lines.push(retzar::lang::t("Trucchi attivi per tutti i giocatori").into());
+                    }
+                }
                 // What the order told its kingdom.
                 let notices = std::mem::take(&mut sim.gameplay.notices);
                 if Some(kingdom) == viewer {
@@ -807,13 +819,10 @@ fn apply(
     viewer: Option<u8>,
     lines: &mut Vec<String>,
 ) {
-    // The cheat panel stays out of network games.
-    if matches!(&order, Order::Request(req) if req.order == "cheat") {
-        return;
-    }
     if let Some(r) = &mut scene.recorder {
         r.order(sim, Some(kingdom), &order);
     }
+    let cheat = matches!(&order, Order::Request(req) if req.order == "cheat");
     let result = retzar::replay::carry_out(
         sim,
         &mut scene.mission,
@@ -825,9 +834,9 @@ fn apply(
     );
     if let Err(e) = result
         && Some(kingdom) == viewer
-        && game.gameplay.said(&e)
+        && (game.gameplay.said(&e) || cheat && !e.is_empty())
     {
-        lines.push(e);
+        lines.push(retzar::lang::tr(&e).into_owned());
     }
 }
 

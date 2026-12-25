@@ -4,6 +4,8 @@
 //! what each command does is the original's. Every command but «next»
 //! passes the gate 0x4240e0, which in a game alone lets it through and
 //! marks the player a cheater (0x5cf818).
+pub mod codes;
+
 use super::{
     Catalog, Request, Show, commanded_by, credit, housing_sum, movement, new_unit,
     population_parts, relation, researches, scripting, set_control, site_test, still,
@@ -12,7 +14,7 @@ use super::{
 use crate::{
     map::MapGrid,
     simulation::Simulation,
-    world::{FLAG_GOD, FLAG_LOCKED, MapObject, MissionWorld, ObjectLibrary, class},
+    world::{Cheats, FLAG_GOD, FLAG_LOCKED, MapObject, MissionWorld, ObjectLibrary, class},
 };
 
 /// One command of the panel, with the original's code and word.
@@ -52,8 +54,9 @@ pub enum Cheat {
     /// 12 «god» (0x4245e3): each selected object invulnerable, or no more
     /// (flag 0x200).
     God,
-    /// 13 «time h» (0x42465a): the day clock to hour h (0x42b520).
-    Time(u8),
+    /// 13 «time h» (0x42465a): the day clock to hour h (0x42b520), here in
+    /// minutes from midnight.
+    Time(u16),
     /// 14 «hunt» (0x4246ed): every unit of kingdom 10 leaves the map
     /// (0x4ff350).
     Hunt,
@@ -66,6 +69,9 @@ pub enum Cheat {
     /// 17 «discover name» (0x424886): the research completed at once
     /// (0x4d33d0).
     Discover(String),
+    /// «prettypleasewithsugarontop»: the player of a network game agrees to
+    /// the cheats, which wait until every player has ([`allowed`]).
+    Agree,
 }
 /// The commands without their values, for what the panel offers.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -101,7 +107,7 @@ pub const RESOURCES: u32 = 10_000;
 pub fn pertinent(m: &MissionWorld, lib: &ObjectLibrary, kind: Kind) -> bool {
     let player = m.player();
     match kind {
-        Kind::NoFog => !m.game_rules.no_fog,
+        Kind::NoFog => !m.no_fog(player),
         Kind::Reveal => m
             .simulation
             .as_ref()
@@ -165,7 +171,9 @@ pub fn spawn_probe(
     let mut ids = Default::default();
     let mut o =
         crate::world::starting::new_object(&mut ids, 1, class, owner, civ, cell, lib).ok()?;
-    if o.max_health == 0 {
+    let lifeless = class::is_deposit(class)
+        || matches!(class, class::CRUSADEANCHOR | class::BIRD | class::EAGLE);
+    if o.max_health == 0 && !lifeless {
         return None;
     }
     if o.building() {
@@ -174,6 +182,27 @@ pub fn spawn_probe(
         o.y = cell[1].checked_sub((h / 2) as u16)?;
     }
     Some(o)
+}
+
+/// The civilization and the kingdom of a «spawn» typed by `player`, of the
+/// civilization `own`. A class it has no record of takes the first that has
+/// one (the original ends the game there); the wild animals and what is
+/// harvested go to whom the random maps give them.
+pub fn spawn_for(lib: &ObjectLibrary, class: usize, own: u8, player: u8) -> (u8, u8) {
+    if class::is_deposit(class) {
+        return (0, 0);
+    }
+    if matches!(class, class::BIRD | class::EAGLE) {
+        return (0, crate::gameplay::DISCORD_OWNER);
+    }
+    let civ = [own, 1, 2, 3, 0]
+        .into_iter()
+        .find(|&civ| {
+            let probe = crate::gameplay::ai::tree::probe(class, civ);
+            lib.attributes.get(&probe).health > 0
+        })
+        .unwrap_or(own);
+    (civ, player)
 }
 
 /// The site test of the spawned object (vt+0x28c): a building's own, a
@@ -234,9 +263,21 @@ pub(super) fn apply(
         return Err(String::new());
     };
     let player = m.player();
+    let bit = Cheats::bit(player);
+    if cheat == Cheat::Agree {
+        m.cheats.agreed |= bit;
+        return Ok(String::new());
+    }
     // 0x4240e0: in a game alone the command goes through and the player
-    // is a cheater from then on.
+    // is a cheater from then on; over the network only once every player
+    // agreed.
+    if !allowed(&sim.gameplay.script, m) {
+        return Err(locked());
+    }
     m.cheater = true;
+    m.cheats.used |= bit;
+    // Alone, the original's switches are for every kingdom alike.
+    let whose = if m.network { bit } else { u8::MAX };
     let selected: Vec<usize> = req
         .selected
         .iter()
@@ -244,6 +285,10 @@ pub(super) fn apply(
         .filter(|&i| i < m.objects.len())
         .collect();
     match cheat {
+        // The simulation of a network game has the fog of one kingdom, and
+        // each computer its own: both read these at their next look.
+        Cheat::NoFog if m.network => m.cheats.no_fog |= bit,
+        Cheat::Reveal if m.network => m.cheats.explored |= bit,
         Cheat::NoFog => {
             m.game_rules.no_fog = true;
             sim.refresh_visibility(m, None);
@@ -259,6 +304,15 @@ pub(super) fn apply(
             // 0x41fe91, 0x4e4bb4: a refused place puts nothing.
             if !spawn_site(sim, m, g, lib, &probe) {
                 return Err(String::new());
+            }
+            if super::siege_full(m, owner, class) {
+                return Err(super::siege_refusal());
+            }
+            if class == class::CRUSADEANCHOR {
+                return crusade(sim, m, g, lib, &probe);
+            }
+            if class::is_deposit(class) {
+                return editor_place(sim, m, g, lib, c, class, 0, 0, cell).map(|_| String::new());
             }
             let j = new_unit(sim, m, lib, class, owner, civ, [probe.x, probe.y])?;
             // 0x41feb8: a building comes as a site to build (+0x12 = 1),
@@ -278,13 +332,18 @@ pub(super) fn apply(
             }
         }
         Cheat::InstantBuild => {
-            m.cheats.instant_build = !m.cheats.instant_build;
+            m.cheats.instant_build ^= whose;
             // 0x424311: «Build at once: %s» (ON or OFF, 0x581ebc, never
             // translated) on the status line for 2000 ms.
-            let word = if m.cheats.instant_build { "ON" } else { "OFF" };
-            sim.gameplay.status = Some((format!("Build at once: {word}"), 2000));
+            let on = m.instant_build(player);
+            let line = format!("Build at once: {}", if on { "ON" } else { "OFF" });
+            if m.network {
+                super::tell(sim, m, player, line);
+            } else {
+                sim.gameplay.status = Some((line, 2000));
+            }
         }
-        Cheat::NoTech => m.cheats.no_tech = !m.cheats.no_tech,
+        Cheat::NoTech => m.cheats.no_tech ^= whose,
         Cheat::Kingdom(k) => {
             for &j in &selected {
                 transfer_owner(sim, m, lib, j, k);
@@ -316,7 +375,7 @@ pub(super) fn apply(
                 m.objects[j].flags ^= FLAG_GOD;
             }
         }
-        Cheat::Time(hour) => sim.set_hour(hour),
+        Cheat::Time(minutes) => sim.set_clock(minutes),
         Cheat::Hunt => {
             for j in crate::gameplay::ai::think::kingdom_list(
                 sim,
@@ -345,20 +404,70 @@ pub(super) fn apply(
                     *s = if v { 2 } else { 1 };
                 }
             }
-            sim.refresh_visibility(m, None);
+            // The simulation of a network game looks by itself, for its own
+            // kingdom.
+            if !m.network {
+                sim.refresh_visibility(m, None);
+            }
         }
         Cheat::Discover(name) => {
             // 0x4976a0: a name the kingdom has no record of does nothing.
-            if !c
-                .technologies
-                .section_names()
-                .any(|s| s.eq_ignore_ascii_case(&name))
-            {
-                return Err(String::new());
-            }
-            super::finish_research(sim, m, lib, player, &name);
+            // Nor, in this version, does one it has: the original gives its
+            // bonus again.
+            let left = researches_left(c, lib, m);
+            let Some(name) = left.iter().find(|s| s.eq_ignore_ascii_case(&name)) else {
+                return Err(crate::lang::fill(
+                    "Tecnologia sconosciuta, di un'altra civiltà o già scoperta: {}",
+                    &[&name],
+                ));
+            };
+            super::finish_research(sim, m, lib, player, name);
         }
+        Cheat::Agree => {}
     }
+    Ok(String::new())
+}
+
+/// Whether the cheats work in this game: always alone, and over the network
+/// once every player still in the game typed the password.
+pub fn allowed(st: &scripting::ScriptState, m: &MissionWorld) -> bool {
+    !m.network || {
+        let (agreed, players) = agreement(st, m);
+        players > 0 && agreed == players
+    }
+}
+/// How many players of a network game agreed to the cheats, and how many
+/// have to: the people still in the game.
+pub fn agreement(st: &scripting::ScriptState, m: &MissionWorld) -> (usize, usize) {
+    let players = m
+        .active_kingdoms()
+        .filter(|(_, k)| !k.computer)
+        .map(|(k, _)| k)
+        .filter(|&k| scripting::network_outcome(st, k) != Some(false));
+    players.fold((0, 0), |(agreed, all), k| {
+        let yes = m.cheats.agreed & Cheats::bit(k) != 0;
+        (agreed + usize::from(yes), all + 1)
+    })
+}
+/// What a cheat answers before that.
+pub fn locked() -> String {
+    crate::lang::t("In rete i trucchi funzionano solo quando tutti i giocatori scrivono il codice che li permette").into()
+}
+/// The crusade of the class `crusadeanchor`, at no price, with as many
+/// crusaders as the next one of its kingdom could gather.
+fn crusade(
+    sim: &mut Simulation,
+    m: &mut MissionWorld,
+    g: &MapGrid,
+    lib: &ObjectLibrary,
+    banner: &MapObject,
+) -> std::result::Result<String, String> {
+    let t = sim.gameplay.treasury.entry(banner.owner).or_default();
+    if t.crusade.is_some() {
+        return Err(crate::lang::t("Una crociata è già in corso").into());
+    }
+    let ready = super::crusade_ceiling(t);
+    super::raise_crusade(sim, m, g, lib, banner, ready, [banner.x, banner.y])?;
     Ok(String::new())
 }
 

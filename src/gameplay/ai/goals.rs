@@ -51,7 +51,7 @@ pub(super) fn summon(w: &mut World, p: &mut Player, kind: u16) -> bool {
     };
     // 0x60a850: the research of the spell, unless «notech» (0x409b74).
     if let Some(dep) = w.c.order_research(key)
-        && !w.m.cheats.no_tech
+        && !w.m.no_tech(p.kingdom)
         && !researches(w.m, p.kingdom)
             .iter()
             .any(|r| r.eq_ignore_ascii_case(dep.trim()))

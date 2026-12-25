@@ -3,8 +3,9 @@
 use crate::map::MapGrid;
 use crate::world::{Layer, MapObject, MissionWorld, ObjectLibrary, ObjectVisual, class};
 
-/// 0x453254 rejects an addition when the existing count is greater than 49.
-pub const MAX_SELECTED: usize = 50;
+/// How many objects a selection or a group holds. The original stops at 50
+/// (0x453254); this version takes five times as many.
+pub const MAX_SELECTED: usize = 250;
 
 pub fn own_unit(o: &MapObject, mission: &MissionWorld) -> bool {
     o.selectable() && mission.commands(o) && unit(o)
@@ -54,7 +55,7 @@ pub fn combat(o: &MapObject) -> bool {
 }
 
 /// 0x453240, the only way into the selection: an object already selected
-/// stays, at most 50, and a new object that cannot share the selection with
+/// stays, at most [`MAX_SELECTED`], and a new object that cannot share the selection with
 /// the first ([`together`]) clears it first.
 pub fn add(selected: &mut Vec<usize>, candidates: &[usize], mission: &MissionWorld) {
     for &i in candidates {

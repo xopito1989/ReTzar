@@ -387,7 +387,7 @@ impl Catalog {
         let action = full.split_whitespace().next().unwrap_or("");
         // «notech» (0x494bbf, 0x494c90): neither the forbidden lists nor
         // what the type depends on are asked; a research done stays done.
-        let free = m.cheats.no_tech;
+        let free = m.no_tech(o.owner);
         if !free && forbidden(r, &name) {
             return Err("Ordine vietato in questa missione".into());
         }
@@ -1752,6 +1752,31 @@ fn population_parts(m: &MissionWorld, lib: &ObjectLibrary, owner: u8) -> (usize,
         base.saturating_add(limit * 25 / 100 * counted),
     )
 }
+/// How many catapults a kingdom may have at once, whatever their kind (a
+/// rule of this version).
+pub const SIEGE_LIMIT: usize = 2;
+/// The three kinds of catapult: `catapult`, `hcatapult` and `ballista`.
+pub fn siege(class: usize) -> bool {
+    matches!(class, 19..=21)
+}
+/// The catapults of a kingdom, those on board a ship included.
+pub fn siege_count(m: &MissionWorld, owner: u8) -> usize {
+    m.objects
+        .iter()
+        .filter(|o| o.owner == owner && siege(o.class) && alive(o))
+        .count()
+}
+/// Whether kingdom `owner` has all the catapults it may have. Only the
+/// kingdoms somebody plays have the limit.
+fn siege_full(m: &MissionWorld, owner: u8, class: usize) -> bool {
+    siege(class) && (1..=8).contains(&owner) && siege_count(m, owner) >= SIEGE_LIMIT
+}
+fn siege_refusal() -> String {
+    crate::lang::fill(
+        "Hai già {} catapulte: la prossima uscirà quando ne perderai una",
+        &[&SIEGE_LIMIT],
+    )
+}
 /// An unfinished building a peasant of `owner` may build: one of an ally
 /// (relation 0x40, 0x4adcca).
 fn site(m: &MissionWorld, owner: u8, j: usize) -> bool {
@@ -2243,7 +2268,7 @@ fn target_known(sim: &Simulation, m: &MissionWorld, observer: u8, j: usize) -> b
     alive(o)
         && sim.objects[j].holder.is_none()
         && (o.owner == observer || sim.gameplay.actors[j].effect_until <= sim.ticks)
-        && (!m.fog_bound(observer) || o.owner == observer || m.game_rules.no_fog || sim.visible(o))
+        && (!m.fog_bound(observer) || o.owner == observer || m.no_fog(observer) || sim.visible(o))
 }
 /// Native peon work procedures return the selected animation's cycle duration.
 fn action_ticks(lib: &ObjectLibrary, o: &MapObject, property: &str) -> u32 {
@@ -9548,7 +9573,7 @@ fn production(
         if now < due {
             return;
         }
-        let instant = m.cheats.instant_build;
+        let instant = m.instant_build(m.objects[i].owner);
         let job = sim.gameplay.actors[i].jobs.front_mut().unwrap();
         if job.remaining > 0 {
             job.remaining = job.remaining.saturating_sub(666);
@@ -9597,6 +9622,19 @@ fn complete(
                 let message = c.poplimit[usize::from(cap >= housing)].clone();
                 let job = sim.gameplay.actors[i].jobs.front_mut().unwrap();
                 job.due_ms = Some(due + 2000);
+                if !job.waiting {
+                    job.waiting = true;
+                    tell(sim, m, o.owner, message.clone());
+                }
+                sim.gameplay.actors[i].production_blocked = Some(message);
+                return false;
+            }
+            // This version: a catapult waits, done, until its kingdom loses
+            // one of the two it may have; said once, tested twice a second.
+            if siege_full(m, o.owner, *class) {
+                let message = siege_refusal();
+                let job = sim.gameplay.actors[i].jobs.front_mut().unwrap();
+                job.due_ms = Some(due + 500);
                 if !job.waiting {
                     job.waiting = true;
                     tell(sim, m, o.owner, message.clone());
@@ -11048,7 +11086,7 @@ fn work(
                 return;
             }
             // 0x4abc72: «buildozer» adds 10 000 000 to the blow.
-            let bonus = u64::from(m.cheats.instant_build) * 10_000_000;
+            let bonus = u64::from(m.instant_build(o.owner)) * 10_000_000;
             let blow = cycle as u64 + bonus;
             let a = &mut sim.gameplay.actors[j];
             if a.construction > 0 {
@@ -12941,7 +12979,7 @@ fn automatic_gates(sim: &mut Simulation, m: &mut MissionWorld, g: &MapGrid, lib:
         let passage = gate_passage(gate);
         let raised = gate.byte(57) != 0;
         // Units the gate's kingdom sees (0x44dcd0 → 0x502270).
-        let watched = m.fog_bound(gate.owner) && !m.game_rules.no_fog;
+        let watched = m.fog_bound(gate.owner) && !m.no_fog(gate.owner);
         let found = (0..m.objects.len()).any(|j| {
             let x = &m.objects[j];
             crate::selection::unit(x)
@@ -14274,6 +14312,18 @@ pub(super) fn begin_crusade(
     // The anchor's price is in its own INI (`cost = 1000g,2000f`).
     let cost = parse_cost(lib.property(&probe, "cost").unwrap_or_default()).0;
     debit(c, m, by.owner, cost)?;
+    raise_crusade(sim, m, g, lib, by, ready, at)
+}
+/// The banner of a crusade and the `ready` crusaders that come to it.
+fn raise_crusade(
+    sim: &mut Simulation,
+    m: &mut MissionWorld,
+    g: &MapGrid,
+    lib: &ObjectLibrary,
+    by: &MapObject,
+    ready: u16,
+    at: [u16; 2],
+) -> std::result::Result<usize, String> {
     let anchor = new_unit(
         sim,
         m,

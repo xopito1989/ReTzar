@@ -2132,7 +2132,7 @@ fn menu_commands(
                 .trim()
                 .to_ascii_lowercase();
             // «notech» does not ask the forbidden lists (0x494bbf).
-            let free = mission.cheats.no_tech;
+            let free = mission.no_tech(mission.player());
             if action.starts_with("build ") || action.starts_with("create ") {
                 return free || !crate::gameplay::forbidden(rules, &class);
             }
@@ -2183,7 +2183,7 @@ fn menu_commands(
                 .iter()
                 .find_map(|c| skin.tech_trees.get(*c)?.get("orders", key));
             // «notech»: nothing a type depends on is asked (0x494c90).
-            let free = mission.cheats.no_tech;
+            let free = mission.no_tech(mission.player());
             let missing_research = tree
                 .and_then(|t| t.get("depend", &class))
                 .or(ordered)

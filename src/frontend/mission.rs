@@ -26,6 +26,7 @@ use retzar::{
     bitmap::Bitmap,
     dialogs::{Control, Dialog, Kind, Outcome},
     font::BitmapFont,
+    gameplay::cheats::codes,
     hud::{self, HudAction, HudState, Panel, Recipients, diplomacy},
     menu::{Action, Screen, Settings},
     selection,
@@ -39,6 +40,8 @@ pub struct MissionUi {
     pub target_order: Option<String>,
     /// The player gave up in the game's menu, for the game to carry out.
     pub resign: bool,
+    /// The cheat «grid»: the cells of the map show.
+    pub cell_grid: bool,
     /// The key «Pausa» went down, for the game to take.
     pub freeze: bool,
     pub requests: Vec<retzar::gameplay::Request>,
@@ -982,6 +985,13 @@ pub fn mission_input(
         match &e.logical_key {
             Key::Enter => {
                 let text = std::mem::take(&mut ui.hud.chat.text);
+                // 0x424c40: «hm…» is a cheat, not a message.
+                if let Some(code) = codes::parse(&text) {
+                    type_cheat(&mut ui, scene, code, time.elapsed_secs());
+                    ui.hud.set_panel(None);
+                    menu.dirty = true;
+                    continue;
+                }
                 // 0x42572a: «AI …» is the AI command, not a message.
                 // In a network game every line goes to the other players.
                 if retzar::gameplay::ai::chat_command(&text) || menu.net.playing {
@@ -2913,6 +2923,146 @@ fn send_tribute(ui: &mut MissionUi, scene: &super::scene::Scene) {
     ui.hud.close_panel();
 }
 
+/// A cheat typed in the chat: a command goes to the simulation with the
+/// objects it takes, «spawn» waits for a click on the map, and the others
+/// are carried out here. The lines it says go to the message list.
+fn type_cheat(
+    ui: &mut MissionUi,
+    scene: &super::scene::Scene,
+    code: Result<codes::Code, String>,
+    now: f32,
+) {
+    use codes::Code;
+    use retzar::gameplay::cheats::{self, Cheat};
+    let line = match cheat_line(ui, scene, code) {
+        Ok(line) | Err(line) => line,
+    };
+    post(ui, line, now);
+
+    fn cheat_line(
+        ui: &mut MissionUi,
+        scene: &super::scene::Scene,
+        code: Result<Code, String>,
+    ) -> Result<String, String> {
+        let mission = &scene.mission;
+        let code = code?;
+        let agree = matches!(code, Code::Order(Cheat::Agree));
+        if ui.hud.watch.is_some() {
+            return Ok(String::new());
+        }
+        if ui.hud.halted() && matches!(code, Code::Order(_) | Code::Spawn(_)) {
+            return Err(
+                retzar::lang::t("I trucchi non funzionano mentre la partita è ferma").into(),
+            );
+        }
+        let ready = (mission.simulation.as_ref())
+            .is_some_and(|s| cheats::allowed(&s.gameplay.script, mission));
+        if !agree && !ready {
+            return Err(cheats::locked());
+        }
+        let yes_no = |on| retzar::lang::t(if on { "sì" } else { "no" });
+        Ok(match code {
+            Code::Order(Cheat::Agree) if !mission.network => {
+                retzar::lang::t("Da soli i trucchi funzionano già senza codice").into()
+            }
+            Code::Order(cheat) => {
+                let selected = if codes::takes_selection(&cheat) {
+                    ui.hud.selected.clone()
+                } else {
+                    Vec::new()
+                };
+                if codes::takes_selection(&cheat) && selected.is_empty() {
+                    return Err(retzar::lang::t(
+                        "Seleziona prima le unità o gli edifici a cui applicare il trucco",
+                    )
+                    .into());
+                }
+                ui.requests.push(retzar::gameplay::Request {
+                    order: "cheat".into(),
+                    selected,
+                    cheat: Some(cheat),
+                    ..Default::default()
+                });
+                String::new()
+            }
+            Code::Spawn(class) => {
+                let own = (mission.player_kingdom()).map_or(1, |k| k.civilization.clamp(1, 3));
+                let (civ, owner) = cheats::spawn_for(&scene.library, class, own, mission.player());
+                ui.spawning = Some((class, civ, owner));
+                ui.pointing = None;
+                ui.target_order = None;
+                String::new()
+            }
+            Code::Next => {
+                if !mission.campaign || cheats::next_map(mission).is_none() {
+                    return Err(retzar::lang::t("Non c'è una mappa successiva").into());
+                }
+                ui.next_map = true;
+                String::new()
+            }
+            Code::Map => retzar::lang::fill("Mappa: {}", &[&scene.title]),
+            Code::Resign => {
+                ui.resign = true;
+                String::new()
+            }
+            Code::IsCheater if mission.network => {
+                let lines: Vec<String> = mission
+                    .active_kingdoms()
+                    .filter(|(_, k)| !k.computer)
+                    .map(|(k, _)| {
+                        let used = mission.cheats.used & retzar::world::Cheats::bit(k) != 0;
+                        format!("{}: {}", hud::kingdom_label(mission, k), yes_no(used))
+                    })
+                    .collect();
+                retzar::lang::fill("Ha usato trucchi? {}", &[&lines.join(", ")])
+            }
+            Code::IsCheater => {
+                retzar::lang::fill("Ha usato trucchi? {}", &[&yes_no(mission.cheater)])
+            }
+            Code::Calc(result) => result,
+            Code::Grid => {
+                ui.cell_grid = !ui.cell_grid;
+                String::new()
+            }
+            Code::Threads => threads(),
+        })
+    }
+}
+
+/// What the game is running: its threads, by name where the system tells.
+fn threads() -> String {
+    let mut names = std::collections::BTreeMap::<String, usize>::new();
+    for task in std::fs::read_dir("/proc/self/task")
+        .into_iter()
+        .flatten()
+        .flatten()
+    {
+        if let Ok(name) = std::fs::read_to_string(task.path().join("comm")) {
+            // «Compute Task Po (3)» and its like count as one.
+            let name = name
+                .trim()
+                .trim_end_matches(|c: char| c.is_ascii_digit() || "()- ".contains(c));
+            *names.entry(name.to_owned()).or_default() += 1;
+        }
+    }
+    let count: usize = names.values().sum();
+    if count == 0 {
+        let cores = std::thread::available_parallelism().map_or(1, |n| n.get());
+        return retzar::lang::fill("Processori in uso: {}", &[&cores]);
+    }
+    let mut list: Vec<(usize, String)> = names.into_iter().map(|(name, n)| (n, name)).collect();
+    list.sort_by(|a, b| b.cmp(a));
+    list.truncate(5);
+    let list: Vec<String> = list
+        .into_iter()
+        .map(|(n, name)| format!("{name} x{n}"))
+        .collect();
+    retzar::lang::fill(
+        "Processi in esecuzione: {} ({})",
+        &[&count, &list.join(", ")],
+    )
+}
+
 /// The cheat panel switched on or off from the options of the game: on,
 /// its button shows in the command grid while nothing is selected; off,
 /// the panel closes and a click it waits for is given up.
@@ -3001,7 +3151,7 @@ fn cheat_control(
                 .as_ref()
                 .map_or(0, |s| s.clock_minutes() / 60) as i64;
             let step = if shift { step as i64 * 10 } else { step as i64 };
-            Cheat::Time((hour + step).rem_euclid(24) as u8)
+            Cheat::Time((hour + step).rem_euclid(24) as u16 * 60)
         }
         C::Research(step) => {
             turn(&mut c.research, c.researches.len(), step);

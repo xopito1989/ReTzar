@@ -2075,3 +2075,51 @@ fr: Lait
 
 it: Ti sei arreso: puoi guardare la partita e usare la chat. Per uscirne, apri il menu e premi DISCONNETTI
 fr: Vous vous êtes rendu : vous pouvez regarder la partie et utiliser le chat. Pour la quitter, ouvrez le menu et cliquez sur DÉCONNECTER
+
+it: Hai già {} catapulte: la prossima uscirà quando ne perderai una
+fr: Vous avez déjà {} catapultes : la prochaine sortira quand vous en perdrez une
+
+it: Tecnologia sconosciuta, di un'altra civiltà o già scoperta: {}
+fr: Technologie inconnue, d'une autre civilisation ou déjà découverte : {}
+
+it: In rete i trucchi funzionano solo quando tutti i giocatori scrivono il codice che li permette
+fr: En réseau, les codes de triche ne marchent que si tous les joueurs tapent celui qui les autorise
+
+it: {} accetta i trucchi ({} di {})
+fr: {} accepte les codes de triche ({} sur {})
+
+it: Trucchi attivi per tutti i giocatori
+fr: Codes de triche actifs pour tous les joueurs
+
+it: Una crociata è già in corso
+fr: Une croisade est déjà en cours
+
+it: Unità o edificio sconosciuto: {}
+fr: Unité ou bâtiment inconnu : {}
+
+it: Scrivi il trucco così: {}
+fr: Tapez le code ainsi : {}
+
+it: I trucchi non funzionano mentre la partita è ferma
+fr: Les codes de triche ne marchent pas pendant l'arrêt de la partie
+
+it: Da soli i trucchi funzionano già senza codice
+fr: En solo, les codes de triche marchent déjà sans ce code
+
+it: Seleziona prima le unità o gli edifici a cui applicare il trucco
+fr: Sélectionnez d'abord les unités ou bâtiments concernés par le code
+
+it: Non c'è una mappa successiva
+fr: Il n'y a pas de carte suivante
+
+it: Mappa: {}
+fr: Carte : {}
+
+it: Ha usato trucchi? {}
+fr: Codes de triche utilisés ? {}
+
+it: Processori in uso: {}
+fr: Processeurs utilisés : {}
+
+it: Processi in esecuzione: {} ({})
+fr: Processus en cours : {} ({})

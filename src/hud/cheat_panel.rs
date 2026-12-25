@@ -538,7 +538,7 @@ pub fn items(
                 nopop,
                 "Porta a 1000 il limite della popolazione del tuo regno, senza bisogno di case",
             );
-            let instant = mission.cheats.instant_build;
+            let instant = mission.instant_build(mission.player());
             label(
                 &mut put,
                 2,
@@ -552,7 +552,7 @@ pub fn items(
                 true,
                 "Quando è attiva, ogni cantiere si completa al primo colpo di un contadino e le unità e le ricerche escono subito, per tutti i regni. Clicca per attivarla o spegnerla",
             );
-            let free = mission.cheats.no_tech;
+            let free = mission.no_tech(mission.player());
             label(
                 &mut put,
                 3,

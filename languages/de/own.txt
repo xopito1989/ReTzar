@@ -2075,3 +2075,51 @@ de: Milch
 
 it: Ti sei arreso: puoi guardare la partita e usare la chat. Per uscirne, apri il menu e premi DISCONNETTI
 de: Du hast aufgegeben: Du kannst weiter zusehen und den Chat nutzen. Zum Verlassen öffne das Menü und klicke auf TRENNEN
+
+it: Hai già {} catapulte: la prossima uscirà quando ne perderai una
+de: Du hast bereits {} Katapulte: Das nächste kommt, wenn du eines verlierst
+
+it: Tecnologia sconosciuta, di un'altra civiltà o già scoperta: {}
+de: Technologie unbekannt, von einer anderen Zivilisation oder schon erforscht: {}
+
+it: In rete i trucchi funzionano solo quando tutti i giocatori scrivono il codice che li permette
+de: Im Netzwerk wirken Cheats erst, wenn alle Spieler den Code eingeben, der sie erlaubt
+
+it: {} accetta i trucchi ({} di {})
+de: {} stimmt den Cheats zu ({} von {})
+
+it: Trucchi attivi per tutti i giocatori
+de: Cheats sind für alle Spieler aktiv
+
+it: Una crociata è già in corso
+de: Ein Kreuzzug ist bereits im Gange
+
+it: Unità o edificio sconosciuto: {}
+de: Unbekannte Einheit oder unbekanntes Gebäude: {}
+
+it: Scrivi il trucco così: {}
+de: Gib den Cheat so ein: {}
+
+it: I trucchi non funzionano mentre la partita è ferma
+de: Cheats wirken nicht, solange das Spiel stillsteht
+
+it: Da soli i trucchi funzionano già senza codice
+de: Allein wirken die Cheats schon ohne diesen Code
+
+it: Seleziona prima le unità o gli edifici a cui applicare il trucco
+de: Wähle zuerst die Einheiten oder Gebäude für den Cheat aus
+
+it: Non c'è una mappa successiva
+de: Es gibt keine nächste Karte
+
+it: Mappa: {}
+de: Karte: {}
+
+it: Ha usato trucchi? {}
+de: Cheats benutzt? {}
+
+it: Processori in uso: {}
+de: Genutzte Prozessoren: {}
+
+it: Processi in esecuzione: {} ({})
+de: Laufende Prozesse: {} ({})
