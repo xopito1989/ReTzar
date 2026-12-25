@@ -70,6 +70,15 @@ impl Options {
     }
 }
 
+/// How many kingdoms a map of `side` cells has room for (0x4cae70).
+pub fn player_limit(side: usize) -> usize {
+    match side {
+        64 => 4,
+        96 => 6,
+        _ => 8,
+    }
+}
+
 struct Rng(u64);
 impl Rng {
     fn next(&mut self) -> u64 {
@@ -416,7 +425,7 @@ pub fn generate(
         return Err(invalid("Numero di regni o giocatore umano non valido"));
     }
     let biome = setup.random_biome.clone().unwrap_or_else(|| "grass".into());
-    if !["grass", "summer", "snow", "desert"].contains(&biome.as_str()) {
+    if !crate::terrain::biomes(assets).contains(&biome) {
         return Err(invalid("Terreno casuale non valido"));
     }
     let ini = Ini::parse(&assets.get(&format!("IMAGES/TERRAIN/{biome}.TERRAIN.INI"))?);
@@ -2161,6 +2170,34 @@ mod tests {
             )
             .is_err()
         );
+    }
+    #[test]
+    #[ignore = "Requires the installed original game archives and ReTzar-extra.dat"]
+    fn every_added_terrain_makes_maps_that_can_be_drawn() {
+        let assets = GameAssets::open(crate::vfs::test_root()).unwrap();
+        let biomes = crate::terrain::biomes(&assets);
+        assert_eq!(biomes.len(), 11, "{biomes:?}");
+        for biome in biomes {
+            let terrain = crate::terrain::Terrain::load(&assets, &biome).unwrap();
+            let lib = crate::world::ObjectLibrary::load(&assets, &biome).unwrap();
+            for kind in 1..=5 {
+                let setup = GameSetup {
+                    random_biome: Some(biome.clone()),
+                    players: Some(4),
+                    random_generation: Some(Options {
+                        kind,
+                        cliffs: true,
+                        ..Default::default()
+                    }),
+                    ..Default::default()
+                };
+                let g = generate(&assets, 96, 846, Some(&setup)).unwrap();
+                terrain.validate(&g.grid).unwrap();
+                terrain.minimap(&g.grid).unwrap();
+                let scene = lib.build(&assets, &g.mission, 96).unwrap();
+                assert!(scene.missing.is_empty(), "{biome}: {:?}", scene.missing);
+            }
+        }
     }
     #[test]
     #[ignore = "Requires installed original archives"]

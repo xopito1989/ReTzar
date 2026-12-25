@@ -24,7 +24,7 @@ use std::{
 
 /// Changes whenever the messages or the simulation change in a way that
 /// makes two versions unable to play together.
-pub const PROTOCOL: u32 = 10;
+pub const PROTOCOL: u32 = 12;
 /// The server's port when the address names none.
 pub const DEFAULT_PORT: u16 = 47_600;
 /// Real time between two turns.
@@ -35,6 +35,10 @@ pub const CHECK_EVERY: u64 = 20;
 pub const MAX_LINE: usize = 256 * 1024;
 pub const MAX_PLAYERS: usize = 8;
 pub const NAME_LENGTH: usize = 24;
+
+/// Every so often a game tells the server it is still there, whatever its
+/// window does: a player may wait in a room for hours without a word.
+pub const KEEP_ALIVE: Duration = Duration::from_secs(15);
 
 /// What a game asks of the server.
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -52,15 +56,22 @@ pub enum ToServer {
         name: String,
         /// Empty for a room anyone may enter.
         password: String,
+        game: Box<RoomGame>,
     },
     Join {
         room: u32,
         password: String,
     },
     Leave,
-    /// The host describes the game chosen, for the room's other players.
-    Describe {
-        text: String,
+    /// The host chose another map or other rules for the room's game.
+    Game {
+        game: Box<RoomGame>,
+    },
+    /// A place of the room changes: a player's own, or for the host one
+    /// nobody has.
+    Seat {
+        seat: usize,
+        change: SeatChange,
     },
     /// The host starts the game: what every computer needs to open it.
     Start {
@@ -143,8 +154,7 @@ pub struct RoomInfo {
     pub max: usize,
     pub locked: bool,
     pub playing: bool,
-    #[serde(default)]
-    pub text: String,
+    pub game: RoomGame,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -161,8 +171,147 @@ pub struct RoomState {
     pub members: Vec<Member>,
     pub locked: bool,
     pub playing: bool,
-    /// The host's description of the game chosen.
-    pub text: String,
+    /// The game the host chose, and the room's places ([`MAX_PLAYERS`]);
+    /// only the first [`RoomGame::places`] take part.
+    pub game: RoomGame,
+    pub seats: Vec<Seat>,
+}
+impl RoomState {
+    /// The places the game chosen has.
+    pub fn places(&self) -> &[Seat] {
+        &self.seats[..self.game.places().min(self.seats.len())]
+    }
+    pub fn seat_of(&self, id: u32) -> Option<usize> {
+        self.places().iter().position(|s| s.who == Who::Player(id))
+    }
+    /// Whether everybody in the room, the host too, said to be ready.
+    pub fn all_ready(&self) -> bool {
+        everybody_ready(self.places())
+    }
+}
+
+fn everybody_ready(places: &[Seat]) -> bool {
+    places
+        .iter()
+        .all(|s| s.ready || !matches!(s.who, Who::Player(_)))
+}
+
+/// Who has a place of a room.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub enum Who {
+    /// It waits for a player; nobody plays it if none comes.
+    Open,
+    Closed,
+    Computer,
+    Player(u32),
+}
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Seat {
+    pub who: Who,
+    /// Colour 1–8, each place its own.
+    pub color: u8,
+    /// Team 1–4, or 0 for none.
+    pub team: u8,
+    /// 0 random, 1 European, 2 Arab, 3 Asian.
+    pub race: u8,
+    pub ready: bool,
+    /// The behaviour of a computer player, empty for the default one.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub ai: String,
+}
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub enum SeatChange {
+    /// The next colour nobody has, forward or backward.
+    Color(i8),
+    Team(i8),
+    Race(i8),
+    Ready(bool),
+    /// The host opens the place, closes it or gives it to the computer.
+    Who(Who),
+    /// The player moves to this open place.
+    Take,
+    Ai(String),
+}
+
+/// A kingdom of a mission, as its map has it.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct RoomKingdom {
+    /// Index of its record (owner − 1).
+    pub record: usize,
+    pub color: u8,
+    pub race: u8,
+}
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub enum RoomMap {
+    Random {
+        side: usize,
+        /// The folder of the terrain, empty for a random one.
+        terrain: String,
+        options: crate::random_map::Options,
+    },
+    Mission {
+        /// [`crate::scenario::Scenario::id`].
+        id: String,
+        title: String,
+        kingdoms: Vec<RoomKingdom>,
+        /// The players it needs.
+        least: usize,
+        /// «Dettagli predefiniti»: the map's own forces, scripts, colours
+        /// and civilizations.
+        details: bool,
+        /// The same for the rules of the room, which no map brings: the
+        /// usual ones, whatever the host had chosen.
+        #[serde(default)]
+        standard: bool,
+    },
+}
+/// The game of a room: its map and its rules, as the host set them. Each
+/// computer writes them in its own language.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct RoomGame {
+    pub map: RoomMap,
+    pub rules: crate::world::GameRules,
+}
+impl Default for RoomGame {
+    fn default() -> Self {
+        Self {
+            map: RoomMap::Random {
+                side: 128,
+                terrain: String::new(),
+                options: Default::default(),
+            },
+            rules: crate::world::GameRules {
+                resource_level: 1,
+                ai_assist: false,
+                ..Default::default()
+            },
+        }
+    }
+}
+impl RoomGame {
+    /// How many kingdoms the map has room for.
+    pub fn places(&self) -> usize {
+        match &self.map {
+            RoomMap::Random { side, .. } => crate::random_map::player_limit(*side),
+            RoomMap::Mission { kingdoms, .. } => kingdoms.len(),
+        }
+        .clamp(1, MAX_PLAYERS)
+    }
+    /// The fewest kingdoms a game may start with.
+    pub fn least(&self) -> usize {
+        match &self.map {
+            RoomMap::Random { .. } => 2,
+            RoomMap::Mission { least, .. } => (*least).clamp(1, self.places()),
+        }
+    }
+    /// The rules of the room are the usual ones.
+    pub fn standard(&self) -> bool {
+        matches!(self.map, RoomMap::Mission { standard: true, .. })
+    }
+    /// The colours and civilizations are the map's.
+    pub fn fixed(&self) -> bool {
+        matches!(self.map, RoomMap::Mission { details: true, .. })
+    }
 }
 
 /// `host`, `host:port` or `[v6]:port`, with [`DEFAULT_PORT`] when none.
@@ -234,6 +383,14 @@ pub struct Connection {
 impl Connection {
     /// Connect and introduce the player.
     pub fn open(address: &str, name: &str, version: &str) -> crate::Result<Self> {
+        Self::open_with(address, name, version, KEEP_ALIVE)
+    }
+    fn open_with(
+        address: &str,
+        name: &str,
+        version: &str,
+        keep_alive: Duration,
+    ) -> crate::Result<Self> {
         let address = with_port(address);
         let mut last = None;
         let mut stream = None;
@@ -279,8 +436,27 @@ impl Connection {
                 };
                 *gone.lock().unwrap() = Some(reason);
             })?;
+        let stream = Arc::new(Mutex::new(stream));
+        let link = Arc::downgrade(&stream);
+        std::thread::Builder::new()
+            .name("Presenza".into())
+            .spawn(move || {
+                let line = encode(&ToServer::Ping);
+                loop {
+                    std::thread::sleep(keep_alive);
+                    let Some(stream) = link.upgrade() else {
+                        break;
+                    };
+                    let sent = stream
+                        .lock()
+                        .is_ok_and(|mut s| s.write_all(line.as_bytes()).is_ok());
+                    if !sent {
+                        break;
+                    }
+                }
+            })?;
         let c = Self {
-            stream: Arc::new(Mutex::new(stream)),
+            stream,
             inbox: Mutex::new(inbox),
             closed,
             address,

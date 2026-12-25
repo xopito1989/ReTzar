@@ -72,6 +72,7 @@ pub struct Restored {
 /// Rebuild only derived rendering resources. Do not reimport or restart a saved world.
 pub fn prepare_snapshot(assets: &GameAssets, path: &std::path::Path) -> Result<PreparedScene> {
     let (metadata, s, recovered) = retzar::save::read(path)?;
+    let assets = &assets.of_edition(s.mission.game_rules.edition)?;
     let mut terrain = Terrain::load(assets, &s.biome)?;
     terrain.prepare(&s.grid)?;
     let batches = scene::batches(&s.grid, &terrain)?;
@@ -138,6 +139,8 @@ pub fn prepare(
     scenario: Option<Scenario>,
     setup: Option<GameSetup>,
 ) -> Result<PreparedScene> {
+    let edition = setup.as_ref().and_then(|s| s.options.as_ref());
+    let assets = &assets.of_edition(edition.map_or(Default::default(), |o| o.edition))?;
     let scenario_id = scenario.as_ref().map(|s| s.id.clone());
     // In Spanish, FX's campaigns speak with the Spanish edition's voices.
     let spanish = match &scenario {

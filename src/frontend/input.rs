@@ -265,6 +265,114 @@ fn key_codes() -> &'static std::collections::HashMap<String, KeyCode> {
     })
 }
 
+/// The characters of the PC at 1–31 and, of its western code page (850),
+/// from 128 on.
+const OEM_LOW: &str = "☺☻♥♦♣♠•◘○◙♂♀♪♫☼►◄↕‼¶§▬↨↑↓→←∟↔▲▼";
+const OEM_HIGH: &str = "ÇüéâäàåçêëèïîìÄÅÉæÆôöòûùÿÖÜø£Ø×ƒáíóúñÑªº¿®¬½¼¡«»░▒▓│┤ÁÂÀ©╣║╗╝¢¥┐\
+    └┴┬├─┼ãÃ╚╔╩╦╠═╬¤ðÐÊËÈıÍÎÏ┘┌█▄¦Ì▀ÓßÔÒõÕµþÞÚÛÙýÝ¯´-±‗¾¶§÷¸°¨·¹³²■ ";
+/// The character that Alt and the digits `code` write, as Windows has it:
+/// of the PC's code page 850, or of Windows-1252 when they begin with a zero.
+fn alt_character(code: &str) -> Option<char> {
+    let n = code.bytes().fold(0u32, |n, b| {
+        n.wrapping_mul(10).wrapping_add(u32::from(b - b'0'))
+    }) as u8;
+    match n {
+        0 => None,
+        32..=126 => Some(char::from(n)),
+        _ if code.starts_with('0') => retzar::assets::legacy_text(&[n])
+            .chars()
+            .next()
+            .filter(|c| !c.is_control()),
+        1..=31 => OEM_LOW.chars().nth(n as usize - 1),
+        127 => Some('⌂'),
+        _ => OEM_HIGH.chars().nth(n as usize - 128),
+    }
+}
+/// The digit of a key, of the numbers' pad or of the row above the letters.
+fn digit(key: KeyCode) -> Option<char> {
+    const PAD: [KeyCode; 10] = [
+        KeyCode::Numpad0,
+        KeyCode::Numpad1,
+        KeyCode::Numpad2,
+        KeyCode::Numpad3,
+        KeyCode::Numpad4,
+        KeyCode::Numpad5,
+        KeyCode::Numpad6,
+        KeyCode::Numpad7,
+        KeyCode::Numpad8,
+        KeyCode::Numpad9,
+    ];
+    let n = match PAD.iter().position(|&k| k == key) {
+        Some(n) => n,
+        None if key == KeyCode::Digit0 => 0,
+        None => GROUP_KEYS.iter().position(|&k| k == key)? + 1,
+    };
+    char::from_digit(n as u32, 10)
+}
+
+/// The digits typed while the left Alt is held: letting it go writes the
+/// character with that code, on every system (the window itself loses it,
+/// and Linux has no such codes).
+#[derive(Resource, Default)]
+pub struct AltCode {
+    digits: Option<String>,
+}
+impl AltCode {
+    /// The character written by `event`, if it ends a code.
+    fn record(&mut self, event: &KeyboardInput) -> Option<char> {
+        let down = event.state == ButtonState::Pressed;
+        match event.key_code {
+            KeyCode::AltLeft if down => {
+                if !event.repeat {
+                    self.digits = Some(String::new());
+                }
+            }
+            KeyCode::AltLeft => return alt_character(&self.digits.take()?),
+            key if down && !event.repeat => match digit(key) {
+                Some(c) => {
+                    if let Some(digits) = self.digits.as_mut().filter(|d| d.len() < 6) {
+                        digits.push(c);
+                    }
+                }
+                // Another chord of Alt.
+                None => self.digits = None,
+            },
+            _ => {}
+        }
+        None
+    }
+}
+/// The characters written with Alt and their code come as those of a key.
+pub fn alt_codes(
+    mut code: ResMut<AltCode>,
+    mut events: ResMut<Messages<KeyboardInput>>,
+    mut cursor: Local<bevy::ecs::message::MessageCursor<KeyboardInput>>,
+) {
+    let written: Vec<KeyboardInput> = cursor
+        .read(&events)
+        .filter_map(|e| {
+            let text = code.record(e)?.to_string();
+            Some(KeyboardInput {
+                key_code: KeyCode::Unidentified(bevy::input::keyboard::NativeKeyCode::Unidentified),
+                logical_key: Key::Character(text.as_str().into()),
+                state: ButtonState::Pressed,
+                text: Some(text.as_str().into()),
+                repeat: false,
+                window: e.window,
+            })
+        })
+        .collect();
+    for e in written {
+        let up = KeyboardInput {
+            state: ButtonState::Released,
+            text: None,
+            ..e.clone()
+        };
+        events.write(e);
+        events.write(up);
+    }
+}
+
 /// What a key press writes in a text field: its characters, or the text of
 /// the clipboard with Ctrl+V or Shift+Ins. The other chords of Ctrl write
 /// nothing, but AltGr, which Windows gives as Ctrl+Alt, does.
@@ -290,6 +398,14 @@ pub fn typed_text(
             .map(|l| l.trim().to_owned());
     }
     if ctrl && !alt {
+        return None;
+    }
+    // The digits of a code ([`AltCode`]).
+    if !ctrl
+        && keys.pressed(KeyCode::AltLeft)
+        && !keys.pressed(KeyCode::AltRight)
+        && digit(event.key_code).is_some()
+    {
         return None;
     }
     event.text.as_ref().map(|t| t.to_string())
@@ -357,6 +473,36 @@ mod tests {
         assert_eq!(frame.groups[8], Some(true));
     }
 
+    #[test]
+    fn alt_and_a_code_write_any_character() {
+        let mut code = AltCode::default();
+        let mut write = |digits: &str| {
+            code.record(&keyboard_event(KeyCode::AltLeft, ButtonState::Pressed));
+            for d in digits.bytes() {
+                let key = match d {
+                    b'0' => KeyCode::Numpad0,
+                    b'1' => KeyCode::Numpad1,
+                    b'3' => KeyCode::Digit3,
+                    b'5' => KeyCode::Numpad5,
+                    b'7' => KeyCode::Numpad7,
+                    b'8' => KeyCode::Digit8,
+                    _ => unreachable!(),
+                };
+                code.record(&keyboard_event(key, ButtonState::Pressed));
+                code.record(&keyboard_event(key, ButtonState::Released));
+            }
+            code.record(&keyboard_event(KeyCode::AltLeft, ButtonState::Released))
+        };
+        assert_eq!(write("3"), Some('♥'));
+        assert_eq!(write("155"), Some('ø'));
+        assert_eq!(write("171"), Some('½'));
+        assert_eq!(write("0171"), Some('«'));
+        assert_eq!(write("35"), Some('#'));
+        assert_eq!(write("33150"), Some('~'));
+        assert_eq!(write(""), None);
+        assert_eq!(OEM_LOW.chars().count(), 31);
+        assert_eq!(OEM_HIGH.chars().count(), 128);
+    }
     #[test]
     fn chords_of_ctrl_write_nothing_but_altgr_does() {
         let press = |key_code, text: &str| KeyboardInput {

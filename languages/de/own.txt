@@ -1086,9 +1086,6 @@ de: Auch das Gelände des HD-Pakets, falls es eines hat.
 it: Scegli una partita dell'elenco
 de: Wähle ein Spiel aus der Liste
 
-it: Scegli prima la mappa
-de: Wähle zuerst die Karte
-
 it: Mappa casuale {}×{}
 de: Zufallskarte {}×{}
 
@@ -1136,18 +1133,6 @@ de: Mit Passwort
 
 it: Senza password
 de: Ohne Passwort
-
-it: Ospite della stanza
-de: Gastgeber des Raums
-
-it: Scegli la mappa con i pulsanti qui sotto
-de: Wähle die Karte mit den Knöpfen unten
-
-it: L'ospite sta scegliendo la mappa
-de: Der Gastgeber wählt die Karte
-
-it: Per giocare in rete apri l'impostazione della missione e scegli i regni
-de: Für ein Netzwerkspiel öffne die Einstellungen der Mission und wähle die Reiche
 
 it: Scrivi l'indirizzo del server
 de: Gib die Adresse des Servers ein
@@ -2123,3 +2108,147 @@ de: Genutzte Prozessoren: {}
 
 it: Processi in esecuzione: {} ({})
 de: Laufende Prozesse: {} ({})
+
+it: {} è uscito dalla stanza
+de: {} hat den Raum verlassen
+
+it: In questa partita non c'è magia
+de: In dieser Partie gibt es keine Magie
+
+it: In questa partita non si condividono le risorse
+de: In dieser Partie werden keine Rohstoffe geteilt
+
+it: In questa partita non c'è l'assistente IA
+de: In dieser Partie gibt es keinen KI-Assistenten
+
+it: Luce VERDE: il giocatore è pronto. Luce ROSSA: non ancora. La partita comincia quando lo sono tutti
+de: GRÜNES Licht: Der Spieler ist bereit. ROTES Licht: noch nicht. Die Partie beginnt, wenn es alle sind
+
+it: Siediti in questo POSTO libero
+de: Diesen freien PLATZ einnehmen
+
+it: Chi gioca in questo POSTO: disponibile per un giocatore, il computer, o nessuno
+de: Wer auf diesem PLATZ spielt: offen für einen Spieler, der Computer oder niemand
+
+it: Scegli il COMPORTAMENTO di questo giocatore del computer
+de: Wähle das VERHALTEN dieses Computerspielers
+
+it: Scrivi un messaggio ai giocatori della stanza
+de: Schreib den Spielern im Raum eine Nachricht
+
+it: Scegli la MAPPA e le REGOLE della partita
+de: Wähle die KARTE und die REGELN der Partie
+
+it: COMINCIA la partita
+de: Partie STARTEN
+
+it: Esci dalla stanza
+de: Raum verlassen
+
+it: DETTAGLI PREDEFINITI. Verde: la missione com'è, con le sue forze e le sue regole. Rosso: ognuno comincia con un castello e i contadini, e le regole le scegli tu
+de: VORGEGEBENE DETAILS. Grün: die Mission wie sie ist, mit ihren Truppen und Regeln. Rot: Jeder beginnt mit einer Burg und Bauern, und du wählst die Regeln
+
+it: SENZA NEBBIA. Verde: si vede sempre quello che succede nelle zone già esplorate. Rosso: solo dove arrivano le tue unità
+de: OHNE NEBEL. Grün: In erkundeten Gebieten sieht man immer, was geschieht. Rot: nur dort, wo deine Einheiten hinsehen
+
+it: ESPLORARE. Verde: la mappa si conosce tutta dall'inizio. Rosso: bisogna esplorarla
+de: ERKUNDET. Grün: Die ganze Karte ist von Anfang an bekannt. Rot: Sie muss erkundet werden
+
+it: MASSIMO 2 CATAPULTE. Verde: ogni giocatore può avere solo 2 catapulte alla volta. Rosso: senza limite
+de: HÖCHSTENS 2 KATAPULTE. Grün: Jeder Spieler kann nur 2 Katapulte zugleich haben. Rot: ohne Grenze
+
+it: MAGIA. Verde: si può costruire la torre magica. Rosso: niente torre magica né maghi
+de: MAGIE. Grün: Der Magierturm kann gebaut werden. Rot: weder Magierturm noch Magier
+
+it: CONDIVIDERE LE RISORSE. Verde: gli alleati possono condividere le risorse e mandarsi tributi. Rosso: ognuno usa solo le sue
+de: ROHSTOFFE TEILEN. Grün: Verbündete können Rohstoffe teilen und Tribute senden. Rot: Jeder nutzt nur die eigenen
+
+it: TORRI NEL LIMITE DI POPOLAZIONE. Verde: ogni torre occupa un posto del limite. Rosso: le torri non contano
+de: TÜRME IN DER BEVÖLKERUNGSGRENZE. Grün: Jeder Turm belegt einen Platz der Grenze. Rot: Türme zählen nicht
+
+it: ASSISTENTE IA. Verde: i giocatori possono farsi aiutare dal computer. Rosso: ognuno gioca da solo
+de: KI-ASSISTENT. Grün: Die Spieler können sich vom Computer helfen lassen. Rot: Jeder spielt allein
+
+it: RESA DELL'IA. Verde: i regni del computer si arrendono quando perdono. Rosso: combattono fino alla fine
+de: AUFGABE DER KI. Grün: Die Reiche des Computers ergeben sich, wenn sie verlieren. Rot: Sie kämpfen bis zum Ende
+
+it: Servono almeno {} regni: aspetta un giocatore o aggiungi il computer
+de: Es braucht mindestens {} Reiche: Warte auf einen Spieler oder füge den Computer hinzu
+
+it: Massimo 2 catapulte
+de: Höchstens 2 Katapulte
+
+it: Magia
+de: Magie
+
+it: PRONTO
+de: BEREIT
+
+it: SONO PRONTO
+de: ICH BIN BEREIT
+
+it: NON SONO PRONTO
+de: NICHT BEREIT
+
+it: Siediti qui
+de: Hier Platz nehmen
+
+it: Tutti pronti: premi GIOCA per cominciare
+de: Alle sind bereit: Drücke SPIELEN, um zu beginnen
+
+it: Aspetta che l'ospite cominci la partita
+de: Warte, bis der Gastgeber die Partie startet
+
+it: Scegli colore, civiltà e squadra, poi premi SONO PRONTO
+de: Wähle Farbe, Zivilisation und Team, dann drücke ICH BIN BEREIT
+
+it: Passa il puntatore su un'opzione per sapere cosa fa
+de: Zeige auf eine Option, um zu erfahren, was sie bewirkt
+
+it: La mappa scelta ha meno regni dei giocatori della stanza
+de: Die gewählte Karte hat weniger Reiche als Spieler im Raum
+
+it: Servono più giocatori: apri un posto o aggiungi il computer
+de: Es werden mehr Spieler gebraucht: Öffne einen Platz oder füge den Computer hinzu
+
+it: Scegli la squadra, poi premi SONO PRONTO
+de: Wähle dein Team, dann drücke ICH BIN BEREIT
+
+it: DETTAGLI PREDEFINITI delle regole. Verde: le regole di sempre, che non si toccano. Rosso: le scegli tu
+de: VORGEGEBENE EINZELHEITEN der Regeln. Grün: die üblichen Regeln, unveränderlich. Rot: du wählst sie
+
+it: VERSIONE 1.11: i costi e le forze del gioco originale
+de: VERSION 1.11: Kosten und Stärken des Originalspiels
+
+it: VERSIONE 1.13b: altri costi e altre forze per unità, edifici, ricerche e magie. Serve a tutti il file ReTzar-extra.dat
+de: VERSION 1.13b: andere Kosten und Stärken für Einheiten, Gebäude, Forschung und Zauber. Alle brauchen die Datei ReTzar-extra.dat
+
+it: Per giocare la 1.13b serve il file {} accanto a ReTzar
+de: Für 1.13b muss die Datei {} neben ReTzar liegen
+
+it: La partita comincia quando tutti sono pronti
+de: Das Spiel beginnt, wenn alle bereit sind
+
+it: Versione
+de: Version
+
+it: Autunno
+de: Herbst
+
+it: Rive del male
+de: Ufer des Bösen
+
+it: Valle desertica
+de: Wüstental
+
+it: Prateria (nuova)
+de: Grasland (neu)
+
+it: Altopiano
+de: Hochebene
+
+it: Inverno (nuovo)
+de: Winter (neu)
+
+it: Terre desolate
+de: Ödland

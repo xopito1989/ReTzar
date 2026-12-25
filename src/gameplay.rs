@@ -385,6 +385,13 @@ impl Catalog {
         let name = self.class_name(key);
         let full = self.action(key);
         let action = full.split_whitespace().next().unwrap_or("");
+        // A tower the map brings is as dead as one not built.
+        let dead = !m.game_rules.magic
+            && o.class == class::MAGETOWER
+            && matches!(action, "create" | "technology" | "upgrade" | "research");
+        if dead || m.left_out(&name) {
+            return Err(no_magic());
+        }
         // «notech» (0x494bbf, 0x494c90): neither the forbidden lists nor
         // what the type depends on are asked; a research done stays done.
         let free = m.no_tech(o.owner);
@@ -920,7 +927,8 @@ fn discord(sim: &mut Simulation, m: &mut MissionWorld, lib: &ObjectLibrary, j: u
         return;
     }
     let refresh = has_effect(sim, j, effect::DISCORD);
-    let until = sim.ticks + 400;
+    // 20 s, or the 7 of 1.13b (item 34).
+    let until = sim.ticks + if m.game_rules.revised() { 140 } else { 400 };
     add_timed_effect(
         &mut sim.gameplay.actors[j],
         Effect {
@@ -1757,11 +1765,34 @@ fn population_parts(m: &MissionWorld, lib: &ObjectLibrary, owner: u8) -> (usize,
         Some(&[cap, then]) => (cap, bonus.saturating_sub(then)),
         None => (limit, bonus),
     };
-    (
-        count,
-        housing,
-        base.saturating_add(limit * 25 / 100 * counted),
-    )
+    let cap = base.saturating_add(limit * 25 / 100 * counted);
+    // Each tower takes a place, where the game says so.
+    let towers = if m.game_rules.towers_pop {
+        m.objects
+            .iter()
+            .filter(|o| o.owner == owner && alive(o) && tower(o.class))
+            .count()
+    } else {
+        0
+    };
+    (count, housing, cap.saturating_sub(towers))
+}
+/// The five kinds of tower.
+fn tower(class: usize) -> bool {
+    (class::TOWER_STONE..=class::TOWER_ROCKET).contains(&class)
+}
+/// Whether kingdom `owner` has no place left for a tower: only where the
+/// towers count within the population limit, which one more would break.
+pub(crate) fn tower_full(m: &MissionWorld, lib: &ObjectLibrary, owner: u8, class: usize) -> bool {
+    if !m.game_rules.towers_pop || !tower(class) || !(1..=8).contains(&owner) {
+        return false;
+    }
+    let (count, _, cap) = population_parts(m, lib, owner);
+    count >= cap
+}
+/// The refusal of the mage tower and its orders in a game without magic.
+pub(crate) fn no_magic() -> String {
+    crate::lang::t("In questa partita non c'è magia").into()
 }
 /// How many catapults a kingdom may have at once, whatever their kind (a
 /// rule of this version).
@@ -1779,9 +1810,10 @@ pub fn siege_count(m: &MissionWorld, owner: u8) -> usize {
 }
 /// Whether this game limits the catapults: every one over the network, and
 /// alone those without a script. The missions of the campaigns are made for
-/// more: the fifth lesson asks for three, others begin with ten.
+/// more: the fifth lesson asks for three, others begin with ten. The host of
+/// a network game may lift it.
 pub fn siege_limited(m: &MissionWorld) -> bool {
-    m.network || m.script.rules.is_empty()
+    m.game_rules.siege_limit && (m.network || m.script.rules.is_empty())
 }
 /// Whether kingdom `owner` has all the catapults it may have. Only the
 /// kingdoms somebody plays have the limit.
@@ -2468,7 +2500,9 @@ fn resource_yield(m: &MissionWorld, owner: u8, resource: usize) -> u32 {
     let research = ["te_goldplus", "te_stoneplus", "te_fields", "te_woodplus"][resource];
     10 + 2 * n(research)
         + if resource == 2 {
-            4 * n("te_irrigation")
+            // Of 1.13b, item 1 of its list of changes.
+            let more = if m.game_rules.revised() { 12 } else { 4 };
+            more * n("te_irrigation")
         } else {
             0
         }
@@ -3559,6 +3593,9 @@ fn issue_as(
     // Send of the tribute window (0x447bd1): an amount of a resource from
     // the player to the kingdom of a row (0x490dd0).
     if req.order == "tribute" {
+        if !m.game_rules.share_resources {
+            return Err(crate::lang::t("In questa partita non si condividono le risorse").into());
+        }
         let player = m.player();
         let to = req
             .target
@@ -3799,6 +3836,9 @@ fn issue_as(
                         .iter()
                         .position(|&s| s == name)
                         .ok_or("Edificio sconosciuto")?;
+                    if tower_full(m, lib, o.owner, class) {
+                        return Err(c.poplimit[1].clone());
+                    }
                     let p = point(req, g)?;
                     // As the preview tests it (`building_at`): a fresh record.
                     let mut probe = o.clone();
@@ -7638,7 +7678,9 @@ fn freeze_impact(
             },
         );
         a.frozen_until = a.frozen_until.max(now + 400);
-        let damage = m.objects[j].health.saturating_sub(1).min(40);
+        // 40 of damage, or the 20 of 1.13b (item 33).
+        let most = if m.game_rules.revised() { 20 } else { 40 };
+        let damage = m.objects[j].health.saturating_sub(1).min(most);
         if damage > 0 {
             apply_damage(sim, m, g, lib, c, j, damage, 3, caster);
         }
@@ -7947,6 +7989,12 @@ fn relation(m: &MissionWorld, a: u8, b: u8) -> u32 {
             .get((a - 1) as usize * 8 + (b - 1) as usize)
             .copied()
             .unwrap_or(0);
+        // Nobody's resources are anybody else's where the game says so.
+        let d = if m.game_rules.share_resources {
+            d
+        } else {
+            d & !2
+        };
         let players = m.kingdoms.len() as u8;
         if d & 0x70 == 0 && a <= players && b <= players {
             d | 0x10
@@ -11779,6 +11827,8 @@ fn spell_parameters(c: &Catalog, m: &MissionWorld, o: &MapObject, key: &str) -> 
         .map(|class| c.stats(o, CLASSES[class], &[]).mana_cost.max(1))
         .unwrap_or_else(|| match key {
             "spell_firerain" => 100,
+            // Of 1.13b, item 33.
+            "spell_freeze" if m.game_rules.revised() => 100,
             "spell_heal" => 4,
             "spell_freeze" => 60,
             "spell_berserk" | "spell_raisedead" => 70,
@@ -11789,6 +11839,10 @@ fn spell_parameters(c: &Catalog, m: &MissionWorld, o: &MapObject, key: &str) -> 
             _ => 50,
         });
     (range, mana)
+}
+/// What a blessing adds to the attack (0x4e5809), and in 1.13b (item 30).
+fn bless_bonus(m: &MissionWorld) -> u32 {
+    if m.game_rules.revised() { 3 } else { 5 }
 }
 /// Animate (program 0x36, 0x4309f0), started on every summoned creature
 /// (0x473ab3) and raised skeleton (0x4737dd): op 0x74 shows `spawn`
@@ -12508,11 +12562,12 @@ fn cast(
             // Effect 5: units not hostile to the caster within ±4, 30 s. The
             // bonus goes straight into the attack (0x4e5809) and comes off at
             // the end (0x4e5ad7).
+            let bonus = bless_bonus(m);
             for j in around(sim, m, p, 4) {
                 if !hostile(sim, m, i, j) {
                     overlay(sim, m, lib, j, "bless");
                     if !has_effect(sim, j, effect::BLESS) {
-                        sim.objects[j].attack = sim.objects[j].attack.saturating_add(5);
+                        sim.objects[j].attack = sim.objects[j].attack.saturating_add(bonus);
                     }
                     add_timed_effect(
                         &mut sim.gameplay.actors[j],
@@ -12732,6 +12787,8 @@ fn cast(
         "spell_firerain" => {
             // 0x472ddb: twenty fireballs, one every 170 ms, each landing in a
             // random cell around the point (±64 pixels) about 375 ms later.
+            // Each takes 40, or the 7 of 1.13b (item 35).
+            let amount = if m.game_rules.revised() { 7 } else { 40 };
             let now_ms = now * TICK_MS;
             for k in 1..=20u64 {
                 let px = p[0] as i64 * 32 + 64 - random(sim, 129) as i64;
@@ -12746,7 +12803,7 @@ fn cast(
                     sim,
                     i,
                     usize::MAX,
-                    40,
+                    amount,
                     cell,
                     missile::FIRE,
                     lands,
@@ -14975,7 +15032,7 @@ fn expire_effects(sim: &mut Simulation, m: &mut MissionWorld, lib: &ObjectLibrar
                 }
                 effect::BLESS if e.saved == 0 && e.attack == 0 => {
                     let s = &mut sim.objects[i];
-                    s.attack = s.attack.saturating_sub(5);
+                    s.attack = s.attack.saturating_sub(bless_bonus(m));
                 }
                 effect::CURSE if e.saved != 0 => {
                     let s = &mut sim.objects[i];
@@ -15032,6 +15089,9 @@ mod campaign_tests;
 #[path = "gameplay/combat_tests.rs"]
 mod combat_tests;
 #[cfg(test)]
+#[path = "gameplay/edition_tests.rs"]
+mod edition_tests;
+#[cfg(test)]
 #[path = "gameplay/gate_tests.rs"]
 mod gate_tests;
 #[cfg(test)]
@@ -15052,6 +15112,10 @@ mod playtest_tests;
 #[cfg(test)]
 #[path = "gameplay/production_tests.rs"]
 mod production_tests;
+#[cfg(test)]
+#[path = "gameplay/room_rules_tests.rs"]
+mod room_rules_tests;
+
 #[cfg(test)]
 #[path = "gameplay/save_stress_tests.rs"]
 mod save_stress_tests;

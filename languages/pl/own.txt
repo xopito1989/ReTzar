@@ -1086,9 +1086,6 @@ pl: Także teren pakietu HD, jeśli go ma.
 it: Scegli una partita dell'elenco
 pl: Wybierz grę z listy
 
-it: Scegli prima la mappa
-pl: Najpierw wybierz mapę
-
 it: Mappa casuale {}×{}
 pl: Losowa mapa {}×{}
 
@@ -1136,18 +1133,6 @@ pl: Z hasłem
 
 it: Senza password
 pl: Bez hasła
-
-it: Ospite della stanza
-pl: Gospodarz pokoju
-
-it: Scegli la mappa con i pulsanti qui sotto
-pl: Wybierz mapę przyciskami poniżej
-
-it: L'ospite sta scegliendo la mappa
-pl: Gospodarz wybiera mapę
-
-it: Per giocare in rete apri l'impostazione della missione e scegli i regni
-pl: Aby grać w sieci, otwórz ustawienia misji i wybierz królestwa
 
 it: Scrivi l'indirizzo del server
 pl: Wpisz adres serwera
@@ -2123,3 +2108,147 @@ pl: Używane procesory: {}
 
 it: Processi in esecuzione: {} ({})
 pl: Uruchomione procesy: {} ({})
+
+it: {} è uscito dalla stanza
+pl: {} opuszcza pokój
+
+it: In questa partita non c'è magia
+pl: W tej grze nie ma magii
+
+it: In questa partita non si condividono le risorse
+pl: W tej grze nie można dzielić się surowcami
+
+it: In questa partita non c'è l'assistente IA
+pl: W tej grze nie ma asystenta SI
+
+it: Luce VERDE: il giocatore è pronto. Luce ROSSA: non ancora. La partita comincia quando lo sono tutti
+pl: ZIELONE światło: gracz jest gotowy. CZERWONE: jeszcze nie. Gra zaczyna się, gdy gotowi są wszyscy
+
+it: Siediti in questo POSTO libero
+pl: Zajmij to wolne MIEJSCE
+
+it: Chi gioca in questo POSTO: disponibile per un giocatore, il computer, o nessuno
+pl: Kto gra na tym MIEJSCU: wolne dla gracza, komputer albo nikt
+
+it: Scegli il COMPORTAMENTO di questo giocatore del computer
+pl: Wybierz ZACHOWANIE tego gracza komputerowego
+
+it: Scrivi un messaggio ai giocatori della stanza
+pl: Napisz wiadomość do graczy w pokoju
+
+it: Scegli la MAPPA e le REGOLE della partita
+pl: Wybierz MAPĘ i ZASADY gry
+
+it: COMINCIA la partita
+pl: ROZPOCZNIJ grę
+
+it: Esci dalla stanza
+pl: Opuść pokój
+
+it: DETTAGLI PREDEFINITI. Verde: la missione com'è, con le sue forze e le sue regole. Rosso: ognuno comincia con un castello e i contadini, e le regole le scegli tu
+pl: USTAWIENIA DOMYŚLNE. Zielone: misja taka, jaka jest, z jej siłami i zasadami. Czerwone: każdy zaczyna z zamkiem i chłopami, a zasady wybierasz ty
+
+it: SENZA NEBBIA. Verde: si vede sempre quello che succede nelle zone già esplorate. Rosso: solo dove arrivano le tue unità
+pl: BEZ MGŁY. Zielone: zawsze widać, co dzieje się na odkrytych terenach. Czerwone: tylko tam, gdzie widzą twoje jednostki
+
+it: ESPLORARE. Verde: la mappa si conosce tutta dall'inizio. Rosso: bisogna esplorarla
+pl: ODKRYTA. Zielone: cała mapa jest znana od początku. Czerwone: trzeba ją odkryć
+
+it: MASSIMO 2 CATAPULTE. Verde: ogni giocatore può avere solo 2 catapulte alla volta. Rosso: senza limite
+pl: NAJWYŻEJ 2 KATAPULTY. Zielone: każdy gracz może mieć tylko 2 katapulty naraz. Czerwone: bez limitu
+
+it: MAGIA. Verde: si può costruire la torre magica. Rosso: niente torre magica né maghi
+pl: MAGIA. Zielone: można zbudować wieżę magów. Czerwone: ani wieży magów, ani magów
+
+it: CONDIVIDERE LE RISORSE. Verde: gli alleati possono condividere le risorse e mandarsi tributi. Rosso: ognuno usa solo le sue
+pl: WSPÓLNE SUROWCE. Zielone: sojusznicy mogą dzielić się surowcami i wysyłać daniny. Czerwone: każdy korzysta tylko ze swoich
+
+it: TORRI NEL LIMITE DI POPOLAZIONE. Verde: ogni torre occupa un posto del limite. Rosso: le torri non contano
+pl: WIEŻE W LIMICIE LUDNOŚCI. Zielone: każda wieża zajmuje miejsce w limicie. Czerwone: wieże się nie liczą
+
+it: ASSISTENTE IA. Verde: i giocatori possono farsi aiutare dal computer. Rosso: ognuno gioca da solo
+pl: ASYSTENT SI. Zielone: gracze mogą korzystać z pomocy komputera. Czerwone: każdy gra sam
+
+it: RESA DELL'IA. Verde: i regni del computer si arrendono quando perdono. Rosso: combattono fino alla fine
+pl: KAPITULACJA SI. Zielone: królestwa komputera poddają się, gdy przegrywają. Czerwone: walczą do końca
+
+it: Servono almeno {} regni: aspetta un giocatore o aggiungi il computer
+pl: Potrzeba co najmniej {} królestw: poczekaj na gracza albo dodaj komputer
+
+it: Massimo 2 catapulte
+pl: Najwyżej 2 katapulty
+
+it: Magia
+pl: Magia
+
+it: PRONTO
+pl: GOTOWY
+
+it: SONO PRONTO
+pl: GOTOWE
+
+it: NON SONO PRONTO
+pl: NIEGOTOWE
+
+it: Siediti qui
+pl: Usiądź tutaj
+
+it: Tutti pronti: premi GIOCA per cominciare
+pl: Wszyscy gotowi: naciśnij GRAJ, aby zacząć
+
+it: Aspetta che l'ospite cominci la partita
+pl: Poczekaj, aż gospodarz rozpocznie grę
+
+it: Scegli colore, civiltà e squadra, poi premi SONO PRONTO
+pl: Wybierz kolor, cywilizację i drużynę, a potem naciśnij GOTOWE
+
+it: Passa il puntatore su un'opzione per sapere cosa fa
+pl: Wskaż opcję, aby dowiedzieć się, co robi
+
+it: La mappa scelta ha meno regni dei giocatori della stanza
+pl: Wybrana mapa ma mniej królestw niż graczy w pokoju
+
+it: Servono più giocatori: apri un posto o aggiungi il computer
+pl: Potrzeba więcej graczy: otwórz miejsce albo dodaj komputer
+
+it: Scegli la squadra, poi premi SONO PRONTO
+pl: Wybierz drużynę, a potem naciśnij GOTOWE
+
+it: DETTAGLI PREDEFINITI delle regole. Verde: le regole di sempre, che non si toccano. Rosso: le scegli tu
+pl: DOMYŚLNE USTAWIENIA zasad. Zielone: zwykłe zasady, których się nie zmienia. Czerwone: wybierasz je sam
+
+it: VERSIONE 1.11: i costi e le forze del gioco originale
+pl: WERSJA 1.11: koszty i siła z oryginalnej gry
+
+it: VERSIONE 1.13b: altri costi e altre forze per unità, edifici, ricerche e magie. Serve a tutti il file ReTzar-extra.dat
+pl: WERSJA 1.13b: inne koszty i siła jednostek, budynków, badań i czarów. Każdy potrzebuje pliku ReTzar-extra.dat
+
+it: Per giocare la 1.13b serve il file {} accanto a ReTzar
+pl: Do gry w 1.13b potrzebny jest plik {} obok ReTzar
+
+it: La partita comincia quando tutti sono pronti
+pl: Gra zaczyna się, gdy wszyscy są gotowi
+
+it: Versione
+pl: Wersja
+
+it: Autunno
+pl: Jesień
+
+it: Rive del male
+pl: Brzegi zła
+
+it: Valle desertica
+pl: Pustynna dolina
+
+it: Prateria (nuova)
+pl: Łąki (nowe)
+
+it: Altopiano
+pl: Płaskowyż
+
+it: Inverno (nuovo)
+pl: Zima (nowa)
+
+it: Terre desolate
+pl: Pustkowia

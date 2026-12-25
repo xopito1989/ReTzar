@@ -1086,9 +1086,6 @@ fr: Le terrain du pack HD aussi, s'il en a un.
 it: Scegli una partita dell'elenco
 fr: Choisissez une partie dans la liste
 
-it: Scegli prima la mappa
-fr: Choisissez d'abord la carte
-
 it: Mappa casuale {}×{}
 fr: Carte aléatoire {}×{}
 
@@ -1136,18 +1133,6 @@ fr: Avec mot de passe
 
 it: Senza password
 fr: Sans mot de passe
-
-it: Ospite della stanza
-fr: Hôte de la salle
-
-it: Scegli la mappa con i pulsanti qui sotto
-fr: Choisissez la carte avec les boutons ci-dessous
-
-it: L'ospite sta scegliendo la mappa
-fr: L'hôte choisit la carte
-
-it: Per giocare in rete apri l'impostazione della missione e scegli i regni
-fr: Pour jouer en réseau, ouvrez la configuration de la mission et choisissez les royaumes
 
 it: Scrivi l'indirizzo del server
 fr: Saisissez l'adresse du serveur
@@ -2123,3 +2108,147 @@ fr: Processeurs utilisés : {}
 
 it: Processi in esecuzione: {} ({})
 fr: Processus en cours : {} ({})
+
+it: {} è uscito dalla stanza
+fr: {} a quitté la salle
+
+it: In questa partita non c'è magia
+fr: Il n'y a pas de magie dans cette partie
+
+it: In questa partita non si condividono le risorse
+fr: Les ressources ne se partagent pas dans cette partie
+
+it: In questa partita non c'è l'assistente IA
+fr: Il n'y a pas d'assistant IA dans cette partie
+
+it: Luce VERDE: il giocatore è pronto. Luce ROSSA: non ancora. La partita comincia quando lo sono tutti
+fr: Lumière VERTE : le joueur est prêt. Lumière ROUGE : pas encore. La partie commence quand tous le sont
+
+it: Siediti in questo POSTO libero
+fr: Prenez cette PLACE libre
+
+it: Chi gioca in questo POSTO: disponibile per un giocatore, il computer, o nessuno
+fr: Qui joue à cette PLACE : libre pour un joueur, l'ordinateur, ou personne
+
+it: Scegli il COMPORTAMENTO di questo giocatore del computer
+fr: Choisissez le COMPORTEMENT de ce joueur de l'ordinateur
+
+it: Scrivi un messaggio ai giocatori della stanza
+fr: Écrivez un message aux joueurs de la salle
+
+it: Scegli la MAPPA e le REGOLE della partita
+fr: Choisissez la CARTE et les RÈGLES de la partie
+
+it: COMINCIA la partita
+fr: COMMENCER la partie
+
+it: Esci dalla stanza
+fr: Quitter la salle
+
+it: DETTAGLI PREDEFINITI. Verde: la missione com'è, con le sue forze e le sue regole. Rosso: ognuno comincia con un castello e i contadini, e le regole le scegli tu
+fr: DÉTAILS PAR DÉFAUT. Vert : la mission telle quelle, avec ses forces et ses règles. Rouge : chacun commence avec un château et des paysans, et vous choisissez les règles
+
+it: SENZA NEBBIA. Verde: si vede sempre quello che succede nelle zone già esplorate. Rosso: solo dove arrivano le tue unità
+fr: SANS BROUILLARD. Vert : on voit toujours ce qui se passe dans les zones explorées. Rouge : seulement là où voient vos unités
+
+it: ESPLORARE. Verde: la mappa si conosce tutta dall'inizio. Rosso: bisogna esplorarla
+fr: EXPLORÉE. Vert : toute la carte est connue dès le début. Rouge : il faut l'explorer
+
+it: MASSIMO 2 CATAPULTE. Verde: ogni giocatore può avere solo 2 catapulte alla volta. Rosso: senza limite
+fr: 2 CATAPULTES AU MAXIMUM. Vert : chaque joueur ne peut avoir que 2 catapultes à la fois. Rouge : sans limite
+
+it: MAGIA. Verde: si può costruire la torre magica. Rosso: niente torre magica né maghi
+fr: MAGIE. Vert : on peut construire la tour des mages. Rouge : ni tour des mages ni mages
+
+it: CONDIVIDERE LE RISORSE. Verde: gli alleati possono condividere le risorse e mandarsi tributi. Rosso: ognuno usa solo le sue
+fr: PARTAGER LES RESSOURCES. Vert : les alliés peuvent partager les ressources et s'envoyer des tributs. Rouge : chacun n'utilise que les siennes
+
+it: TORRI NEL LIMITE DI POPOLAZIONE. Verde: ogni torre occupa un posto del limite. Rosso: le torri non contano
+fr: TOURS DANS LA LIMITE DE POPULATION. Vert : chaque tour occupe une place de la limite. Rouge : les tours ne comptent pas
+
+it: ASSISTENTE IA. Verde: i giocatori possono farsi aiutare dal computer. Rosso: ognuno gioca da solo
+fr: ASSISTANT IA. Vert : les joueurs peuvent se faire aider par l'ordinateur. Rouge : chacun joue seul
+
+it: RESA DELL'IA. Verde: i regni del computer si arrendono quando perdono. Rosso: combattono fino alla fine
+fr: REDDITION DE L'IA. Vert : les royaumes de l'ordinateur se rendent quand ils perdent. Rouge : ils combattent jusqu'au bout
+
+it: Servono almeno {} regni: aspetta un giocatore o aggiungi il computer
+fr: Il faut au moins {} royaumes : attendez un joueur ou ajoutez l'ordinateur
+
+it: Massimo 2 catapulte
+fr: 2 catapultes maximum
+
+it: Magia
+fr: Magie
+
+it: PRONTO
+fr: PRÊT
+
+it: SONO PRONTO
+fr: JE SUIS PRÊT
+
+it: NON SONO PRONTO
+fr: PAS PRÊT
+
+it: Siediti qui
+fr: Asseyez-vous ici
+
+it: Tutti pronti: premi GIOCA per cominciare
+fr: Tout le monde est prêt : appuyez sur JOUER pour commencer
+
+it: Aspetta che l'ospite cominci la partita
+fr: Attendez que l'hôte lance la partie
+
+it: Scegli colore, civiltà e squadra, poi premi SONO PRONTO
+fr: Choisissez couleur, civilisation et équipe, puis appuyez sur JE SUIS PRÊT
+
+it: Passa il puntatore su un'opzione per sapere cosa fa
+fr: Passez le pointeur sur une option pour savoir ce qu'elle fait
+
+it: La mappa scelta ha meno regni dei giocatori della stanza
+fr: La carte choisie a moins de royaumes que de joueurs dans la salle
+
+it: Servono più giocatori: apri un posto o aggiungi il computer
+fr: Il faut plus de joueurs : ouvrez une place ou ajoutez l'ordinateur
+
+it: Scegli la squadra, poi premi SONO PRONTO
+fr: Choisissez votre équipe, puis appuyez sur JE SUIS PRÊT
+
+it: DETTAGLI PREDEFINITI delle regole. Verde: le regole di sempre, che non si toccano. Rosso: le scegli tu
+fr: DÉTAILS PRÉDÉFINIS des règles. Vert : les règles habituelles, qu'on ne change pas. Rouge : vous les choisissez
+
+it: VERSIONE 1.11: i costi e le forze del gioco originale
+fr: VERSION 1.11 : les coûts et les forces du jeu original
+
+it: VERSIONE 1.13b: altri costi e altre forze per unità, edifici, ricerche e magie. Serve a tutti il file ReTzar-extra.dat
+fr: VERSION 1.13b : autres coûts et forces des unités, bâtiments, recherches et sorts. Tous ont besoin du fichier ReTzar-extra.dat
+
+it: Per giocare la 1.13b serve il file {} accanto a ReTzar
+fr: Pour jouer en 1.13b, le fichier {} doit être à côté de ReTzar
+
+it: La partita comincia quando tutti sono pronti
+fr: La partie commence quand tout le monde est prêt
+
+it: Versione
+fr: Version
+
+it: Autunno
+fr: Automne
+
+it: Rive del male
+fr: Rivages du mal
+
+it: Valle desertica
+fr: Vallée désertique
+
+it: Prateria (nuova)
+fr: Prairie (nouvelle)
+
+it: Altopiano
+fr: Plateau
+
+it: Inverno (nuovo)
+fr: Hiver (nouveau)
+
+it: Terre desolate
+fr: Terres désolées

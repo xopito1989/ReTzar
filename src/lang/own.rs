@@ -856,7 +856,6 @@ pub const ENGLISH: &[(&str, &str)] = &[
         "Scegli una partita dell'elenco",
         "Choose a game from the list",
     ),
-    ("Scegli prima la mappa", "Choose the map first"),
     ("Mappa casuale {}×{}", "Random map {}×{}"),
     ("{} regni", "{} kingdoms"),
     ("SERVER ATTIVO", "SERVER RUNNING"),
@@ -885,19 +884,6 @@ pub const ENGLISH: &[(&str, &str)] = &[
     ("Giocatori: {}", "Players: {}"),
     ("Con password", "With password"),
     ("Senza password", "Without password"),
-    ("Ospite della stanza", "Room host"),
-    (
-        "Scegli la mappa con i pulsanti qui sotto",
-        "Choose the map with the buttons below",
-    ),
-    (
-        "L'ospite sta scegliendo la mappa",
-        "The host is choosing the map",
-    ),
-    (
-        "Per giocare in rete apri l'impostazione della missione e scegli i regni",
-        "To play over the network, open the mission's setup and choose the kingdoms",
-    ),
     (
         "Scrivi l'indirizzo del server",
         "Enter the server's address",
@@ -1522,6 +1508,147 @@ pub const ENGLISH: &[(&str, &str)] = &[
         "Processi in esecuzione: {} ({})",
         "Processes running: {} ({})",
     ),
+    // The room of a network game and its settings (`menu/room.rs`).
+    ("{} è uscito dalla stanza", "{} left the room"),
+    (
+        "In questa partita non c'è magia",
+        "There is no magic in this game",
+    ),
+    (
+        "In questa partita non si condividono le risorse",
+        "Resources are not shared in this game",
+    ),
+    (
+        "In questa partita non c'è l'assistente IA",
+        "There is no AI assistant in this game",
+    ),
+    (
+        "Luce VERDE: il giocatore è pronto. Luce ROSSA: non ancora. La partita comincia quando lo sono tutti",
+        "GREEN light: the player is ready. RED light: not yet. The game starts when everybody is",
+    ),
+    ("Siediti in questo POSTO libero", "Take this open PLACE"),
+    (
+        "Chi gioca in questo POSTO: disponibile per un giocatore, il computer, o nessuno",
+        "Who plays in this PLACE: open for a player, the computer, or nobody",
+    ),
+    (
+        "Scegli il COMPORTAMENTO di questo giocatore del computer",
+        "Choose the BEHAVIOR of this computer player",
+    ),
+    (
+        "Scrivi un messaggio ai giocatori della stanza",
+        "Write a message to the players in the room",
+    ),
+    (
+        "Scegli la MAPPA e le REGOLE della partita",
+        "Choose the MAP and the RULES of the game",
+    ),
+    ("COMINCIA la partita", "START the game"),
+    ("Esci dalla stanza", "Leave the room"),
+    (
+        "DETTAGLI PREDEFINITI. Verde: la missione com'è, con le sue forze e le sue regole. Rosso: ognuno comincia con un castello e i contadini, e le regole le scegli tu",
+        "DEFAULT DETAILS. Green: the mission as it is, with its own forces and rules. Red: everybody starts with a castle and peasants, and you choose the rules",
+    ),
+    (
+        "SENZA NEBBIA. Verde: si vede sempre quello che succede nelle zone già esplorate. Rosso: solo dove arrivano le tue unità",
+        "NO FOG. Green: you always see what happens in explored areas. Red: only where your units can see",
+    ),
+    (
+        "ESPLORARE. Verde: la mappa si conosce tutta dall'inizio. Rosso: bisogna esplorarla",
+        "EXPLORED. Green: the whole map is known from the start. Red: it must be explored",
+    ),
+    (
+        "MASSIMO 2 CATAPULTE. Verde: ogni giocatore può avere solo 2 catapulte alla volta. Rosso: senza limite",
+        "MAXIMUM 2 CATAPULTS. Green: each player can have only 2 catapults at a time. Red: no limit",
+    ),
+    (
+        "MAGIA. Verde: si può costruire la torre magica. Rosso: niente torre magica né maghi",
+        "MAGIC. Green: the mage tower can be built. Red: no mage tower and no mages",
+    ),
+    (
+        "CONDIVIDERE LE RISORSE. Verde: gli alleati possono condividere le risorse e mandarsi tributi. Rosso: ognuno usa solo le sue",
+        "SHARE RESOURCES. Green: allies can share resources and send tributes. Red: everybody uses only their own",
+    ),
+    (
+        "TORRI NEL LIMITE DI POPOLAZIONE. Verde: ogni torre occupa un posto del limite. Rosso: le torri non contano",
+        "TOWERS IN THE POPULATION LIMIT. Green: each tower takes a place of the limit. Red: towers do not count",
+    ),
+    (
+        "ASSISTENTE IA. Verde: i giocatori possono farsi aiutare dal computer. Rosso: ognuno gioca da solo",
+        "AI ASSISTANT. Green: players can have the computer help them. Red: everybody plays alone",
+    ),
+    (
+        "RESA DELL'IA. Verde: i regni del computer si arrendono quando perdono. Rosso: combattono fino alla fine",
+        "AI SURRENDER. Green: the computer's kingdoms surrender when they are losing. Red: they fight to the end",
+    ),
+    (
+        "Servono almeno {} regni: aspetta un giocatore o aggiungi il computer",
+        "At least {} kingdoms are needed: wait for a player or add the computer",
+    ),
+    ("Massimo 2 catapulte", "Maximum 2 catapults"),
+    ("Magia", "Magic"),
+    ("PRONTO", "READY"),
+    ("SONO PRONTO", "I AM READY"),
+    ("NON SONO PRONTO", "NOT READY"),
+    ("Siediti qui", "Sit here"),
+    (
+        "Tutti pronti: premi GIOCA per cominciare",
+        "Everybody is ready: press PLAY to start",
+    ),
+    (
+        "Aspetta che l'ospite cominci la partita",
+        "Wait for the host to start the game",
+    ),
+    (
+        "Scegli colore, civiltà e squadra, poi premi SONO PRONTO",
+        "Choose color, civilization and team, then press I AM READY",
+    ),
+    (
+        "Passa il puntatore su un'opzione per sapere cosa fa",
+        "Point at an option to learn what it does",
+    ),
+    (
+        "La mappa scelta ha meno regni dei giocatori della stanza",
+        "The chosen map has fewer kingdoms than the players in the room",
+    ),
+    (
+        "Servono più giocatori: apri un posto o aggiungi il computer",
+        "More players are needed: open a place or add the computer",
+    ),
+    // The room of a network game and its settings (`menu/room.rs`).
+    (
+        "Scegli la squadra, poi premi SONO PRONTO",
+        "Choose your team, then press I AM READY",
+    ),
+    // The room of a network game and its settings (`menu/room.rs`).
+    (
+        "DETTAGLI PREDEFINITI delle regole. Verde: le regole di sempre, che non si toccano. Rosso: le scegli tu",
+        "DEFAULT DETAILS of the rules. Green: the usual rules, which cannot be changed. Red: you choose them",
+    ),
+    (
+        "VERSIONE 1.11: i costi e le forze del gioco originale",
+        "VERSION 1.11: the costs and strengths of the original game",
+    ),
+    (
+        "VERSIONE 1.13b: altri costi e altre forze per unità, edifici, ricerche e magie. Serve a tutti il file ReTzar-extra.dat",
+        "VERSION 1.13b: other costs and strengths for units, buildings, research and spells. Everyone needs the file ReTzar-extra.dat",
+    ),
+    (
+        "Per giocare la 1.13b serve il file {} accanto a ReTzar",
+        "To play 1.13b the file {} must be beside ReTzar",
+    ),
+    (
+        "La partita comincia quando tutti sono pronti",
+        "The game starts when everyone is ready",
+    ),
+    ("Versione", "Version"),
+    ("Autunno", "Autumn"),
+    ("Rive del male", "Shores of Evil"),
+    ("Valle desertica", "Desert Valley"),
+    ("Prateria (nuova)", "Grassland (new)"),
+    ("Altopiano", "Plateau"),
+    ("Inverno (nuovo)", "Winter (new)"),
+    ("Terre desolate", "Wasteland"),
 ];
 
 /// The catalog of ReTzar's own texts in a language translated by this

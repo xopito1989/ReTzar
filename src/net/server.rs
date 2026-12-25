@@ -1,8 +1,8 @@
 //! The room server: `retzar-server`, or a thread of the game for a game
 //! on a local network (or a virtual one such as Hamachi or Radmin VPN).
 use super::{
-    CHECK_EVERY, FromServer, MAX_PLAYERS, Member, NAME_LENGTH, PROTOCOL, RoomInfo, RoomState,
-    TURN_MS, ToServer, encode, read_line,
+    CHECK_EVERY, FromServer, MAX_PLAYERS, Member, NAME_LENGTH, PROTOCOL, RoomGame, RoomInfo,
+    RoomMap, RoomState, Seat, SeatChange, TURN_MS, ToServer, Who, encode, read_line,
 };
 use std::{
     collections::{BTreeMap, BTreeSet},
@@ -20,6 +20,9 @@ const MAX_CLIENTS: usize = 512;
 const MAX_ROOMS: usize = 128;
 /// The turns a game may fall behind before the others wait for it.
 const LAG_LIMIT: u64 = 3 * CHECK_EVERY;
+/// How long a game may say nothing before it is taken for lost: many times
+/// [`super::KEEP_ALIVE`], for a bad line or a computer that dozes.
+const SILENCE: Duration = Duration::from_secs(300);
 /// How long the others wait for a game that is still opening the map.
 const LOAD_LIMIT: Duration = Duration::from_secs(180);
 
@@ -52,9 +55,174 @@ struct Room {
     password: String,
     host: u32,
     members: Vec<u32>,
-    text: String,
+    game: RoomGame,
+    seats: Vec<Seat>,
     version: String,
     phase: Phase,
+}
+
+/// The places of a new room: one team against another, all open.
+fn empty_seats() -> Vec<Seat> {
+    (0..MAX_PLAYERS as u8)
+        .map(|i| Seat {
+            who: Who::Open,
+            color: i + 1,
+            team: if i == 0 { 1 } else { 2 },
+            race: 0,
+            ready: false,
+            ai: String::new(),
+        })
+        .collect()
+}
+
+impl Room {
+    fn places(&self) -> usize {
+        self.game.places().min(self.seats.len())
+    }
+    /// The host's new game: whether every player has a place in it. Who had
+    /// said to be ready has to look at it again.
+    fn set_game(&mut self, game: RoomGame) -> bool {
+        let places = game.places();
+        if self.members.len() > places {
+            return false;
+        }
+        // Whose place the new map does not have moves to another.
+        for i in places..self.seats.len() {
+            if matches!(self.seats[i].who, Who::Player(_)) {
+                let free = |who: Who| self.seats[..places].iter().position(|s| s.who == who);
+                let Some(to) = free(Who::Open)
+                    .or_else(|| free(Who::Closed))
+                    .or_else(|| free(Who::Computer))
+                else {
+                    return false;
+                };
+                self.seats.swap(i, to);
+                self.seats[i].who = Who::Open;
+            }
+        }
+        let mission = |g: &RoomGame| match &g.map {
+            RoomMap::Mission { id, details, .. } => Some((id.clone(), *details)),
+            RoomMap::Random { .. } => None,
+        };
+        let (old, new) = (mission(&self.game), mission(&game));
+        if old != new {
+            if let RoomMap::Mission { kingdoms, .. } = &game.map {
+                for (seat, k) in self.seats.iter_mut().zip(kingdoms) {
+                    seat.color = k.color.clamp(1, 8);
+                    seat.race = k.race.min(3);
+                }
+            }
+            if old.map(|o| o.0) != new.as_ref().map(|n| n.0.clone()) {
+                for (i, seat) in self.seats.iter_mut().enumerate() {
+                    seat.team = match (&new, i) {
+                        (Some(_), _) => 0,
+                        (None, 0) => 1,
+                        (None, _) => 2,
+                    };
+                }
+            }
+            // Outside the map's own details no two places share a colour.
+            if !game.fixed() {
+                for i in 1..self.seats.len() {
+                    let color = self.seats[i].color;
+                    if self.seats[..i].iter().any(|s| s.color == color)
+                        && let Some(free) =
+                            (1..=8).find(|&c| self.seats.iter().all(|s| s.color != c))
+                    {
+                        self.seats[i].color = free;
+                    }
+                }
+            }
+        }
+        if self.game != game {
+            for seat in &mut self.seats {
+                seat.ready = false;
+            }
+        }
+        self.game = game;
+        true
+    }
+    /// A change of place `at` asked by player `id`; whether it was theirs
+    /// to make.
+    fn change_seat(&mut self, id: u32, at: usize, change: SeatChange) -> bool {
+        if at >= self.places() || !matches!(self.phase, Phase::Lobby) {
+            return false;
+        }
+        let host = self.host == id;
+        let own = self.seats[at].who == Who::Player(id);
+        let player = matches!(self.seats[at].who, Who::Player(_));
+        let turn = |v: u8, d: i8, n: i8| (v as i8 + d.clamp(-1, 1)).rem_euclid(n) as u8;
+        let editable = own || (host && !player);
+        match change {
+            SeatChange::Take => {
+                let Some(from) = self.seats.iter().position(|s| s.who == Who::Player(id)) else {
+                    return false;
+                };
+                if self.seats[at].who != Who::Open {
+                    return false;
+                }
+                // The map's colours and civilizations stay with the places.
+                let fixed = self.game.fixed();
+                self.seats.swap(from, at);
+                if fixed {
+                    let (a, b) = (self.seats[from].clone(), self.seats[at].clone());
+                    (self.seats[from].color, self.seats[from].race) = (b.color, b.race);
+                    (self.seats[at].color, self.seats[at].race) = (a.color, a.race);
+                }
+            }
+            SeatChange::Ready(on) if own => self.seats[at].ready = on,
+            SeatChange::Color(d) if editable && !self.game.fixed() => {
+                let old = self.seats[at].color;
+                let mut next = old;
+                for _ in 0..8 {
+                    next = turn(next - 1, d, 8) + 1;
+                    let holder = self.seats.iter().position(|s| s.color == next);
+                    // A colour of a place nobody plays is free to take.
+                    match holder {
+                        Some(j) if j == at => return false,
+                        Some(j)
+                            if j < self.places()
+                                && matches!(self.seats[j].who, Who::Player(_) | Who::Computer) => {}
+                        Some(j) => {
+                            self.seats[j].color = old;
+                            self.seats[at].color = next;
+                            return true;
+                        }
+                        None => {
+                            self.seats[at].color = next;
+                            return true;
+                        }
+                    }
+                }
+                return false;
+            }
+            SeatChange::Team(d) if editable => {
+                self.seats[at].team = turn(self.seats[at].team, d, 5)
+            }
+            SeatChange::Race(d) if editable && !self.game.fixed() => {
+                self.seats[at].race = turn(self.seats[at].race, d, 4)
+            }
+            SeatChange::Who(who @ (Who::Open | Who::Closed | Who::Computer)) if host && !player => {
+                self.seats[at].who = who;
+                self.seats[at].ready = false;
+            }
+            SeatChange::Ai(ai) if host && self.seats[at].who == Who::Computer => {
+                self.seats[at].ai = ai.chars().take(200).collect()
+            }
+            _ => return false,
+        }
+        true
+    }
+    fn all_ready(&self) -> bool {
+        super::everybody_ready(&self.seats)
+    }
+    /// The kingdoms somebody plays.
+    fn playing(&self) -> usize {
+        self.seats[..self.places()]
+            .iter()
+            .filter(|s| matches!(s.who, Who::Player(_) | Who::Computer))
+            .count()
+    }
 }
 
 #[derive(Default)]
@@ -98,7 +266,8 @@ impl State {
             members: self.members(r),
             locked: !r.password.is_empty(),
             playing: !matches!(r.phase, Phase::Lobby),
-            text: r.text.clone(),
+            game: r.game.clone(),
+            seats: r.seats.clone(),
         })
     }
     fn tell_room(&self, id: u32) {
@@ -131,10 +300,14 @@ impl State {
                 name: r.name.clone(),
                 host: self.name(r.host),
                 players: r.members.len(),
-                max: MAX_PLAYERS,
+                max: r.members.len()
+                    + r.seats[..r.places()]
+                        .iter()
+                        .filter(|s| s.who == Who::Open)
+                        .count(),
                 locked: !r.password.is_empty(),
                 playing: !matches!(r.phase, Phase::Lobby),
-                text: r.text.clone(),
+                game: r.game.clone(),
             })
             .collect()
     }
@@ -148,6 +321,10 @@ impl State {
             return;
         };
         room.members.retain(|&m| m != id);
+        for seat in room.seats.iter_mut().filter(|s| s.who == Who::Player(id)) {
+            seat.who = Who::Open;
+            seat.ready = false;
+        }
         let empty = room.members.is_empty();
         if !empty && room.host == id {
             room.host = room.members[0];
@@ -251,7 +428,11 @@ impl State {
                     rooms: self.rooms(),
                 },
             ),
-            ToServer::Create { name, password } => {
+            ToServer::Create {
+                name,
+                password,
+                game,
+            } => {
                 self.leave(id, "");
                 if self.rooms.len() >= MAX_ROOMS {
                     error(self, "Il server ha troppe stanze aperte");
@@ -265,22 +446,24 @@ impl State {
                     .collect();
                 let room = self.new_id();
                 let version = self.clients[&id].version.clone();
-                self.rooms.insert(
-                    room,
-                    Room {
-                        name: if name.is_empty() {
-                            format!("Partita di {}", self.name(id))
-                        } else {
-                            name
-                        },
-                        password: password.chars().take(40).collect(),
-                        host: id,
-                        members: vec![id],
-                        text: String::new(),
-                        version,
-                        phase: Phase::Lobby,
+                let mut seats = empty_seats();
+                seats[0].who = Who::Player(id);
+                let mut new = Room {
+                    name: if name.is_empty() {
+                        format!("Partita di {}", self.name(id))
+                    } else {
+                        name
                     },
-                );
+                    password: password.chars().take(40).collect(),
+                    host: id,
+                    members: vec![id],
+                    game: RoomGame::default(),
+                    seats,
+                    version,
+                    phase: Phase::Lobby,
+                };
+                new.set_game(*game);
+                self.rooms.insert(room, new);
                 self.clients.get_mut(&id).unwrap().room = Some(room);
                 self.tell_room(room);
             }
@@ -294,7 +477,7 @@ impl State {
                 };
                 if !matches!(r.phase, Phase::Lobby) {
                     error(self, "La partita di questa stanza è già cominciata");
-                } else if r.members.len() >= MAX_PLAYERS {
+                } else if !r.seats[..r.places()].iter().any(|s| s.who == Who::Open) {
                     error(self, "La stanza è piena");
                 } else if r.password != password {
                     error(self, "Password sbagliata");
@@ -305,20 +488,46 @@ impl State {
                     );
                 } else {
                     self.leave(id, "");
-                    self.rooms.get_mut(&room).unwrap().members.push(id);
+                    // Leaving another room may have changed nothing here.
+                    let r = self.rooms.get_mut(&room).unwrap();
+                    let places = r.places();
+                    if let Some(seat) = r.seats[..places].iter_mut().find(|s| s.who == Who::Open) {
+                        seat.who = Who::Player(id);
+                        seat.ready = false;
+                    }
+                    r.members.push(id);
                     self.clients.get_mut(&id).unwrap().room = Some(room);
                     self.tell_room(room);
                 }
             }
             ToServer::Leave | ToServer::Quit => self.leave(id, ""),
-            ToServer::Describe { text } => {
+            ToServer::Game { game } => {
                 let Some(room) = self.clients[&id].room else {
                     return;
                 };
-                if let Some(r) = self.rooms.get_mut(&room)
-                    && r.host == id
+                let Some(r) = self.rooms.get_mut(&room) else {
+                    return;
+                };
+                if r.host != id || !matches!(r.phase, Phase::Lobby) {
+                    return;
+                }
+                if !r.set_game(*game) {
+                    error(
+                        self,
+                        "La mappa scelta ha meno regni dei giocatori della stanza",
+                    );
+                }
+                self.tell_room(room);
+            }
+            ToServer::Seat { seat, change } => {
+                let Some(room) = self.clients[&id].room else {
+                    return;
+                };
+                if self
+                    .rooms
+                    .get_mut(&room)
+                    .is_some_and(|r| r.change_seat(id, seat, change))
                 {
-                    r.text = text.chars().take(200).collect();
                     self.tell_room(room);
                 }
             }
@@ -330,6 +539,18 @@ impl State {
                     return;
                 };
                 if r.host != id || !matches!(r.phase, Phase::Lobby) {
+                    return;
+                }
+                // The lights of the room say who is missing.
+                if !r.all_ready() {
+                    self.tell_room(room);
+                    return;
+                }
+                if r.playing() < r.game.least() {
+                    error(
+                        self,
+                        "Servono più giocatori: apri un posto o aggiungi il computer",
+                    );
                     return;
                 }
                 let seats = self.members(r);
@@ -486,6 +707,9 @@ impl Handle {
 
 /// Listen on `bind` (such as `0.0.0.0:47600`) on threads of their own.
 pub fn spawn(bind: &str) -> crate::Result<Handle> {
+    spawn_with(bind, SILENCE)
+}
+fn spawn_with(bind: &str, silence: Duration) -> crate::Result<Handle> {
     let listener = TcpListener::bind(bind)?;
     let address = listener.local_addr()?;
     let state = Arc::new(Mutex::new(State::default()));
@@ -517,14 +741,14 @@ pub fn spawn(bind: &str) -> crate::Result<Handle> {
                     let state = state.clone();
                     let _ = std::thread::Builder::new()
                         .name("Cliente".into())
-                        .spawn(move || serve(state, stream));
+                        .spawn(move || serve(state, stream, silence));
                 }
             })?;
     }
     Ok(Handle { address, stop })
 }
 
-fn serve(state: Arc<Mutex<State>>, stream: TcpStream) {
+fn serve(state: Arc<Mutex<State>>, stream: TcpStream, silence: Duration) {
     let _ = stream.set_nodelay(true);
     let peer = stream.peer_addr().ok();
     let Ok(mut writer) = stream.try_clone() else {
@@ -566,7 +790,7 @@ fn serve(state: Arc<Mutex<State>>, stream: TcpStream) {
                 }
             }
         });
-    let _ = stream.set_read_timeout(Some(Duration::from_secs(120)));
+    let _ = stream.set_read_timeout(Some(silence));
     let mut reader = BufReader::new(stream);
     let mut buf = Vec::new();
     while read_line(&mut reader, &mut buf).is_some() {
@@ -621,6 +845,7 @@ mod tests {
         a.send(&ToServer::Create {
             name: "Prova".into(),
             password: "x".into(),
+            game: Default::default(),
         });
         wait_for(&a, |m| matches!(m, FromServer::Room { .. }));
         b.send(&ToServer::List);
@@ -642,6 +867,31 @@ mod tests {
         wait_for(
             &b,
             |m| matches!(m, FromServer::Room { room } if room.members.len() == 2),
+        );
+        // The game does not start before everybody is ready, the host too:
+        // the server only answers with the room as it is.
+        b.send(&ToServer::Seat {
+            seat: 1,
+            change: SeatChange::Ready(true),
+        });
+        wait_for(
+            &a,
+            |m| matches!(m, FromServer::Room { room } if room.seats[1].ready),
+        );
+        a.send(&ToServer::Start {
+            game: serde_json::json!({"map": 1}),
+        });
+        wait_for(
+            &a,
+            |m| matches!(m, FromServer::Room { room } if !room.playing && !room.all_ready()),
+        );
+        a.send(&ToServer::Seat {
+            seat: 0,
+            change: SeatChange::Ready(true),
+        });
+        wait_for(
+            &a,
+            |m| matches!(m, FromServer::Room { room } if room.all_ready()),
         );
         a.send(&ToServer::Start {
             game: serde_json::json!({"map": 1}),
@@ -678,5 +928,159 @@ mod tests {
         drop(b);
         wait_for(&a, |m| matches!(m, FromServer::Gone { .. }));
         server.stop();
+    }
+
+    /// Nobody writes or changes anything: the room stays while its host is
+    /// there, and only a link that gives no signs of life is dropped.
+    #[test]
+    fn a_quiet_room_stays_open() {
+        unsafe { std::env::set_var("RETZAR_SERVER_QUIET", "1") };
+        let server = spawn_with("127.0.0.1:0", Duration::from_millis(400)).unwrap();
+        let address = server.address.to_string();
+        let open = |name, every| Connection::open_with(&address, name, "1", every).unwrap();
+        let a = open("Ana", Duration::from_millis(50));
+        a.send(&ToServer::Create {
+            name: "Prova".into(),
+            password: String::new(),
+            game: Default::default(),
+        });
+        wait_for(&a, |m| matches!(m, FromServer::Room { .. }));
+        let mute = open("Bea", Duration::from_secs(60));
+        std::thread::sleep(Duration::from_millis(1500));
+        assert!(mute.closed().is_some());
+        assert!(a.closed().is_none());
+        a.send(&ToServer::List);
+        wait_for(
+            &a,
+            |m| matches!(m, FromServer::Rooms { rooms } if rooms.len() == 1),
+        );
+        server.stop();
+    }
+
+    fn room(players: u32) -> Room {
+        let mut seats = empty_seats();
+        for id in 1..=players {
+            seats[id as usize - 1].who = Who::Player(id);
+        }
+        Room {
+            name: String::new(),
+            password: String::new(),
+            host: 1,
+            members: (1..=players).collect(),
+            game: RoomGame::default(),
+            seats,
+            version: String::new(),
+            phase: Phase::Lobby,
+        }
+    }
+    fn colors(r: &Room) -> Vec<u8> {
+        let mut c: Vec<u8> = r.seats.iter().map(|s| s.color).collect();
+        c.sort();
+        c
+    }
+    fn random(side: usize) -> RoomGame {
+        RoomGame {
+            map: RoomMap::Random {
+                side,
+                terrain: String::new(),
+                options: Default::default(),
+            },
+            ..Default::default()
+        }
+    }
+
+    #[test]
+    fn players_change_only_their_own_place() {
+        let mut r = room(2);
+        assert!(r.change_seat(2, 1, SeatChange::Race(1)));
+        assert_eq!(r.seats[1].race, 1);
+        assert!(r.change_seat(2, 1, SeatChange::Race(-1)));
+        assert!(r.change_seat(2, 1, SeatChange::Race(-1)));
+        assert_eq!(r.seats[1].race, 3);
+        // Neither the other player's, nor an empty one, which is the host's.
+        assert!(!r.change_seat(2, 0, SeatChange::Team(1)));
+        assert!(!r.change_seat(1, 1, SeatChange::Team(1)));
+        assert!(!r.change_seat(1, 1, SeatChange::Who(Who::Closed)));
+        assert!(!r.change_seat(2, 2, SeatChange::Who(Who::Computer)));
+        assert!(!r.change_seat(1, 2, SeatChange::Who(Who::Player(9))));
+        assert!(r.change_seat(1, 2, SeatChange::Who(Who::Computer)));
+        assert!(r.change_seat(1, 2, SeatChange::Team(1)));
+        assert_eq!(r.seats[2].team, 3);
+        // A place beyond those of the map does not exist.
+        assert!(!r.change_seat(1, 8, SeatChange::Team(1)));
+    }
+
+    #[test]
+    fn no_two_places_share_a_colour() {
+        let mut r = room(2);
+        assert!(r.change_seat(1, 0, SeatChange::Color(1)));
+        // Colour 2 is the other player's.
+        assert_eq!(r.seats[0].color, 3);
+        assert_eq!(colors(&r), (1..=8).collect::<Vec<_>>());
+        assert!(r.change_seat(2, 1, SeatChange::Color(-1)));
+        assert_eq!(r.seats[1].color, 1);
+        assert_eq!(colors(&r), (1..=8).collect::<Vec<_>>());
+        let mut full = room(8);
+        assert!(!full.change_seat(3, 2, SeatChange::Color(1)));
+        assert_eq!(colors(&full), (1..=8).collect::<Vec<_>>());
+    }
+
+    #[test]
+    fn a_player_moves_to_an_open_place() {
+        let mut r = room(2);
+        assert!(r.change_seat(2, 5, SeatChange::Take));
+        assert_eq!(r.seats[5].who, Who::Player(2));
+        assert_eq!(r.seats[1].who, Who::Open);
+        assert!(!r.change_seat(2, 0, SeatChange::Take));
+    }
+
+    #[test]
+    fn a_smaller_map_finds_every_player_a_place() {
+        let mut r = room(2);
+        assert!(r.change_seat(2, 7, SeatChange::Take));
+        r.seats[7].ready = true;
+        assert!(r.set_game(random(64)));
+        assert_eq!(r.places(), 4);
+        let at = r
+            .seats
+            .iter()
+            .position(|s| s.who == Who::Player(2))
+            .unwrap();
+        assert!(at < 4);
+        assert!(!r.seats[at].ready, "le regole nuove si guardano di nuovo");
+        let mut five = room(5);
+        assert!(!five.set_game(random(64)));
+        assert_eq!(five.places(), 8);
+    }
+
+    #[test]
+    fn a_mission_brings_its_colours_and_civilizations() {
+        let mut r = room(2);
+        let kingdom = |record, color, race| crate::net::RoomKingdom {
+            record,
+            color,
+            race,
+        };
+        let map = |details| RoomGame {
+            map: RoomMap::Mission {
+                id: "x".into(),
+                title: "X".into(),
+                kingdoms: vec![kingdom(0, 5, 2), kingdom(1, 5, 3), kingdom(4, 1, 1)],
+                least: 2,
+                details,
+                standard: false,
+            },
+            ..Default::default()
+        };
+        assert!(r.set_game(map(true)));
+        assert_eq!((r.seats[1].color, r.seats[1].race), (5, 3));
+        assert!(!r.change_seat(2, 1, SeatChange::Race(1)));
+        assert!(r.change_seat(2, 2, SeatChange::Take));
+        assert_eq!((r.seats[2].color, r.seats[2].race), (1, 1));
+        assert!(r.set_game(map(false)));
+        assert_eq!(colors(&r), (1..=8).collect::<Vec<_>>());
+        assert!(r.set_game(random(128)));
+        assert_eq!(colors(&r), (1..=8).collect::<Vec<_>>());
+        assert_eq!(r.seats[0].team, 1);
     }
 }

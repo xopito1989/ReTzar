@@ -2141,6 +2141,22 @@ fn menu_commands(
                 .unwrap_or("")
                 .trim()
                 .to_ascii_lowercase();
+            // Without magic, the mage tower goes, and all it offers.
+            if mission.left_out(&class)
+                || !mission.game_rules.magic
+                    && state.selected.iter().any(|&i| {
+                        mission
+                            .objects
+                            .get(i)
+                            .is_some_and(|o| o.class == crate::world::class::MAGETOWER)
+                    })
+                    && matches!(
+                        action.split_whitespace().next(),
+                        Some("technology" | "research" | "upgrade" | "create")
+                    )
+            {
+                return false;
+            }
             // «notech» does not ask the forbidden lists (0x494bbf).
             let free = mission.no_tech(mission.player());
             if action.starts_with("build ") || action.starts_with("create ") {
@@ -2908,6 +2924,9 @@ pub fn widgets(
                         (363, diplomacy::RESOURCES, "D_SHARED RESOURCES"),
                         (395, diplomacy::UNITS, "D_SHARED UNIT CONTROL"),
                     ] {
+                        if bit == diplomacy::RESOURCES && !mission.game_rules.share_resources {
+                            continue;
+                        }
                         add(
                             at(x, y, 28, 28),
                             help(hint),
@@ -2924,12 +2943,14 @@ pub fn widgets(
                 );
                 // The wait before tributes (0x5cf814) runs only in network
                 // games (0x4416db): here the button is always ready.
-                add(
-                    at(267, 304, 189, 27),
-                    help("D_TRIBUTE"),
-                    HudAction::Tribute,
-                    false,
-                );
+                if mission.game_rules.share_resources {
+                    add(
+                        at(267, 304, 189, 27),
+                        help("D_TRIBUTE"),
+                        HudAction::Tribute,
+                        false,
+                    );
+                }
                 add(
                     at(38, 354, 189, 27),
                     help("D_ACCEPT"),
@@ -5241,6 +5262,9 @@ fn window(
                         column(image, 4, off as i32 + 2 * lit),
                         at(x, y, 28, 28),
                     );
+                    if key == "sh_res" && !v.mission.game_rules.share_resources {
+                        shade(b, at(x, y, 28, 28), 150);
+                    }
                 }
             }
             // Shared victory, then the tribute button (not available without
@@ -5274,7 +5298,9 @@ fn window(
                 let r = at(x, y, 189, 27);
                 blit(b, button, whole(button), r);
                 let down = pressed(action) as i32;
-                let c = if hovered(action) {
+                let c = if key == "tribute" && !v.mission.game_rules.share_resources {
+                    color::DISABLED
+                } else if hovered(action) {
                     color::GOLD
                 } else {
                     color::DARK_GOLD
