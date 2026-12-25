@@ -728,7 +728,7 @@ fn run_command(
                             .get(i)
                             .is_some_and(|o| o.owner == player && o.selectable())
                     })
-                    .take(50)
+                    .take(retzar::selection::MAX_SELECTED)
                     .collect();
                 ui.hud.selection_changed();
                 focus_selection(view, surface, hud, settings, loaded, &ui.hud.selected);

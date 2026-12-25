@@ -57,8 +57,17 @@ Los controles del juego original siguen igual. Esta versión añade:
   el icono de maná enseña el que les queda. En un grupo, la barra es la de
   todos juntos.
 - **Vida**: la parte perdida de la barra se ve en rojo, en unidades y edificios.
-- **Congelación**: las unidades congeladas se ven azules, como de hielo, hasta
-  que se les pasa.
+- **Hechizos en las unidades**: las congeladas se ven azules, como de hielo; las
+  convertidas en piedra, de gris oscuro; y las que sufren desconcierto, rojas,
+  hasta que se les pasa.
+- **Golems, dragones, genios y alfombras**: cuestan más maná del que tiene un
+  mago (600, 800, 300 y 500). El mago se queda quieto y rojo mientras lo reúne,
+  2 puntos por segundo, o más con Concentración; al salir la criatura, su maná
+  queda a 0. Con varios magos seleccionados, cada uno invoca la suya. Otra
+  orden lo interrumpe.
+- **Punteros de hechizos y libros**: una mano para los hechizos, otra con
+  destellos para el desconcierto y llamas para la lluvia de fuego. Las
+  pociones tienen el suyo.
 - **Carretas de comerciantes**: con un clic en una se ve siempre el oro que
   lleva, aunque sea 0. Al elegir los mercados de su ruta, el cursor es una X
   dorada.

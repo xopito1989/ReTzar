@@ -5,9 +5,22 @@ más antiguo. La base es [ReTzar](https://github.com/ColCarlo/ReTzar), de
 ColCarlo, una recreación libre de *Tzar: El poder de la Corona*; aquí solo
 aparece lo que se ha añadido o cambiado sobre ella.
 
-## 25 de diciembre de 2026: sacerdotes, hielo, maná y muñecos
+## 25 de diciembre de 2026: criaturas de los magos y hechizos
 
 *Para jugar en red, todos los jugadores y el servidor necesitan esta versión.*
+
+- Los magos ya pueden invocar golems, dragones, genios y alfombras. Se quedan
+  quietos y rojos mientras reúnen el maná, y al terminar lo tienen a 0.
+- Con varios magos seleccionados, cada uno invoca su criatura.
+- Las unidades convertidas en piedra se ven de gris oscuro, y las que sufren
+  desconcierto, rojas.
+- La torre árabe enseña el icono del mago árabe.
+- Los hechizos tienen su puntero al elegir dónde lanzarlos, también desde el
+  inventario: uno general, otro para el desconcierto y otro para la lluvia de
+  fuego. Las pociones tienen el suyo.
+- El botón de la cruzada selecciona hasta 250 cruzados, no 50.
+
+## 25 de diciembre de 2026: sacerdotes, hielo, maná y muñecos
 
 ### Unidades y magia
 - Con varios sacerdotes seleccionados, todos curan y todos bendicen, no solo

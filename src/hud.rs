@@ -1545,7 +1545,7 @@ pub fn production_queue(
                 .unwrap_or(&name);
             let icon = skin
                 .orders
-                .get(key, "img")
+                .get(pictured(key, civ_section(o.civilization)), "img")
                 .and_then(|s| s.parse().ok())
                 .unwrap_or(0);
             let progress =
@@ -1825,6 +1825,16 @@ pub fn captured_commands(
 /// The commands the original lists for the selection: the class menu of
 /// the player's own object (`menu` key, `DATA\MENU.INI`), the `ownership`
 /// menu when nothing is selected, nothing for anyone else's objects.
+/// The order whose picture a button shows: the Arab mage towers train with
+/// `e_mage`, whose picture is the European mage; `r_mage` has their own
+/// (this version's).
+fn pictured<'a>(key: &'a str, civ: &str) -> &'a str {
+    if civ == "arab" && key.eq_ignore_ascii_case("e_mage") {
+        "r_mage"
+    } else {
+        key
+    }
+}
 fn menu_commands(
     skin: &HudSkin,
     locale: &Ini,
@@ -2162,7 +2172,7 @@ fn menu_commands(
             // An empty IMG (`default`, `onlinehelp`) is no button.
             let icon = skin
                 .orders
-                .get(key, "img")
+                .get(pictured(key, civ), "img")
                 .map(str::trim)
                 .filter(|v| !v.is_empty())
                 .map(|v| v.parse::<usize>().unwrap_or(0))?;

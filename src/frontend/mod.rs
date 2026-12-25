@@ -1029,14 +1029,22 @@ fn update_cursor(
     let system = menu.current_settings().system_cursor;
     let shape = indicators.as_ref().map_or("", |s| s.cursor);
     // Choosing the markets of a route (this version's): the X of the
-    // software set, whichever the set in use.
-    let market = shape == "cs_market";
-    let shape = if market { "cs_move" } else { shape };
+    // software set, whichever the set in use. So are the pointers of the
+    // spells and potions.
+    let software = matches!(
+        shape,
+        "cs_market" | "cs_spell" | "cs_magicmodify" | "cs_fireballs" | "cs_potion"
+    );
+    let shape = if shape == "cs_market" {
+        "cs_move"
+    } else {
+        shape
+    };
     // HWCURSOR: the shapes of the hardware set, `ch_*` of `h_*.bmp`, as
     // H_DEF for the arrow (0x43ab31); the software set is `cs_*`.
     let hardware = shape
         .strip_prefix("cs_")
-        .filter(|_| system && !market)
+        .filter(|_| system && !software)
         .map(|s| format!("ch_{s}"));
     let cursor = hardware.as_deref().unwrap_or(shape);
     let key = if cursor.is_empty() {
@@ -1066,12 +1074,16 @@ fn update_cursor(
                 } else {
                     shape
                 };
-                let file = format!(
-                    "IMAGES/{}",
-                    ini.get(cursor, "image")
-                        .unwrap_or_default()
-                        .replace('\\', "/")
-                );
+                // Two of the original's pictures have no entry of their own.
+                let (image, spot) = match cursor {
+                    "cs_fireballs" => ("cursors/s_fireballs.bmp", "22,28"),
+                    "cs_potion" => ("cursors/s_potion.bmp", "8,12"),
+                    _ => (
+                        ini.get(cursor, "image").unwrap_or_default(),
+                        ini.get(cursor, "hotspot").unwrap_or("0,0"),
+                    ),
+                };
+                let file = format!("IMAGES/{}", image.replace('\\', "/"));
                 let Some(art) = game
                     .assets
                     .get(&file)
@@ -1080,9 +1092,7 @@ fn update_cursor(
                 else {
                     return;
                 };
-                let hot = ini
-                    .get(cursor, "hotspot")
-                    .unwrap_or("0,0")
+                let hot = spot
                     .split(',')
                     .filter_map(|v| v.trim().parse::<u16>().ok())
                     .collect::<Vec<_>>();

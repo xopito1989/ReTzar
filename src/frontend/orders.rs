@@ -36,6 +36,15 @@ struct Flag {
     hotspot: Vec2,
     period: f32,
 }
+/// The pointer that aims a spell (this version's): fire for the fire rain,
+/// `s_spell_good` for discord, `s_spell` for the others.
+fn spell_cursor(key: Option<&str>) -> &'static str {
+    match key {
+        Some("spell_firerain") => "cs_fireballs",
+        Some("spell_berserk") => "cs_magicmodify",
+        _ => "cs_spell",
+    }
+}
 #[derive(Resource, Default)]
 pub struct Indicators {
     /// Flag animations by key and kingdom colour slot.
@@ -379,7 +388,18 @@ pub fn update(world: &mut World) {
                                     // This version's: the eye of the button.
                                     "explore" => "cs_explore",
                                     "pick_item" => "cs_pick",
-                                    "spell" | "spell_item" => "cs_spell",
+                                    "spell" => spell_cursor(action.split_whitespace().nth(1)),
+                                    // A book from the inventory shows its
+                                    // spell, a potion its bottle.
+                                    "item_use" => match (ui.hud.inspected_content)
+                                        .and_then(|j| scene.mission.objects.get(j))
+                                    {
+                                        Some(o) if o.class == retzar::world::class::ITEM_HEALTH => {
+                                            "cs_potion"
+                                        }
+                                        Some(o) => spell_cursor(o.spell_key()),
+                                        None => "",
+                                    },
                                     _ => "",
                                 };
                         }

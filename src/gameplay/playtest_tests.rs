@@ -712,3 +712,43 @@ fn trainees_go_on_with_another_dummy() {
     assert_eq!(sim.gameplay.actors[learnt].intent, None);
     assert!(m.objects[third].health < 60000);
 }
+
+#[test]
+#[ignore = "Requires the installed original game archives"]
+fn mages_gather_the_mana_of_their_great_creatures() {
+    for (civ, key, creature, cost) in [
+        (1, "spell_spawnstonegolem", 16, 600u64),
+        (2, "spell_spawnjin", 30, 300),
+        (2, "spell_spawncarpet", 22, 500),
+        (3, "spell_spawndragon", 32, 800),
+    ] {
+        let (c, lib, mut m, mut g, mut sim) = setup(civ);
+        for r in ["te_stonegolem", "te_jin", "te_dragon", "te_magiccarpet"] {
+            m.rules[0].initial_researches.push(r.into());
+        }
+        let mages: Vec<usize> = (0..2)
+            .map(|k| {
+                let p = [30 + 4 * k, 30];
+                new_unit(&mut sim, &mut m, &lib, class::MAGE, 1, civ, p).unwrap()
+            })
+            .collect();
+        assert_eq!(sim.objects[mages[0]].max_mana, 100);
+        let order = request(key, mages.clone(), [32, 32], None);
+        issue(&mut sim, &mut m, &g, &lib, &c, &order).unwrap();
+        let called = |m: &MissionWorld| m.objects.iter().filter(|o| o.class == creature).count();
+        // Two points a second from the hundred they have; they stand still.
+        ticks(&mut sim, &mut m, &mut g, &lib, &c, 200);
+        let at = [m.objects[mages[0]].x, m.objects[mages[0]].y];
+        let missing = (cost - 100) / 2 * 20;
+        ticks(&mut sim, &mut m, &mut g, &lib, &c, missing - 400);
+        assert!(mages.iter().all(|&i| gathering(&sim, i)), "{key}");
+        assert_eq!(at, [m.objects[mages[0]].x, m.objects[mages[0]].y]);
+        assert_eq!(called(&m), 0);
+        ticks(&mut sim, &mut m, &mut g, &lib, &c, 500);
+        assert_eq!(called(&m), 2, "{key}");
+        for &i in &mages {
+            assert!(!gathering(&sim, i));
+            assert!(sim.objects[i].mana < 40, "{}", sim.objects[i].mana);
+        }
+    }
+}

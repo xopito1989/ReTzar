@@ -604,6 +604,9 @@ pub struct Actor {
     /// Active animation time; paused/frozen workers do not advance this clock.
     pub action_elapsed_ms: u64,
     pub action_image: String,
+    /// A mage gathering, standing, the mana of a great creature
+    /// ([`gathering`]).
+    pub gathering: bool,
     pub action_point: Option<[u16; 2]>,
     /// Cannon upgrade (+0x146), independent of the unit's experience level.
     pub ship_level: u8,
@@ -876,6 +879,14 @@ pub const DISCORD_OWNER: u8 = 10;
 /// A frozen or petrified object: its pictures stop (0x4e5fa0).
 pub fn still(sim: &Simulation, i: usize) -> bool {
     has_effect(sim, i, effect::FREEZE) || has_effect(sim, i, effect::STONE)
+}
+/// Whether a caster stands gathering the mana of the creature it calls
+/// (0x4e1c30), minutes for a golem, a dragon or a genie.
+pub fn gathering(sim: &Simulation, i: usize) -> bool {
+    sim.gameplay.actors.get(i).is_some_and(|a| {
+        a.gathering
+            && matches!(&a.intent, Some(Intent::Cast { key, .. }) if summoned(key).is_some())
+    })
 }
 pub fn has_effect(sim: &Simulation, i: usize, kind: u8) -> bool {
     sim.gameplay.actors.get(i).is_some_and(|a| {
@@ -4711,6 +4722,9 @@ fn issue_as(
                     // Of several healers those short of mana go too: the
                     // Heal program waits for it by itself.
                     let waits = key == "spell_heal" && selected.len() > 1;
+                    // Nor is a creature refused that asks for more than a
+                    // mage's whole pool: the program gathers it (0x4e1c30).
+                    let waits = waits || great_creature(key);
                     if sim.objects[i].mana < cost && !waits {
                         return Err(c.notmanna.clone());
                     }
@@ -4752,14 +4766,15 @@ fn issue_as(
             Err(e) => failure = Some(e),
         }
         // Placement and spells use one executor, rather than charging every
-        // selected worker, but every selected priest heals and blesses (this
-        // version's);
+        // selected worker, but every selected priest heals and blesses, and
+        // every selected mage calls its great creature (this version's);
         // a research runs once, in the first of several selected buildings that
         // takes it (a selection of buildings is this version's).
         if accepted > 0
             && (actual == "build"
                 || (actual.starts_with("spell ")
-                    && !matches!(actual, "spell spell_heal" | "spell spell_bless"))
+                    && !matches!(actual, "spell spell_heal" | "spell spell_bless")
+                    && !great_creature(actual.trim_start_matches("spell ")))
                 || actual == "technology")
         {
             break;
@@ -10171,6 +10186,7 @@ fn work(
                 // Waiting for mana (0x4e1d2e).
                 return;
             }
+            sim.gameplay.actors[i].gathering = false;
             if o.x.abs_diff(p[0]).max(o.y.abs_diff(p[1])) as u32 > range {
                 sim.gameplay.actors[i].action_image.clear();
                 if !approach(sim, m, g, lib, i, p, range) && unreachable(sim, i) {
@@ -10204,7 +10220,9 @@ fn work(
                         overlay(sim, m, lib, i, "pump");
                     }
                     sim.objects[i].order = OrderState::Idle;
-                    sim.gameplay.actors[i].cooldown = (2000 / TICK_MS) as u32;
+                    let a = &mut sim.gameplay.actors[i];
+                    a.gathering = summoned(&key).is_some();
+                    a.cooldown = (2000 / TICK_MS) as u32;
                     return;
                 }
                 // The spell takes effect when the casting reaches `actionrow`;
@@ -11837,6 +11855,14 @@ fn hide(sim: &mut Simulation, m: &MissionWorld, lib: &ObjectLibrary, c: &Catalog
         );
     }
 }
+/// The creatures that cost more mana than a mage's pool holds: it gathers it
+/// first, and calling them leaves it without any.
+fn great_creature(key: &str) -> bool {
+    matches!(
+        key,
+        "spell_spawnstonegolem" | "spell_spawndragon" | "spell_spawnjin" | "spell_spawncarpet"
+    )
+}
 /// Creature of a summoning spell (0x4739c6).
 fn summoned(key: &str) -> Option<usize> {
     match key {
@@ -12813,6 +12839,9 @@ fn cast(
                     .ok_or("Nessuno spazio per l'evocazione")?;
                 let summoned = new_unit(sim, m, lib, class, o.owner, o.civilization, cell)?;
                 appear(sim, m, lib, summoned);
+            }
+            if great_creature(key) {
+                cost = sim.objects[i].mana;
             }
         }
     }
@@ -17082,6 +17111,9 @@ mod tests {
         ticks(&mut sim, &mut m, &mut g, &lib, &c, 2);
         assert_eq!(sim.gameplay.actors[golem].intent, Some(Intent::Attack(foe)));
         // A bat keeps its own picture (vt+0x2c4 = 0x4ae000), for its time.
+        // The golem took all the mana.
+        assert!(sim.objects[mage].mana < 5);
+        sim.objects[mage].mana = 100;
         cast(
             &mut sim,
             &mut m,
