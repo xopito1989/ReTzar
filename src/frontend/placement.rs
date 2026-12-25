@@ -1,7 +1,8 @@
 //! Building preview uses the same original sheets and footprint as construction.
 use super::{
     Game, MenuState, gpu_image,
-    grid::{self, GridMaterial},
+    grid::{self, Grid},
+    journal,
     mission::MissionUi,
     scene::Loaded,
     view::{MapView, Surface, hud_layout},
@@ -22,147 +23,59 @@ pub struct Placement {
     images: Vec<Handle<Image>>,
     /// The cells of a wall row being dragged (0x4fb850).
     row: Vec<Entity>,
-    /// The placement grid of this version.
-    grid: Option<Grid>,
+    /// The placement grid of this version, and what its refused cells were
+    /// last found for: tick, map, cell area, building kind and owner.
+    grid: Grid,
+    refused: Option<(Marked, Vec<bool>)>,
+    /// The frames drawn since the building was chosen, for the journal.
+    frames: u32,
 }
-/// The placement grid over the map of scene `generation`, and the state
-/// its refused cells were last marked for: tick, cell area, building kind
-/// and owner.
-struct Grid {
-    entity: Entity,
-    material: Handle<GridMaterial>,
-    marks: Handle<Image>,
-    generation: u32,
-    marked: Option<(u64, [i32; 4], usize, u8)>,
-}
+type Marked = (u64, u32, grid::Area, usize, u8);
 impl Placement {
-    /// The grid's uniforms while it is shown (`GridMaterial`).
-    #[cfg(test)]
-    pub fn grid_uniforms(&self, world: &World) -> Option<[Vec4; 2]> {
-        let grid = self.grid.as_ref()?;
-        let m = world
-            .resource::<Assets<GridMaterial>>()
-            .get(&grid.material)?;
-        Some([m.look, m.tone])
+    /// The first frames of every building placed go in the journal.
+    fn note(&self, what: &str) {
+        if self.frames <= 2 {
+            journal::note(&format!("placing: frame {}, {what}", self.frames));
+        }
     }
-    /// The cells the grid marks refused, as its texture holds them.
+    /// The area the grid covers and its refused cells.
     #[cfg(test)]
-    pub fn grid_refused(&self, world: &World, side: usize) -> Option<Vec<bool>> {
-        let grid = self.grid.as_ref()?;
-        let image = world.resource::<Assets<Image>>().get(&grid.marks)?;
-        let data = image.data.as_ref()?;
-        Some(data[..side * side].iter().map(|&b| b != 0).collect())
+    pub fn grid_shown(&self) -> Option<(grid::Area, &[bool])> {
+        self.grid.shown()
     }
     /// No building is being placed: the preview and the grid go.
     fn clear(&mut self, world: &mut World) {
+        if self.frames > 0 {
+            journal::note("placing: over");
+        }
+        self.frames = 0;
         self.clear_preview(world);
         self.hide_grid(world);
     }
     fn hide_grid(&mut self, world: &mut World) {
-        if let Some(grid) = self.grid.take() {
-            world.despawn(grid.entity);
-        }
+        self.grid.clear(world);
+        self.refused = None;
     }
-    /// The grid over the whole map of scene `generation`, darker around
-    /// `focus`, with one of [`grid::TONES`].
-    fn show_grid(
+    /// The cells of `area` that a building like `probe` could not cover, as
+    /// the player knows them; found again only when the game, the area or
+    /// the building changed.
+    fn refused(
         &mut self,
-        world: &mut World,
-        side: usize,
-        generation: u32,
-        focus: Option<Vec2>,
-        width: f32,
-        strength: usize,
-    ) {
-        if self
-            .grid
-            .as_ref()
-            .is_some_and(|g| g.generation != generation)
-        {
-            self.hide_grid(world);
-        }
-        let grid = self.grid.get_or_insert_with(|| {
-            let edge = side as f32 * 32.;
-            let mesh = world
-                .resource_mut::<Assets<Mesh>>()
-                .add(Rectangle::new(edge, edge));
-            let marks = world
-                .resource_mut::<Assets<Image>>()
-                .add(grid::marks_image(side));
-            let material = world
-                .resource_mut::<Assets<GridMaterial>>()
-                .add(GridMaterial {
-                    look: Vec4::ZERO,
-                    tone: Vec4::ZERO,
-                    marks: marks.clone(),
-                });
-            let entity = world
-                .spawn((
-                    Mesh2d(mesh),
-                    MeshMaterial2d(material.clone()),
-                    Transform::from_xyz(edge / 2., -edge / 2., grid::DEPTH),
-                    RenderLayers::layer(1),
-                ))
-                .id();
-            Grid {
-                entity,
-                material,
-                marks,
-                generation,
-                marked: None,
-            }
-        });
-        let look = match focus {
-            Some(p) => Vec4::new(p.x, p.y, 1., width),
-            None => Vec4::new(0., 0., 0., width),
-        };
-        let tone = Vec4::from((
-            Vec3::from_array(grid::TONES[strength % grid::TONES.len()]),
-            0.,
-        ));
-        let mut materials = world.resource_mut::<Assets<GridMaterial>>();
-        if materials
-            .get(&grid.material)
-            .is_some_and(|m| m.look != look || m.tone != tone)
-            && let Some(mut m) = materials.get_mut(&grid.material)
-        {
-            m.look = look;
-            m.tone = tone;
-        }
-    }
-    /// Marks on the grid's texture the cells of `area` that a building like
-    /// `probe` could not cover, as the player knows them; again only when
-    /// the game, the area or the building changed.
-    fn mark_grid(
-        &mut self,
-        world: &mut World,
         s: &super::scene::Scene,
+        generation: u32,
         probe: &retzar::world::MapObject,
-        area: [i32; 4],
-    ) {
-        let Some(grid) = self.grid.as_mut() else {
-            return;
-        };
+        area: grid::Area,
+    ) -> Vec<bool> {
         let ticks = s.mission.simulation.as_ref().map_or(0, |sim| sim.ticks);
-        let key = (ticks, area, probe.class, probe.owner);
-        if grid.marked == Some(key) {
-            return;
+        let key = (ticks, generation, area, probe.class, probe.owner);
+        if let Some((k, cells)) = &self.refused
+            && *k == key
+        {
+            return cells.clone();
         }
-        grid.marked = Some(key);
-        let refused = gameplay::refused_cells(&s.grid, &s.mission, &s.library, probe, area);
-        let mut images = world.resource_mut::<Assets<Image>>();
-        let Some(mut image) = images.get_mut(&grid.marks) else {
-            return;
-        };
-        let Some(data) = image.data.as_mut() else {
-            return;
-        };
-        let [x0, y0, x1, _] = area;
-        let width = (x1 - x0).max(1) as usize;
-        for (k, refused) in refused.into_iter().enumerate() {
-            let (x, y) = (x0 as usize + k % width, y0 as usize + k / width);
-            data[y * s.side + x] = if refused { 255 } else { 0 };
-        }
+        let cells = gameplay::refused_cells(&s.grid, &s.mission, &s.library, probe, area);
+        self.refused = Some((key, cells.clone()));
+        cells
     }
     fn clear_preview(&mut self, world: &mut World) {
         for (e, _, _, _) in self.parts.drain(..) {
@@ -283,6 +196,8 @@ pub fn update(world: &mut World) {
                 preview.clear(world);
                 return;
             };
+            preview.frames = preview.frames.saturating_add(1);
+            preview.note(order);
             let on_map = pointer.filter(|p| {
                 over_map
                     && !panel
@@ -292,14 +207,6 @@ pub fn update(world: &mut World) {
                     && -p.y < s.side as f32 * 32.
             });
             if settings.placement_grid {
-                preview.show_grid(
-                    world,
-                    s.side,
-                    loaded.generation,
-                    on_map,
-                    grid::line_width(magnification),
-                    settings.grid_strength,
-                );
                 // The cells on screen, those cut by its edges included.
                 let side = s.side as f32;
                 let area = [
@@ -313,11 +220,14 @@ pub fn update(world: &mut World) {
                 if let Some(probe) =
                     gameplay::building_at(&s.library, &game.gameplay, worker, order, [16, 16])
                 {
-                    preview.mark_grid(world, s, &probe, area);
+                    let refused = preview.refused(s, loaded.generation, &probe, area);
+                    let width = grid::line_width(magnification);
+                    (preview.grid).show(world, area, width, settings.grid_strength, refused);
                 }
             } else {
                 preview.hide_grid(world);
             }
+            preview.note("grid ready");
             let Some(p) = on_map else {
                 for (e, _, _, _) in &preview.parts {
                     if let Some(mut v) = world.get_mut::<Visibility>(*e) {
@@ -343,6 +253,7 @@ pub fn update(world: &mut World) {
                 loaded.generation, worker.civilization, worker.owner
             );
             show_preview(&mut preview, world, s, &game, &probe, valid, key);
+            preview.note("building ready");
             // A wall row being dragged shows each of its cells (0x4fb850).
             let row = match wall_from {
                 Some(from) => super::mission::wall_preview(

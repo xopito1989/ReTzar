@@ -11,6 +11,7 @@ mod glow;
 mod grid;
 mod hd_text;
 mod input;
+mod journal;
 mod legacy_color;
 mod lightning;
 mod lights;
@@ -348,6 +349,7 @@ fn graphics_settings() -> Result<WgpuSettings> {
 }
 
 pub fn run(locations: &Locations, launch: Launch) -> Result<()> {
+    journal::open(&locations.root);
     // The menu reads the settings and with them the language.
     let mut menu = Menu::new(&locations.source, &locations.root)?;
     let assets = GameAssets::open_in(&locations.source, retzar::lang::current())?;
@@ -415,6 +417,8 @@ pub fn run(locations: &Locations, launch: Launch) -> Result<()> {
         deadline: Instant::now(),
     })
     .add_plugins(FrontendPlugin)
+    .add_systems(Startup, journal::device)
+    .add_systems(First, journal::beat)
     .add_systems(Last, pace_frame);
     #[cfg(windows)]
     app.add_systems(Update, window_icon);
@@ -473,6 +477,7 @@ pub fn run(locations: &Locations, launch: Launch) -> Result<()> {
         _ => {}
     }
     app.run();
+    journal::note("closed by the player");
     Ok(())
 }
 
@@ -485,7 +490,6 @@ impl Plugin for FrontendPlugin {
             .add_plugins(glow::GlowPlugin)
             .add_plugins(filters::FiltersPlugin)
             .add_plugins(crt::CrtPlugin)
-            .add_plugins(grid::GridPlugin)
             .init_state::<Mode>()
             .init_resource::<PointerFrame>()
             .init_resource::<KeyboardChordFrame>()
