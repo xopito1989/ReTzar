@@ -749,8 +749,9 @@ pub struct Actor {
     /// The cows the player sent this peasant to: it milks them even with
     /// their milk not full.
     pub chosen_cows: Vec<usize>,
-    /// The tick from which a peasant that delivered meat may go for more.
-    pub meat_due: u64,
+    /// The cow or the meat a cowherd could not get to, and until which tick
+    /// it leaves it alone.
+    pub shunned: Option<(usize, u64)>,
     /// The store this peasant built last, and since when it has had nothing
     /// to do: left alone, it goes to work for it.
     pub settle: Option<(usize, Option<u64>)>,
@@ -2927,6 +2928,7 @@ fn set_order(
         a.move_target = None;
         a.dig_again = false;
         a.chosen_cows.clear();
+        a.shunned = None;
         // A new program: its first op starts again (vt+0x168).
         a.advance_due_ms = None;
         a.orders = a.orders.wrapping_add(1);
@@ -9209,9 +9211,6 @@ fn next_tree(sim: &mut Simulation, m: &MissionWorld, g: &MapGrid, lib: &ObjectLi
         None => finish(sim, i),
     }
 }
-/// In this version a peasant that delivered meat waits before it goes for
-/// the next piece.
-const MEAT_TICKS: u64 = 1000 / TICK_MS;
 /// Steps 4-7 of the work programs: find a store, walk to it and deliver.
 /// Find lumber/farm/storage (0x44e4c0) takes the own completed store nearest
 /// by Chebyshev distance to its centre (0x454d70), the earlier one on ties,
@@ -9297,11 +9296,7 @@ fn deposit(
         // only at the mine (0x4b0076).
         credit(m, owner, cargo);
         tally::gathered(sim, owner, cargo);
-        let ticks = sim.ticks;
         let a = &mut sim.gameplay.actors[i];
-        if a.cargo_source == class::RESITEM {
-            a.meat_due = ticks + MEAT_TICKS;
-        }
         a.cargo = [0; 4];
         a.cargo_source = 0;
         a.depositing = None;
@@ -10385,14 +10380,11 @@ fn work(
             if t.class == class::RESITEM && alive(&t) && sim.gameplay.actors[i].depositing.is_none()
             {
                 // Gather Resource Items (program 0x1e): the peasant walks to
-                // the item and takes it (0x464f60).
-                if sim.ticks < sim.gameplay.actors[i].meat_due {
-                    halt(&mut sim.gameplay.actors[i]);
-                    sim.objects[i].order = OrderState::Idle;
-                    return;
-                }
-                if distance(lib, &o, &t) > 1 {
-                    if !approach_object(sim, m, g, lib, i, j, 0) && unreachable(sim, i) {
+                // the item and takes it (0x464f60), in this version only from
+                // under its feet, as the other items.
+                if distance(lib, &o, &t) > 0 {
+                    if !approach_inside(sim, m, g, lib, i, j) && unreachable(sim, i) {
+                        shun(sim, i, j);
                         finish(sim, i);
                     }
                     return;
@@ -10417,11 +10409,26 @@ fn work(
             let milked_out = milking && sim.objects[j].mana == 0;
             // A boat goes on fishing until it holds 50 (HasFish, 0x4e92be).
             let full = cargo[2] >= 50 || !alive(&t);
+            let lost = !alive(&t) || (milking && enemy(m, o.owner, t.owner));
+            // In this version who milks stays a cowherd when the cow dies,
+            // and a cow has one milker: who comes later goes to another. A cow
+            // short of milk is only milked when the player chose it. Whoever
+            // leaves a cow delivers the milk in hand first.
+            let short = milking
+                && sim.objects[j].mana < sim.objects[j].max_mana
+                && (sim.objects[j].mana == 0 || !sim.gameplay.actors[i].chosen_cows.contains(&j));
+            let elsewhere = milking
+                && (lost
+                    || (sim.gameplay.actors[i].work_target != Some(j)
+                        && (short
+                            || shunned(sim, i, j)
+                            || sim.gameplay.actors[j].doomed
+                            || milked(sim, j))));
             // 'Has mine res?' (0x4ad1da) sends to the store first only a load
             // of gold or stone; other loads are dropped when the new one is
             // taken.
             let deliver_first = if milking {
-                milked_out || !alive(&t) || enemy(m, o.owner, t.owner)
+                milked_out || elsewhere
             } else if fishing {
                 full
             } else if mine {
@@ -10467,21 +10474,13 @@ fn work(
                 }
                 return;
             }
-            let lost = !alive(&t) || (milking && enemy(m, o.owner, t.owner));
             if lost && (!milking || ai_managed(sim, m, i)) {
                 finish(sim, i);
                 return;
             }
-            // In this version who milks stays a cowherd when the cow dies,
-            // and a cow has one milker: who comes later goes to another. A cow
-            // short of milk is only milked when the player chose it.
-            let short = sim.objects[j].mana < sim.objects[j].max_mana
-                && (sim.objects[j].mana == 0 || !sim.gameplay.actors[i].chosen_cows.contains(&j));
-            if milking
-                && (lost
-                    || (sim.gameplay.actors[i].work_target != Some(j)
-                        && (short || sim.gameplay.actors[j].doomed || milked(sim, j))))
-            {
+            if elsewhere {
+                // The milking picture ends here.
+                sim.objects[i].order = OrderState::Idle;
                 sim.gameplay.actors[i].chosen_cows.retain(|&k| k != j);
                 // Step 0xe comes before every search for a cow: the nearest
                 // food item is fetched and delivered first (steps 0xf, 0x10,
@@ -10538,7 +10537,14 @@ fn work(
                 }
             } else if distance_to_area([o.x, o.y], [t.x, t.y], size) > 1 {
                 if !approach_object(sim, m, g, lib, i, j, 0) && unreachable(sim, i) {
-                    // A cowherd that cannot get to its cow takes another.
+                    // A cowherd that cannot get to its cow takes another, or
+                    // waits a little.
+                    if milking && !ai_managed(sim, m, i) {
+                        shun(sim, i, j);
+                        halt(&mut sim.gameplay.actors[i]);
+                        sim.objects[i].order = OrderState::Idle;
+                        return;
+                    }
                     match milking.then(|| full_cow(sim, m, g, lib, i, j)).flatten() {
                         Some(k) => {
                             let a = &mut sim.gameplay.actors[i];
@@ -13901,6 +13907,7 @@ fn full_cow(
         .filter(|&(k, x)| {
             k != j
                 && x.class == class::COW
+                && !shunned(sim, i, k)
                 && alive(x)
                 && !enemy(m, o.owner, x.owner)
                 && sim.objects[k].mana >= sim.objects[k].max_mana
@@ -13914,6 +13921,14 @@ fn full_cow(
         let t = &m.objects[k];
         distance(lib, o, t) <= 1 || movement::reachable(sim, m, g, lib, i, [t.x, t.y])
     })
+}
+/// How long a cowherd leaves alone what it could not get to.
+const SHUN_TICKS: u64 = 5_000 / TICK_MS;
+fn shun(sim: &mut Simulation, i: usize, j: usize) {
+    sim.gameplay.actors[i].shunned = Some((j, sim.ticks + SHUN_TICKS));
+}
+fn shunned(sim: &Simulation, i: usize, j: usize) -> bool {
+    (sim.gameplay.actors[i].shunned).is_some_and(|(k, until)| k == j && sim.ticks < until)
 }
 /// Find nearest resource item (op 0x43, 0x4e0c66) of Tend Cows: within 8
 /// cells around the peasant (0x44e8a0), a food item on the ground on its row
@@ -13938,6 +13953,7 @@ fn food_item(
             t.class == class::RESITEM
                 && alive(t)
                 && t.byte(0x60) == 2
+                && !shunned(sim, i, k)
                 && sim.objects.get(k).is_some_and(|s| s.holder.is_none())
                 && (near(t, o) || near(t, &m.objects[cow]))
                 && !(sim.gameplay.actors.iter().enumerate())

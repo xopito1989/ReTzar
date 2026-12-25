@@ -332,16 +332,18 @@ fn cowherds_fetch_the_meat_of_a_dead_cow_and_go_to_another() {
     assert_eq!(meat(&m), 3);
     let food = m.kingdoms[0].resources[2];
     let mut second = 0;
-    let (mut had, mut delivered, mut at) = (food, 0, [0; 2]);
+    let mut pieces = 0;
     for _ in 0..4000 {
+        let lying: Vec<[u16; 2]> = (m.objects.iter())
+            .filter(|o| o.class == class::RESITEM && o.flags & (FLAG_INACTIVE | FLAG_HELD) == 0)
+            .map(|o| [o.x, o.y])
+            .collect();
         ticks(&mut sim, &mut m, &mut g, &lib, &c, 1);
-        let o = &m.objects[man];
-        if m.kingdoms[0].resources[2] > had {
-            had = m.kingdoms[0].resources[2];
-            (delivered, at) = (sim.ticks, [o.x, o.y]);
-        } else if delivered > 0 && sim.ticks < delivered + 20 && meat(&m) > 0 {
-            // A second at the farm before the next piece.
-            assert_eq!([o.x, o.y], at, "{}", sim.ticks);
+        if meat(&m) < lying.len() {
+            // Taken only from under its feet.
+            pieces += 1;
+            let o = &m.objects[man];
+            assert!(lying.contains(&[o.x, o.y]), "{}", sim.ticks);
         }
         assert!(sim.gameplay.actors[man].intent.is_some(), "{}", sim.ticks);
         if milkers(&sim, cows[1]) == 1 {
@@ -350,6 +352,7 @@ fn cowherds_fetch_the_meat_of_a_dead_cow_and_go_to_another() {
         }
     }
     assert_ne!(second, 0);
+    assert_eq!(pieces, 3);
     assert_eq!(meat(&m), 0);
     assert!(m.kingdoms[0].resources[2] >= food + 300);
     // With no cow at all it waits, a cowherd still.
@@ -532,4 +535,74 @@ fn every_person_of_a_network_game_is_told_of_its_own_units() {
     sim.sounds.clear();
     event(&mut sim, &m, &lib, 3, them, them);
     assert!(sim.sounds.is_empty());
+}
+
+/// Many cowherds and few cows, close together, sent to and fro, and cows that
+/// die: nobody stays with the milk in hand, milks the air or walks in place.
+#[test]
+#[ignore = "Requires the installed original game archives"]
+fn crowded_cowherds_never_get_stuck() {
+    for seed in 0..6u64 {
+        let (c, lib, mut m, mut g, mut sim) = setup(1);
+        let mut state = seed * 7919 + 13;
+        let mut draw = |n: usize| {
+            state = state
+                .wrapping_mul(6_364_136_223_846_793_005)
+                .wrapping_add(1_442_695_040_888_963_407);
+            (state >> 33) as usize % n
+        };
+        let gap = 2 + (seed % 3) as u16;
+        let cells: Vec<[u16; 2]> = (0..4 + (seed % 4) as u16 * 3)
+            .map(|k| [35 + (k % 4) * gap, 27 + (k / 4) * gap])
+            .collect();
+        let mut cows = pasture(&mut sim, &mut m, &lib, &cells);
+        let men: Vec<usize> = (0..10)
+            .map(|k| new_unit(&mut sim, &mut m, &lib, class::PEON, 1, 1, [34 + k, 46]).unwrap())
+            .collect();
+        let mut since = BTreeMap::new();
+        for t in 0..4000u64 {
+            if t % 300 == 0 {
+                let some: Vec<usize> = (0..1 + draw(5)).map(|_| men[draw(10)]).collect();
+                let k = draw(cows.len());
+                let at = [m.objects[cows[k]].x, m.objects[cows[k]].y];
+                let mut order = request("harvest", some, at, None);
+                order.target = Some(cows[k]);
+                issue(&mut sim, &mut m, &g, &lib, &c, &order).unwrap();
+                if draw(4) == 0 {
+                    let die = Request::command("die", vec![cows[k]]);
+                    issue(&mut sim, &mut m, &g, &lib, &c, &die).unwrap();
+                    cows[k] = new_unit(&mut sim, &mut m, &lib, class::COW, 1, 1, [36, 34]).unwrap();
+                }
+            }
+            ticks(&mut sim, &mut m, &mut g, &lib, &c, 1);
+            for &i in &men {
+                let (o, a, pose) = (&m.objects[i], &sim.gameplay.actors[i], sim.objects[i].order);
+                let near = a
+                    .work_target
+                    .is_some_and(|j| alive(&m.objects[j]) && distance(&lib, o, &m.objects[j]) <= 1);
+                let at = [o.x, o.y];
+                for (what, limit, on, same) in [
+                    ("keeps its load", 100, a.cargo != [0; 4], (at, a.cargo)),
+                    (
+                        "walks in place",
+                        40,
+                        pose == OrderState::Moving,
+                        (at, [0; 4]),
+                    ),
+                    (
+                        "milks nothing",
+                        3,
+                        pose == OrderState::Working && !near,
+                        ([0; 2], [0; 4]),
+                    ),
+                ] {
+                    let start = since.entry((i, what)).or_insert((t, same));
+                    if !on || start.1 != same {
+                        *start = (t, same);
+                    }
+                    assert!(t - start.0 < limit, "{seed}: {i} {what} at {t}: {a:?}");
+                }
+            }
+        }
+    }
 }
