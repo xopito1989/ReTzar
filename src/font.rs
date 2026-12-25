@@ -99,6 +99,8 @@ pub struct BitmapFont {
     /// The glyph and advance of each letter of [`BEYOND`], which no
     /// original font has, made after the font's own ([`Self::compose`]).
     beyond: [(usize, u8); BEYOND.len()],
+    /// The glyph and advance of each of [`symbols`] this font has not.
+    symbols: std::collections::HashMap<char, (usize, u8)>,
     pixels: Vec<u8>,
     levels: u8,
 }
@@ -121,6 +123,42 @@ fn cjk() -> &'static std::collections::HashMap<char, usize> {
                 ))
             })
             .collect()
+    })
+}
+/// The pictures of the characters of the PC's code pages 437, 850 and 1252
+/// (`languages/symbols.txt`), which people write in their names with the Alt
+/// key and most fonts of the game lack: 16 rows of 16 pixels, a bit each,
+/// the leftmost the highest, and how many columns they take.
+fn symbols() -> &'static [(char, [u16; 16], usize)] {
+    static LIST: std::sync::OnceLock<Vec<(char, [u16; 16], usize)>> = std::sync::OnceLock::new();
+    LIST.get_or_init(|| {
+        include_str!("../languages/symbols.txt")
+            .lines()
+            .filter(|line| !line.starts_with('#'))
+            .filter_map(|line| {
+                let (code, picture) = line.split_once(' ')?;
+                let digits = picture.trim().len() / 16;
+                let mut rows = [0; 16];
+                for (i, row) in rows.iter_mut().enumerate() {
+                    let bits = picture.get(i * digits..(i + 1) * digits)?;
+                    *row = u16::from_str_radix(bits, 16).ok()? << (16 - 4 * digits);
+                }
+                Some((
+                    char::from_u32(u32::from_str_radix(code, 16).ok()?)?,
+                    rows,
+                    4 * digits,
+                ))
+            })
+            .collect()
+    })
+}
+/// Whether `text` has characters that only the pictures of [`symbols`] hold
+/// for certain: such a text keeps the game's font.
+pub fn has_symbols(text: &str) -> bool {
+    text.chars().any(|c| {
+        !c.is_ascii()
+            && crate::assets::legacy_byte(c).is_none()
+            && symbols().iter().any(|s| s.0 == c)
     })
 }
 impl BitmapFont {
@@ -168,10 +206,12 @@ impl BitmapFont {
             glyphs: data[306..562].try_into()?,
             count: rows / height,
             beyond: [(0, 0); BEYOND.len()],
+            symbols: Default::default(),
             pixels,
             levels: levels.max(1),
         };
         font.compose();
+        font.add_symbols();
         Ok(font)
     }
     /// How many glyphs the font holds: the 256 of the code page and, in a
@@ -195,6 +235,9 @@ impl BitmapFont {
         }
         if let Some(i) = BEYOND.iter().position(|&b| b == c) {
             return self.beyond[i];
+        }
+        if let Some(&slot) = self.symbols.get(&c) {
+            return slot;
         }
         let mut code = crate::assets::legacy_byte(c).map_or(63, usize::from);
         // A font without the typographic quotes and dashes, the original's
@@ -745,6 +788,57 @@ impl BitmapFont {
             let glyph = self.pixels.len() / (self.width * self.height);
             self.pixels.extend(&cell.px);
             self.beyond[i] = (glyph, step);
+        }
+    }
+}
+impl BitmapFont {
+    /// The symbols this font lacks, from their pictures: as tall as the
+    /// font's own capitals and descenders, shaded in its levels.
+    fn add_symbols(&mut self) {
+        let Some(capital) = self.cell(b'H').bounds() else {
+            return;
+        };
+        // In the pictures the capitals go from row 4 to row 13.
+        let scale = 10. / (capital[3] - capital[1] + 1) as f32;
+        let levels = self.levels as f32;
+        for (c, rows, columns) in symbols() {
+            let plain = matches!(c, '‘' | '’' | '‚' | '“' | '”' | '„' | '–' | '—' | '…');
+            let own = crate::assets::legacy_byte(*c)
+                .is_some_and(|b| self.glyphs[b as usize] != self.glyphs[63]);
+            if own || plain {
+                continue;
+            }
+            let mut cell = Cell {
+                w: self.width as i32,
+                h: self.height as i32,
+                px: vec![0; self.width * self.height],
+            };
+            let wide = (*columns as f32 / scale).ceil().min(self.width as f32);
+            // The share of each of the font's pixels that the picture covers.
+            const PARTS: i32 = 4;
+            for y in 0..cell.h {
+                for x in 0..wide as i32 {
+                    let mut covered = 0;
+                    for part in 0..PARTS * PARTS {
+                        let at = |v: i32, p: i32| v as f32 + (p as f32 + 0.5) / PARTS as f32;
+                        let px = (at(x, part % PARTS) * scale) as usize;
+                        let py = (at(y - capital[1], part / PARTS) * scale + 4.).floor();
+                        if (0. ..16.).contains(&py)
+                            && px < *columns
+                            && rows[py as usize] >> (15 - px) & 1 == 1
+                        {
+                            covered += 1;
+                        }
+                    }
+                    let v = covered as f32 / (PARTS * PARTS) as f32 * levels;
+                    if v.round() > 0. {
+                        cell.put(x, y, v.round() as u8);
+                    }
+                }
+            }
+            let glyph = self.pixels.len() / (self.width * self.height);
+            self.pixels.extend(&cell.px);
+            self.symbols.insert(*c, (glyph, wide as u8));
         }
     }
 }

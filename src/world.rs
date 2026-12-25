@@ -1,7 +1,7 @@
 //! Read-only import of mission objects and scripts; the computer players remain inactive.
 use crate::{
     Result,
-    assets::{GameAssets, Ini, legacy_text},
+    assets::{Edition, GameAssets, Ini, legacy_text},
     bitmap::Bitmap,
     hpfs::Container,
     invalid,
@@ -830,6 +830,8 @@ pub struct GameRules {
     pub share_resources: bool,
     /// Every tower takes a place of the population limit.
     pub towers_pop: bool,
+    /// The version whose costs and strengths the game has.
+    pub edition: Edition,
 }
 impl Default for GameRules {
     fn default() -> Self {
@@ -848,10 +850,15 @@ impl Default for GameRules {
             ai_assist: true,
             share_resources: true,
             towers_pop: false,
+            edition: Edition::Original,
         }
     }
 }
 impl GameRules {
+    /// Played with the data and the changes of 1.13b.
+    pub fn revised(&self) -> bool {
+        self.edition == Edition::Revised
+    }
     /// 0x444890, the start of a campaign mission: a standard game and
     /// victory (`0x5cf808`, `0x5cf80a`), resources at 1 (`0x5877b4`) and a
     /// population of 200 (`0x5877b6`, each kingdom's `K+0x62` at 0x4403c0),

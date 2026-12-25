@@ -310,7 +310,10 @@ fn start(net: &mut Net, menu: &mut retzar::menu::Menu) {
 
 /// A line of the chat (`from` who wrote it) or of the news, in the game and
 /// in the room.
-fn post(world: &mut World, net: &mut Net, from: Option<String>, text: String) {
+fn post(world: &mut World, net: &mut Net, from: Option<String>, mut text: String) {
+    if from.is_some() {
+        text = super::taunt(world.get_resource::<super::SoundPlayer>(), &text).unwrap_or(text);
+    }
     if let Some(g) = net.game.as_mut() {
         g.lines.push(match &from {
             Some(name) => format!("{name}: {text}"),

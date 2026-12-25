@@ -1581,7 +1581,6 @@ pub const ENGLISH: &[(&str, &str)] = &[
         "RESA DELL'IA. Verde: i regni del computer si arrendono quando perdono. Rosso: combattono fino alla fine",
         "AI SURRENDER. Green: the computer's kingdoms surrender when they are losing. Red: they fight to the end",
     ),
-    ("Mancano giocatori pronti", "Some players are not ready"),
     (
         "Servono almeno {} regni: aspetta un giocatore o aggiungi il computer",
         "At least {} kingdoms are needed: wait for a player or add the computer",
@@ -1621,6 +1620,35 @@ pub const ENGLISH: &[(&str, &str)] = &[
         "Scegli la squadra, poi premi SONO PRONTO",
         "Choose your team, then press I AM READY",
     ),
+    // The room of a network game and its settings (`menu/room.rs`).
+    (
+        "DETTAGLI PREDEFINITI delle regole. Verde: le regole di sempre, che non si toccano. Rosso: le scegli tu",
+        "DEFAULT DETAILS of the rules. Green: the usual rules, which cannot be changed. Red: you choose them",
+    ),
+    (
+        "VERSIONE 1.11: i costi e le forze del gioco originale",
+        "VERSION 1.11: the costs and strengths of the original game",
+    ),
+    (
+        "VERSIONE 1.13b: altri costi e altre forze per unità, edifici, ricerche e magie. Serve a tutti il file ReTzar-extra.dat",
+        "VERSION 1.13b: other costs and strengths for units, buildings, research and spells. Everyone needs the file ReTzar-extra.dat",
+    ),
+    (
+        "Per giocare la 1.13b serve il file {} accanto a ReTzar",
+        "To play 1.13b the file {} must be beside ReTzar",
+    ),
+    (
+        "La partita comincia quando tutti sono pronti",
+        "The game starts when everyone is ready",
+    ),
+    ("Versione", "Version"),
+    ("Autunno", "Autumn"),
+    ("Rive del male", "Shores of Evil"),
+    ("Valle desertica", "Desert Valley"),
+    ("Prateria (nuova)", "Grassland (new)"),
+    ("Altopiano", "Plateau"),
+    ("Inverno (nuovo)", "Winter (new)"),
+    ("Terre desolate", "Wasteland"),
 ];
 
 /// The catalog of ReTzar's own texts in a language translated by this

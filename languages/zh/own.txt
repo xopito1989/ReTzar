@@ -1500,9 +1500,6 @@ zh: AI 助手。绿色：玩家可以让电脑帮忙。红色：每人独自作�
 it: RESA DELL'IA. Verde: i regni del computer si arrendono quando perdono. Rosso: combattono fino alla fine
 zh: AI 投降。绿色：电脑王国在败局时会投降。红色：战斗到底
 
-it: Mancano giocatori pronti
-zh: 还有玩家没有准备好
-
 it: Servono almeno {} regni: aspetta un giocatore o aggiungi il computer
 zh: 至少需要 {} 个王国：等待玩家或添加电脑
 
@@ -1544,3 +1541,42 @@ zh: 需要更多玩家：开放一个位置或添加电脑
 
 it: Scegli la squadra, poi premi SONO PRONTO
 zh: 选择队伍，然后点击“我准备好了”
+
+it: DETTAGLI PREDEFINITI delle regole. Verde: le regole di sempre, che non si toccano. Rosso: le scegli tu
+zh: 规则的默认设置。绿：使用常规规则，不可更改。红：由你选择
+
+it: VERSIONE 1.11: i costi e le forze del gioco originale
+zh: 版本 1.11：原版游戏的花费与属性
+
+it: VERSIONE 1.13b: altri costi e altre forze per unità, edifici, ricerche e magie. Serve a tutti il file ReTzar-extra.dat
+zh: 版本 1.13b：单位、建筑、研究和法术的花费与属性不同。每位玩家都需要 ReTzar-extra.dat 文件
+
+it: Per giocare la 1.13b serve il file {} accanto a ReTzar
+zh: 玩 1.13b 需要把 {} 文件放在 ReTzar 旁边
+
+it: La partita comincia quando tutti sono pronti
+zh: 所有人都准备好后游戏开始
+
+it: Versione
+zh: 版本
+
+it: Autunno
+zh: 秋天
+
+it: Rive del male
+zh: 邪恶海岸
+
+it: Valle desertica
+zh: 沙漠谷地
+
+it: Prateria (nuova)
+zh: 草原（新）
+
+it: Altopiano
+zh: 高原
+
+it: Inverno (nuovo)
+zh: 冬天（新）
+
+it: Terre desolate
+zh: 荒原

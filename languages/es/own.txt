@@ -2172,9 +2172,6 @@ es: ASISTENTE IA. Verde: los jugadores pueden pedir ayuda al ordenador. Rojo: ca
 it: RESA DELL'IA. Verde: i regni del computer si arrendono quando perdono. Rosso: combattono fino alla fine
 es: RENDICIÓN DE LA IA. Verde: los reinos del ordenador se rinden cuando van perdiendo. Rojo: luchan hasta el final
 
-it: Mancano giocatori pronti
-es: Faltan jugadores por estar listos
-
 it: Servono almeno {} regni: aspetta un giocatore o aggiungi il computer
 es: Hacen falta al menos {} reinos: espera a un jugador o añade el ordenador
 
@@ -2216,3 +2213,42 @@ es: Hacen falta más jugadores: abre un puesto o añade el ordenador
 
 it: Scegli la squadra, poi premi SONO PRONTO
 es: Elige el equipo y pulsa ESTOY LISTO
+
+it: DETTAGLI PREDEFINITI delle regole. Verde: le regole di sempre, che non si toccano. Rosso: le scegli tu
+es: DETALLES PREDEFINIDOS de las reglas. Verde: las reglas de siempre, que no se tocan. Rojo: las eliges tú
+
+it: VERSIONE 1.11: i costi e le forze del gioco originale
+es: VERSIÓN 1.11: los costes y estadísticas del juego original
+
+it: VERSIONE 1.13b: altri costi e altre forze per unità, edifici, ricerche e magie. Serve a tutti il file ReTzar-extra.dat
+es: VERSIÓN 1.13b: otros costes y estadísticas de unidades, edificios, investigaciones y hechizos. Todos necesitan el fichero ReTzar-extra.dat
+
+it: Per giocare la 1.13b serve il file {} accanto a ReTzar
+es: Para jugar la 1.13b hace falta el fichero {} junto a ReTzar
+
+it: La partita comincia quando tutti sono pronti
+es: La partida empieza cuando todos están listos
+
+it: Versione
+es: Versión
+
+it: Autunno
+es: Otoño
+
+it: Rive del male
+es: Costas del mal
+
+it: Valle desertica
+es: Valle desértico
+
+it: Prateria (nuova)
+es: Pradera (nueva)
+
+it: Altopiano
+es: Meseta
+
+it: Inverno (nuovo)
+es: Invierno (nuevo)
+
+it: Terre desolate
+es: Tierras baldías

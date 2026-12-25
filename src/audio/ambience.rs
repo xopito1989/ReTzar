@@ -28,9 +28,9 @@ pub struct Catalog(BTreeMap<String, [Vec<String>; 6]>);
 impl Catalog {
     pub fn load(assets: &GameAssets) -> Result<Self> {
         let mut lists = BTreeMap::new();
-        for biome in ["grass", "summer", "snow", "desert"] {
+        for biome in crate::terrain::biomes(assets) {
             let ini = Ini::parse(&assets.get(&format!("IMAGES/TERRAIN/{biome}.TERRAIN.INI"))?);
-            lists.insert(biome.to_owned(), parse(&ini));
+            lists.insert(biome, parse(&ini));
         }
         Ok(Self(lists))
     }

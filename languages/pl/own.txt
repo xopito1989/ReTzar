@@ -2172,9 +2172,6 @@ pl: ASYSTENT SI. Zielone: gracze mogą korzystać z pomocy komputera. Czerwone: 
 it: RESA DELL'IA. Verde: i regni del computer si arrendono quando perdono. Rosso: combattono fino alla fine
 pl: KAPITULACJA SI. Zielone: królestwa komputera poddają się, gdy przegrywają. Czerwone: walczą do końca
 
-it: Mancano giocatori pronti
-pl: Nie wszyscy gracze są gotowi
-
 it: Servono almeno {} regni: aspetta un giocatore o aggiungi il computer
 pl: Potrzeba co najmniej {} królestw: poczekaj na gracza albo dodaj komputer
 
@@ -2216,3 +2213,42 @@ pl: Potrzeba więcej graczy: otwórz miejsce albo dodaj komputer
 
 it: Scegli la squadra, poi premi SONO PRONTO
 pl: Wybierz drużynę, a potem naciśnij GOTOWE
+
+it: DETTAGLI PREDEFINITI delle regole. Verde: le regole di sempre, che non si toccano. Rosso: le scegli tu
+pl: DOMYŚLNE USTAWIENIA zasad. Zielone: zwykłe zasady, których się nie zmienia. Czerwone: wybierasz je sam
+
+it: VERSIONE 1.11: i costi e le forze del gioco originale
+pl: WERSJA 1.11: koszty i siła z oryginalnej gry
+
+it: VERSIONE 1.13b: altri costi e altre forze per unità, edifici, ricerche e magie. Serve a tutti il file ReTzar-extra.dat
+pl: WERSJA 1.13b: inne koszty i siła jednostek, budynków, badań i czarów. Każdy potrzebuje pliku ReTzar-extra.dat
+
+it: Per giocare la 1.13b serve il file {} accanto a ReTzar
+pl: Do gry w 1.13b potrzebny jest plik {} obok ReTzar
+
+it: La partita comincia quando tutti sono pronti
+pl: Gra zaczyna się, gdy wszyscy są gotowi
+
+it: Versione
+pl: Wersja
+
+it: Autunno
+pl: Jesień
+
+it: Rive del male
+pl: Brzegi zła
+
+it: Valle desertica
+pl: Pustynna dolina
+
+it: Prateria (nuova)
+pl: Łąki (nowe)
+
+it: Altopiano
+pl: Płaskowyż
+
+it: Inverno (nuovo)
+pl: Zima (nowa)
+
+it: Terre desolate
+pl: Pustkowia

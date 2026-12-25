@@ -1132,6 +1132,8 @@ pub struct Menu {
     /// an addition of the Italian 1.11 (`IMAGES\AIRESIGN.BMP`,
     /// `DATA\AI\RESIGN.AI`): the American release has no such choice.
     pub ai_resign_offered: bool,
+    /// Whether the data of 1.13b is here.
+    pub revised_offered: bool,
     /// Entries of «COMPORTAMENTO IA»: script path and name, the default
     /// first (0x48a780).
     pub ai_scripts: Vec<(String, String)>,
@@ -1216,6 +1218,7 @@ struct Texts {
     ai_scripts: Vec<(String, String)>,
     hero_names: Vec<String>,
     ai_resign_offered: bool,
+    revised_offered: bool,
     command_keys: crate::keys::CommandKeys,
 }
 impl Texts {
@@ -1223,19 +1226,17 @@ impl Texts {
         let catalog = ScenarioCatalog::load(source)?;
         let assets = GameAssets::open_in(source, crate::lang::current())?;
         let mut random_terrains = Vec::new();
-        for name in assets
-            .names()
-            .iter()
-            .filter(|n| n.starts_with("IMAGES/TERRAIN/") && n.ends_with(".TERRAIN.INI"))
-        {
-            let ini = Ini::parse(&assets.get(name)?);
-            let biome = name
-                .trim_start_matches("IMAGES/TERRAIN/")
-                .trim_end_matches(".TERRAIN.INI")
-                .to_ascii_lowercase();
-            random_terrains.push((biome, ini.get("terrain", "name").unwrap_or(name).to_owned()));
+        for biome in crate::terrain::biomes(&assets) {
+            let ini = Ini::parse(&assets.get(&format!("IMAGES/TERRAIN/{biome}.TERRAIN.INI"))?);
+            let name = crate::terrain::added_name(&biome)
+                .or_else(|| ini.get("terrain", "name"))
+                .unwrap_or(&biome)
+                .to_owned();
+            random_terrains.push((biome, name));
         }
-        random_terrains.sort_by(|a, b| a.0.cmp(&b.0));
+        // The original's own first.
+        random_terrains
+            .sort_by_key(|(biome, _)| (crate::terrain::added_name(biome).is_some(), biome.clone()));
         // 0x499b60: the hero table, European, Asian, Arab and common names.
         let heroes = assets.get("DATA/HEROES.INI").unwrap_or_default();
         let hero_names = ["euro", "asia", "arab", "comm"]
@@ -1261,6 +1262,7 @@ impl Texts {
             ai_scripts,
             hero_names,
             ai_resign_offered,
+            revised_offered: assets.has_edition(crate::assets::Edition::Revised),
             // A page without the menus' commands is no reason to stop.
             command_keys: crate::keys::CommandKeys::load(&assets).unwrap_or_default(),
         })
@@ -1277,6 +1279,7 @@ impl Menu {
             ai_scripts,
             hero_names,
             ai_resign_offered,
+            revised_offered,
             command_keys,
         } = Texts::load(source)?;
         let original_ini =
@@ -1378,6 +1381,7 @@ impl Menu {
             random_rows: Vec::new(),
             random_ai_resign: random.ai_resign && ai_resign_offered,
             ai_resign_offered,
+            revised_offered,
             ai_scripts,
             choose_ai: None,
             hero_names,
@@ -4109,7 +4113,7 @@ impl Controls {
 /// Hints of the controls this version adds outside the settings, whose
 /// own are in `settings.rs`. `LOCAL/HELP.INI` has none for them; they
 /// follow its style.
-const EXTRA_HINTS: [(&str, &str); 18] = [
+const EXTRA_HINTS: [(&str, &str); 21] = [
     (
         "RZ_AI_RESIGN",
         "RESA DELL'IA: con la BANDIERA bianca i regni del computer si arrendono quando perdono, con le SPADE combattono fino alla fine",
@@ -4134,6 +4138,18 @@ const EXTRA_HINTS: [(&str, &str); 18] = [
     (
         "NR_DETAILS",
         "DETTAGLI PREDEFINITI. Verde: la missione com'è, con le sue forze e le sue regole. Rosso: ognuno comincia con un castello e i contadini, e le regole le scegli tu",
+    ),
+    (
+        "NR_STANDARD",
+        "DETTAGLI PREDEFINITI delle regole. Verde: le regole di sempre, che non si toccano. Rosso: le scegli tu",
+    ),
+    (
+        "NR_ORIGINAL",
+        "VERSIONE 1.11: i costi e le forze del gioco originale",
+    ),
+    (
+        "NR_REVISED",
+        "VERSIONE 1.13b: altri costi e altre forze per unità, edifici, ricerche e magie. Serve a tutti il file ReTzar-extra.dat",
     ),
     (
         "NR_NO_FOG",

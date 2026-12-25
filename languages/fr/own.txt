@@ -2172,9 +2172,6 @@ fr: ASSISTANT IA. Vert : les joueurs peuvent se faire aider par l'ordinateur. Ro
 it: RESA DELL'IA. Verde: i regni del computer si arrendono quando perdono. Rosso: combattono fino alla fine
 fr: REDDITION DE L'IA. Vert : les royaumes de l'ordinateur se rendent quand ils perdent. Rouge : ils combattent jusqu'au bout
 
-it: Mancano giocatori pronti
-fr: Des joueurs ne sont pas prêts
-
 it: Servono almeno {} regni: aspetta un giocatore o aggiungi il computer
 fr: Il faut au moins {} royaumes : attendez un joueur ou ajoutez l'ordinateur
 
@@ -2216,3 +2213,42 @@ fr: Il faut plus de joueurs : ouvrez une place ou ajoutez l'ordinateur
 
 it: Scegli la squadra, poi premi SONO PRONTO
 fr: Choisissez votre équipe, puis appuyez sur JE SUIS PRÊT
+
+it: DETTAGLI PREDEFINITI delle regole. Verde: le regole di sempre, che non si toccano. Rosso: le scegli tu
+fr: DÉTAILS PRÉDÉFINIS des règles. Vert : les règles habituelles, qu'on ne change pas. Rouge : vous les choisissez
+
+it: VERSIONE 1.11: i costi e le forze del gioco originale
+fr: VERSION 1.11 : les coûts et les forces du jeu original
+
+it: VERSIONE 1.13b: altri costi e altre forze per unità, edifici, ricerche e magie. Serve a tutti il file ReTzar-extra.dat
+fr: VERSION 1.13b : autres coûts et forces des unités, bâtiments, recherches et sorts. Tous ont besoin du fichier ReTzar-extra.dat
+
+it: Per giocare la 1.13b serve il file {} accanto a ReTzar
+fr: Pour jouer en 1.13b, le fichier {} doit être à côté de ReTzar
+
+it: La partita comincia quando tutti sono pronti
+fr: La partie commence quand tout le monde est prêt
+
+it: Versione
+fr: Version
+
+it: Autunno
+fr: Automne
+
+it: Rive del male
+fr: Rivages du mal
+
+it: Valle desertica
+fr: Vallée désertique
+
+it: Prateria (nuova)
+fr: Prairie (nouvelle)
+
+it: Altopiano
+fr: Plateau
+
+it: Inverno (nuovo)
+fr: Hiver (nouveau)
+
+it: Terre desolate
+fr: Terres désolées

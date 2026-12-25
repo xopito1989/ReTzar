@@ -2172,9 +2172,6 @@ de: KI-ASSISTENT. Grün: Die Spieler können sich vom Computer helfen lassen. Ro
 it: RESA DELL'IA. Verde: i regni del computer si arrendono quando perdono. Rosso: combattono fino alla fine
 de: AUFGABE DER KI. Grün: Die Reiche des Computers ergeben sich, wenn sie verlieren. Rot: Sie kämpfen bis zum Ende
 
-it: Mancano giocatori pronti
-de: Es sind noch nicht alle Spieler bereit
-
 it: Servono almeno {} regni: aspetta un giocatore o aggiungi il computer
 de: Es braucht mindestens {} Reiche: Warte auf einen Spieler oder füge den Computer hinzu
 
@@ -2216,3 +2213,42 @@ de: Es werden mehr Spieler gebraucht: Öffne einen Platz oder füge den Computer
 
 it: Scegli la squadra, poi premi SONO PRONTO
 de: Wähle dein Team, dann drücke ICH BIN BEREIT
+
+it: DETTAGLI PREDEFINITI delle regole. Verde: le regole di sempre, che non si toccano. Rosso: le scegli tu
+de: VORGEGEBENE EINZELHEITEN der Regeln. Grün: die üblichen Regeln, unveränderlich. Rot: du wählst sie
+
+it: VERSIONE 1.11: i costi e le forze del gioco originale
+de: VERSION 1.11: Kosten und Stärken des Originalspiels
+
+it: VERSIONE 1.13b: altri costi e altre forze per unità, edifici, ricerche e magie. Serve a tutti il file ReTzar-extra.dat
+de: VERSION 1.13b: andere Kosten und Stärken für Einheiten, Gebäude, Forschung und Zauber. Alle brauchen die Datei ReTzar-extra.dat
+
+it: Per giocare la 1.13b serve il file {} accanto a ReTzar
+de: Für 1.13b muss die Datei {} neben ReTzar liegen
+
+it: La partita comincia quando tutti sono pronti
+de: Das Spiel beginnt, wenn alle bereit sind
+
+it: Versione
+de: Version
+
+it: Autunno
+de: Herbst
+
+it: Rive del male
+de: Ufer des Bösen
+
+it: Valle desertica
+de: Wüstental
+
+it: Prateria (nuova)
+de: Grasland (neu)
+
+it: Altopiano
+de: Hochebene
+
+it: Inverno (nuovo)
+de: Winter (neu)
+
+it: Terre desolate
+de: Ödland

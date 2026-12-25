@@ -84,9 +84,31 @@ pub struct Game {
     pub classic: HudSkin,
     pub gameplay: retzar::gameplay::Catalog,
 }
+impl Game {
+    /// The data of the version of the game about to be played; the menus
+    /// and the interface's pictures are the same in every one.
+    pub fn play(&mut self, edition: retzar::assets::Edition) -> Result<()> {
+        if self.assets.edition() != edition {
+            let assets = self.assets.of_edition(edition)?;
+            self.gameplay = retzar::gameplay::Catalog::load(&assets)?;
+            self.assets = Arc::new(assets);
+        }
+        Ok(())
+    }
+}
 
 #[derive(Resource, Deref, DerefMut)]
 pub struct MenuState(pub Menu);
+
+/// A chat line that is only the number of a sound, `/N`: it plays and the
+/// line is what it says.
+fn taunt(audio: Option<&SoundPlayer>, line: &str) -> Option<String> {
+    let number = retzar::audio::taunt_number(line)?;
+    let player = &audio?.player;
+    let said = player.taunts.get(&number)?.line.clone();
+    player.taunt(number);
+    Some(said)
+}
 
 /// The window's title: the game's name in the language of the moment.
 fn window_title() -> String {
@@ -136,7 +158,8 @@ pub(crate) fn switch_language(world: &mut World) -> Result<()> {
     }
     retzar::lang::set(language);
     let source = world.resource::<MenuState>().source().to_path_buf();
-    let assets = GameAssets::open_in(&source, language)?;
+    let edition = world.resource::<Game>().assets.edition();
+    let assets = GameAssets::open_in(&source, language)?.of_edition(edition)?;
     let skin = MenuSkin::load(&assets)?;
     let classic = HudSkin::load(&assets)?;
     let gameplay = retzar::gameplay::Catalog::load(&assets)?;
@@ -506,6 +529,7 @@ impl Plugin for FrontendPlugin {
             .init_resource::<hd_text::HdText>()
             .init_resource::<WindowFit>()
             .init_resource::<movie::Movie>()
+            .init_resource::<input::AltCode>()
             .init_resource::<net::Net>()
             .add_systems(Startup, movie::setup)
             .add_systems(Startup, setup)
@@ -514,7 +538,13 @@ impl Plugin for FrontendPlugin {
             .add_systems(Startup, soft_fog::setup)
             .add_systems(
                 PreUpdate,
-                (input::logical_navigation, input::pointer_events).after(InputSystems),
+                (
+                    input::alt_codes,
+                    input::logical_navigation,
+                    input::pointer_events,
+                )
+                    .chain()
+                    .after(InputSystems),
             )
             .add_systems(
                 Update,

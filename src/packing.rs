@@ -385,6 +385,121 @@ pub fn build(
     Ok(summary)
 }
 
+/// Every file of an archive of the players' own tools or of the game's: a
+/// container of files or one of the original's archives, packed or not.
+fn files_of(path: &Path) -> Result<Vec<(String, Vec<u8>)>> {
+    let named = |e| format!("{}: {e}", path.display());
+    let raw = std::fs::read(path).map_err(named)?;
+    let raw = crate::archive::unpack(&raw).unwrap_or(raw);
+    if let Ok(a) = Archive::from_bytes(&raw) {
+        return a
+            .entries
+            .iter()
+            .map(|e| Ok((e.name.clone(), a.read(e)?)))
+            .collect();
+    }
+    let c = Container::from_bytes(raw)?;
+    c.entries
+        .iter()
+        .map(|e| Ok((e.name.clone(), c.read(e.inode)?)))
+        .collect()
+}
+/// The files [`extra`] is made of.
+#[derive(Default)]
+pub struct ExtraSources<'a> {
+    pub terrains: Option<&'a Path>,
+    pub revised: Option<&'a Path>,
+    pub taunts: Option<&'a Path>,
+    pub sounds: Option<&'a Path>,
+}
+/// Writes [`crate::assets::EXTRA`] at `out`: the terrains, the data of 1.13b
+/// and the chat's sounds, each without what the game never reads.
+pub fn extra(from: ExtraSources, out: &Path, log: &mut dyn FnMut(String)) -> Result<Summary> {
+    use crate::archive::key;
+    let mut summary = Summary::default();
+    let partial = out.with_extension("parziale");
+    let mut w = PackWriter::create(&partial)?;
+    let mut archives: Vec<(&str, Vec<(String, Vec<u8>)>)> = Vec::new();
+    if let Some(path) = from.terrains {
+        let mut files = files_of(path)?;
+        // The scenery each terrain names (some take it from the original's)
+        // and nothing of the trial terrain of its author.
+        let used: std::collections::HashSet<String> = files
+            .iter()
+            .filter(|(n, _)| key(n).ends_with(".IMAGES.INI"))
+            .flat_map(|(_, data)| {
+                let ini = crate::assets::Ini::parse(data);
+                ini.section_names()
+                    .filter_map(|s| ini.get(s, "image"))
+                    .map(|image| format!("IMAGES/{}", key(image).trim_end_matches(".BMP")))
+                    .collect::<Vec<_>>()
+            })
+            .collect();
+        files.retain(|(n, _)| {
+            let n = key(n);
+            let stem = n.rsplit_once('.').map_or(n.as_str(), |s| s.0);
+            n.starts_with("IMAGES/TERRAIN/")
+                && !n.starts_with("IMAGES/TERRAIN/DEBUG")
+                && [".BMP", ".RLE", ".DAT", ".INI"]
+                    .iter()
+                    .any(|e| n.ends_with(e))
+                && (!n.contains("/SCENERY/") || used.contains(stem))
+        });
+        archives.push((crate::assets::TERRAINS, files));
+    }
+    if let Some(path) = from.revised {
+        let mut files = files_of(path)?;
+        // The computer players keep the scripts this version knows.
+        files.retain(|(n, _)| {
+            let n = key(n);
+            n.starts_with("DATA/")
+                && !n.starts_with("DATA/AI/")
+                && n != "DATA/TAUNTS.INI"
+                && [".INI", ".TXT"].iter().any(|e| n.ends_with(e))
+        });
+        archives.push((crate::assets::REVISED, files));
+    }
+    let mut taunts = Vec::new();
+    for path in [from.taunts, from.sounds].into_iter().flatten() {
+        taunts.extend(files_of(path)?.into_iter().filter(|(n, _)| {
+            let n = key(n);
+            n == "DATA/TAUNTS.INI" || n.starts_with("SOUND/TAUNTS/")
+        }));
+    }
+    if !taunts.is_empty() {
+        archives.push((crate::assets::TAUNTS, taunts));
+    }
+    for (name, files) in &archives {
+        log(format!("Archivio {name}: {} file", files.len()));
+        summary.files += 1;
+        summary.resources += files.len();
+        summary.original += files.iter().map(|(_, b)| b.len() as u64).sum::<u64>();
+        let ids = add_all(&mut w, files)?;
+        let entries = files.iter().map(|(n, _)| n.clone()).zip(ids).collect();
+        w.file(name, Node::Archive(entries));
+    }
+    summary.saved = [w.saved[1], w.saved[2], w.saved[3]];
+    summary.packed = w.finish()?;
+    // Read back whole before it is kept.
+    let pack = Pack::open(&partial)?;
+    for (name, files) in &archives {
+        let Some(Node::Archive(entries)) = pack.node(name) else {
+            return Err(invalid(format!("{name}: archivio perso")));
+        };
+        for ((_, id), (n, bytes)) in entries.iter().zip(files) {
+            if pack.record(*id)? != *bytes {
+                return Err(invalid(format!("{name}/{n}: byte diversi")));
+            }
+        }
+    }
+    drop(pack);
+    if out.exists() {
+        std::fs::remove_file(out)?;
+    }
+    std::fs::rename(&partial, out)?;
+    Ok(summary)
+}
+
 fn same_folder(pack: &Pack, f: &Folder, c: &Container, name: &str) -> Result<()> {
     let differs = || invalid(format!("{name}: diverso dall'originale"));
     if f.entries.len() != c.entries.len()

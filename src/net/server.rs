@@ -20,6 +20,9 @@ const MAX_CLIENTS: usize = 512;
 const MAX_ROOMS: usize = 128;
 /// The turns a game may fall behind before the others wait for it.
 const LAG_LIMIT: u64 = 3 * CHECK_EVERY;
+/// How long a game may say nothing before it is taken for lost: many times
+/// [`super::KEEP_ALIVE`], for a bad line or a computer that dozes.
+const SILENCE: Duration = Duration::from_secs(300);
 /// How long the others wait for a game that is still opening the map.
 const LOAD_LIMIT: Duration = Duration::from_secs(180);
 
@@ -211,10 +214,7 @@ impl Room {
         true
     }
     fn all_ready(&self) -> bool {
-        self.seats.iter().all(|s| match s.who {
-            Who::Player(id) => id == self.host || s.ready,
-            _ => true,
-        })
+        super::everybody_ready(&self.seats)
     }
     /// The kingdoms somebody plays.
     fn playing(&self) -> usize {
@@ -541,8 +541,9 @@ impl State {
                 if r.host != id || !matches!(r.phase, Phase::Lobby) {
                     return;
                 }
+                // The lights of the room say who is missing.
                 if !r.all_ready() {
-                    error(self, "Mancano giocatori pronti");
+                    self.tell_room(room);
                     return;
                 }
                 if r.playing() < r.game.least() {
@@ -706,6 +707,9 @@ impl Handle {
 
 /// Listen on `bind` (such as `0.0.0.0:47600`) on threads of their own.
 pub fn spawn(bind: &str) -> crate::Result<Handle> {
+    spawn_with(bind, SILENCE)
+}
+fn spawn_with(bind: &str, silence: Duration) -> crate::Result<Handle> {
     let listener = TcpListener::bind(bind)?;
     let address = listener.local_addr()?;
     let state = Arc::new(Mutex::new(State::default()));
@@ -737,14 +741,14 @@ pub fn spawn(bind: &str) -> crate::Result<Handle> {
                     let state = state.clone();
                     let _ = std::thread::Builder::new()
                         .name("Cliente".into())
-                        .spawn(move || serve(state, stream));
+                        .spawn(move || serve(state, stream, silence));
                 }
             })?;
     }
     Ok(Handle { address, stop })
 }
 
-fn serve(state: Arc<Mutex<State>>, stream: TcpStream) {
+fn serve(state: Arc<Mutex<State>>, stream: TcpStream, silence: Duration) {
     let _ = stream.set_nodelay(true);
     let peer = stream.peer_addr().ok();
     let Ok(mut writer) = stream.try_clone() else {
@@ -786,7 +790,7 @@ fn serve(state: Arc<Mutex<State>>, stream: TcpStream) {
                 }
             }
         });
-    let _ = stream.set_read_timeout(Some(Duration::from_secs(120)));
+    let _ = stream.set_read_timeout(Some(silence));
     let mut reader = BufReader::new(stream);
     let mut buf = Vec::new();
     while read_line(&mut reader, &mut buf).is_some() {
@@ -864,11 +868,8 @@ mod tests {
             &b,
             |m| matches!(m, FromServer::Room { room } if room.members.len() == 2),
         );
-        // The game does not start before the guest is ready.
-        a.send(&ToServer::Start {
-            game: serde_json::json!({"map": 1}),
-        });
-        wait_for(&a, |m| matches!(m, FromServer::Error { .. }));
+        // The game does not start before everybody is ready, the host too:
+        // the server only answers with the room as it is.
         b.send(&ToServer::Seat {
             seat: 1,
             change: SeatChange::Ready(true),
@@ -876,6 +877,21 @@ mod tests {
         wait_for(
             &a,
             |m| matches!(m, FromServer::Room { room } if room.seats[1].ready),
+        );
+        a.send(&ToServer::Start {
+            game: serde_json::json!({"map": 1}),
+        });
+        wait_for(
+            &a,
+            |m| matches!(m, FromServer::Room { room } if !room.playing && !room.all_ready()),
+        );
+        a.send(&ToServer::Seat {
+            seat: 0,
+            change: SeatChange::Ready(true),
+        });
+        wait_for(
+            &a,
+            |m| matches!(m, FromServer::Room { room } if room.all_ready()),
         );
         a.send(&ToServer::Start {
             game: serde_json::json!({"map": 1}),
@@ -911,6 +927,33 @@ mod tests {
         wait_for(&a, |m| matches!(m, FromServer::Desync { turn: 1 }));
         drop(b);
         wait_for(&a, |m| matches!(m, FromServer::Gone { .. }));
+        server.stop();
+    }
+
+    /// Nobody writes or changes anything: the room stays while its host is
+    /// there, and only a link that gives no signs of life is dropped.
+    #[test]
+    fn a_quiet_room_stays_open() {
+        unsafe { std::env::set_var("RETZAR_SERVER_QUIET", "1") };
+        let server = spawn_with("127.0.0.1:0", Duration::from_millis(400)).unwrap();
+        let address = server.address.to_string();
+        let open = |name, every| Connection::open_with(&address, name, "1", every).unwrap();
+        let a = open("Ana", Duration::from_millis(50));
+        a.send(&ToServer::Create {
+            name: "Prova".into(),
+            password: String::new(),
+            game: Default::default(),
+        });
+        wait_for(&a, |m| matches!(m, FromServer::Room { .. }));
+        let mute = open("Bea", Duration::from_secs(60));
+        std::thread::sleep(Duration::from_millis(1500));
+        assert!(mute.closed().is_some());
+        assert!(a.closed().is_none());
+        a.send(&ToServer::List);
+        wait_for(
+            &a,
+            |m| matches!(m, FromServer::Rooms { rooms } if rooms.len() == 1),
+        );
         server.stop();
     }
 
@@ -1025,6 +1068,7 @@ mod tests {
                 kingdoms: vec![kingdom(0, 5, 2), kingdom(1, 5, 3), kingdom(4, 1, 1)],
                 least: 2,
                 details,
+                standard: false,
             },
             ..Default::default()
         };

@@ -258,8 +258,39 @@ impl Midi {
     }
 }
 
+/// A sound of the chat: `/N` plays it for everybody and shows its line.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Taunt {
+    pub file: String,
+    pub line: String,
+}
+/// The number of a chat line that is only `/N`.
+pub fn taunt_number(line: &str) -> Option<u32> {
+    let digits = line.trim().strip_prefix('/')?;
+    (1..=4).contains(&digits.len()).then_some(())?;
+    digits.bytes().all(|b| b.is_ascii_digit()).then_some(())?;
+    digits.parse().ok()
+}
+/// `N = file.wav/line` of `[TAUNTS]`.
+fn taunts(ini: &Ini) -> BTreeMap<u32, Taunt> {
+    ini.entries("taunts")
+        .iter()
+        .filter_map(|(n, value)| {
+            let (file, line) = value.split_once('/')?;
+            let taunt = Taunt {
+                file: format!("SOUND/TAUNTS/{}", file.trim()),
+                line: line.trim().to_owned(),
+            };
+            Some((n.trim().parse().ok()?, taunt))
+        })
+        .collect()
+}
+
 pub struct AudioBank {
     archive: Archive,
+    /// The chat's sounds of [`crate::assets::TAUNTS`].
+    extra: Option<Archive>,
+    taunts: BTreeMap<u32, Taunt>,
     pcm: BTreeMap<String, Pcm>,
     midi: BTreeMap<String, Midi>,
     /// `[priority]` of SOUNDS.INI for each category (0x4cdd50 with
@@ -315,8 +346,20 @@ impl AudioBank {
         let music = Music::read(&Ini::parse(
             &crate::vfs::read(&source.join("Tzar.ini")).unwrap_or_default(),
         ));
+        // The original's own first two, and the ones of the extra pack. The
+        // installation's file has texts of a trial after them.
+        let original = assets.get("DATA/TAUNTS.INI").unwrap_or_default();
+        let mut lines = taunts(&Ini::parse(&original));
+        lines.retain(|_, t| archive.entry(&t.file).is_some());
+        let extra = crate::assets::extra(source, crate::assets::TAUNTS);
+        if let Some(pack) = &extra {
+            let ini = pack.get("DATA/TAUNTS.INI").unwrap_or_default();
+            lines.extend(taunts(&Ini::parse(&ini)));
+        }
         Ok(Self {
             archive,
+            extra,
+            taunts: lines,
             pcm: BTreeMap::new(),
             midi,
             priorities,
@@ -326,7 +369,11 @@ impl AudioBank {
     fn wave(&mut self, name: &str) -> Result<&Pcm> {
         let key = crate::archive::key(name);
         if !self.pcm.contains_key(&key) {
-            let wave = Pcm::decode(&self.archive.get(&key)?)?;
+            let data = match &self.extra {
+                Some(pack) if self.archive.entry(&key).is_none() => pack.get(&key)?,
+                _ => self.archive.get(&key)?,
+            };
+            let wave = Pcm::decode(&data)?;
             self.pcm.insert(key.clone(), wave);
         }
         Ok(&self.pcm[&key])
@@ -794,6 +841,8 @@ enum Command {
     Listener(Listener),
     /// A story's narration or a conversation's line (0x4d0a80), or none.
     Speech(Option<Pcm>),
+    /// A sound of the chat, over the others; it ends the one before.
+    Taunt(u32),
     /// A DDV movie's sound, or none. The game's sounds are silent while a
     /// movie plays, as when the window is inactive, so this one does not
     /// ask for the focus: the movie halts and silences itself.
@@ -812,6 +861,8 @@ pub struct Player {
     pub nature: ambience::Catalog,
     /// Each rain clip's length in ms (0x4a81d0).
     pub rain_ms: BTreeMap<String, u64>,
+    /// The sounds of the chat, by their number.
+    pub taunts: BTreeMap<u32, Taunt>,
 }
 impl Player {
     pub fn start(source: &Path) -> Result<Self> {
@@ -828,6 +879,7 @@ impl Player {
                 }
             }
         }
+        let taunts = bank.taunts.clone();
         let (tx, rx) = mpsc::channel();
         let status = Arc::new(Mutex::new(Status::default()));
         let sounding = Arc::new(Mutex::new(Sounding::default()));
@@ -842,6 +894,7 @@ impl Player {
             sounding,
             nature,
             rain_ms,
+            taunts,
         })
     }
     pub fn state(&self, s: SoundState) {
@@ -861,6 +914,10 @@ impl Player {
     /// silences it.
     pub fn speech(&self, pcm: Option<Pcm>) {
         let _ = self.tx.send(Command::Speech(pcm));
+    }
+    /// A sound of the chat, by its number.
+    pub fn taunt(&self, number: u32) {
+        let _ = self.tx.send(Command::Taunt(number));
     }
     /// The sound of a movie decoded by ReTzar, or none.
     pub fn movie(&self, pcm: Option<Pcm>) {
@@ -1193,6 +1250,9 @@ const SPEECH_GROUP: i32 = 5;
 /// The group of a movie's sound.
 #[cfg_attr(not(any(windows, unix)), allow(dead_code))]
 const MOVIE_GROUP: i32 = 6;
+/// The chat's, alone in its group.
+#[cfg(any(windows, unix))]
+const TAUNT_GROUP: i32 = 7;
 #[cfg(any(windows, unix))]
 fn gain(sound: u8, volume: i32) -> f32 {
     sound as f32 / 100. * amplitude(volume as f32)
@@ -1340,6 +1400,7 @@ fn worker(
     // The narration's voice, alone in its group.
     let mut speech: Option<i32> = None;
     let mut movie: Option<i32> = None;
+    let mut taunt: Option<i32> = None;
     let mut stop = false;
     while !stop {
         let next_event = song.as_ref().filter(|_| state.focused).and_then(|s| {
@@ -1421,6 +1482,21 @@ fn worker(
                     });
                     story_song = Some((id, midi));
                 }
+                Command::Taunt(number) => {
+                    let file = bank.taunts.get(&number).map(|t| t.file.clone());
+                    if let Some(file) = file.filter(|_| state.focused && state.sound > 0) {
+                        if let Some(id) = taunt.take() {
+                            output.stop_voice(id);
+                        }
+                        match bank.wave(&file) {
+                            Ok(p) => {
+                                let g = gain(state.sound, 0);
+                                taunt = output.play(p, TAUNT_GROUP, false, g, 0., &mut status);
+                            }
+                            Err(e) => status.fail(e),
+                        }
+                    }
+                }
                 Command::Movie(pcm) => {
                     if let Some(id) = movie.take() {
                         output.stop_voice(id);
@@ -1449,7 +1525,7 @@ fn worker(
                             &mut output,
                             &[Channel::Effect, Channel::Unit, Channel::Building],
                         );
-                        if let Some(id) = speech.take() {
+                        for id in [speech.take(), taunt.take()].into_iter().flatten() {
                             output.stop_voice(id);
                         }
                     }
@@ -2008,6 +2084,24 @@ mod tests {
         // A group short of a thousand stays silent above its sum.
         assert_eq!(pick(&mine[..2], 751), None);
         assert_eq!(rain_clip(1, "END"), "SOUND/RAIN/MID/RAIN END.WAV");
+    }
+    #[test]
+    #[ignore = "Requires the installed original game archives and ReTzar-extra.dat"]
+    fn every_sound_of_the_chat_can_be_played() {
+        assert_eq!(taunt_number(" /12 "), Some(12));
+        for line in ["12", "/", "/a", "/3 hola", "/12345", "/-1"] {
+            assert_eq!(taunt_number(line), None, "{line}");
+        }
+        let mut bank = AudioBank::open(crate::vfs::test_root()).unwrap();
+        let files: Vec<_> = bank.taunts.values().map(|t| t.file.clone()).collect();
+        assert_eq!(bank.taunts.keys().max(), Some(&59));
+        for n in 3..=59 {
+            assert!(bank.taunts.contains_key(&n) || n == 37, "/{n}");
+        }
+        // The players' file names a 37 it does not bring.
+        for file in files.iter().filter(|f| !f.ends_with("/37.wav")) {
+            assert!(bank.wave(file).unwrap().seconds() > 0., "{file}");
+        }
     }
     #[test]
     fn wave_chunks_padding_and_alignment() {

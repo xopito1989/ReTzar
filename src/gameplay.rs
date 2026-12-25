@@ -927,7 +927,8 @@ fn discord(sim: &mut Simulation, m: &mut MissionWorld, lib: &ObjectLibrary, j: u
         return;
     }
     let refresh = has_effect(sim, j, effect::DISCORD);
-    let until = sim.ticks + 400;
+    // 20 s, or the 7 of 1.13b (item 34).
+    let until = sim.ticks + if m.game_rules.revised() { 140 } else { 400 };
     add_timed_effect(
         &mut sim.gameplay.actors[j],
         Effect {
@@ -2499,7 +2500,9 @@ fn resource_yield(m: &MissionWorld, owner: u8, resource: usize) -> u32 {
     let research = ["te_goldplus", "te_stoneplus", "te_fields", "te_woodplus"][resource];
     10 + 2 * n(research)
         + if resource == 2 {
-            4 * n("te_irrigation")
+            // Of 1.13b, item 1 of its list of changes.
+            let more = if m.game_rules.revised() { 12 } else { 4 };
+            more * n("te_irrigation")
         } else {
             0
         }
@@ -7675,7 +7678,9 @@ fn freeze_impact(
             },
         );
         a.frozen_until = a.frozen_until.max(now + 400);
-        let damage = m.objects[j].health.saturating_sub(1).min(40);
+        // 40 of damage, or the 20 of 1.13b (item 33).
+        let most = if m.game_rules.revised() { 20 } else { 40 };
+        let damage = m.objects[j].health.saturating_sub(1).min(most);
         if damage > 0 {
             apply_damage(sim, m, g, lib, c, j, damage, 3, caster);
         }
@@ -11822,6 +11827,8 @@ fn spell_parameters(c: &Catalog, m: &MissionWorld, o: &MapObject, key: &str) -> 
         .map(|class| c.stats(o, CLASSES[class], &[]).mana_cost.max(1))
         .unwrap_or_else(|| match key {
             "spell_firerain" => 100,
+            // Of 1.13b, item 33.
+            "spell_freeze" if m.game_rules.revised() => 100,
             "spell_heal" => 4,
             "spell_freeze" => 60,
             "spell_berserk" | "spell_raisedead" => 70,
@@ -11832,6 +11839,10 @@ fn spell_parameters(c: &Catalog, m: &MissionWorld, o: &MapObject, key: &str) -> 
             _ => 50,
         });
     (range, mana)
+}
+/// What a blessing adds to the attack (0x4e5809), and in 1.13b (item 30).
+fn bless_bonus(m: &MissionWorld) -> u32 {
+    if m.game_rules.revised() { 3 } else { 5 }
 }
 /// Animate (program 0x36, 0x4309f0), started on every summoned creature
 /// (0x473ab3) and raised skeleton (0x4737dd): op 0x74 shows `spawn`
@@ -12551,11 +12562,12 @@ fn cast(
             // Effect 5: units not hostile to the caster within ±4, 30 s. The
             // bonus goes straight into the attack (0x4e5809) and comes off at
             // the end (0x4e5ad7).
+            let bonus = bless_bonus(m);
             for j in around(sim, m, p, 4) {
                 if !hostile(sim, m, i, j) {
                     overlay(sim, m, lib, j, "bless");
                     if !has_effect(sim, j, effect::BLESS) {
-                        sim.objects[j].attack = sim.objects[j].attack.saturating_add(5);
+                        sim.objects[j].attack = sim.objects[j].attack.saturating_add(bonus);
                     }
                     add_timed_effect(
                         &mut sim.gameplay.actors[j],
@@ -12775,6 +12787,8 @@ fn cast(
         "spell_firerain" => {
             // 0x472ddb: twenty fireballs, one every 170 ms, each landing in a
             // random cell around the point (±64 pixels) about 375 ms later.
+            // Each takes 40, or the 7 of 1.13b (item 35).
+            let amount = if m.game_rules.revised() { 7 } else { 40 };
             let now_ms = now * TICK_MS;
             for k in 1..=20u64 {
                 let px = p[0] as i64 * 32 + 64 - random(sim, 129) as i64;
@@ -12789,7 +12803,7 @@ fn cast(
                     sim,
                     i,
                     usize::MAX,
-                    40,
+                    amount,
                     cell,
                     missile::FIRE,
                     lands,
@@ -15018,7 +15032,7 @@ fn expire_effects(sim: &mut Simulation, m: &mut MissionWorld, lib: &ObjectLibrar
                 }
                 effect::BLESS if e.saved == 0 && e.attack == 0 => {
                     let s = &mut sim.objects[i];
-                    s.attack = s.attack.saturating_sub(5);
+                    s.attack = s.attack.saturating_sub(bless_bonus(m));
                 }
                 effect::CURSE if e.saved != 0 => {
                     let s = &mut sim.objects[i];
@@ -15074,6 +15088,9 @@ mod campaign_tests;
 #[cfg(test)]
 #[path = "gameplay/combat_tests.rs"]
 mod combat_tests;
+#[cfg(test)]
+#[path = "gameplay/edition_tests.rs"]
+mod edition_tests;
 #[cfg(test)]
 #[path = "gameplay/gate_tests.rs"]
 mod gate_tests;

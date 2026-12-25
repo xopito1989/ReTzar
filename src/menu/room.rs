@@ -11,7 +11,7 @@ use super::{
     color, column, r, random_kind_allowed, spin, veil, whole, write,
 };
 use crate::{
-    assets::Ini,
+    assets::{Edition, Ini},
     bitmap::Bitmap,
     net::{RoomGame, RoomKingdom, RoomMap, RoomState, Seat, SeatChange, Who},
     world::{GameRules, GameSetup, KingdomChoice},
@@ -45,6 +45,10 @@ pub enum RoomOption {
     TowersPop,
     SiegeLimit,
     Magic,
+    /// «Dettagli predefiniti» of the rules, in a mission.
+    Standard,
+    /// The version of the data: only one is chosen.
+    Edition(Edition),
 }
 
 /// The settings being written, until the host accepts them.
@@ -55,6 +59,8 @@ pub struct RoomDraft {
     other: Option<RoomMap>,
     /// The rules of the host's own while the mission's details are in use.
     own: GameRules,
+    /// The rules of the room as the host had them before the usual ones.
+    free: GameRules,
     /// Victory, type, difficulty and population a mission does not let
     /// change.
     locks: [bool; 4],
@@ -92,6 +98,10 @@ const CHAT_BAR: Rect = r(521, 341, 26, 138);
 /// The frame of the button under the game's box, cut out for the others.
 const BUTTON_FRAME: Rect = r(561, 542, 229, 46);
 const UPPER_BUTTONS: [i32; 2] = [4, 50];
+/// Where «GIOCA» stands, under the chat, and the line beside it.
+const PLAY_X: i32 = 60;
+const STATUS: Rect = r(296, 547, 258, 36);
+const STATUS_ALONE: Rect = r(70, 545, 480, 34);
 
 /// The columns of the settings and what they hold.
 const COLUMNS: [i32; 3] = [60, 301, 542];
@@ -115,6 +125,18 @@ impl Menu {
         let kept = self.net.kept_game.clone().filter(|g| match &g.map {
             RoomMap::Random { side, .. } => RANDOM_SIDES.contains(side),
             RoomMap::Mission { id, .. } => self.catalog.missions.iter().any(|m| &m.id == id),
+        });
+        // What this copy no longer has goes back to the usual.
+        let kept = kept.map(|mut g| {
+            if !self.revised_offered {
+                g.rules.edition = Edition::Original;
+            }
+            if let RoomMap::Random { terrain, .. } = &mut g.map
+                && !self.random_terrains.iter().any(|t| t.0 == *terrain)
+            {
+                terrain.clear();
+            }
+            g
         });
         kept.unwrap_or_else(|| RoomGame {
             map: self.random_room_map(),
@@ -162,6 +184,8 @@ impl Menu {
                     self.ask_seat(i, SeatChange::Ready(!on));
                 }
             }
+            // The lights say who is missing.
+            NetAction::Start if !self.net.room.as_ref().is_some_and(|r| r.all_ready()) => {}
             NetAction::Start => {
                 if let Some(problem) = self.start_problem() {
                     self.net.status = problem;
@@ -182,6 +206,7 @@ impl Menu {
                 self.net.status.clear();
                 let mut draft = RoomDraft {
                     own: game.rules.clone(),
+                    free: game.rules.clone(),
                     game,
                     other: None,
                     locks: [false; 4],
@@ -234,6 +259,9 @@ impl Menu {
                             };
                             let old = std::mem::replace(&mut d.game, rules);
                             keep_room_rules(&mut d.game.rules, &old.rules);
+                            if old.standard() {
+                                keep_free_rules(&mut d.game.rules, &d.free);
+                            }
                             // «Predefinite» is only for the missions.
                             d.game.rules.resource_level = d.game.rules.resource_level.min(2);
                             d.other = Some(old.map);
@@ -267,16 +295,10 @@ impl Menu {
         }
         Ok(())
     }
-    /// Why the host cannot start the game yet.
+    /// Why the host cannot start the game yet, apart from the lights.
     pub(super) fn start_problem(&self) -> Option<String> {
         let room = self.net.room.as_ref()?;
         let places = room.places();
-        if places
-            .iter()
-            .any(|s| matches!(s.who, Who::Player(_)) && !room.ready(s))
-        {
-            return Some(crate::lang::t("Mancano giocatori pronti").into());
-        }
         let playing = places
             .iter()
             .filter(|s| matches!(s.who, Who::Player(_) | Who::Computer))
@@ -316,6 +338,7 @@ impl Menu {
                 })
                 .collect(),
             details: true,
+            standard: self.net.draft.as_ref().is_some_and(|d| d.game.standard()),
         };
         self.custom = i;
         self.description_scroll[0] = 0;
@@ -360,6 +383,13 @@ impl Menu {
                 !d.game.fixed() && !lock
             }
             K::Terrain => !self.random_terrains.is_empty(),
+            K::SiegeLimit
+            | K::Magic
+            | K::ShareResources
+            | K::TowersPop
+            | K::AiAssist
+            | K::AiResign => !d.game.standard(),
+            K::Edition(e) => e == Edition::Original || self.revised_offered,
             _ => true,
         }
     }
@@ -389,6 +419,20 @@ impl Menu {
             // Fog and exploration are the host's either way.
             d.game.rules.no_fog = now.no_fog;
             d.game.rules.explored = now.explored;
+            return Ok(());
+        }
+        if option == K::Standard {
+            if let Some(d) = &mut self.net.draft
+                && let RoomMap::Mission { standard, .. } = &mut d.game.map
+            {
+                *standard = !*standard;
+                if *standard {
+                    d.free = d.game.rules.clone();
+                    keep_free_rules(&mut d.game.rules, &RoomGame::default().rules);
+                } else {
+                    keep_free_rules(&mut d.game.rules, &d.free);
+                }
+            }
             return Ok(());
         }
         let terrains: Vec<String> = self.random_terrains.iter().map(|t| t.0.clone()).collect();
@@ -424,6 +468,7 @@ impl Menu {
             K::TowersPop => o.towers_pop = !o.towers_pop,
             K::SiegeLimit => o.siege_limit = !o.siege_limit,
             K::Magic => o.magic = !o.magic,
+            K::Edition(e) => o.edition = e,
             _ => {}
         }
         if let RoomMap::Random {
@@ -520,6 +565,9 @@ impl Menu {
     /// taken as kingdoms, the computers named after heroes.
     pub fn room_start(&self) -> Result<RoomStart> {
         let room = self.net.room.as_ref().ok_or("La stanza non esiste più")?;
+        if !room.all_ready() {
+            return Err("La partita comincia quando tutti sono pronti".into());
+        }
         if let Some(problem) = self.start_problem() {
             return Err(problem.into());
         }
@@ -697,6 +745,10 @@ impl Menu {
         }
         let o = &game.rules;
         line(
+            crate::lang::t("Versione").into(),
+            edition_name(o.edition).into(),
+        );
+        line(
             label("t_game_type"),
             label(&format!("g_type_{}", o.game_type)),
         );
@@ -763,18 +815,18 @@ impl Menu {
             let editable = own || (host && seat.who == Who::Computer);
             let seat_action = |change| Action::Net(NetAction::Seat(i, change));
             match seat.who {
-                Who::Player(id) => {
+                Who::Player(_) => {
                     let w = c.add(
                         r(READY_X, y, 31, 31),
                         crate::lang::t("PRONTO").into(),
-                        if own && id != room.host {
+                        if own {
                             Action::Net(NetAction::Ready)
                         } else {
                             Action::Inert
                         },
                         Style::Lamp,
                     );
-                    w.checked = Some(room.ready(seat));
+                    w.checked = Some(seat.ready);
                     w.hint = Some("NR_READY");
                 }
                 Who::Computer => {
@@ -900,48 +952,52 @@ impl Menu {
         );
         w.checked = Some(net.editing == Some(NetField::Chat));
         w.hint = Some("NR_CHAT");
-        let button = |c: &mut Controls, y: i32, label: String, action: Action, hint| {
+        let button = |c: &mut Controls, at: [i32; 2], label: String, action: Action, hint| {
             c.add(
-                r(BUTTON_FRAME.x + 10, y + 9, 210, 27),
+                r(at[0] + 10, at[1] + 9, 210, 27),
                 label,
                 action,
                 Style::Button("S_MULTISETUP/BTN"),
             )
             .hint = Some(hint);
         };
+        let right = BUTTON_FRAME.x;
+        let ready = mine.is_some_and(|i| room.places()[i].ready);
+        button(
+            c,
+            [right, UPPER_BUTTONS[usize::from(!host)]],
+            crate::lang::t(if ready {
+                "NON SONO PRONTO"
+            } else {
+                "SONO PRONTO"
+            })
+            .into(),
+            Action::Net(NetAction::Ready),
+            "NR_READY",
+        );
         if host {
             button(
                 c,
-                UPPER_BUTTONS[0],
+                [right, UPPER_BUTTONS[1]],
                 locale.label(s, "settings"),
                 Action::Net(NetAction::Settings),
                 "NR_SETTINGS",
             );
             button(
                 c,
-                UPPER_BUTTONS[1],
+                [PLAY_X, BUTTON_FRAME.y],
                 locale.label(s, "play"),
                 Action::Net(NetAction::Start),
                 "NR_START",
             );
-        } else {
-            let ready = mine.is_some_and(|i| room.places()[i].ready);
-            button(
-                c,
-                UPPER_BUTTONS[1],
-                crate::lang::t(if ready {
-                    "NON SONO PRONTO"
-                } else {
-                    "SONO PRONTO"
-                })
-                .into(),
-                Action::Net(NetAction::Ready),
-                "NR_READY",
-            );
+            // The lights say who is missing.
+            if let Some(w) = c.0.last_mut() {
+                w.enabled = room.all_ready() && self.start_problem().is_none();
+            }
         }
         button(
             c,
-            BUTTON_FRAME.y,
+            [right, BUTTON_FRAME.y],
             locale.label(s, "disconnect"),
             Action::Back,
             "NR_LEAVE",
@@ -960,17 +1016,19 @@ impl Menu {
             color: color::GOLD,
             centered: true,
         });
+        let ready = room.seat_of(net.me).is_some_and(|i| room.places()[i].ready);
         let (text, c) = if !net.status.is_empty() {
             (net.status.clone(), color::CREAM)
-        } else if net.is_host() {
+        } else if ready && net.is_host() {
             match self.start_problem() {
                 Some(problem) => (problem, color::DARK_GOLD),
-                None => (
+                None if room.all_ready() => (
                     crate::lang::t("Tutti pronti: premi GIOCA per cominciare").into(),
                     color::GOLD,
                 ),
+                None => return,
             }
-        } else if room.seat_of(net.me).is_some_and(|i| room.places()[i].ready) {
+        } else if ready {
             (
                 crate::lang::t("Aspetta che l'ospite cominci la partita").into(),
                 color::DARK_GOLD,
@@ -987,7 +1045,7 @@ impl Menu {
             )
         };
         out.push(Text {
-            rect: r(70, 545, 480, 34),
+            rect: if net.is_host() { STATUS } else { STATUS_ALONE },
             text,
             face: Face::Small,
             color: c,
@@ -1066,7 +1124,9 @@ impl Menu {
                     }),
                 );
             }
-            RoomMap::Mission { details, .. } => {
+            RoomMap::Mission {
+                details, standard, ..
+            } => {
                 let first = self.scroll.max(0) as usize;
                 for (row, (i, m)) in self
                     .catalog
@@ -1093,6 +1153,14 @@ impl Menu {
                     *details,
                     K::Details,
                     "NR_DETAILS",
+                ));
+                lamps.push((
+                    2,
+                    0,
+                    label("t_usemapset"),
+                    *standard,
+                    K::Standard,
+                    "NR_STANDARD",
                 ));
             }
         }
@@ -1144,10 +1212,10 @@ impl Menu {
             ));
         }
         lamps.extend([
-            (1, 380, label("t_fog"), o.no_fog, K::NoFog, "NR_NO_FOG"),
+            (1, 372, label("t_fog"), o.no_fog, K::NoFog, "NR_NO_FOG"),
             (
                 1,
-                418,
+                406,
                 label("t_expolre"),
                 o.explored,
                 K::Explored,
@@ -1219,8 +1287,14 @@ impl Menu {
             }
         }
         for (col, y, name, on, option, hint) in lamps {
-            // The rules of the third column, one every 62 pixels.
-            let y = if col == 2 { 90 + 62 * y } else { y };
+            // The rules of the third column, under the light of the usual
+            // ones in a mission.
+            let y = match (col == 2, mission) {
+                (false, _) => y,
+                (true, false) => 90 + 62 * y,
+                (true, true) if option == K::Standard => 86,
+                (true, true) => 146 + 54 * y,
+            };
             let w = c.add(
                 r(COLUMNS[col] + 14, y, COLUMN_W - 28, 31),
                 name,
@@ -1228,6 +1302,25 @@ impl Menu {
                 Style::Lamp,
             );
             w.checked = Some(on);
+            w.hint = Some(hint);
+            w.enabled = self.room_option_enabled(option);
+        }
+        // The versions, one or the other.
+        for (i, (edition, hint)) in [
+            (Edition::Original, "NR_ORIGINAL"),
+            (Edition::Revised, "NR_REVISED"),
+        ]
+        .into_iter()
+        .enumerate()
+        {
+            let w = c.add(
+                r(COLUMNS[1] + 14 + 105 * i as i32, 443, 100, 30),
+                edition_name(edition).into(),
+                set(K::Edition(edition), 1),
+                Style::Tab,
+            );
+            w.checked = Some(o.edition == edition);
+            w.enabled = self.room_option_enabled(K::Edition(edition));
             w.hint = Some(hint);
         }
         for (y, key, action, hint) in [
@@ -1307,8 +1400,19 @@ impl Menu {
 fn spin_frame(col: usize, row: i32) -> Rect {
     r(COLUMNS[col] + 21, 96 + 48 * row, 191, 33)
 }
+fn edition_name(edition: Edition) -> &'static str {
+    match edition {
+        Edition::Original => "1.11",
+        Edition::Revised => "1.13b",
+    }
+}
 /// The rules a mission has no say in stay as the host left them.
 fn keep_room_rules(rules: &mut GameRules, from: &GameRules) {
+    rules.edition = from.edition;
+    keep_free_rules(rules, from);
+}
+/// Those of the third column.
+fn keep_free_rules(rules: &mut GameRules, from: &GameRules) {
     rules.siege_limit = from.siege_limit;
     rules.magic = from.magic;
     rules.ai_assist = from.ai_assist;
@@ -1470,6 +1574,9 @@ impl MenuSkin {
             };
             for &y in buttons {
                 blit(out, back, BUTTON_FRAME, r(BUTTON_FRAME.x, y, 0, 0));
+            }
+            if menu.net.is_host() {
+                blit(out, back, BUTTON_FRAME, r(PLAY_X, BUTTON_FRAME.y, 0, 0));
             }
         }
         let arts = (
@@ -1682,7 +1789,11 @@ impl MenuSkin {
             out,
             &yes_no(on),
             r(w.rect.x + w.rect.w - ANSWER, w.rect.y, ANSWER, 31),
-            if on { GREEN } else { RED },
+            match (w.enabled, on) {
+                (false, _) => color::DISABLED,
+                (true, true) => GREEN,
+                (true, false) => RED,
+            },
             true,
         );
         let lines = self.small.wrap(&w.label, (width - ANSWER - 12) as usize);
@@ -1694,7 +1805,13 @@ impl MenuSkin {
                 out,
                 line,
                 r(w.rect.x + 39, y + i as i32 * step, width - ANSWER - 8, step),
-                if lit { color::CREAM } else { color::GOLD },
+                if !w.enabled {
+                    color::DISABLED
+                } else if lit {
+                    color::CREAM
+                } else {
+                    color::GOLD
+                },
                 false,
             );
         }
@@ -1855,6 +1972,20 @@ mod tests {
         press(&mut menu, NetAction::Set(K::SiegeLimit, 1));
         press(&mut menu, NetAction::Set(K::Magic, 1));
         press(&mut menu, NetAction::Set(K::Victory, -1));
+        // One version or the other, never both nor none.
+        for edition in [Edition::Revised, Edition::Revised, Edition::Original] {
+            let can = edition == Edition::Original || menu.revised_offered;
+            press(&mut menu, NetAction::Set(K::Edition(edition), 1));
+            let now = menu.net.draft.as_ref().unwrap().game.rules.edition;
+            assert_eq!(now == edition, can);
+            let chosen = skin
+                .widgets(&menu)
+                .iter()
+                .filter(|w| matches!(w.hint, Some("NR_ORIGINAL" | "NR_REVISED")))
+                .filter(|w| w.checked == Some(true))
+                .count();
+            assert_eq!(chosen, 1);
+        }
         let magic = skin
             .widgets(&menu)
             .iter()
@@ -1898,6 +2029,23 @@ mod tests {
         picture(&skin, &menu, "parametros-mision");
         press(&mut menu, NetAction::Set(RoomOption::Details, 1));
         assert!(!menu.net.draft.as_ref().unwrap().game.fixed());
+        // The usual rules, that nothing changes but their own light, and
+        // back to the host's.
+        let own = menu.net.draft.as_ref().unwrap().game.rules.clone();
+        press(&mut menu, NetAction::Set(RoomOption::Standard, 1));
+        let game = menu.net.draft.as_ref().unwrap().game.clone();
+        assert!(game.standard() && game.rules.magic && game.rules.siege_limit);
+        press(&mut menu, NetAction::Set(RoomOption::Magic, 1));
+        press(&mut menu, NetAction::Set(RoomOption::SiegeLimit, 1));
+        assert_eq!(menu.net.draft.as_ref().unwrap().game, game);
+        picture(&skin, &menu, "parametros-mision-reglas");
+        press(&mut menu, NetAction::PickMap(2));
+        assert!(menu.net.draft.as_ref().unwrap().game.standard());
+        press(&mut menu, NetAction::PickMap(3));
+        press(&mut menu, NetAction::Set(RoomOption::Details, 1));
+        press(&mut menu, NetAction::Set(RoomOption::Standard, 1));
+        assert_eq!(menu.net.draft.as_ref().unwrap().game.rules, own);
+        press(&mut menu, NetAction::Set(RoomOption::Standard, 1));
         press(&mut menu, NetAction::MapKind(false));
         assert_eq!(menu.net.draft.as_ref().unwrap().game, random);
         press(&mut menu, NetAction::MapKind(true));
@@ -1912,10 +2060,32 @@ mod tests {
     fn the_places_taken_are_the_kingdoms_of_the_game() {
         let _alone = alone();
         let (mut menu, skin, _) = open("room-start", crate::lang::Language::Spanish);
-        // Diana is not ready.
-        press(&mut menu, NetAction::Start);
-        assert!(sent(&mut menu).is_empty() && !menu.net.status.is_empty());
-        menu.net.room.as_mut().unwrap().seats[1].ready = true;
+        let play = |menu: &Menu| {
+            let widgets = skin.widgets(menu);
+            let w = widgets.iter().find(|w| w.hint == Some("NR_START"));
+            w.unwrap().enabled
+        };
+        // Everybody comes in with a red light, the host too, who puts their
+        // own green; «GIOCA» waits for all of them.
+        let lights = |menu: &Menu| -> Vec<bool> {
+            let widgets = skin.widgets(menu);
+            let lamps = widgets.iter().filter(|w| w.style == Style::Lamp);
+            lamps.map(|w| w.checked == Some(true)).collect()
+        };
+        assert_eq!(lights(&menu), [false, false, true]);
+        press(&mut menu, NetAction::Ready);
+        assert_eq!(
+            sent(&mut menu),
+            [NetRequest::Seat(0, SeatChange::Ready(true))]
+        );
+        for seat in [1, 0] {
+            assert!(!play(&menu) && menu.room_start().is_err());
+            press(&mut menu, NetAction::Start);
+            assert!(sent(&mut menu).is_empty());
+            menu.net.room.as_mut().unwrap().seats[seat].ready = true;
+        }
+        assert!(play(&menu));
+        picture(&skin, &menu, "sala-listos");
         press(&mut menu, NetAction::Start);
         assert!(matches!(sent(&mut menu)[..], [NetRequest::Start]));
         let start = menu.room_start().unwrap();
@@ -1962,7 +2132,6 @@ mod tests {
                 assert_eq!(start.kingdoms[1].1 as usize, kingdoms[1].record + 1, "{i}");
             }
         }
-        let _ = skin;
     }
 
     #[test]

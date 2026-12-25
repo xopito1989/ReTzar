@@ -24,7 +24,7 @@ use std::{
 
 /// Changes whenever the messages or the simulation change in a way that
 /// makes two versions unable to play together.
-pub const PROTOCOL: u32 = 11;
+pub const PROTOCOL: u32 = 12;
 /// The server's port when the address names none.
 pub const DEFAULT_PORT: u16 = 47_600;
 /// Real time between two turns.
@@ -35,6 +35,10 @@ pub const CHECK_EVERY: u64 = 20;
 pub const MAX_LINE: usize = 256 * 1024;
 pub const MAX_PLAYERS: usize = 8;
 pub const NAME_LENGTH: usize = 24;
+
+/// Every so often a game tells the server it is still there, whatever its
+/// window does: a player may wait in a room for hours without a word.
+pub const KEEP_ALIVE: Duration = Duration::from_secs(15);
 
 /// What a game asks of the server.
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -180,11 +184,16 @@ impl RoomState {
     pub fn seat_of(&self, id: u32) -> Option<usize> {
         self.places().iter().position(|s| s.who == Who::Player(id))
     }
-    /// Whether the player of a place is ready; the host starts the game, so
-    /// they always are.
-    pub fn ready(&self, seat: &Seat) -> bool {
-        seat.ready || seat.who == Who::Player(self.host)
+    /// Whether everybody in the room, the host too, said to be ready.
+    pub fn all_ready(&self) -> bool {
+        everybody_ready(self.places())
     }
+}
+
+fn everybody_ready(places: &[Seat]) -> bool {
+    places
+        .iter()
+        .all(|s| s.ready || !matches!(s.who, Who::Player(_)))
 }
 
 /// Who has a place of a room.
@@ -250,6 +259,10 @@ pub enum RoomMap {
         /// «Dettagli predefiniti»: the map's own forces, scripts, colours
         /// and civilizations.
         details: bool,
+        /// The same for the rules of the room, which no map brings: the
+        /// usual ones, whatever the host had chosen.
+        #[serde(default)]
+        standard: bool,
     },
 }
 /// The game of a room: its map and its rules, as the host set them. Each
@@ -290,6 +303,10 @@ impl RoomGame {
             RoomMap::Random { .. } => 2,
             RoomMap::Mission { least, .. } => (*least).clamp(1, self.places()),
         }
+    }
+    /// The rules of the room are the usual ones.
+    pub fn standard(&self) -> bool {
+        matches!(self.map, RoomMap::Mission { standard: true, .. })
     }
     /// The colours and civilizations are the map's.
     pub fn fixed(&self) -> bool {
@@ -366,6 +383,14 @@ pub struct Connection {
 impl Connection {
     /// Connect and introduce the player.
     pub fn open(address: &str, name: &str, version: &str) -> crate::Result<Self> {
+        Self::open_with(address, name, version, KEEP_ALIVE)
+    }
+    fn open_with(
+        address: &str,
+        name: &str,
+        version: &str,
+        keep_alive: Duration,
+    ) -> crate::Result<Self> {
         let address = with_port(address);
         let mut last = None;
         let mut stream = None;
@@ -411,8 +436,27 @@ impl Connection {
                 };
                 *gone.lock().unwrap() = Some(reason);
             })?;
+        let stream = Arc::new(Mutex::new(stream));
+        let link = Arc::downgrade(&stream);
+        std::thread::Builder::new()
+            .name("Presenza".into())
+            .spawn(move || {
+                let line = encode(&ToServer::Ping);
+                loop {
+                    std::thread::sleep(keep_alive);
+                    let Some(stream) = link.upgrade() else {
+                        break;
+                    };
+                    let sent = stream
+                        .lock()
+                        .is_ok_and(|mut s| s.write_all(line.as_bytes()).is_ok());
+                    if !sent {
+                        break;
+                    }
+                }
+            })?;
         let c = Self {
-            stream: Arc::new(Mutex::new(stream)),
+            stream,
             inbox: Mutex::new(inbox),
             closed,
             address,
