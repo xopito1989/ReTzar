@@ -27,6 +27,8 @@ pub struct Placement {
     /// last found for: tick, map, cell area, building kind and owner.
     grid: Grid,
     refused: Option<(Marked, Vec<bool>)>,
+    /// The cells of the whole view, while the cheat «grid» shows them.
+    cells: Grid,
     /// The frames drawn since the building was chosen, for the journal.
     frames: u32,
 }
@@ -136,11 +138,29 @@ pub fn update(world: &mut World) {
             },
         )
     });
+    let cell_grid = world.resource::<MissionUi>().cell_grid;
     world.resource_scope(|world, loaded: Mut<Loaded>| {
         let Some(s) = &loaded.scene else {
             preview.clear(world);
+            preview.cells.clear(world);
             return;
         };
+        // The cells on screen, those cut by its edges included.
+        let side = s.side as f32;
+        let area = [
+            (screen[0].x / 32.).floor().clamp(0., side),
+            (-screen[0].y / 32.).floor().clamp(0., side),
+            (screen[1].x / 32.).ceil().clamp(0., side),
+            (-screen[1].y / 32.).ceil().clamp(0., side),
+        ]
+        .map(|n| n as i32);
+        if cell_grid {
+            let width = grid::line_width(magnification);
+            let strength = settings.grid_strength;
+            (preview.cells).show(world, area, width, strength, Vec::new());
+        } else {
+            preview.cells.clear(world);
+        }
         world.resource_scope(|world, game: Mut<Game>| {
             let inside = |p: &Vec2| {
                 over_map
@@ -207,15 +227,6 @@ pub fn update(world: &mut World) {
                     && -p.y < s.side as f32 * 32.
             });
             if settings.placement_grid {
-                // The cells on screen, those cut by its edges included.
-                let side = s.side as f32;
-                let area = [
-                    (screen[0].x / 32.).floor().clamp(0., side),
-                    (-screen[0].y / 32.).floor().clamp(0., side),
-                    (screen[1].x / 32.).ceil().clamp(0., side),
-                    (-screen[1].y / 32.).ceil().clamp(0., side),
-                ]
-                .map(|n| n as i32);
                 // Only the kind and owner of the building matter, not where.
                 if let Some(probe) =
                     gameplay::building_at(&s.library, &game.gameplay, worker, order, [16, 16])

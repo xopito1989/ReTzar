@@ -387,7 +387,7 @@ impl Catalog {
         let action = full.split_whitespace().next().unwrap_or("");
         // «notech» (0x494bbf, 0x494c90): neither the forbidden lists nor
         // what the type depends on are asked; a research done stays done.
-        let free = m.cheats.no_tech;
+        let free = m.no_tech(o.owner);
         if !free && forbidden(r, &name) {
             return Err("Ordine vietato in questa missione".into());
         }
@@ -604,6 +604,9 @@ pub struct Actor {
     /// Active animation time; paused/frozen workers do not advance this clock.
     pub action_elapsed_ms: u64,
     pub action_image: String,
+    /// A mage gathering, standing, the mana of a great creature
+    /// ([`gathering`]).
+    pub gathering: bool,
     pub action_point: Option<[u16; 2]>,
     /// Cannon upgrade (+0x146), independent of the unit's experience level.
     pub ship_level: u8,
@@ -877,7 +880,15 @@ pub const DISCORD_OWNER: u8 = 10;
 pub fn still(sim: &Simulation, i: usize) -> bool {
     has_effect(sim, i, effect::FREEZE) || has_effect(sim, i, effect::STONE)
 }
-pub(crate) fn has_effect(sim: &Simulation, i: usize, kind: u8) -> bool {
+/// Whether a caster stands gathering the mana of the creature it calls
+/// (0x4e1c30), minutes for a golem, a dragon or a genie.
+pub fn gathering(sim: &Simulation, i: usize) -> bool {
+    sim.gameplay.actors.get(i).is_some_and(|a| {
+        a.gathering
+            && matches!(&a.intent, Some(Intent::Cast { key, .. }) if summoned(key).is_some())
+    })
+}
+pub fn has_effect(sim: &Simulation, i: usize, kind: u8) -> bool {
     sim.gameplay.actors.get(i).is_some_and(|a| {
         a.effects
             .iter()
@@ -1752,6 +1763,40 @@ fn population_parts(m: &MissionWorld, lib: &ObjectLibrary, owner: u8) -> (usize,
         base.saturating_add(limit * 25 / 100 * counted),
     )
 }
+/// How many catapults a kingdom may have at once, whatever their kind (a
+/// rule of this version).
+pub const SIEGE_LIMIT: usize = 2;
+/// The three kinds of catapult: `catapult`, `hcatapult` and `ballista`.
+pub fn siege(class: usize) -> bool {
+    matches!(class, 19..=21)
+}
+/// The catapults of a kingdom, those on board a ship included.
+pub fn siege_count(m: &MissionWorld, owner: u8) -> usize {
+    m.objects
+        .iter()
+        .filter(|o| o.owner == owner && siege(o.class) && alive(o))
+        .count()
+}
+/// Whether this game limits the catapults: every one over the network, and
+/// alone those without a script. The missions of the campaigns are made for
+/// more: the fifth lesson asks for three, others begin with ten.
+pub fn siege_limited(m: &MissionWorld) -> bool {
+    m.network || m.script.rules.is_empty()
+}
+/// Whether kingdom `owner` has all the catapults it may have. Only the
+/// kingdoms somebody plays have the limit.
+fn siege_full(m: &MissionWorld, owner: u8, class: usize) -> bool {
+    siege(class)
+        && siege_limited(m)
+        && (1..=8).contains(&owner)
+        && siege_count(m, owner) >= SIEGE_LIMIT
+}
+fn siege_refusal() -> String {
+    crate::lang::fill(
+        "Hai già {} catapulte: la prossima uscirà quando ne perderai una",
+        &[&SIEGE_LIMIT],
+    )
+}
 /// An unfinished building a peasant of `owner` may build: one of an ally
 /// (relation 0x40, 0x4adcca).
 fn site(m: &MissionWorld, owner: u8, j: usize) -> bool {
@@ -2243,7 +2288,7 @@ fn target_known(sim: &Simulation, m: &MissionWorld, observer: u8, j: usize) -> b
     alive(o)
         && sim.objects[j].holder.is_none()
         && (o.owner == observer || sim.gameplay.actors[j].effect_until <= sim.ticks)
-        && (!m.fog_bound(observer) || o.owner == observer || m.game_rules.no_fog || sim.visible(o))
+        && (!m.fog_bound(observer) || o.owner == observer || m.no_fog(observer) || sim.visible(o))
 }
 /// Native peon work procedures return the selected animation's cycle duration.
 fn action_ticks(lib: &ObjectLibrary, o: &MapObject, property: &str) -> u32 {
@@ -4534,6 +4579,14 @@ fn issue_as(
                             position(&mut m.objects[j], p);
                         }
                         add_levels(sim, m, lib, j, offer.level);
+                        // This version: the levels it comes with bring the
+                        // health of Body Building, as those it earns.
+                        let more = experience_rules(m, o.owner)
+                            .health
+                            .saturating_mul(sim.objects[j].level);
+                        let x = &mut m.objects[j];
+                        x.max_health = x.max_health.saturating_add(more);
+                        x.health = x.health.saturating_add(more);
                         if list == 1 {
                             become_hero(m, c, j);
                         }
@@ -4666,7 +4719,13 @@ fn issue_as(
                 a if a.starts_with("spell ") => {
                     let key = a.trim_start_matches("spell ");
                     let (_, cost) = spell_parameters(c, m, &o, key);
-                    if sim.objects[i].mana < cost {
+                    // Of several healers those short of mana go too: the
+                    // Heal program waits for it by itself.
+                    let waits = key == "spell_heal" && selected.len() > 1;
+                    // Nor is a creature refused that asks for more than a
+                    // mage's whole pool: the program gathers it (0x4e1c30).
+                    let waits = waits || great_creature(key);
+                    if sim.objects[i].mana < cost && !waits {
                         return Err(c.notmanna.clone());
                     }
                     let p = req
@@ -4706,11 +4765,17 @@ fn issue_as(
             }
             Err(e) => failure = Some(e),
         }
-        // Placement and spells use one executor, rather than charging every selected worker;
+        // Placement and spells use one executor, rather than charging every
+        // selected worker, but every selected priest heals and blesses, and
+        // every selected mage calls its great creature (this version's);
         // a research runs once, in the first of several selected buildings that
         // takes it (a selection of buildings is this version's).
         if accepted > 0
-            && (actual == "build" || actual.starts_with("spell ") || actual == "technology")
+            && (actual == "build"
+                || (actual.starts_with("spell ")
+                    && !matches!(actual, "spell spell_heal" | "spell spell_bless")
+                    && !great_creature(actual.trim_start_matches("spell ")))
+                || actual == "technology")
         {
             break;
         }
@@ -5751,6 +5816,8 @@ fn burn(sim: &mut Simulation, m: &MissionWorld, lib: &ObjectLibrary, j: usize) {
     }
     let pct = (o.health as i32 * 100 / o.max_health.max(1) as i32) as u16;
     let level = match pct {
+        // This version: neither the training dummy nor the fields burn.
+        _ if matches!(o.class, class::DUMMY | class::FIELD) => 0,
         51.. => 0,
         36.. => 1,
         16.. => 2,
@@ -6470,10 +6537,7 @@ fn attack(
     }
     // 0x4df884: training on the dummy ends at level 8 or at the cap, and
     // never starts for what answers 1 to 0x2729.
-    if m.objects[j].class == class::DUMMY
-        && (untrainable(&m.objects[i])
-            || sim.objects[i].level >= experience_rules(m, m.objects[i].owner).cap.min(8))
-    {
+    if m.objects[j].class == class::DUMMY && !trains(sim, m, i) {
         sim.objects[i].order = OrderState::Idle;
         return Strike::Over;
     }
@@ -7743,8 +7807,98 @@ fn next_target(sim: &mut Simulation, m: &MissionWorld, lib: &ObjectLibrary, c: &
             a.automatic = true;
             halt(a);
         }
-        None => end_engagement(sim, i),
+        None => match next_dummy(sim, m, lib, c, i) {
+            Some(k) => train_on(sim, i, k),
+            None => end_engagement(sim, i),
+        },
     }
+}
+/// Whether training teaches unit `i` anything more: up to level 8, or to
+/// what its kingdom's technologies and academies allow (0x4df884).
+fn trains(sim: &Simulation, m: &MissionWorld, i: usize) -> bool {
+    !untrainable(&m.objects[i])
+        && sim.objects[i].level < experience_rules(m, m.objects[i].owner).cap.min(8)
+}
+/// The cells from which unit `i` can strike the dummy `j` that nobody
+/// stands on.
+fn dummy_room(
+    sim: &Simulation,
+    m: &MissionWorld,
+    lib: &ObjectLibrary,
+    c: &Catalog,
+    i: usize,
+    j: usize,
+) -> usize {
+    let r = combat::max_range(m, c, i) as i32;
+    let rect = movement::target_rect(sim, m, lib, j);
+    let cells = &sim.gameplay.pathing.cells;
+    let last = cells.side as i32 - 1;
+    let (x0, y0) = ((rect[0] - r).max(0), (rect[1] - r).max(0));
+    let (x1, y1) = ((rect[2] + r).min(last), (rect[3] + r).min(last));
+    (y0..=y1)
+        .flat_map(|y| (x0..=x1).map(move |x| [x, y]))
+        .filter(|&p| cells.passable(p))
+        .count()
+}
+/// This version: a unit whose dummy fell, or has no room left round it,
+/// goes on with the nearest finished one of its kingdom or an ally within
+/// 20 cells that has room for it, those on their way there counted. The
+/// computer players keep their own search.
+fn next_dummy(
+    sim: &Simulation,
+    m: &MissionWorld,
+    lib: &ObjectLibrary,
+    c: &Catalog,
+    i: usize,
+) -> Option<usize> {
+    let a = &sim.gameplay.actors[i];
+    let Some(Intent::Attack(old)) = a.intent else {
+        return None;
+    };
+    if m.objects[old].class != class::DUMMY
+        || !a.queued.is_empty()
+        || ai_managed(sim, m, i)
+        || !combat::free(sim, m, i)
+        || !trains(sim, m, i)
+    {
+        return None;
+    }
+    let owner = side(sim, m, i);
+    let range = combat::max_range(m, c, i);
+    let mut found: Vec<(u32, usize)> = (0..m.objects.len())
+        .filter(|&k| {
+            let x = &m.objects[k];
+            k != old
+                && x.class == class::DUMMY
+                && x.flags & FLAG_CONSTRUCTION == 0
+                && standing(m, k)
+                && relation(m, x.owner, owner) & 0x40 != 0
+                && target_known(sim, m, owner, k)
+        })
+        .map(|k| (distance(lib, &m.objects[i], &m.objects[k]) as u32, k))
+        .filter(|&(d, _)| d <= 20)
+        .collect();
+    found.sort_unstable();
+    found.into_iter().map(|(_, k)| k).find(|&k| {
+        let coming = (0..m.objects.len())
+            .filter(|&u| {
+                u != i
+                    && sim.gameplay.actors[u].intent == Some(Intent::Attack(k))
+                    && standing(m, u)
+                    && !movement::in_range(sim, m, lib, u, k, range)
+            })
+            .count();
+        combat::can_attack(sim, m, lib, c, i, k, true) && dummy_room(sim, m, lib, c, i, k) > coming
+    })
+}
+/// Unit `i` goes to train on the dummy `k`, as by an order.
+fn train_on(sim: &mut Simulation, i: usize, k: usize) {
+    let a = &mut sim.gameplay.actors[i];
+    a.action_image.clear();
+    a.search_at = None;
+    a.intent = Some(Intent::Attack(k));
+    a.automatic = false;
+    halt(a);
 }
 /// What follows a run of the Attack op.
 fn struck(
@@ -9548,7 +9702,7 @@ fn production(
         if now < due {
             return;
         }
-        let instant = m.cheats.instant_build;
+        let instant = m.instant_build(m.objects[i].owner);
         let job = sim.gameplay.actors[i].jobs.front_mut().unwrap();
         if job.remaining > 0 {
             job.remaining = job.remaining.saturating_sub(666);
@@ -9597,6 +9751,19 @@ fn complete(
                 let message = c.poplimit[usize::from(cap >= housing)].clone();
                 let job = sim.gameplay.actors[i].jobs.front_mut().unwrap();
                 job.due_ms = Some(due + 2000);
+                if !job.waiting {
+                    job.waiting = true;
+                    tell(sim, m, o.owner, message.clone());
+                }
+                sim.gameplay.actors[i].production_blocked = Some(message);
+                return false;
+            }
+            // This version: a catapult waits, done, until its kingdom loses
+            // one of the two it may have; said once, tested twice a second.
+            if siege_full(m, o.owner, *class) {
+                let message = siege_refusal();
+                let job = sim.gameplay.actors[i].jobs.front_mut().unwrap();
+                job.due_ms = Some(due + 500);
                 if !job.waiting {
                     job.waiting = true;
                     tell(sim, m, o.owner, message.clone());
@@ -10019,6 +10186,7 @@ fn work(
                 // Waiting for mana (0x4e1d2e).
                 return;
             }
+            sim.gameplay.actors[i].gathering = false;
             if o.x.abs_diff(p[0]).max(o.y.abs_diff(p[1])) as u32 > range {
                 sim.gameplay.actors[i].action_image.clear();
                 if !approach(sim, m, g, lib, i, p, range) && unreachable(sim, i) {
@@ -10052,7 +10220,9 @@ fn work(
                         overlay(sim, m, lib, i, "pump");
                     }
                     sim.objects[i].order = OrderState::Idle;
-                    sim.gameplay.actors[i].cooldown = (2000 / TICK_MS) as u32;
+                    let a = &mut sim.gameplay.actors[i];
+                    a.gathering = summoned(&key).is_some();
+                    a.cooldown = (2000 / TICK_MS) as u32;
                     return;
                 }
                 // The spell takes effect when the casting reaches `actionrow`;
@@ -11048,7 +11218,7 @@ fn work(
                 return;
             }
             // 0x4abc72: «buildozer» adds 10 000 000 to the blow.
-            let bonus = u64::from(m.cheats.instant_build) * 10_000_000;
+            let bonus = u64::from(m.instant_build(o.owner)) * 10_000_000;
             let blow = cycle as u64 + bonus;
             let a = &mut sim.gameplay.actors[j];
             if a.construction > 0 {
@@ -11174,7 +11344,18 @@ fn work(
             // Step 12 (Can I move): a unit keeping its place looks elsewhere.
             if !combat::free(sim, m, i) {
                 next_target(sim, m, lib, c, i);
-            } else if !approach_object(sim, m, g, lib, i, j, range) && unreachable(sim, i) {
+                return;
+            }
+            // Twice a second: no room left round a training dummy.
+            if m.objects[j].class == class::DUMMY
+                && (sim.ticks + i as u64).is_multiple_of(500 / TICK_MS)
+                && dummy_room(sim, m, lib, c, i, j) == 0
+                && let Some(k) = next_dummy(sim, m, lib, c, i)
+            {
+                train_on(sim, i, k);
+                return;
+            }
+            if !approach_object(sim, m, g, lib, i, j, range) && unreachable(sim, i) {
                 sim.gameplay.actors[i].search_at = Some(sim.ticks + 500 / TICK_MS);
             }
         }
@@ -11673,6 +11854,14 @@ fn hide(sim: &mut Simulation, m: &MissionWorld, lib: &ObjectLibrary, c: &Catalog
             crate::audio::category::SPELL,
         );
     }
+}
+/// The creatures that cost more mana than a mage's pool holds: it gathers it
+/// first, and calling them leaves it without any.
+fn great_creature(key: &str) -> bool {
+    matches!(
+        key,
+        "spell_spawnstonegolem" | "spell_spawndragon" | "spell_spawnjin" | "spell_spawncarpet"
+    )
 }
 /// Creature of a summoning spell (0x4739c6).
 fn summoned(key: &str) -> Option<usize> {
@@ -12651,6 +12840,9 @@ fn cast(
                 let summoned = new_unit(sim, m, lib, class, o.owner, o.civilization, cell)?;
                 appear(sim, m, lib, summoned);
             }
+            if great_creature(key) {
+                cost = sim.objects[i].mana;
+            }
         }
     }
     sim.objects[i].mana -= cost.min(sim.objects[i].mana);
@@ -12941,7 +13133,7 @@ fn automatic_gates(sim: &mut Simulation, m: &mut MissionWorld, g: &MapGrid, lib:
         let passage = gate_passage(gate);
         let raised = gate.byte(57) != 0;
         // Units the gate's kingdom sees (0x44dcd0 → 0x502270).
-        let watched = m.fog_bound(gate.owner) && !m.game_rules.no_fog;
+        let watched = m.fog_bound(gate.owner) && !m.no_fog(gate.owner);
         let found = (0..m.objects.len()).any(|j| {
             let x = &m.objects[j];
             crate::selection::unit(x)
@@ -14274,6 +14466,18 @@ pub(super) fn begin_crusade(
     // The anchor's price is in its own INI (`cost = 1000g,2000f`).
     let cost = parse_cost(lib.property(&probe, "cost").unwrap_or_default()).0;
     debit(c, m, by.owner, cost)?;
+    raise_crusade(sim, m, g, lib, by, ready, at)
+}
+/// The banner of a crusade and the `ready` crusaders that come to it.
+fn raise_crusade(
+    sim: &mut Simulation,
+    m: &mut MissionWorld,
+    g: &MapGrid,
+    lib: &ObjectLibrary,
+    by: &MapObject,
+    ready: u16,
+    at: [u16; 2],
+) -> std::result::Result<usize, String> {
     let anchor = new_unit(
         sim,
         m,
@@ -16907,6 +17111,9 @@ mod tests {
         ticks(&mut sim, &mut m, &mut g, &lib, &c, 2);
         assert_eq!(sim.gameplay.actors[golem].intent, Some(Intent::Attack(foe)));
         // A bat keeps its own picture (vt+0x2c4 = 0x4ae000), for its time.
+        // The golem took all the mana.
+        assert!(sim.objects[mage].mana < 5);
+        sim.objects[mage].mana = 100;
         cast(
             &mut sim,
             &mut m,

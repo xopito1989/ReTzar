@@ -1403,3 +1403,51 @@ zh: 牛奶
 
 it: Ti sei arreso: puoi guardare la partita e usare la chat. Per uscirne, apri il menu e premi DISCONNETTI
 zh: 你已投降：可以继续观看游戏并使用聊天。要离开，请打开菜单并点击“断开连接”
+
+it: Hai già {} catapulte: la prossima uscirà quando ne perderai una
+zh: 你已有 {} 台投石车：损失一台后，下一台才会出厂
+
+it: Tecnologia sconosciuta, di un'altra civiltà o già scoperta: {}
+zh: 未知科技、属于其他文明或已研究：{}
+
+it: In rete i trucchi funzionano solo quando tutti i giocatori scrivono il codice che li permette
+zh: 联机时，所有玩家都输入许可代码后，作弊码才有效
+
+it: {} accetta i trucchi ({} di {})
+zh: {} 同意使用作弊码（{} / {}）
+
+it: Trucchi attivi per tutti i giocatori
+zh: 作弊码已对所有玩家生效
+
+it: Una crociata è già in corso
+zh: 十字军东征已在进行中
+
+it: Unità o edificio sconosciuto: {}
+zh: 未知单位或建筑：{}
+
+it: Scrivi il trucco così: {}
+zh: 请这样输入作弊码：{}
+
+it: I trucchi non funzionano mentre la partita è ferma
+zh: 游戏停止时作弊码无效
+
+it: Da soli i trucchi funzionano già senza codice
+zh: 单人游戏无需此代码即可使用作弊码
+
+it: Seleziona prima le unità o gli edifici a cui applicare il trucco
+zh: 请先选择要应用作弊码的单位或建筑
+
+it: Non c'è una mappa successiva
+zh: 没有下一张地图
+
+it: Mappa: {}
+zh: 地图：{}
+
+it: Ha usato trucchi? {}
+zh: 使用过作弊码？{}
+
+it: Processori in uso: {}
+zh: 使用中的处理器：{}
+
+it: Processi in esecuzione: {} ({})
+zh: 正在运行的进程：{}（{}）

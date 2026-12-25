@@ -48,6 +48,39 @@ Los controles del juego original siguen igual. Esta versión añade:
   cuántos cruzados quedan, y su botón los selecciona a todos.
 - **Inventario**: cada objeto muestra su cantidad; los iguales van juntos, y
   los libros enseñan los usos que les quedan.
+- **Selección**: se pueden seleccionar hasta 250 unidades a la vez, y cada grupo
+  guarda otras tantas.
+- **Curar y bendecir**: con varios sacerdotes seleccionados, la orden vale para
+  todos: cada uno cura o bendice con su propio maná, y el que no tiene
+  bastante para curar espera a recuperarlo.
+- **Maná**: los magos y sacerdotes tienen una barra azul debajo de la de vida, y
+  el icono de maná enseña el que les queda. En un grupo, la barra es la de
+  todos juntos.
+- **Vida**: la parte perdida de la barra se ve en rojo, en unidades y edificios.
+- **Hechizos en las unidades**: las congeladas se ven azules, como de hielo; las
+  convertidas en piedra, de gris oscuro; y las que sufren desconcierto, rojas,
+  hasta que se les pasa.
+- **Golems, dragones, genios y alfombras**: cuestan más maná del que tiene un
+  mago (600, 800, 300 y 500). El mago se queda quieto y rojo mientras lo reúne,
+  2 puntos por segundo, o más con Concentración; al salir la criatura, su maná
+  queda a 0. Con varios magos seleccionados, cada uno invoca la suya. Otra
+  orden lo interrumpe.
+- **Punteros de hechizos y libros**: una mano para los hechizos, otra con
+  destellos para el desconcierto y llamas para la lluvia de fuego. Las
+  pociones tienen el suyo.
+- **Carretas de comerciantes**: con un clic en una se ve siempre el oro que
+  lleva, aunque sea 0. Al elegir los mercados de su ruta, el cursor es una X
+  dorada.
+- **Muñecos de entrenamiento**: quien se queda sin sitio o sin muñeco sigue con
+  el más cercano que tenga sitio, tuyo o de un aliado, a 20 casillas como
+  mucho, mientras pueda subir de nivel. Ni los muñecos ni los campos arden.
+- **Tabernas**: los héroes y las unidades que salen con nivel por la Fama
+  tienen la vida de ese nivel si tu reino conoce la Preparación física.
+- **Catapultas**: cada jugador, también el ordenador, puede tener dos a la vez,
+  de cualquiera de los tres tipos. La siguiente se queda al 100% en su taller
+  hasta que se pierde una. Las misiones de campaña y las lecciones no tienen
+  este límite.
+- **Trucos**: se escriben en el chat; están todos en `trucos.md`.
 - **Atajos de construcción**: las teclas de Comunes, Especiales y los demás
   submenús funcionan desde Construir, sin abrirlos.
 

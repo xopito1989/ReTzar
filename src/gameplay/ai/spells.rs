@@ -87,7 +87,7 @@ fn studied(sim: &Simulation, m: &MissionWorld, c: &Catalog, i: usize, spell: u8)
     };
     // «notech» does not ask the research (0x414897).
     taught
-        && (m.cheats.no_tech
+        && (m.no_tech(o.owner)
             || c.order_research(key(spell)).is_none_or(|dep| {
                 researches(m, o.owner)
                     .iter()

@@ -221,6 +221,10 @@ pub mod class {
     pub const EAGLE: usize = 119;
     pub const FISHPATCH: usize = 115;
     pub const CRUSADEANCHOR: usize = 116;
+    /// What is harvested: gold, stone and a fishing bank.
+    pub fn is_deposit(class: usize) -> bool {
+        matches!(class, RES_GOLD | RES_STONE | FISHPATCH)
+    }
     pub const FAKEBUILDING: usize = 117;
     pub const FAKERESOURCE: usize = 118;
     pub const VISUALOBJECT: usize = 122;
@@ -662,18 +666,38 @@ pub fn sound_sources(data: &[u8], objects: &mut Vec<MapObject>) -> Vec<SoundSour
     }
     out
 }
-/// The two switches of the original's developer commands (handler
-/// 0x424140), for every kingdom alike, computer ones included.
+/// The switches of the original's developer commands (handler 0x424140), a
+/// bit for each kingdom ([`Cheats::bit`]). In a game of one player they are
+/// for every kingdom alike, computer ones included, as in the original; in
+/// a network game only for the kingdom that used them.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Cheats {
     /// «buildozer» (0x5cf8f4): a step of a building's queue ends at its
     /// first tick (0x41f113) and a peasant's blow finishes the site
     /// (0x4abc72).
-    pub instant_build: bool,
+    pub instant_build: u8,
     /// «notech» (0x5cf5a8): the scenario's forbidden lists, the research
     /// and the building a type depends on and a spell's research are not
     /// asked (0x494ba0, 0x494c90, 0x494ac0, 0x494d30, 0x60a850).
-    pub no_tech: bool,
+    pub no_tech: u8,
+    /// Network games: who sees without fog and who has the map explored.
+    /// Alone it is the game's rule ([`GameRules::no_fog`]).
+    pub no_fog: u8,
+    pub explored: u8,
+    /// Network games: who typed the password that allows the cheats, and
+    /// who used one.
+    pub agreed: u8,
+    pub used: u8,
+}
+impl Cheats {
+    /// The bit of kingdom `k`; none for the kingdoms nobody plays.
+    pub fn bit(k: u8) -> u8 {
+        if (1..=8).contains(&k) {
+            1 << (k - 1)
+        } else {
+            0
+        }
+    }
 }
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
 pub struct KingdomRules {
@@ -1129,6 +1153,18 @@ impl MissionWorld {
             .position(|k| k.active && !k.computer)
             .or_else(|| self.kingdoms.iter().position(|k| k.active))
             .map_or(1, |i| i as u8 + 1)
+    }
+    /// «notech» for kingdom `k`.
+    pub fn no_tech(&self, k: u8) -> bool {
+        self.cheats.no_tech == u8::MAX || self.cheats.no_tech & Cheats::bit(k) != 0
+    }
+    /// «buildozer» for kingdom `k`.
+    pub fn instant_build(&self, k: u8) -> bool {
+        self.cheats.instant_build == u8::MAX || self.cheats.instant_build & Cheats::bit(k) != 0
+    }
+    /// Whether kingdom `k` sees without fog, by the game's rules or «nofog».
+    pub fn no_fog(&self, k: u8) -> bool {
+        self.game_rules.no_fog || self.cheats.no_fog & Cheats::bit(k) != 0
     }
     /// Whether the fog of the player's kingdom limits what kingdom `owner`
     /// sees and targets. A network game has the fog of one kingdom in its

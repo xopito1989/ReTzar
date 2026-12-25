@@ -1472,6 +1472,56 @@ pub const ENGLISH: &[(&str, &str)] = &[
         "Ti sei arreso: puoi guardare la partita e usare la chat. Per uscirne, apri il menu e premi DISCONNETTI",
         "You surrendered: you can keep watching the game and use the chat. To leave it, open the menu and press DISCONNECT",
     ),
+    // The cheats typed in the chat, and the limit of catapults.
+    (
+        "Hai già {} catapulte: la prossima uscirà quando ne perderai una",
+        "You already have {} catapults: the next one comes out when you lose one",
+    ),
+    (
+        "Tecnologia sconosciuta, di un'altra civiltà o già scoperta: {}",
+        "Technology unknown, of another civilization or already discovered: {}",
+    ),
+    (
+        "In rete i trucchi funzionano solo quando tutti i giocatori scrivono il codice che li permette",
+        "Over the network the cheats work only once every player types the code that allows them",
+    ),
+    (
+        "{} accetta i trucchi ({} di {})",
+        "{} agrees to the cheats ({} of {})",
+    ),
+    (
+        "Trucchi attivi per tutti i giocatori",
+        "Cheats are on for every player",
+    ),
+    (
+        "Una crociata è già in corso",
+        "A crusade is already under way",
+    ),
+    (
+        "Unità o edificio sconosciuto: {}",
+        "Unknown unit or building: {}",
+    ),
+    ("Scrivi il trucco così: {}", "Type the cheat like this: {}"),
+    (
+        "I trucchi non funzionano mentre la partita è ferma",
+        "Cheats do not work while the game stands still",
+    ),
+    (
+        "Da soli i trucchi funzionano già senza codice",
+        "Alone, the cheats already work without a code",
+    ),
+    (
+        "Seleziona prima le unità o gli edifici a cui applicare il trucco",
+        "First select the units or buildings the cheat is for",
+    ),
+    ("Non c'è una mappa successiva", "There is no next map"),
+    ("Mappa: {}", "Map: {}"),
+    ("Ha usato trucchi? {}", "Cheats used? {}"),
+    ("Processori in uso: {}", "Processors in use: {}"),
+    (
+        "Processi in esecuzione: {} ({})",
+        "Processes running: {} ({})",
+    ),
 ];
 
 /// The catalog of ReTzar's own texts in a language translated by this

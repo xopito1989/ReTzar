@@ -712,6 +712,9 @@ pub(super) fn build(w: &mut World, p: &mut Player, k: u8, others: &BTreeMap<u8, 
                         } else {
                             want <= made
                         };
+                        // The catapults a kingdom may have (this version's
+                        // rule): a goal beyond them is met.
+                        let skip = skip || siege_full(w, k, have.kind);
                         if skip {
                             stop = false;
                         } else {
@@ -776,9 +779,22 @@ fn count_of(w: &World, p: &Player, k: u8, kind: u16) -> u32 {
     count(p, w.sim, w.m, &w.c.ai, k, kind).0
 }
 
+/// Whether kingdom `k` has, or has on order, all the catapults it may have.
+fn siege_full(w: &World, k: u8, kind: u16) -> bool {
+    if !super::super::siege(kind as usize) || !super::super::siege_limited(w.m) {
+        return false;
+    }
+    let ordered = (w.m.objects.iter().zip(&w.sim.gameplay.actors))
+        .filter(|(o, _)| o.owner == k && super::super::alive(o))
+        .flat_map(|(_, a)| &a.jobs)
+        .filter(|j| matches!(j.kind, JobKind::Train(c) if super::super::siege(c)))
+        .count();
+    super::super::siege_count(w.m, k) + ordered >= super::super::SIEGE_LIMIT
+}
+
 /// 0x409550: a goal carried out; whether it was.
 pub(super) fn execute(w: &mut World, p: &mut Player, k: u8, kind: u16, want: u32) -> bool {
-    if !available(w, p, kind) {
+    if !available(w, p, kind) || siege_full(w, k, kind) {
         return false;
     }
     match kind {

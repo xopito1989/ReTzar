@@ -2075,3 +2075,51 @@ pl: Mleko
 
 it: Ti sei arreso: puoi guardare la partita e usare la chat. Per uscirne, apri il menu e premi DISCONNETTI
 pl: Poddałeś się: możesz dalej oglądać grę i używać czatu. Aby wyjść, otwórz menu i kliknij ROZŁĄCZ
+
+it: Hai già {} catapulte: la prossima uscirà quando ne perderai una
+pl: Masz już {} katapulty: następna wyjedzie, gdy stracisz jedną
+
+it: Tecnologia sconosciuta, di un'altra civiltà o già scoperta: {}
+pl: Technologia nieznana, innej cywilizacji lub już odkryta: {}
+
+it: In rete i trucchi funzionano solo quando tutti i giocatori scrivono il codice che li permette
+pl: W sieci kody działają dopiero, gdy wszyscy gracze wpiszą kod, który na nie pozwala
+
+it: {} accetta i trucchi ({} di {})
+pl: {} zgadza się na kody ({} z {})
+
+it: Trucchi attivi per tutti i giocatori
+pl: Kody aktywne dla wszystkich graczy
+
+it: Una crociata è già in corso
+pl: Krucjata już trwa
+
+it: Unità o edificio sconosciuto: {}
+pl: Nieznana jednostka lub budynek: {}
+
+it: Scrivi il trucco così: {}
+pl: Wpisz kod tak: {}
+
+it: I trucchi non funzionano mentre la partita è ferma
+pl: Kody nie działają, gdy gra jest wstrzymana
+
+it: Da soli i trucchi funzionano già senza codice
+pl: W grze jednoosobowej kody działają już bez tego kodu
+
+it: Seleziona prima le unità o gli edifici a cui applicare il trucco
+pl: Najpierw zaznacz jednostki lub budynki, których dotyczy kod
+
+it: Non c'è una mappa successiva
+pl: Nie ma następnej mapy
+
+it: Mappa: {}
+pl: Mapa: {}
+
+it: Ha usato trucchi? {}
+pl: Użyto kodów? {}
+
+it: Processori in uso: {}
+pl: Używane procesory: {}
+
+it: Processi in esecuzione: {} ({})
+pl: Uruchomione procesy: {} ({})

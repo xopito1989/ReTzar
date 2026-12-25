@@ -1676,7 +1676,7 @@ fn regression_original_group_limit_toggle_membership_and_mean_health() {
     let mut building = unit.clone();
     building.class = class::CASTLE;
     mission.objects = vec![unit.clone(), army, enemy, building];
-    mission.objects.extend((4..70).map(|_| unit.clone()));
+    mission.objects.extend((4..300).map(|_| unit.clone()));
     let mut selected = Vec::new();
     selection::apply(&mut selected, &[0, 1], false, &mission);
     let mut state = hud::HudState {
@@ -1728,13 +1728,13 @@ fn regression_original_group_limit_toggle_membership_and_mean_health() {
     assert_eq!(state.selected, vec![0], "and leaves when a unit joins");
     selection::apply(
         &mut state.selected,
-        &(4..70).collect::<Vec<_>>(),
+        &(4..300).collect::<Vec<_>>(),
         false,
         &mission,
     );
-    assert_eq!(state.selected.len(), 50);
+    assert_eq!(state.selected.len(), 250);
     selection::apply(&mut state.selected, &[0, 1], true, &mission);
-    assert_eq!(state.selected.len(), 50, "Shift respects the limit too");
+    assert_eq!(state.selected.len(), 250, "Shift respects the limit too");
     let mut groups = [const { Vec::new() }; 9];
     selection::assign_group(&mut groups, 0, &[0, 1, 2], &mission);
     assert_eq!(groups[0], vec![0, 1]);

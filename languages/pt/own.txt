@@ -2075,3 +2075,51 @@ pt: Leite
 
 it: Ti sei arreso: puoi guardare la partita e usare la chat. Per uscirne, apri il menu e premi DISCONNETTI
 pt: Rendeste-te: podes continuar a ver a partida e usar o chat. Para sair, abre o menu e carrega em DESLIGAR
+
+it: Hai già {} catapulte: la prossima uscirà quando ne perderai una
+pt: Já tens {} catapultas: a próxima sairá quando perderes uma
+
+it: Tecnologia sconosciuta, di un'altra civiltà o già scoperta: {}
+pt: Tecnologia desconhecida, de outra civilização ou já descoberta: {}
+
+it: In rete i trucchi funzionano solo quando tutti i giocatori scrivono il codice che li permette
+pt: Em rede, os truques só funcionam quando todos os jogadores escrevem o código que os permite
+
+it: {} accetta i trucchi ({} di {})
+pt: {} aceita os truques ({} de {})
+
+it: Trucchi attivi per tutti i giocatori
+pt: Truques ativos para todos os jogadores
+
+it: Una crociata è già in corso
+pt: Já há uma cruzada em curso
+
+it: Unità o edificio sconosciuto: {}
+pt: Unidade ou edifício desconhecido: {}
+
+it: Scrivi il trucco così: {}
+pt: Escreve o truque assim: {}
+
+it: I trucchi non funzionano mentre la partita è ferma
+pt: Os truques não funcionam enquanto o jogo está parado
+
+it: Da soli i trucchi funzionano già senza codice
+pt: Num só jogador os truques já funcionam sem este código
+
+it: Seleziona prima le unità o gli edifici a cui applicare il trucco
+pt: Seleciona primeiro as unidades ou edifícios a que aplicar o truque
+
+it: Non c'è una mappa successiva
+pt: Não há mapa seguinte
+
+it: Mappa: {}
+pt: Mapa: {}
+
+it: Ha usato trucchi? {}
+pt: Usou truques? {}
+
+it: Processori in uso: {}
+pt: Processadores em uso: {}
+
+it: Processi in esecuzione: {} ({})
+pt: Processos em execução: {} ({})
