@@ -1766,10 +1766,19 @@ pub fn siege_count(m: &MissionWorld, owner: u8) -> usize {
         .filter(|o| o.owner == owner && siege(o.class) && alive(o))
         .count()
 }
+/// Whether this game limits the catapults: every one over the network, and
+/// alone those without a script. The missions of the campaigns are made for
+/// more: the fifth lesson asks for three, others begin with ten.
+pub fn siege_limited(m: &MissionWorld) -> bool {
+    m.network || m.script.rules.is_empty()
+}
 /// Whether kingdom `owner` has all the catapults it may have. Only the
 /// kingdoms somebody plays have the limit.
 fn siege_full(m: &MissionWorld, owner: u8, class: usize) -> bool {
-    siege(class) && (1..=8).contains(&owner) && siege_count(m, owner) >= SIEGE_LIMIT
+    siege(class)
+        && siege_limited(m)
+        && (1..=8).contains(&owner)
+        && siege_count(m, owner) >= SIEGE_LIMIT
 }
 fn siege_refusal() -> String {
     crate::lang::fill(

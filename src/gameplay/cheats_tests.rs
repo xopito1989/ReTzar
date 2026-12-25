@@ -737,4 +737,15 @@ fn the_third_catapult_waits_finished_until_one_is_lost() {
     assert_eq!(siege_count(&m, 1), 2);
     assert!(sim.gameplay.actors[shop].jobs.is_empty());
     assert!(sim.gameplay.actors[shop].production_blocked.is_none());
+    // A mission with a script keeps its own numbers, unless it is played
+    // over the network.
+    assert!(siege_full(&m, 1, 19));
+    m.script.rules.push(crate::script::Rule {
+        name: "Start".into(),
+        condition: "1".into(),
+        actions: vec![],
+    });
+    assert!(!siege_full(&m, 1, 19));
+    m.network = true;
+    assert!(siege_full(&m, 1, 19));
 }

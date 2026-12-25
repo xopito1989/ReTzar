@@ -781,7 +781,7 @@ fn count_of(w: &World, p: &Player, k: u8, kind: u16) -> u32 {
 
 /// Whether kingdom `k` has, or has on order, all the catapults it may have.
 fn siege_full(w: &World, k: u8, kind: u16) -> bool {
-    if !super::super::siege(kind as usize) {
+    if !super::super::siege(kind as usize) || !super::super::siege_limited(w.m) {
         return false;
     }
     let ordered = (w.m.objects.iter().zip(&w.sim.gameplay.actors))
