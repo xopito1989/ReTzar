@@ -2397,5 +2397,50 @@ es: no hay conexión de red con el servidor
 it: il server non è quello atteso (certificato non valido)
 es: el servidor no es el esperado (certificado no válido)
 
+it: GIOCATORE SINGOLO
+es: UN JUGADOR
+
+it: MULTIGIOCATORE
+es: MULTIJUGADOR
+
+it: GIOCATORI
+es: JUGADORES
+
+it: CIVILTÀ
+es: CIVILIZACIÓN
+
+it: SQUADRA
+es: EQUIPO
+
+it: CHAT
+es: CHAT
+
+it: Non c'è niente da caricare qui
+es: No hay nada que cargar aquí
+
+it: Menu
+es: Menús
+
+it: I menu ad alta definizione o quelli del gioco originale. In partita l'interfaccia non cambia.
+es: Los menús en alta definición o los del juego original. La interfaz durante la partida no cambia.
+
+it: I contadini senza lavoro cercano da soli qualcosa da fare vicino al magazzino appena costruito.
+es: Los campesinos sin trabajo buscan solos algo que hacer cerca del almacén que acaban de construir.
+
+it: Le mura e le torri fermano la cavalleria: porta le catapulte prima dell'assalto.
+es: Las murallas y las torres frenan a la caballería: lleva las catapultas antes del asalto.
+
+it: I sacerdoti curano le truppe ferite: tienili dietro la prima linea.
+es: Los sacerdotes curan a las tropas heridas: mantenlos detrás de la primera línea.
+
+it: La nebbia nasconde i nemici: manda un esploratore prima dell'esercito.
+es: La niebla esconde a los enemigos: manda un explorador antes que al ejército.
+
+it: Ogni eroe può portare oggetti: raccogli quelli che trovi sulla mappa.
+es: Cada héroe puede llevar objetos: recoge los que encuentres en el mapa.
+
+it: Con Ctrl e un numero formi un gruppo; con il solo numero lo richiami.
+es: Con Ctrl y un número formas un grupo; con el número solo lo vuelves a llamar.
+
 it: Questo codice d'invito non è di nessuna partita
 es: Ninguna partida tiene ese código de invitación

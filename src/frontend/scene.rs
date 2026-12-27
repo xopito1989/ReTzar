@@ -69,8 +69,19 @@ pub struct Restored {
     pub recording: Option<Recording>,
 }
 
+/// How far the map being prepared is, in hundredths.
+static PROGRESS: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
+fn reached(hundredths: u32) {
+    PROGRESS.store(hundredths, std::sync::atomic::Ordering::Relaxed);
+}
+/// The same as a part of one, for the bar of the loading screen.
+pub fn progress() -> f32 {
+    PROGRESS.load(std::sync::atomic::Ordering::Relaxed) as f32 / 100.
+}
+
 /// Rebuild only derived rendering resources. Do not reimport or restart a saved world.
 pub fn prepare_snapshot(assets: &GameAssets, path: &std::path::Path) -> Result<PreparedScene> {
+    reached(5);
     let (metadata, s, recovered) = retzar::save::read(path)?;
     from_snapshot(assets, metadata, s, recovered)
 }
@@ -104,14 +115,17 @@ fn from_snapshot(
     recovered: bool,
 ) -> Result<PreparedScene> {
     let assets = &assets.of_edition(s.mission.game_rules.edition)?;
+    reached(30);
     let mut terrain = Terrain::load(assets, &s.biome)?;
     terrain.prepare(&s.grid)?;
     let batches = scene::batches(&s.grid, &terrain)?;
     let cells = terrain.minimap(&s.grid)?;
+    reached(55);
     let library = ObjectLibrary::load(assets, &terrain.biome)?;
     let mut mission = s.mission;
     mission.simulation = Some(s.simulation);
     mission.starting_positions = s.starting_positions;
+    reached(75);
     let mut objects = library.build(assets, &mission, s.grid.side)?;
     add_cliffs(assets, &s.grid, &terrain.biome, &mut objects)?;
     add_trees(assets, &s.grid, &terrain.biome, &mut objects)?;
@@ -126,6 +140,7 @@ fn from_snapshot(
         // A state brings no birds: they fly for each player alone.
         s.flyers = objects.flights.iter().map(Flyer::new).collect();
     }
+    reached(95);
     if s.flyers.len() != objects.flights.len()
         || s.flyers
             .iter()
@@ -174,6 +189,7 @@ pub fn prepare(
     scenario: Option<Scenario>,
     setup: Option<GameSetup>,
 ) -> Result<PreparedScene> {
+    reached(5);
     let edition = setup.as_ref().and_then(|s| s.options.as_ref());
     let assets = &assets.of_edition(edition.map_or(Default::default(), |o| o.edition))?;
     let scenario_id = scenario.as_ref().map(|s| s.id.clone());
@@ -207,10 +223,12 @@ pub fn prepare(
         }
         mission.written_in = Some(retzar::lang::Language::Spanish);
     }
+    reached(30);
     let mut terrain = Terrain::load(assets, &biome)?;
     terrain.prepare(&grid)?;
     let batches = scene::batches(&grid, &terrain)?;
     let cells = terrain.minimap(&grid)?;
+    reached(55);
     let library = ObjectLibrary::load(assets, &terrain.biome)?;
     let climate = retzar::terrain::Climate {
         clouds: terrain.clouds,
@@ -227,7 +245,9 @@ pub fn prepare(
         climate,
     )?;
     // The mission panel shows the scenario description, as the original.
+    reached(75);
     let mut objects = library.build(assets, &mission, grid.side)?;
+    reached(90);
     add_cliffs(assets, &grid, &terrain.biome, &mut objects)?;
     add_trees(assets, &grid, &terrain.biome, &mut objects)?;
     if !objects.missing.is_empty() {

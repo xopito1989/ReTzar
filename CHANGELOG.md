@@ -5,6 +5,30 @@ más antiguo. La base es [ReTzar](https://github.com/ColCarlo/ReTzar), de
 ColCarlo, una recreación libre de *Tzar: El poder de la Corona*; aquí solo
 aparece lo que se ha añadido o cambiado sobre ella.
 
+## 27 de diciembre de 2026: menús «Tzar Definitive Edition HD»
+
+*Los menús nuevos usan la carpeta `Interfaz DE`, que va al lado del programa.
+Sin ella, el juego sale con los menús originales.*
+
+- **Menús nuevos a 1920 × 1080**: menú principal, un jugador, campañas, elección
+  de mapa, ajustes de la partida, multijugador, sala, mapa y reglas, cargar
+  partida, opciones, créditos y salir. Los textos los escribe el juego, en el
+  idioma elegido, y las listas, el chat y las opciones funcionan como antes.
+- **Cargar partida** también está en el menú principal.
+- **Otras resoluciones**: la pantalla se escala sin deformarse. Si la ventana no
+  es 16:9, el fondo llega hasta los bordes y los botones siguen en su sitio.
+- **Intro nueva** después de los vídeos, con entrada y salida suaves. Se salta
+  con cualquier tecla o con un clic.
+- **Pantallas de carga nuevas**, con una barra que avanza con la carga real y un
+  consejo.
+- **Los menús originales siguen ahí**: Opciones > Pantalla > Menús > Originales.
+- La interfaz durante la partida es la misma de siempre. En chino se usan los
+  menús originales.
+- **Icono nuevo**: la corona con el logo, en el ejecutable de Windows y en la
+  ventana. En Linux, al abrir el juego se añade ReTzar a las aplicaciones con su
+  icono, y el archivo del programa también lo muestra.
+- La guía está en [docs/menus-hd.md](docs/menus-hd.md).
+
 ## 27 de diciembre de 2026: el modo ONLINE
 
 *Se puede jugar por TCP/IP con la versión del 25 de diciembre, pero lo de volver

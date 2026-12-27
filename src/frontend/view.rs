@@ -1,7 +1,10 @@
 //! Screen geometry. Everything is measured in physical pixels, so original
 //! pixels stay square at any Windows DPI setting.
 use bevy::prelude::*;
-use retzar::menu::{Menu, Settings};
+use retzar::menu::{
+    Menu, Settings,
+    definitive::{PAGE, Stage},
+};
 
 /// The classic interface and menus were drawn for 800×600.
 pub const DESIGN: Vec2 = Vec2::new(800., 600.);
@@ -73,6 +76,14 @@ pub fn hud_layout(surface: Surface, settings: &Settings) -> UiLayout {
     }
 }
 
+/// The window as the high-definition menus see it.
+pub fn stage(surface: Surface) -> Stage {
+    Stage {
+        width: surface.physical.x.max(1.) as u32,
+        height: surface.physical.y.max(1.) as u32,
+    }
+}
+
 /// The 800×600 menu canvas, centred on whole physical pixels.
 pub fn menu_layout(surface: Surface, settings: &Settings) -> UiLayout {
     let fit = surface.fit();
@@ -100,6 +111,15 @@ pub fn canvas_layout(surface: Surface, menu: &Menu) -> UiLayout {
 }
 /// The menu canvas where it opens.
 pub fn canvas_base(surface: Surface, menu: &Menu) -> UiLayout {
+    if menu.shows_definitive() {
+        let stage = stage(surface);
+        return UiLayout {
+            factor: stage.factor(),
+            size: Vec2::from(PAGE.map(|v| v as f32)),
+            origin: Vec2::from(stage.origin()),
+            crisp: true,
+        };
+    }
     if menu.over_map() {
         let hud = hud_layout(surface, &menu.settings);
         UiLayout {

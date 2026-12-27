@@ -2397,5 +2397,50 @@ fr: aucune connexion réseau vers le serveur
 it: il server non è quello atteso (certificato non valido)
 fr: le serveur n'est pas celui attendu (certificat non valide)
 
+it: GIOCATORE SINGOLO
+fr: UN JOUEUR
+
+it: MULTIGIOCATORE
+fr: MULTIJOUEUR
+
+it: GIOCATORI
+fr: JOUEURS
+
+it: CIVILTÀ
+fr: CIVILISATION
+
+it: SQUADRA
+fr: ÉQUIPE
+
+it: CHAT
+fr: CHAT
+
+it: Non c'è niente da caricare qui
+fr: Il n'y a rien à charger ici
+
+it: Menu
+fr: Menus
+
+it: I menu ad alta definizione o quelli del gioco originale. In partita l'interfaccia non cambia.
+fr: Les menus en haute définition ou ceux du jeu original. L'interface en partie ne change pas.
+
+it: I contadini senza lavoro cercano da soli qualcosa da fare vicino al magazzino appena costruito.
+fr: Les paysans sans travail cherchent d'eux-mêmes de quoi s'occuper près de l'entrepôt qu'ils viennent de bâtir.
+
+it: Le mura e le torri fermano la cavalleria: porta le catapulte prima dell'assalto.
+fr: Les murs et les tours arrêtent la cavalerie : amenez les catapultes avant l'assaut.
+
+it: I sacerdoti curano le truppe ferite: tienili dietro la prima linea.
+fr: Les prêtres soignent les troupes blessées : gardez-les derrière la première ligne.
+
+it: La nebbia nasconde i nemici: manda un esploratore prima dell'esercito.
+fr: Le brouillard cache l'ennemi : envoyez un éclaireur avant l'armée.
+
+it: Ogni eroe può portare oggetti: raccogli quelli che trovi sulla mappa.
+fr: Chaque héros peut porter des objets : ramassez ceux que vous trouvez sur la carte.
+
+it: Con Ctrl e un numero formi un gruppo; con il solo numero lo richiami.
+fr: Ctrl et un chiffre forment un groupe ; le chiffre seul le rappelle.
+
 it: Questo codice d'invito non è di nessuna partita
 fr: Aucune partie n'a ce code d'invitation

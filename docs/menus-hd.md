@@ -1,0 +1,51 @@
+# Menús «Tzar Definitive Edition HD»
+
+## Dónde van los archivos
+
+La carpeta `Interfaz DE` va al lado del programa (`ReTzar` o `ReTzar.exe`), junto
+a `ReTzar.dat`. Contiene los fondos y, en `piezas`, los botones, las luces y las
+barras. Si falta la carpeta o alguno de sus archivos, el juego sale con los menús
+originales.
+
+## Volver a los menús originales
+
+Opciones > Pantalla > Menús > Originales. El cambio se nota al momento y se puede
+deshacer igual, con «Definitive Edition».
+
+## Pantalla completa y ventana
+
+Opciones > Pantalla > Pantalla completa. Los menús están dibujados para 1920 × 1080
+y se adaptan a cualquier tamaño sin deformarse. Alt + Intro también cambia entre
+ventana y pantalla completa.
+
+## Cambiar un dibujo
+
+Los fondos son archivos JPG de 2560 × 1440 (16:9) y las piezas, PNG con
+transparencia. Se pueden cambiar por otros con el mismo nombre. Los textos no van
+en las imágenes: los escribe el juego en el idioma elegido.
+
+| Archivo | Pantalla |
+| --- | --- |
+| `intro.jpg` | Intro, después de los vídeos |
+| `principal.jpg` | Menú principal y salir |
+| `un_jugador.jpg` | Un jugador |
+| `campana.jpg` | Campañas |
+| `mapas.jpg` | Elección de mapa |
+| `ajustes.jpg` | Ajustes de la partida y mapa y reglas de la sala |
+| `multijugador.jpg` | Multijugador |
+| `sala.jpg` | Sala de una partida en red |
+| `cargar.jpg` | Cargar partida |
+| `opciones.jpg` | Opciones y créditos |
+| `carga1.jpg`, `carga2.jpg`, `carga3.jpg` | Pantallas de carga |
+| `mapa_aleatorio.jpg` | Dibujo de un mapa aleatorio |
+
+## El icono
+
+En Windows va dentro de `ReTzar.exe`. En Linux un programa no puede llevar icono,
+así que el juego lo pone cada vez que se abre: crea
+`~/.local/share/applications/retzar.desktop` y
+`~/.local/share/icons/hicolor/256x256/apps/retzar.png`, que apuntan a la copia
+abierta. Para quitarlo de las aplicaciones, borra esos dos archivos.
+
+Los dibujos son `tools/tzar.ico` y `tools/retzar.png`. Por debajo de 48 píxeles se
+usa solo la corona, porque las letras no se leen.

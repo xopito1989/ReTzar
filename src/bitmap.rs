@@ -73,6 +73,25 @@ impl Bitmap {
             rgba,
         })
     }
+    /// A JPEG or a PNG as RGBA.
+    pub fn decode_picture(data: &[u8]) -> Result<Self> {
+        if !data.starts_with(&[0xff, 0xd8]) {
+            return Self::decode_png(data);
+        }
+        use zune_jpeg::{
+            JpegDecoder,
+            zune_core::{bytestream::ZCursor, colorspace::ColorSpace, options::DecoderOptions},
+        };
+        let options = DecoderOptions::default().jpeg_set_out_colorspace(ColorSpace::RGBA);
+        let mut d = JpegDecoder::new_with_options(ZCursor::new(data), options);
+        let rgba = d.decode().map_err(|e| invalid(format!("JPEG: {e}")))?;
+        let (width, height) = d.dimensions().ok_or("JPEG senza dimensioni")?;
+        Ok(Self {
+            width: width as u32,
+            height: height as u32,
+            rgba,
+        })
+    }
     /// The picture as an RGBA PNG.
     pub fn to_png(&self) -> Result<Vec<u8>> {
         let mut out = Vec::new();

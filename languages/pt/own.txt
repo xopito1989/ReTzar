@@ -2397,5 +2397,50 @@ pt: não há ligação de rede com o servidor
 it: il server non è quello atteso (certificato non valido)
 pt: o servidor não é o esperado (certificado inválido)
 
+it: GIOCATORE SINGOLO
+pt: UM JOGADOR
+
+it: MULTIGIOCATORE
+pt: MULTIJOGADOR
+
+it: GIOCATORI
+pt: JOGADORES
+
+it: CIVILTÀ
+pt: CIVILIZAÇÃO
+
+it: SQUADRA
+pt: EQUIPE
+
+it: CHAT
+pt: CHAT
+
+it: Non c'è niente da caricare qui
+pt: Não há nada para carregar aqui
+
+it: Menu
+pt: Menus
+
+it: I menu ad alta definizione o quelli del gioco originale. In partita l'interfaccia non cambia.
+pt: Os menus em alta definição ou os do jogo original. A interface durante a partida não muda.
+
+it: I contadini senza lavoro cercano da soli qualcosa da fare vicino al magazzino appena costruito.
+pt: Os camponeses sem trabalho procuram sozinhos o que fazer perto do armazém que acabaram de construir.
+
+it: Le mura e le torri fermano la cavalleria: porta le catapulte prima dell'assalto.
+pt: As muralhas e as torres detêm a cavalaria: leve as catapultas antes do assalto.
+
+it: I sacerdoti curano le truppe ferite: tienili dietro la prima linea.
+pt: Os sacerdotes curam as tropas feridas: mantenha-os atrás da primeira linha.
+
+it: La nebbia nasconde i nemici: manda un esploratore prima dell'esercito.
+pt: O nevoeiro esconde os inimigos: envie um batedor antes do exército.
+
+it: Ogni eroe può portare oggetti: raccogli quelli che trovi sulla mappa.
+pt: Cada herói pode levar objetos: recolha os que encontrar no mapa.
+
+it: Con Ctrl e un numero formi un gruppo; con il solo numero lo richiami.
+pt: Com Ctrl e um número forma um grupo; com o número sozinho volta a chamá-lo.
+
 it: Questo codice d'invito non è di nessuna partita
 pt: Nenhum jogo tem esse código de convite
