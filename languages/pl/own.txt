@@ -2424,8 +2424,8 @@ pl: Nie ma tu nic do wczytania
 it: Menu
 pl: Menu
 
-it: I menu ad alta definizione o quelli del gioco originale. In partita l'interfaccia non cambia.
-pl: Menu w wysokiej rozdzielczości albo z oryginalnej gry. Interfejs podczas gry się nie zmienia.
+it: I menu ad alta definizione o quelli del gioco originale. In partita cambiano solo le opzioni e le statistiche.
+pl: Menu w wysokiej rozdzielczości albo z oryginalnej gry. Podczas gry zmieniają się tylko opcje i statystyki.
 
 it: I contadini senza lavoro cercano da soli qualcosa da fare vicino al magazzino appena costruito.
 pl: Chłopi bez pracy sami szukają zajęcia w pobliżu właśnie zbudowanego magazynu.

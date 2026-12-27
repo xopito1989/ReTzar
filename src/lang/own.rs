@@ -1790,8 +1790,8 @@ pub const ENGLISH: &[(&str, &str)] = &[
     ),
     ("Menu", "Menus"),
     (
-        "I menu ad alta definizione o quelli del gioco originale. In partita l'interfaccia non cambia.",
-        "The high definition menus or those of the original game. The interface during a game does not change.",
+        "I menu ad alta definizione o quelli del gioco originale. In partita cambiano solo le opzioni e le statistiche.",
+        "The high definition menus or those of the original game. During a game only the options and the statistics change.",
     ),
     (
         "I contadini senza lavoro cercano da soli qualcosa da fare vicino al magazzino appena costruito.",

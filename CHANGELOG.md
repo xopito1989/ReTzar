@@ -5,6 +5,16 @@ más antiguo. La base es [ReTzar](https://github.com/ColCarlo/ReTzar), de
 ColCarlo, una recreación libre de *Tzar: El poder de la Corona*; aquí solo
 aparece lo que se ha añadido o cambiado sobre ella.
 
+## 27 de diciembre de 2026: opciones y estadísticas dentro de la partida
+
+- **Opciones**, al abrirlas desde el menú de la partida: diseño nuevo, con los
+  apartados en una columna con iconos y la partida oscurecida detrás.
+- **Estadísticas**, al terminar una partida: diseño nuevo, con los datos de la
+  partida arriba, el color de cada reino, una corona para quien gana y una barra
+  bajo cada número para comparar de un vistazo.
+- Con Menús > Originales, o sin la carpeta `Interfaz DE`, salen las de antes. Las
+  opciones del menú principal no cambian.
+
 ## 27 de diciembre de 2026: nombres de las catapultas y lista de héroes
 
 - **Balista y catapulta**: en español tenían los nombres cambiados. Ahora cada

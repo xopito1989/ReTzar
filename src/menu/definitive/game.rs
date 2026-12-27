@@ -238,6 +238,8 @@ impl MenuSkin {
             p.mark(r(a.x + 12, a.y + 8, 36, 36), Mark::Icon(icon));
             p.label(r(a.x + 60, a.y, a.w - 70, a.h), text, 24., ink, Left);
         }
+        let in_team = |k: &TallyRow| (1..=crate::world::TEAMS).contains(&k.team);
+        let teams = report.rows.iter().any(in_team);
         // Few kingdoms take taller rows, up to a point.
         let rows = report.rows.len().max(1) as i32;
         let half = (TABLES_FOOT - TABLES_Y - GAP) / 2;
@@ -279,12 +281,13 @@ impl MenuSkin {
                     Mark::Fill(self.kingdom_ink(row), 1.),
                 );
                 let mut at = a.x + 20;
-                if (1..=crate::world::TEAMS).contains(&row.team) {
+                if in_team(row) {
                     let side = (step - 6).min(26);
                     let to = r(at, a.y + (step - side) / 2, side, side);
                     p.mark(to, Mark::Team(row.team - 1));
-                    at += 36;
                 }
+                // The names begin at one place, with a team or without.
+                at += i32::from(teams) * 36;
                 let won = row.won == Some(true);
                 let end = if x == WAR_X { x - 126 } else { x };
                 let crown = i32::from(won) * 38;
