@@ -19,10 +19,11 @@ use std::{
 
 mod flags;
 mod network;
+mod online;
 mod room;
 mod settings;
 mod stats;
-pub use network::{NetAction, NetField, NetMenu, NetRequest};
+pub use network::{KeptTicket, NetAction, NetField, NetMenu, NetRequest};
 pub use room::{ChatLine, RoomDraft, RoomOption, RoomStart};
 pub use settings::{KeySection, SettingsTab};
 
@@ -388,8 +389,13 @@ pub enum Screen {
     Random,
     Load,
     Save,
-    /// The search for network games (`S_MULTISETUP`).
+    /// The way to play with others: online, or TCP/IP.
+    Connection,
+    /// The search for network games of the TCP/IP mode (`S_MULTISETUP`).
     Multiplayer,
+    /// The online games, and the creation of one (`online.rs`).
+    Online,
+    OnlineCreate,
     /// The room of a network game (`S_MULTIPLAYER`).
     Lobby,
     /// The settings of the room's game, for its host (`D_MAPSETTINGS`).
@@ -409,7 +415,7 @@ pub enum Screen {
     Stats,
 }
 impl Screen {
-    pub const ALL: [Screen; 19] = [
+    pub const ALL: [Screen; 22] = [
         Self::Main,
         Self::Single,
         Self::Campaign,
@@ -419,7 +425,10 @@ impl Screen {
         Self::Random,
         Self::Load,
         Self::Save,
+        Self::Connection,
         Self::Multiplayer,
+        Self::Online,
+        Self::OnlineCreate,
         Self::Lobby,
         Self::Credits,
         Self::Help,
@@ -2015,7 +2024,9 @@ impl Menu {
                     return Ok(Effect::None);
                 }
                 match self.screen {
-                    Screen::Multiplayer => self.net.requests.push(NetRequest::Disconnect),
+                    Screen::Multiplayer | Screen::Online => {
+                        self.net.requests.push(NetRequest::Disconnect)
+                    }
                     Screen::Lobby => self.net.requests.push(NetRequest::Leave),
                     _ => {}
                 }
@@ -2025,12 +2036,14 @@ impl Menu {
                 }
                 let to = match self.screen {
                     Screen::Main => Screen::Quit,
-                    Screen::Lobby => Screen::Multiplayer,
+                    Screen::Lobby => self.search_screen(),
+                    Screen::Multiplayer | Screen::Online => Screen::Connection,
+                    Screen::OnlineCreate => Screen::Online,
                     Screen::RoomSetup => {
                         self.net.draft = None;
-                        Screen::Lobby
+                        self.settled_screen()
                     }
-                    Screen::Single | Screen::Credits | Screen::Multiplayer | Screen::Quit => {
+                    Screen::Single | Screen::Credits | Screen::Connection | Screen::Quit => {
                         Screen::Main
                     }
                     Screen::Options => self.return_options,
@@ -3021,7 +3034,7 @@ impl Menu {
             Screen::Main => {
                 for (i, (key, to)) in [
                     ("single", Screen::Single),
-                    ("multi", Screen::Multiplayer),
+                    ("multi", Screen::Connection),
                     ("pref", Screen::Options),
                     ("credits", Screen::Credits),
                     ("quit", Screen::Quit),
@@ -3748,6 +3761,9 @@ impl Menu {
                     Style::Button("D_MSGWND/BTN"),
                 );
             }
+            Screen::Connection | Screen::Online | Screen::OnlineCreate => {
+                self.online_widgets(screen, locale, &mut c)
+            }
             Screen::Multiplayer | Screen::Lobby | Screen::RoomSetup => {
                 self.net_widgets(screen, locale, &mut c)
             }
@@ -4008,6 +4024,9 @@ impl Menu {
                     color: color::GOLD,
                     centered: false,
                 });
+            }
+            Screen::Connection | Screen::Online | Screen::OnlineCreate => {
+                self.online_texts(locale, &mut out)
             }
             Screen::Multiplayer | Screen::Lobby | Screen::RoomSetup => {
                 self.net_texts(locale, &mut out)
@@ -4414,7 +4433,9 @@ impl MenuSkin {
         }
         Some(match menu.screen {
             Screen::Main | Screen::Quit => "S_MAIN",
-            Screen::Multiplayer => "S_MULTISETUP",
+            Screen::Connection | Screen::Multiplayer | Screen::Online | Screen::OnlineCreate => {
+                "S_MULTISETUP"
+            }
             Screen::Lobby => "S_MULTIPLAYER",
             Screen::RoomSetup => "D_MAPSETTINGS",
             Screen::Single | Screen::Load => "S_SINGLEPLAYER",

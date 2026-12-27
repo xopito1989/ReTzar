@@ -72,6 +72,37 @@ pub struct Restored {
 /// Rebuild only derived rendering resources. Do not reimport or restart a saved world.
 pub fn prepare_snapshot(assets: &GameAssets, path: &std::path::Path) -> Result<PreparedScene> {
     let (metadata, s, recovered) = retzar::save::read(path)?;
+    from_snapshot(assets, metadata, s, recovered)
+}
+
+/// The state of another player's game (`net.rs`), to be shown in the place
+/// of this computer's: its names and pictures are those already here.
+pub fn prepare_state(
+    assets: &GameAssets,
+    state: retzar::net::state::GameState,
+) -> Result<PreparedScene> {
+    let metadata = retzar::menu::SavedSession {
+        replay: None,
+        version: retzar::menu::SAVE_VERSION,
+        snapshot: true,
+        title: String::new(),
+        name: String::new(),
+        file: String::new(),
+        scenario: None,
+        selection: Selection::Random { side: 0, seed: 0 },
+        camera: [0., 0., 1.],
+        setup: None,
+        missing: false,
+    };
+    from_snapshot(assets, metadata, state.snapshot, false)
+}
+
+fn from_snapshot(
+    assets: &GameAssets,
+    metadata: retzar::menu::SavedSession,
+    mut s: retzar::save::Snapshot,
+    recovered: bool,
+) -> Result<PreparedScene> {
     let assets = &assets.of_edition(s.mission.game_rules.edition)?;
     let mut terrain = Terrain::load(assets, &s.biome)?;
     terrain.prepare(&s.grid)?;
@@ -90,6 +121,10 @@ pub fn prepare_snapshot(assets: &GameAssets, path: &std::path::Path) -> Result<P
             objects.missing.join("; ")
         )
         .into());
+    }
+    if metadata.file.is_empty() {
+        // A state brings no birds: they fly for each player alone.
+        s.flyers = objects.flights.iter().map(Flyer::new).collect();
     }
     if s.flyers.len() != objects.flights.len()
         || s.flyers

@@ -673,7 +673,7 @@ pub fn sound_sources(data: &[u8], objects: &mut Vec<MapObject>) -> Vec<SoundSour
 /// bit for each kingdom ([`Cheats::bit`]). In a game of one player they are
 /// for every kingdom alike, computer ones included, as in the original; in
 /// a network game only for the kingdom that used them.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Cheats {
     /// «buildozer» (0x5cf8f4): a step of a building's queue ends at its
     /// first tick (0x41f113) and a peasant's blow finishes the site

@@ -2252,3 +2252,147 @@ pl: Zima (nowa)
 
 it: Terre desolate
 pl: Pustkowia
+
+it: Come vuoi giocare?
+pl: Jak chcesz grać?
+
+it: ONLINE
+pl: ONLINE
+
+it: TCP/IP
+pl: TCP/IP
+
+it: TORNA ALLA PARTITA
+pl: WRÓĆ DO GRY
+
+it: Crea una partita o entra in quelle degli altri con un clic. Senza indirizzi IP, porte, Hamachi o Radmin VPN.
+pl: Stwórz grę lub dołącz do innych jednym kliknięciem. Bez adresów IP, portów, Hamachi i Radmin VPN.
+
+it: Rete locale, Hamachi, Radmin VPN o un indirizzo che conosci: uno avvia il server e gli altri scrivono il suo IP.
+pl: Sieć lokalna, Hamachi, Radmin VPN lub znany adres: jeden uruchamia serwer, a inni wpisują jego IP.
+
+it: Hai una partita interrotta: «{}». Puoi tornarci finché gli altri giocano.
+pl: Masz przerwaną grę: „{}”. Możesz wrócić, dopóki inni grają.
+
+it: Codice d'invito
+pl: Kod zaproszenia
+
+it: ENTRA CON IL CODICE
+pl: DOŁĄCZ KODEM
+
+it: AGGIORNA
+pl: ODŚWIEŻ
+
+it: completa
+pl: pełna
+
+it: in attesa
+pl: oczekuje
+
+it: Non ci sono partite disponibili: creane una
+pl: Brak dostępnych gier: stwórz własną
+
+it: Ricerca delle partite…
+pl: Szukanie gier…
+
+it: Creata da {} min
+pl: Utworzono {} min temu
+
+it: Partita pubblica
+pl: Gra publiczna
+
+it: Partita privata
+pl: Gra prywatna
+
+it: MAPPA E REGOLE
+pl: MAPA I ZASADY
+
+it: Mappa e regole
+pl: Mapa i zasady
+
+it: Nome della partita
+pl: Nazwa gry
+
+it: Non compare nell'elenco: si entra solo con il codice d'invito, che vedrai nella stanza.
+pl: Nie ma jej na liście: wejść można tylko z kodem zaproszenia, który zobaczysz w pokoju.
+
+it: Compare nell'elenco: può entrare chiunque finché c'è posto.
+pl: Jest na liście: każdy może wejść, dopóki są miejsca.
+
+it: {} (codice {})
+pl: {} (kod {})
+
+it: Connessione al servizio online…
+pl: Łączenie z usługą online…
+
+it: Ritorno a «{}»…
+pl: Powrót do „{}”…
+
+it: {} ha perso la connessione: lo si aspetta per {} secondi
+pl: {} – utracono połączenie: czekamy {} sekund
+
+it: La partita prosegue senza {}, che può ancora tornare
+pl: Gra toczy się bez {}; powrót jest nadal możliwy
+
+it: {} è tornato nella partita
+pl: {} – powrót do gry
+
+it: Connessione ristabilita
+pl: Połączenie przywrócone
+
+it: La tua partita non era più uguale alle altre: la si corregge
+pl: Twoja gra różniła się od pozostałych: trwa korekta
+
+it: Si riceve la partita degli altri giocatori…
+pl: Odbieranie gry od innych graczy…
+
+it: La partita è di nuovo uguale per tutti
+pl: Gra jest znów taka sama dla wszystkich
+
+it: Connessione persa: si cerca di tornare alla partita…
+pl: Utracono połączenie: próba powrotu do gry…
+
+it: Non si può tornare alla partita: {}
+pl: Nie można wrócić do gry: {}
+
+it: Il servizio online non è raggiungibile: {}
+pl: Usługa online jest nieosiągalna: {}
+
+it: La partita è finita
+pl: Gra się zakończyła
+
+it: L'ospite ha chiuso la stanza
+pl: Gospodarz zamknął pokój
+
+it: Il servizio delle partite (relay) non è disponibile: riprova più tardi
+pl: Usługa gier (relay) jest niedostępna: spróbuj później
+
+it: Il servizio delle partite (relay) non risponde: riprova
+pl: Usługa gier (relay) nie odpowiada: spróbuj ponownie
+
+it: Il servizio delle partite (relay) è pieno: riprova più tardi
+pl: Usługa gier (relay) jest pełna: spróbuj później
+
+it: Non si raggiunge il servizio delle partite (relay)
+pl: Usługa gier (relay) jest nieosiągalna
+
+it: Il permesso per entrare nella partita non è valido o è scaduto
+pl: Pozwolenie na wejście do gry jest nieważne lub wygasło
+
+it: Questa copia del gioco non ha ancora un server per le partite online
+pl: Ta kopia gry nie ma jeszcze serwera gier online
+
+it: nessun server risponde a quell'indirizzo e porta
+pl: pod tym adresem i portem nie odpowiada żaden serwer
+
+it: il server non risponde (tempo scaduto)
+pl: serwer nie odpowiada (przekroczono czas)
+
+it: indirizzo non trovato
+pl: nie znaleziono adresu; sprawdź adres i połączenie z Internetem
+
+it: nessuna connessione di rete verso il server
+pl: brak połączenia sieciowego z serwerem
+
+it: il server non è quello atteso (certificato non valido)
+pl: to nie jest oczekiwany serwer (nieprawidłowy certyfikat)

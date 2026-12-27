@@ -1505,7 +1505,8 @@ impl Runtime {
             && self.pathing.regions.valid(side)
             // Nanoseconds into the current turn (see `advance`): below one turn.
             && self.scaled_remainder < TICK_MS * 1_000_000
-            && self.events.len() <= 10
+            // Ten for each kingdom of a network game.
+            && self.events.len() <= 80
             && self.events.iter().all(|e| e.object < n && cell(e.cell))
             && self.picks.iter().all(|&j| j < n)
             && self.projectiles.len() <= 4096

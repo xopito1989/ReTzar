@@ -2252,3 +2252,147 @@ pt: Inverno (novo)
 
 it: Terre desolate
 pt: Terras desoladas
+
+it: Come vuoi giocare?
+pt: Como queres jogar?
+
+it: ONLINE
+pt: ONLINE
+
+it: TCP/IP
+pt: TCP/IP
+
+it: TORNA ALLA PARTITA
+pt: VOLTAR AO JOGO
+
+it: Crea una partita o entra in quelle degli altri con un clic. Senza indirizzi IP, porte, Hamachi o Radmin VPN.
+pt: Cria um jogo ou entra nos dos outros com um clique. Sem endereços IP, portas, Hamachi nem Radmin VPN.
+
+it: Rete locale, Hamachi, Radmin VPN o un indirizzo che conosci: uno avvia il server e gli altri scrivono il suo IP.
+pt: Rede local, Hamachi, Radmin VPN ou um endereço conhecido: um inicia o servidor e os outros escrevem o seu IP.
+
+it: Hai una partita interrotta: «{}». Puoi tornarci finché gli altri giocano.
+pt: Tens um jogo interrompido: «{}». Podes voltar enquanto os outros jogarem.
+
+it: Codice d'invito
+pt: Código de convite
+
+it: ENTRA CON IL CODICE
+pt: ENTRAR COM CÓDIGO
+
+it: AGGIORNA
+pt: ATUALIZAR
+
+it: completa
+pt: completa
+
+it: in attesa
+pt: à espera
+
+it: Non ci sono partite disponibili: creane una
+pt: Não há jogos disponíveis: cria um
+
+it: Ricerca delle partite…
+pt: A procurar jogos…
+
+it: Creata da {} min
+pt: Criado há {} min
+
+it: Partita pubblica
+pt: Jogo público
+
+it: Partita privata
+pt: Jogo privado
+
+it: MAPPA E REGOLE
+pt: MAPA E REGRAS
+
+it: Mappa e regole
+pt: Mapa e regras
+
+it: Nome della partita
+pt: Nome do jogo
+
+it: Non compare nell'elenco: si entra solo con il codice d'invito, che vedrai nella stanza.
+pt: Não aparece na lista: só se entra com o código de convite, que verás na sala.
+
+it: Compare nell'elenco: può entrare chiunque finché c'è posto.
+pt: Aparece na lista: qualquer um pode entrar enquanto houver lugar.
+
+it: {} (codice {})
+pt: {} (código {})
+
+it: Connessione al servizio online…
+pt: A ligar ao serviço online…
+
+it: Ritorno a «{}»…
+pt: A voltar a «{}»…
+
+it: {} ha perso la connessione: lo si aspetta per {} secondi
+pt: {} perdeu a ligação: espera-se {} segundos
+
+it: La partita prosegue senza {}, che può ancora tornare
+pt: O jogo continua sem {}, que ainda pode voltar
+
+it: {} è tornato nella partita
+pt: {} voltou ao jogo
+
+it: Connessione ristabilita
+pt: Ligação restabelecida
+
+it: La tua partita non era più uguale alle altre: la si corregge
+pt: O teu jogo já não era igual ao dos outros: está a ser corrigido
+
+it: Si riceve la partita degli altri giocatori…
+pt: A receber o jogo dos outros jogadores…
+
+it: La partita è di nuovo uguale per tutti
+pt: O jogo volta a ser igual para todos
+
+it: Connessione persa: si cerca di tornare alla partita…
+pt: Ligação perdida: a tentar voltar ao jogo…
+
+it: Non si può tornare alla partita: {}
+pt: Não se pode voltar ao jogo: {}
+
+it: Il servizio online non è raggiungibile: {}
+pt: O serviço online não está acessível: {}
+
+it: La partita è finita
+pt: O jogo terminou
+
+it: L'ospite ha chiuso la stanza
+pt: O anfitrião fechou a sala
+
+it: Il servizio delle partite (relay) non è disponibile: riprova più tardi
+pt: O serviço de jogos (relay) não está disponível: tenta mais tarde
+
+it: Il servizio delle partite (relay) non risponde: riprova
+pt: O serviço de jogos (relay) não responde: tenta de novo
+
+it: Il servizio delle partite (relay) è pieno: riprova più tardi
+pt: O serviço de jogos (relay) está cheio: tenta mais tarde
+
+it: Non si raggiunge il servizio delle partite (relay)
+pt: O serviço de jogos (relay) não está acessível
+
+it: Il permesso per entrare nella partita non è valido o è scaduto
+pt: A autorização para entrar no jogo não é válida ou expirou
+
+it: Questa copia del gioco non ha ancora un server per le partite online
+pt: Esta cópia do jogo ainda não tem um servidor para jogos online
+
+it: nessun server risponde a quell'indirizzo e porta
+pt: nenhum servidor responde nesse endereço e porta
+
+it: il server non risponde (tempo scaduto)
+pt: o servidor não responde (tempo esgotado)
+
+it: indirizzo non trovato
+pt: endereço não encontrado; verifica o endereço e a ligação à Internet
+
+it: nessuna connessione di rete verso il server
+pt: não há ligação de rede com o servidor
+
+it: il server non è quello atteso (certificato non valido)
+pt: o servidor não é o esperado (certificado inválido)

@@ -21,9 +21,16 @@ standalone = []
 
 [dependencies]
 serde = { version = "1", features = ["derive"] }
-serde_json = "1"
+# Numbers come back exactly as written: a game taken up by another computer
+# must go on the same (net::state).
+serde_json = { version = "1", features = ["float_roundtrip"] }
 flate2 = "=1.1.10"
 blake3 = "1"
+# The online mode's links (net::wire): TLS, the usual authorities, and names
+# nobody can guess.
+rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12"] }
+webpki-roots = "1"
+getrandom = "0.4"
 # The pictures of the portable copy's pack (BMP kept as PNG).
 png = "=0.18.1"
 bevy = { version = "=0.20.0", optional = true, default-features = false, features = [
@@ -82,6 +89,18 @@ path = "src/bin/retzar-server.rs"
 name = "retzar-arena"
 path = "src/bin/retzar-arena.rs"
 required-features = ["arena"]
+
+[[bin]]
+name = "retzar-lobby"
+path = "src/bin/retzar-lobby.rs"
+
+[[bin]]
+name = "retzar-relay"
+path = "src/bin/retzar-relay.rs"
+
+[dev-dependencies]
+# The tests of TLS make their own certificates.
+rcgen = { version = "0.14", default-features = false, features = ["ring", "pem"] }
 
 [build-dependencies]
 cc = "1"

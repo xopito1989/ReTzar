@@ -1649,6 +1649,133 @@ pub const ENGLISH: &[(&str, &str)] = &[
     ("Altopiano", "Plateau"),
     ("Inverno (nuovo)", "Winter (new)"),
     ("Terre desolate", "Wasteland"),
+    // The room of a network game and its settings (`menu/room.rs`).
+    ("Come vuoi giocare?", "How do you want to play?"),
+    ("ONLINE", "ONLINE"),
+    ("TCP/IP", "TCP/IP"),
+    ("TORNA ALLA PARTITA", "BACK TO THE GAME"),
+    (
+        "Crea una partita o entra in quelle degli altri con un clic. Senza indirizzi IP, porte, Hamachi o Radmin VPN.",
+        "Create a game or join the others' with one click. No IP addresses, ports, Hamachi or Radmin VPN.",
+    ),
+    (
+        "Rete locale, Hamachi, Radmin VPN o un indirizzo che conosci: uno avvia il server e gli altri scrivono il suo IP.",
+        "Local network, Hamachi, Radmin VPN or an address you know: one starts the server and the others write its IP.",
+    ),
+    (
+        "Hai una partita interrotta: «{}». Puoi tornarci finché gli altri giocano.",
+        "You have an interrupted game: “{}”. You can return while the others play.",
+    ),
+    ("Codice d'invito", "Invitation code"),
+    ("ENTRA CON IL CODICE", "JOIN BY CODE"),
+    ("AGGIORNA", "REFRESH"),
+    ("completa", "full"),
+    ("in attesa", "waiting"),
+    (
+        "Non ci sono partite disponibili: creane una",
+        "There are no games available: create one",
+    ),
+    ("Ricerca delle partite…", "Searching for games…"),
+    ("Creata da {} min", "Created {} min ago"),
+    ("Partita pubblica", "Public game"),
+    ("Partita privata", "Private game"),
+    ("MAPPA E REGOLE", "MAP AND RULES"),
+    ("Mappa e regole", "Map and rules"),
+    ("Nome della partita", "Name of the game"),
+    (
+        "Non compare nell'elenco: si entra solo con il codice d'invito, che vedrai nella stanza.",
+        "It is not in the list: only the invitation code leads in. You will see it in the room.",
+    ),
+    (
+        "Compare nell'elenco: può entrare chiunque finché c'è posto.",
+        "It is in the list: anyone may come in while there is room.",
+    ),
+    ("{} (codice {})", "{} (code {})"),
+    (
+        "Connessione al servizio online…",
+        "Connecting to the online service…",
+    ),
+    ("Ritorno a «{}»…", "Returning to “{}”…"),
+    (
+        "{} ha perso la connessione: lo si aspetta per {} secondi",
+        "{} lost the connection: waiting for up to {} seconds",
+    ),
+    (
+        "La partita prosegue senza {}, che può ancora tornare",
+        "The game goes on without {}, who may still return",
+    ),
+    ("{} è tornato nella partita", "{} is back in the game"),
+    ("Connessione ristabilita", "Connection restored"),
+    (
+        "La tua partita non era più uguale alle altre: la si corregge",
+        "Your game was no longer the same as the others': correcting it",
+    ),
+    (
+        "Si riceve la partita degli altri giocatori…",
+        "Receiving the other players' game…",
+    ),
+    (
+        "La partita è di nuovo uguale per tutti",
+        "The game is the same for everyone again",
+    ),
+    (
+        "Connessione persa: si cerca di tornare alla partita…",
+        "Connection lost: trying to return to the game…",
+    ),
+    (
+        "Non si può tornare alla partita: {}",
+        "You cannot return to the game: {}",
+    ),
+    (
+        "Il servizio online non è raggiungibile: {}",
+        "The online service cannot be reached: {}",
+    ),
+    ("La partita è finita", "The game is over"),
+    ("L'ospite ha chiuso la stanza", "The host closed the room"),
+    (
+        "Il servizio delle partite (relay) non è disponibile: riprova più tardi",
+        "The game service (relay) is not available: try again later",
+    ),
+    (
+        "Il servizio delle partite (relay) non risponde: riprova",
+        "The game service (relay) does not answer: try again",
+    ),
+    (
+        "Il servizio delle partite (relay) è pieno: riprova più tardi",
+        "The game service (relay) is full: try again later",
+    ),
+    (
+        "Non si raggiunge il servizio delle partite (relay)",
+        "The game service (relay) cannot be reached",
+    ),
+    (
+        "Il permesso per entrare nella partita non è valido o è scaduto",
+        "The permission to enter the game is not valid or has expired",
+    ),
+    (
+        "Questa copia del gioco non ha ancora un server per le partite online",
+        "This copy of the game has no server for online games yet",
+    ),
+    (
+        "nessun server risponde a quell'indirizzo e porta",
+        "no server answers at that address and port",
+    ),
+    (
+        "il server non risponde (tempo scaduto)",
+        "the server does not answer (time out)",
+    ),
+    (
+        "indirizzo non trovato",
+        "address not found; check the address and the Internet connection",
+    ),
+    (
+        "nessuna connessione di rete verso il server",
+        "there is no network connection to the server",
+    ),
+    (
+        "il server non è quello atteso (certificato non valido)",
+        "the server is not the expected one (invalid certificate)",
+    ),
 ];
 
 /// The catalog of ReTzar's own texts in a language translated by this

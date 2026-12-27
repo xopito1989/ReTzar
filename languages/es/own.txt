@@ -2252,3 +2252,147 @@ es: Invierno (nuevo)
 
 it: Terre desolate
 es: Tierras baldías
+
+it: Come vuoi giocare?
+es: ¿Cómo quieres jugar?
+
+it: ONLINE
+es: ONLINE
+
+it: TCP/IP
+es: TCP/IP
+
+it: TORNA ALLA PARTITA
+es: VOLVER A LA PARTIDA
+
+it: Crea una partita o entra in quelle degli altri con un clic. Senza indirizzi IP, porte, Hamachi o Radmin VPN.
+es: Crea una partida o entra en las de los demás con un clic. Sin direcciones IP, puertos, Hamachi ni Radmin VPN.
+
+it: Rete locale, Hamachi, Radmin VPN o un indirizzo che conosci: uno avvia il server e gli altri scrivono il suo IP.
+es: Red local, Hamachi, Radmin VPN o una dirección que conozcas: uno inicia el servidor y los demás escriben su IP.
+
+it: Hai una partita interrotta: «{}». Puoi tornarci finché gli altri giocano.
+es: Tienes una partida interrumpida: «{}». Puedes volver mientras los demás sigan jugando.
+
+it: Codice d'invito
+es: Código de invitación
+
+it: ENTRA CON IL CODICE
+es: UNIRSE CON CÓDIGO
+
+it: AGGIORNA
+es: ACTUALIZAR
+
+it: completa
+es: completa
+
+it: in attesa
+es: esperando
+
+it: Non ci sono partite disponibili: creane una
+es: No hay partidas disponibles: crea una
+
+it: Ricerca delle partite…
+es: Buscando partidas…
+
+it: Creata da {} min
+es: Creada hace {} min
+
+it: Partita pubblica
+es: Partida pública
+
+it: Partita privata
+es: Partida privada
+
+it: MAPPA E REGOLE
+es: MAPA Y REGLAS
+
+it: Mappa e regole
+es: Mapa y reglas
+
+it: Nome della partita
+es: Nombre de la partida
+
+it: Non compare nell'elenco: si entra solo con il codice d'invito, che vedrai nella stanza.
+es: No aparece en la lista: solo se entra con el código de invitación, que verás en la sala.
+
+it: Compare nell'elenco: può entrare chiunque finché c'è posto.
+es: Aparece en la lista: puede entrar cualquiera mientras haya sitio.
+
+it: {} (codice {})
+es: {} (código {})
+
+it: Connessione al servizio online…
+es: Conectando con el servicio online…
+
+it: Ritorno a «{}»…
+es: Volviendo a «{}»…
+
+it: {} ha perso la connessione: lo si aspetta per {} secondi
+es: {} ha perdido la conexión: se le espera {} segundos
+
+it: La partita prosegue senza {}, che può ancora tornare
+es: La partida sigue sin {}, que todavía puede volver
+
+it: {} è tornato nella partita
+es: {} ha vuelto a la partida
+
+it: Connessione ristabilita
+es: Conexión recuperada
+
+it: La tua partita non era più uguale alle altre: la si corregge
+es: Tu partida ya no era igual que la de los demás: se está corrigiendo
+
+it: Si riceve la partita degli altri giocatori…
+es: Recibiendo la partida de los demás jugadores…
+
+it: La partita è di nuovo uguale per tutti
+es: La partida vuelve a ser igual para todos
+
+it: Connessione persa: si cerca di tornare alla partita…
+es: Conexión perdida: intentando volver a la partida…
+
+it: Non si può tornare alla partita: {}
+es: No se puede volver a la partida: {}
+
+it: Il servizio online non è raggiungibile: {}
+es: No se puede acceder al servicio online: {}
+
+it: La partita è finita
+es: La partida ha terminado
+
+it: L'ospite ha chiuso la stanza
+es: El anfitrión ha cerrado la sala
+
+it: Il servizio delle partite (relay) non è disponibile: riprova più tardi
+es: El servicio de partidas (relay) no está disponible: inténtalo más tarde
+
+it: Il servizio delle partite (relay) non risponde: riprova
+es: El servicio de partidas (relay) no responde: inténtalo de nuevo
+
+it: Il servizio delle partite (relay) è pieno: riprova più tardi
+es: El servicio de partidas (relay) está lleno: inténtalo más tarde
+
+it: Non si raggiunge il servizio delle partite (relay)
+es: No se puede acceder al servicio de partidas (relay)
+
+it: Il permesso per entrare nella partita non è valido o è scaduto
+es: El permiso para entrar en la partida no es válido o ha caducado
+
+it: Questa copia del gioco non ha ancora un server per le partite online
+es: Esta copia del juego todavía no tiene un servidor para las partidas online
+
+it: nessun server risponde a quell'indirizzo e porta
+es: ningún servidor responde en esa dirección y puerto
+
+it: il server non risponde (tempo scaduto)
+es: el servidor no responde (tiempo agotado)
+
+it: indirizzo non trovato
+es: dirección no encontrada; revisa la dirección y la conexión a Internet
+
+it: nessuna connessione di rete verso il server
+es: no hay conexión de red con el servidor
+
+it: il server non è quello atteso (certificato non valido)
+es: el servidor no es el esperado (certificado no válido)

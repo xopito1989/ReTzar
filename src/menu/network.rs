@@ -21,6 +21,10 @@ pub enum NetField {
     Server,
     Password,
     Chat,
+    /// An invitation code (online).
+    Code,
+    /// The name of the online game being created.
+    GameName,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -49,6 +53,17 @@ pub enum NetAction {
     Set(RoomOption, i8),
     /// «ACCETTA» of the settings.
     Accept,
+    /// The way to play with others: online, or TCP/IP.
+    Way(bool),
+    /// Back into the game that was cut short.
+    Return,
+    /// The screen that creates an online game.
+    NewOnline,
+    JoinCode,
+    /// One player more at most, then from two again.
+    MorePlayers,
+    /// Public or by invitation.
+    Private,
 }
 
 /// What the player asked of the server, for the game to send.
@@ -57,6 +72,9 @@ pub enum NetRequest {
     Refresh,
     Create,
     Join(u32),
+    JoinCode(String),
+    /// Back to the game of [`NetMenu::kept_ticket`].
+    Return,
     Leave,
     Disconnect,
     Chat(String),
@@ -93,6 +111,15 @@ pub struct NetMenu {
     pub kept_game: Option<RoomGame>,
     /// A network game is open.
     pub playing: bool,
+    /// The way to play: online, or TCP/IP.
+    pub online: bool,
+    pub code: String,
+    pub game_name: String,
+    pub private: bool,
+    /// The most players of an online game, 0 for as many as the map has.
+    pub max_players: usize,
+    /// A game this player was in when the program closed.
+    pub kept_ticket: Option<KeptTicket>,
     pub requests: Vec<NetRequest>,
 }
 
@@ -112,6 +139,46 @@ fn readable<'de, D: serde::Deserializer<'de>>(
 }
 const FILE: &str = "multiplayer.json";
 
+/// The way back to a game, kept while it is played: it outlives a program
+/// that closes in the middle of it.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct KeptTicket {
+    pub ticket: crate::net::client::Ticket,
+    pub title: String,
+    /// When the game was last being played, in seconds since 1970.
+    pub at: u64,
+}
+impl KeptTicket {
+    const FILE: &str = "partida-en-curso.json";
+    /// Nobody plays on for longer than this.
+    const LIFE: u64 = 12 * 3600;
+    fn now() -> u64 {
+        std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map_or(0, |d| d.as_secs())
+    }
+    pub fn new(ticket: crate::net::client::Ticket, title: String) -> Self {
+        Self {
+            ticket,
+            title,
+            at: Self::now(),
+        }
+    }
+    pub fn load(root: &std::path::Path) -> Option<Self> {
+        let bytes = std::fs::read(root.join(Self::FILE)).ok()?;
+        let kept: Self = serde_json::from_slice(&bytes).ok()?;
+        (Self::now().saturating_sub(kept.at) < Self::LIFE).then_some(kept)
+    }
+    pub fn save(&self, root: &std::path::Path) {
+        if let Ok(bytes) = serde_json::to_vec_pretty(self) {
+            let _ = crate::write_atomic(&root.join(Self::FILE), &bytes);
+        }
+    }
+    pub fn forget(root: &std::path::Path) {
+        let _ = std::fs::remove_file(root.join(Self::FILE));
+    }
+}
+
 impl NetMenu {
     pub fn load(root: &std::path::Path) -> Self {
         let kept: Kept = std::fs::read(root.join(FILE))
@@ -122,6 +189,7 @@ impl NetMenu {
             server: kept.server,
             kept_game: kept.game,
             chat_scroll: usize::MAX,
+            kept_ticket: KeptTicket::load(root),
             ..Default::default()
         }
     }
@@ -142,6 +210,8 @@ impl NetMenu {
             NetField::Server => &mut self.server,
             NetField::Password => &mut self.password,
             NetField::Chat => &mut self.chat_line,
+            NetField::Code => &mut self.code,
+            NetField::GameName => &mut self.game_name,
         }
     }
     /// Characters typed into the field being written.
@@ -149,7 +219,12 @@ impl NetMenu {
         let Some(f) = self.editing else {
             return;
         };
-        let limit = if f == NetField::Chat { 120 } else { 60 };
+        let limit = match f {
+            NetField::Chat => 120,
+            NetField::Code => 12,
+            NetField::GameName => 40,
+            _ => 60,
+        };
         let s = self.field(f);
         for c in text.chars().filter(|c| !c.is_control()) {
             if s.chars().count() < limit {
@@ -170,6 +245,9 @@ impl NetMenu {
                 self.requests.push(NetRequest::Chat(line));
             }
         } else {
+            if self.editing == Some(NetField::Code) && !self.code.trim().is_empty() {
+                self.requests.push(NetRequest::JoinCode(self.code.clone()));
+            }
             self.editing = None;
         }
     }
@@ -209,6 +287,36 @@ impl Menu {
             }
             NetAction::Pick(i) => self.net.picked = Some(i),
             NetAction::LocalServer => self.net.requests.push(NetRequest::LocalServer),
+            NetAction::Way(online) => {
+                self.net.online = online;
+                self.net.status.clear();
+                self.net.rooms.clear();
+                self.net.picked = None;
+                self.open(self.search_screen());
+                // The list of the online games is there without asking.
+                if online {
+                    self.net.requests.push(NetRequest::Refresh);
+                }
+            }
+            NetAction::Return => self.net.requests.push(NetRequest::Return),
+            NetAction::NewOnline => {
+                if self.net.game_name.trim().is_empty() {
+                    self.net.game_name =
+                        crate::lang::fill("Partita di {}", &[&self.draft.player_name.trim()]);
+                }
+                self.net.status.clear();
+                self.open(Screen::OnlineCreate);
+            }
+            NetAction::JoinCode => {
+                let code = self.net.code.clone();
+                self.net.requests.push(NetRequest::JoinCode(code));
+            }
+            NetAction::MorePlayers => {
+                let places = self.room_game().places().clamp(2, crate::net::MAX_PLAYERS);
+                let now = self.online_players();
+                self.net.max_players = if now >= places { 2 } else { now + 1 };
+            }
+            NetAction::Private => self.net.private = !self.net.private,
             a => self.room_action(a)?,
         }
         Ok(())
@@ -288,6 +396,33 @@ impl Menu {
             Screen::RoomSetup => self.room_setup_widgets(locale, c),
             _ => {}
         }
+    }
+
+    /// The game of a room in a few lines: the map and what changes a game
+    /// most.
+    pub(super) fn short_lines(&self, game: &RoomGame, locale: &Ini) -> Vec<String> {
+        let lines = self.room_lines(game, locale);
+        let short = [
+            "t_map_size",
+            "t_map_type",
+            "t_terrain",
+            "t_usemapset",
+            "t_game_type",
+            "t_st_res",
+            "t_vict_cond",
+            "t_poplimit",
+        ]
+        .map(|key| locale.label("mp_setupmap", key));
+        let own = ["Mappa", "Massimo 2 catapulte", "Magia"].map(crate::lang::t);
+        std::iter::once(lines[0].0.clone())
+            .chain(
+                lines
+                    .iter()
+                    .skip(1)
+                    .filter(|(k, _)| short.contains(k) || own.contains(&k.as_str()))
+                    .map(|(k, v)| format!("{k}: {v}")),
+            )
+            .collect()
     }
 
     pub(super) fn net_texts(&self, locale: &Ini, out: &mut Vec<Text>) {
@@ -373,28 +508,7 @@ impl Menu {
                             crate::lang::t("Senza password").into()
                         },
                     ];
-                    // The game, as far as it fits: the map and what changes
-                    // a game most.
-                    let game = self.room_lines(&room.game, locale);
-                    let short = [
-                        "t_map_size",
-                        "t_map_type",
-                        "t_terrain",
-                        "t_usemapset",
-                        "t_game_type",
-                        "t_st_res",
-                        "t_vict_cond",
-                        "t_poplimit",
-                    ]
-                    .map(|key| locale.label("mp_setupmap", key));
-                    let own = ["Mappa", "Massimo 2 catapulte", "Magia"].map(crate::lang::t);
-                    lines.push(game[0].0.clone());
-                    lines.extend(
-                        game.iter()
-                            .skip(1)
-                            .filter(|(k, _)| short.contains(k) || own.contains(&k.as_str()))
-                            .map(|(k, v)| format!("{k}: {v}")),
-                    );
+                    lines.extend(self.short_lines(&room.game, locale));
                     for line in lines {
                         text(r(430, y, 310, 16), line, Face::Small, color::CREAM);
                         y += 16;

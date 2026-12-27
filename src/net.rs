@@ -1,6 +1,13 @@
-//! Network games (an addition of this version): a room server that lists
-//! the games, lets players meet in a room and then relays their orders, and
-//! the connection a game keeps with it.
+//! Network games (an addition of this version), in two ways that share the
+//! messages, the rooms and the game itself:
+//!
+//! - TCP/IP: a room server at an address the players know ([`server`]) lists
+//!   the games, lets the players meet in a room and hands out their orders;
+//! - online: a lobby ([`lobby`]) keeps the rooms and a relay ([`relay`])
+//!   carries the games; the players only connect outwards and see no address.
+//!
+//! The game talks to either through a [`client::Transport`]; a game being
+//! played is a [`table::Table`] on both.
 //!
 //! Every computer runs the whole simulation. The server gathers the orders
 //! the players give and hands them out in turns of [`TURN_MS`]; each game
@@ -8,19 +15,22 @@
 //! reach the same state. Now and then they send the server a fingerprint
 //! of that state, and the server reports when two differ.
 //!
-//! The messages are JSON, one per line, over TCP.
+//! The messages are JSON, one per line, over TCP; online, under TLS.
+pub mod client;
+pub mod lobby;
+pub mod pass;
+pub mod relay;
+pub mod serve;
 pub mod server;
+pub mod state;
+pub mod table;
+pub mod wire;
+
+#[cfg(test)]
+mod online_tests;
 
 use serde::{Deserialize, Serialize};
-use std::{
-    io::{BufRead, BufReader, Write},
-    net::{TcpStream, ToSocketAddrs},
-    sync::{
-        Arc, Mutex,
-        mpsc::{Receiver, TryRecvError, channel},
-    },
-    time::Duration,
-};
+use std::{io::BufRead, time::Duration};
 
 /// Changes whenever the messages or the simulation change in a way that
 /// makes two versions unable to play together.
@@ -39,6 +49,11 @@ pub const NAME_LENGTH: usize = 24;
 /// Every so often a game tells the server it is still there, whatever its
 /// window does: a player may wait in a room for hours without a word.
 pub const KEEP_ALIVE: Duration = Duration::from_secs(15);
+/// During a game it does so more often, and either side takes the other for
+/// lost after hearing nothing for [`GAME_SILENCE`]: the player comes back on
+/// a new link.
+pub const GAME_KEEP_ALIVE: Duration = Duration::from_secs(4);
+pub const GAME_SILENCE: Duration = Duration::from_secs(15);
 
 /// What a game asks of the server.
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -49,6 +64,19 @@ pub enum ToServer {
         protocol: u32,
         /// The game's version: only equal ones play together.
         version: String,
+        /// It can take a game up again: come back after losing the link, and
+        /// give or receive the state of a game ([`table`]). Older games
+        /// do not say it and are treated as they always were.
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        able: bool,
+        /// It comes back to the game it was playing.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        resume: Option<Resume>,
+    },
+    /// To a relay: into the game this pass of the lobby opens ([`pass`]).
+    Enter {
+        protocol: u32,
+        pass: String,
     },
     /// The rooms open on the server.
     List,
@@ -57,6 +85,16 @@ pub enum ToServer {
         /// Empty for a room anyone may enter.
         password: String,
         game: Box<RoomGame>,
+        /// Out of the list: only its code leads to it (lobby).
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        private: bool,
+        /// The most players that may come in, 0 for the map's (lobby).
+        #[serde(default, skip_serializing_if = "is_zero")]
+        max: usize,
+    },
+    /// Into the room of this invitation code (lobby).
+    JoinCode {
+        code: String,
     },
     Join {
         room: u32,
@@ -88,6 +126,8 @@ pub enum ToServer {
         turn: u64,
         hash: u64,
     },
+    /// A part of the state asked with [`FromServer::StateWanted`].
+    State(StatePart),
     Chat {
         text: String,
     },
@@ -103,6 +143,9 @@ pub enum FromServer {
     Welcome {
         id: u32,
         server: String,
+        /// What lets this player, and nobody else, come back to its game.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        resume: Option<String>,
     },
     Rooms {
         rooms: Vec<RoomInfo>,
@@ -143,6 +186,69 @@ pub enum FromServer {
         text: String,
     },
     Pong,
+    // What follows only goes to the games that said to be able.
+    /// The game goes on for who came back to it. Without `open` its game is
+    /// gone on this computer too and [`FromServer::Start`] follows.
+    Resumed {
+        open: bool,
+    },
+    /// There is no game to come back to.
+    Lost {
+        reason: String,
+    },
+    /// A player lost the link: the others wait `wait` seconds for it, or
+    /// with 0 no longer.
+    Away {
+        name: String,
+        wait: u64,
+    },
+    /// It is back.
+    Back {
+        name: String,
+    },
+    /// Send the state of the game before the orders of this turn.
+    StateWanted {
+        turn: u64,
+    },
+    /// The state of another computer's game before this turn is on its way:
+    /// do not go past it; the turns from it follow.
+    Resync {
+        turn: u64,
+    },
+    /// No state comes after all: go on with the game as it is.
+    Keep,
+    State(StatePart),
+    /// The game of the lobby's room is played on this relay.
+    Relay {
+        address: String,
+        pass: String,
+    },
+    /// Where the games of this lobby are played, to try the way there.
+    Relays {
+        address: String,
+    },
+}
+
+/// Coming back to a game.
+#[derive(Clone, Debug, Serialize, Deserialize)]
+pub struct Resume {
+    pub token: String,
+    /// The first turn this game has not received; none when the program was
+    /// closed and has to open the game again.
+    pub next: Option<u64>,
+}
+/// A piece of a [`state::GameState`].
+#[derive(Clone, Debug, Serialize, Deserialize)]
+pub struct StatePart {
+    pub turn: u64,
+    pub part: u32,
+    pub parts: u32,
+    /// Base64.
+    pub data: String,
+}
+
+fn is_zero(n: &usize) -> bool {
+    *n == 0
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -155,6 +261,9 @@ pub struct RoomInfo {
     pub locked: bool,
     pub playing: bool,
     pub game: RoomGame,
+    /// Seconds since it was created (lobby).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub age: Option<u64>,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -175,6 +284,11 @@ pub struct RoomState {
     /// only the first [`RoomGame::places`] take part.
     pub game: RoomGame,
     pub seats: Vec<Seat>,
+    /// The invitation code (lobby).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub code: Option<String>,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub private: bool,
 }
 impl RoomState {
     /// The places the game chosen has.
@@ -334,6 +448,12 @@ pub fn with_port(address: &str) -> String {
     }
 }
 
+/// A chat line as it is passed on, or none when nothing is left of it.
+pub(crate) fn clean_chat(text: &str) -> Option<String> {
+    let text: String = text.chars().filter(|c| !c.is_control()).take(200).collect();
+    (!text.trim().is_empty()).then_some(text)
+}
+
 /// A line of JSON with its end.
 pub fn encode<T: Serialize>(message: &T) -> String {
     let mut s = serde_json::to_string(message).unwrap_or_default();
@@ -368,137 +488,6 @@ pub(crate) fn read_line(reader: &mut impl BufRead, buf: &mut Vec<u8>) -> Option<
                     return None;
                 }
             }
-        }
-    }
-}
-
-/// A game's link to a room server. The messages arrive on a thread of
-/// their own and wait for [`Connection::poll`].
-pub struct Connection {
-    stream: Arc<Mutex<TcpStream>>,
-    inbox: Mutex<Receiver<FromServer>>,
-    closed: Arc<Mutex<Option<String>>>,
-    pub address: String,
-}
-impl Connection {
-    /// Connect and introduce the player.
-    pub fn open(address: &str, name: &str, version: &str) -> crate::Result<Self> {
-        Self::open_with(address, name, version, KEEP_ALIVE)
-    }
-    fn open_with(
-        address: &str,
-        name: &str,
-        version: &str,
-        keep_alive: Duration,
-    ) -> crate::Result<Self> {
-        let address = with_port(address);
-        let mut last = None;
-        let mut stream = None;
-        for a in address.to_socket_addrs()? {
-            match TcpStream::connect_timeout(&a, Duration::from_secs(5)) {
-                Ok(s) => {
-                    stream = Some(s);
-                    break;
-                }
-                Err(e) => last = Some(e),
-            }
-        }
-        let stream = match (stream, last) {
-            (Some(s), _) => s,
-            (None, Some(e)) => return Err(e.into()),
-            (None, None) => return Err(crate::invalid("Indirizzo non trovato")),
-        };
-        stream.set_nodelay(true)?;
-        let reader = stream.try_clone()?;
-        let (tx, inbox) = channel();
-        let closed = Arc::new(Mutex::new(None));
-        let gone = closed.clone();
-        std::thread::Builder::new()
-            .name("Rete".into())
-            .spawn(move || {
-                let mut reader = BufReader::new(reader);
-                let mut buf = Vec::new();
-                let reason = loop {
-                    if read_line(&mut reader, &mut buf).is_none() {
-                        break "Connessione chiusa dal server".to_owned();
-                    }
-                    if buf.iter().all(u8::is_ascii_whitespace) {
-                        continue;
-                    }
-                    match serde_json::from_slice::<FromServer>(&buf) {
-                        Ok(m) => {
-                            if tx.send(m).is_err() {
-                                break String::new();
-                            }
-                        }
-                        Err(e) => break format!("Messaggio non valido dal server: {e}"),
-                    }
-                };
-                *gone.lock().unwrap() = Some(reason);
-            })?;
-        let stream = Arc::new(Mutex::new(stream));
-        let link = Arc::downgrade(&stream);
-        std::thread::Builder::new()
-            .name("Presenza".into())
-            .spawn(move || {
-                let line = encode(&ToServer::Ping);
-                loop {
-                    std::thread::sleep(keep_alive);
-                    let Some(stream) = link.upgrade() else {
-                        break;
-                    };
-                    let sent = stream
-                        .lock()
-                        .is_ok_and(|mut s| s.write_all(line.as_bytes()).is_ok());
-                    if !sent {
-                        break;
-                    }
-                }
-            })?;
-        let c = Self {
-            stream,
-            inbox: Mutex::new(inbox),
-            closed,
-            address,
-        };
-        c.send(&ToServer::Hello {
-            name: name.to_owned(),
-            protocol: PROTOCOL,
-            version: version.to_owned(),
-        });
-        Ok(c)
-    }
-    pub fn send(&self, message: &ToServer) {
-        let line = encode(message);
-        if let Ok(mut s) = self.stream.lock()
-            && s.write_all(line.as_bytes()).is_err()
-        {
-            let _ = s.shutdown(std::net::Shutdown::Both);
-        }
-    }
-    /// The messages that arrived, in order.
-    pub fn poll(&self) -> Vec<FromServer> {
-        let mut out = Vec::new();
-        let Ok(inbox) = self.inbox.lock() else {
-            return out;
-        };
-        loop {
-            match inbox.try_recv() {
-                Ok(m) => out.push(m),
-                Err(TryRecvError::Empty | TryRecvError::Disconnected) => break,
-            }
-        }
-        out
-    }
-    /// Why the link ended, once it did and every message was read.
-    pub fn closed(&self) -> Option<String> {
-        self.closed.lock().unwrap().clone()
-    }
-}
-impl Drop for Connection {
-    fn drop(&mut self) {
-        if let Ok(s) = self.stream.lock() {
-            let _ = s.shutdown(std::net::Shutdown::Both);
         }
     }
 }
@@ -628,18 +617,71 @@ mod lockstep {
         w.sim.gameplay.script.outbox.0.clear();
     }
 
+    fn data() -> (GameAssets, Catalog) {
+        let assets = GameAssets::open(crate::vfs::test_root()).unwrap();
+        let c = Catalog::load(&assets).unwrap();
+        (assets, c)
+    }
+
+    /// A game taken up from another's state goes on as that one, whatever
+    /// had become of it before.
+    #[test]
+    #[ignore = "Requires the game data (TZAR_DATA_ROOT: the installation or ReTzar.dat)"]
+    fn a_game_goes_on_from_the_state_of_another() {
+        let (assets, c) = data();
+        for seed in [7, 21, 33] {
+            let mut a = open(&assets, seed);
+            for turn in 0..2400u64 {
+                advance(&mut a, &c, 100);
+                if turn % 800 != 400 {
+                    continue;
+                }
+                let at = std::time::Instant::now();
+                let state = super::state::GameState::take(
+                    turn,
+                    a.grid.clone(),
+                    "grass",
+                    a.mission.clone(),
+                    a.sim.clone(),
+                    None,
+                    false,
+                );
+                let taken = at.elapsed();
+                let bytes = state.encode().unwrap();
+                let written = at.elapsed();
+                let s = super::state::GameState::decode(&bytes).unwrap();
+                eprintln!(
+                    "seme {seed} turno {turn}: {} oggetti, {} KB, presa {taken:?}, scritta {written:?}, letta {:?}",
+                    s.snapshot.mission.objects.len(),
+                    bytes.len() / 1024,
+                    at.elapsed()
+                );
+                let mut b = World {
+                    grid: s.snapshot.grid,
+                    mission: s.snapshot.mission,
+                    library: ObjectLibrary::load(&assets, "grass").unwrap(),
+                    sim: s.snapshot.simulation,
+                };
+                for after in 0..600 {
+                    assert_eq!(
+                        gameplay::fingerprint(&a.sim, &a.mission),
+                        gameplay::fingerprint(&b.sim, &b.mission),
+                        "seme {seed}, {after} turni dopo il {turn}"
+                    );
+                    advance(&mut a, &c, 100);
+                    advance(&mut b, &c, 100);
+                }
+            }
+        }
+    }
+
     /// Two games of the same map, one run by whole turns and the other by
     /// uneven pieces of real time, as two computers' frames would, agree at
     /// every turn; an order carried out at the same turn keeps them so.
     #[test]
     #[ignore = "Requires the game data (TZAR_DATA_ROOT: the installation or ReTzar.dat)"]
     fn games_run_by_turns_stay_the_same() {
-        let source = std::path::PathBuf::from(std::env::var_os("TZAR_DATA_ROOT").unwrap());
-        if source.is_file() {
-            crate::vfs::mount(&source).unwrap();
-        }
-        let assets = GameAssets::open(&source).unwrap();
-        let c = Catalog::load(&assets).unwrap();
+        let (assets, c) = data();
         let mut a = open(&assets, 7);
         let mut b = open(&assets, 7);
         let minutes: u64 = std::env::var("LOCKSTEP_MINUTES")

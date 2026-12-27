@@ -194,14 +194,11 @@ impl Menu {
                 }
             }
             NetAction::Settings => {
-                let Some(game) = self
-                    .net
-                    .room
-                    .as_ref()
-                    .filter(|_| self.net.is_host())
-                    .map(|r| r.game.clone())
-                else {
-                    return Ok(());
+                let game = match &self.net.room {
+                    Some(r) if self.net.is_host() => r.game.clone(),
+                    Some(_) => return Ok(()),
+                    // The game of a room still to create.
+                    None => self.room_game(),
                 };
                 self.net.status.clear();
                 let mut draft = RoomDraft {
@@ -287,13 +284,23 @@ impl Menu {
                 let game = draft.game.clone();
                 self.net.kept_game = Some(game.clone());
                 self.net.save(&self.root);
-                self.net.requests.push(NetRequest::Game(game));
+                if self.net.room.is_some() {
+                    self.net.requests.push(NetRequest::Game(game));
+                }
                 self.net.draft = None;
-                self.open(Screen::Lobby);
+                self.open(self.settled_screen());
             }
             _ => {}
         }
         Ok(())
+    }
+    /// Where the settings of the game lead back to.
+    pub(super) fn settled_screen(&self) -> Screen {
+        if self.net.room.is_some() || !self.net.online {
+            Screen::Lobby
+        } else {
+            Screen::OnlineCreate
+        }
     }
     /// Why the host cannot start the game yet, apart from the lights.
     pub(super) fn start_problem(&self) -> Option<String> {
@@ -1011,7 +1018,13 @@ impl Menu {
         };
         out.push(Text {
             rect: r(66, 14, 486, 20),
-            text: room.name.clone(),
+            text: match &room.code {
+                Some(code) => {
+                    let name: String = room.name.chars().take(24).collect();
+                    crate::lang::fill("{} (codice {})", &[&name, code])
+                }
+                None => room.name.clone(),
+            },
             face: Face::Big,
             color: color::GOLD,
             centered: true,
@@ -1857,6 +1870,8 @@ mod tests {
         ];
         seats.extend((5..=8).map(|c| seat(Who::Closed, c, 0)));
         RoomState {
+            code: None,
+            private: false,
             id: 1,
             name: "Partita di Aruk".into(),
             host: 1,
@@ -2161,6 +2176,126 @@ mod tests {
                     assert!(lines.len() as i32 <= room, "{language:?}: {lines:?}");
                 }
             }
+        }
+    }
+
+    /// The way to play is chosen first: TCP/IP asks nothing of the online
+    /// service, and online shows no address.
+    #[test]
+    #[ignore = "Requires the installed original game archives"]
+    fn online_and_tcp_ip_go_their_own_ways() {
+        let _alone = alone();
+        let (mut menu, skin, root) = open("online-ways", crate::lang::Language::Spanish);
+        menu.net.room = None;
+        menu.open(Screen::Main);
+        menu.activate(Action::Open(Screen::Connection)).unwrap();
+        assert!(sent(&mut menu).is_empty());
+        press(&mut menu, NetAction::Way(false));
+        assert_eq!(menu.screen, Screen::Multiplayer);
+        assert!(!menu.net.online && sent(&mut menu).is_empty());
+        menu.activate(Action::Back).unwrap();
+        assert_eq!(menu.screen, Screen::Connection);
+        assert_eq!(sent(&mut menu), [NetRequest::Disconnect]);
+        press(&mut menu, NetAction::Way(true));
+        assert_eq!(menu.screen, Screen::Online);
+        assert_eq!(sent(&mut menu), [NetRequest::Refresh]);
+        // Nothing here to write an address in.
+        assert!(skin.widgets(&menu).iter().all(|w| !matches!(
+            w.action,
+            Action::Net(NetAction::Edit(NetField::Server) | NetAction::LocalServer)
+        )));
+        // By invitation, with the button or with Enter.
+        press(&mut menu, NetAction::Edit(NetField::Code));
+        menu.net.type_text("abc234");
+        menu.net.enter();
+        assert_eq!(sent(&mut menu), [NetRequest::JoinCode("abc234".into())]);
+        // A new game: its map is chosen before there is a room.
+        press(&mut menu, NetAction::NewOnline);
+        assert_eq!(menu.screen, Screen::OnlineCreate);
+        assert_eq!(menu.online_players(), 8);
+        press(&mut menu, NetAction::MorePlayers);
+        press(&mut menu, NetAction::MorePlayers);
+        assert_eq!(menu.online_players(), 3);
+        press(&mut menu, NetAction::Private);
+        assert!(menu.net.private);
+        press(&mut menu, NetAction::Settings);
+        assert_eq!(menu.screen, Screen::RoomSetup);
+        press(&mut menu, NetAction::Set(RoomOption::Magic, 1));
+        press(&mut menu, NetAction::Accept);
+        assert_eq!(menu.screen, Screen::OnlineCreate);
+        assert!(!menu.room_game().rules.magic);
+        assert!(sent(&mut menu).is_empty());
+        press(&mut menu, NetAction::Settings);
+        menu.activate(Action::Back).unwrap();
+        assert_eq!(menu.screen, Screen::OnlineCreate);
+        press(&mut menu, NetAction::Create);
+        assert_eq!(sent(&mut menu), [NetRequest::Create]);
+        menu.activate(Action::Back).unwrap();
+        assert_eq!(menu.screen, Screen::Online);
+        assert!(sent(&mut menu).is_empty());
+        std::fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    #[ignore = "Requires the installed original game archives"]
+    fn the_online_screens_read_in_every_language() {
+        let _alone = alone();
+        for language in crate::lang::Language::ALL {
+            let (mut menu, skin, _) = open("online-languages", language);
+            let code = format!("{language:?}").to_lowercase();
+            let game = menu.room_game();
+            let mut room = menu.net.room.take().unwrap();
+            menu.net.online = true;
+            menu.net.connected = true;
+            menu.draft.player_name = "Diana".into();
+            menu.net.kept_ticket = Some(crate::menu::KeptTicket::new(
+                crate::net::client::Ticket {
+                    online: true,
+                    address: String::new(),
+                    token: String::new(),
+                },
+                "Aruk vs Diana".into(),
+            ));
+            menu.net.rooms = [("Aruk", 3, 8), ("Diana", 2, 2)]
+                .map(|(name, players, max)| crate::net::RoomInfo {
+                    id: 1,
+                    name: format!("Sala de {name}"),
+                    host: name.into(),
+                    players,
+                    max,
+                    locked: false,
+                    playing: false,
+                    game: game.clone(),
+                    age: Some(190),
+                })
+                .into();
+            menu.net.picked = Some(0);
+            menu.net.code = "K7QX2M".into();
+            menu.net.status =
+                crate::lang::t("Il servizio delle partite (relay) non risponde: riprova").into();
+            for (screen, name) in [
+                (Screen::Connection, "conexion"),
+                (Screen::Online, "online"),
+                (Screen::OnlineCreate, "crear-online"),
+            ] {
+                menu.open(screen);
+                if screen == Screen::OnlineCreate {
+                    menu.net.game_name = "Batalla del domingo".into();
+                }
+                picture(&skin, &menu, &format!("{name}-{code}"));
+                // The words of a button fit in it.
+                for w in skin.widgets(&menu) {
+                    if matches!(w.style, Style::Button(_)) {
+                        let width = skin.small.measure(&w.label) as i32;
+                        assert!(width <= w.rect.w - 8, "{language:?}: {}", w.label);
+                    }
+                }
+            }
+            room.code = Some("K7QX2M".into());
+            menu.net.room = Some(room);
+            menu.net.status.clear();
+            menu.open(Screen::Lobby);
+            picture(&skin, &menu, &format!("sala-online-{code}"));
         }
     }
 }

@@ -1580,3 +1580,147 @@ zh: 冬天（新）
 
 it: Terre desolate
 zh: 荒原
+
+it: Come vuoi giocare?
+zh: 你想如何游戏？
+
+it: ONLINE
+zh: 在线
+
+it: TCP/IP
+zh: TCP/IP
+
+it: TORNA ALLA PARTITA
+zh: 返回游戏
+
+it: Crea una partita o entra in quelle degli altri con un clic. Senza indirizzi IP, porte, Hamachi o Radmin VPN.
+zh: 一键创建或加入游戏。无需 IP 地址、端口、Hamachi 或 Radmin VPN。
+
+it: Rete locale, Hamachi, Radmin VPN o un indirizzo che conosci: uno avvia il server e gli altri scrivono il suo IP.
+zh: 局域网、Hamachi、Radmin VPN 或已知地址：一人启动服务器，其他人输入其 IP。
+
+it: Hai una partita interrotta: «{}». Puoi tornarci finché gli altri giocano.
+zh: 你有一场中断的游戏：“{}”。其他人仍在游戏时你可以返回。
+
+it: Codice d'invito
+zh: 邀请码
+
+it: ENTRA CON IL CODICE
+zh: 用邀请码加入
+
+it: AGGIORNA
+zh: 刷新
+
+it: completa
+zh: 已满
+
+it: in attesa
+zh: 等待中
+
+it: Non ci sono partite disponibili: creane una
+zh: 没有可用的游戏：请创建一个
+
+it: Ricerca delle partite…
+zh: 正在搜索游戏…
+
+it: Creata da {} min
+zh: {} 分钟前创建
+
+it: Partita pubblica
+zh: 公开游戏
+
+it: Partita privata
+zh: 私人游戏
+
+it: MAPPA E REGOLE
+zh: 地图与规则
+
+it: Mappa e regole
+zh: 地图与规则
+
+it: Nome della partita
+zh: 游戏名称
+
+it: Non compare nell'elenco: si entra solo con il codice d'invito, che vedrai nella stanza.
+zh: 不会显示在列表中：只能用邀请码加入，邀请码显示在房间里。
+
+it: Compare nell'elenco: può entrare chiunque finché c'è posto.
+zh: 显示在列表中：有空位时任何人都可以加入。
+
+it: {} (codice {})
+zh: {}（邀请码 {}）
+
+it: Connessione al servizio online…
+zh: 正在连接在线服务…
+
+it: Ritorno a «{}»…
+zh: 正在返回“{}”…
+
+it: {} ha perso la connessione: lo si aspetta per {} secondi
+zh: {} 掉线了：等待 {} 秒
+
+it: La partita prosegue senza {}, che può ancora tornare
+zh: 游戏将在没有 {} 的情况下继续，对方仍可返回
+
+it: {} è tornato nella partita
+zh: {} 已返回游戏
+
+it: Connessione ristabilita
+zh: 连接已恢复
+
+it: La tua partita non era più uguale alle altre: la si corregge
+zh: 你的游戏与其他人不一致：正在纠正
+
+it: Si riceve la partita degli altri giocatori…
+zh: 正在接收其他玩家的游戏…
+
+it: La partita è di nuovo uguale per tutti
+zh: 游戏对所有人重新一致
+
+it: Connessione persa: si cerca di tornare alla partita…
+zh: 连接中断：正在尝试返回游戏…
+
+it: Non si può tornare alla partita: {}
+zh: 无法返回游戏：{}
+
+it: Il servizio online non è raggiungibile: {}
+zh: 无法连接在线服务：{}
+
+it: La partita è finita
+zh: 游戏已结束
+
+it: L'ospite ha chiuso la stanza
+zh: 房主关闭了房间
+
+it: Il servizio delle partite (relay) non è disponibile: riprova più tardi
+zh: 游戏服务（中继）不可用：请稍后再试
+
+it: Il servizio delle partite (relay) non risponde: riprova
+zh: 游戏服务（中继）无响应：请重试
+
+it: Il servizio delle partite (relay) è pieno: riprova più tardi
+zh: 游戏服务（中继）已满：请稍后再试
+
+it: Non si raggiunge il servizio delle partite (relay)
+zh: 无法连接游戏服务（中继）
+
+it: Il permesso per entrare nella partita non è valido o è scaduto
+zh: 加入游戏的许可无效或已过期
+
+it: Questa copia del gioco non ha ancora un server per le partite online
+zh: 此游戏副本尚未设置在线游戏服务器
+
+it: nessun server risponde a quell'indirizzo e porta
+zh: 该地址和端口没有服务器响应
+
+it: il server non risponde (tempo scaduto)
+zh: 服务器无响应（超时）
+
+it: indirizzo non trovato
+zh: 找不到地址；请检查地址和网络连接
+
+it: nessuna connessione di rete verso il server
+zh: 没有到服务器的网络连接
+
+it: il server non è quello atteso (certificato non valido)
+zh: 服务器不符合预期（证书无效）

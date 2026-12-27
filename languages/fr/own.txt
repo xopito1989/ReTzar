@@ -2252,3 +2252,147 @@ fr: Hiver (nouveau)
 
 it: Terre desolate
 fr: Terres désolées
+
+it: Come vuoi giocare?
+fr: Comment voulez-vous jouer ?
+
+it: ONLINE
+fr: EN LIGNE
+
+it: TCP/IP
+fr: TCP/IP
+
+it: TORNA ALLA PARTITA
+fr: REVENIR AU JEU
+
+it: Crea una partita o entra in quelle degli altri con un clic. Senza indirizzi IP, porte, Hamachi o Radmin VPN.
+fr: Créez une partie ou rejoignez celles des autres en un clic. Sans adresse IP, port, Hamachi ni Radmin VPN.
+
+it: Rete locale, Hamachi, Radmin VPN o un indirizzo che conosci: uno avvia il server e gli altri scrivono il suo IP.
+fr: Réseau local, Hamachi, Radmin VPN ou une adresse connue : l'un lance le serveur et les autres écrivent son IP.
+
+it: Hai una partita interrotta: «{}». Puoi tornarci finché gli altri giocano.
+fr: Vous avez une partie interrompue : « {} ». Vous pouvez y revenir tant que les autres jouent.
+
+it: Codice d'invito
+fr: Code d'invitation
+
+it: ENTRA CON IL CODICE
+fr: REJOINDRE PAR CODE
+
+it: AGGIORNA
+fr: ACTUALISER
+
+it: completa
+fr: complète
+
+it: in attesa
+fr: en attente
+
+it: Non ci sono partite disponibili: creane una
+fr: Aucune partie disponible : créez-en une
+
+it: Ricerca delle partite…
+fr: Recherche de parties…
+
+it: Creata da {} min
+fr: Créée il y a {} min
+
+it: Partita pubblica
+fr: Partie publique
+
+it: Partita privata
+fr: Partie privée
+
+it: MAPPA E REGOLE
+fr: CARTE ET RÈGLES
+
+it: Mappa e regole
+fr: Carte et règles
+
+it: Nome della partita
+fr: Nom de la partie
+
+it: Non compare nell'elenco: si entra solo con il codice d'invito, che vedrai nella stanza.
+fr: Elle n'est pas dans la liste : on n'entre qu'avec le code d'invitation, affiché dans le salon.
+
+it: Compare nell'elenco: può entrare chiunque finché c'è posto.
+fr: Elle est dans la liste : n'importe qui peut entrer tant qu'il y a de la place.
+
+it: {} (codice {})
+fr: {} (code {})
+
+it: Connessione al servizio online…
+fr: Connexion au service en ligne…
+
+it: Ritorno a «{}»…
+fr: Retour à « {} »…
+
+it: {} ha perso la connessione: lo si aspetta per {} secondi
+fr: {} a perdu la connexion : on l'attend {} secondes
+
+it: La partita prosegue senza {}, che può ancora tornare
+fr: La partie continue sans {}, qui peut encore revenir
+
+it: {} è tornato nella partita
+fr: {} est de retour dans la partie
+
+it: Connessione ristabilita
+fr: Connexion rétablie
+
+it: La tua partita non era più uguale alle altre: la si corregge
+fr: Votre partie n'était plus identique aux autres : correction en cours
+
+it: Si riceve la partita degli altri giocatori…
+fr: Réception de la partie des autres joueurs…
+
+it: La partita è di nuovo uguale per tutti
+fr: La partie est de nouveau identique pour tous
+
+it: Connessione persa: si cerca di tornare alla partita…
+fr: Connexion perdue : tentative de retour dans la partie…
+
+it: Non si può tornare alla partita: {}
+fr: Impossible de revenir dans la partie : {}
+
+it: Il servizio online non è raggiungibile: {}
+fr: Le service en ligne est injoignable : {}
+
+it: La partita è finita
+fr: La partie est terminée
+
+it: L'ospite ha chiuso la stanza
+fr: L'hôte a fermé le salon
+
+it: Il servizio delle partite (relay) non è disponibile: riprova più tardi
+fr: Le service de parties (relais) est indisponible : réessayez plus tard
+
+it: Il servizio delle partite (relay) non risponde: riprova
+fr: Le service de parties (relais) ne répond pas : réessayez
+
+it: Il servizio delle partite (relay) è pieno: riprova più tardi
+fr: Le service de parties (relais) est plein : réessayez plus tard
+
+it: Non si raggiunge il servizio delle partite (relay)
+fr: Le service de parties (relais) est injoignable
+
+it: Il permesso per entrare nella partita non è valido o è scaduto
+fr: L'autorisation d'entrer dans la partie n'est pas valide ou a expiré
+
+it: Questa copia del gioco non ha ancora un server per le partite online
+fr: Cette copie du jeu n'a pas encore de serveur pour les parties en ligne
+
+it: nessun server risponde a quell'indirizzo e porta
+fr: aucun serveur ne répond à cette adresse et ce port
+
+it: il server non risponde (tempo scaduto)
+fr: le serveur ne répond pas (délai dépassé)
+
+it: indirizzo non trovato
+fr: adresse introuvable ; vérifiez l'adresse et la connexion Internet
+
+it: nessuna connessione di rete verso il server
+fr: aucune connexion réseau vers le serveur
+
+it: il server non è quello atteso (certificato non valido)
+fr: le serveur n'est pas celui attendu (certificat non valide)
