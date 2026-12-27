@@ -133,6 +133,12 @@ pub fn update(
     if let Some(job) = &job {
         if !matches!(&cover.show, Some(s) if s.kind == Kind::Loading && s.leaving.is_none()) {
             cover.show = start(Kind::Loading, job.title.clone());
+            if cover.loadings == 0 {
+                // Another picture first each time the game is opened.
+                cover.loadings = std::time::SystemTime::now()
+                    .duration_since(std::time::UNIX_EPOCH)
+                    .map_or(0, |t| t.as_secs() as usize % 60);
+            }
             cover.loadings += 1;
         }
         cover.intro = false;

@@ -211,6 +211,48 @@ pub fn resize(b: &Bitmap, width: u32, height: u32) -> Bitmap {
         rgba,
     }
 }
+/// A page's picture whole in its place. Where the window has another shape,
+/// its colours go on, blurred and dark, to the edges.
+pub fn framed(b: &Bitmap, stage: Stage) -> Bitmap {
+    let (f, [ox, oy]) = (stage.factor(), stage.origin());
+    let width = ((PAGE[0] as f32 * f).round() as u32).min(stage.width);
+    let height = ((PAGE[1] as f32 * f).round() as u32).min(stage.height);
+    let page = resize(b, width, height);
+    if (width, height) == (stage.width, stage.height) {
+        return page;
+    }
+    let mut out = cover(&resize(b, 16, 9), stage.width, stage.height);
+    for v in &mut out.rgba {
+        *v = (*v as u32 * 2 / 5) as u8;
+    }
+    // The page fades into them on the sides where they are seen.
+    let fade = (PAGE[1] as f32 * f * 0.05).max(1.);
+    let near = |i: u32, length: u32, margin: bool| {
+        if margin {
+            ((i.min(length - 1 - i) as f32 + 0.5) / fade).min(1.)
+        } else {
+            1.
+        }
+    };
+    let row = width as usize * 4;
+    for y in 0..height {
+        let v = near(y, height, height < stage.height);
+        let at = ((oy as usize + y as usize) * stage.width as usize + ox as usize) * 4;
+        let source = &page.rgba[y as usize * row..][..row];
+        let target = &mut out.rgba[at..at + row];
+        for x in 0..width {
+            let a = v * near(x, width, width < stage.width);
+            for k in x as usize * 4..x as usize * 4 + 3 {
+                target[k] =
+                    (target[k] as f32 + (source[k] as f32 - target[k] as f32) * a).round() as u8;
+            }
+        }
+    }
+    for p in out.rgba.chunks_exact_mut(4) {
+        p[3] = 255;
+    }
+    out
+}
 /// `b` over the whole of a window, cut where its shape differs.
 pub fn cover(b: &Bitmap, width: u32, height: u32) -> Bitmap {
     let f = (width as f32 / b.width as f32).max(height as f32 / b.height as f32);

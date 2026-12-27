@@ -35,7 +35,7 @@ use paint::{
     Align::{self, *},
     Cache, FAINT, GREEN, Ink, LIGHT, Light, Painter, RED, SOFT, TEXT,
     Type::{self, *},
-    cover, measure, wrap,
+    framed, measure, wrap,
 };
 pub use paint::{PAGE, Stage};
 
@@ -172,35 +172,13 @@ impl Definitive {
         })
     }
     /// A background over the whole window: the page in its place and, where
-    /// the window has another shape, the same picture dark around it.
+    /// the window has another shape, its colours dark around it.
     fn background(&self, name: &'static str, stage: Stage) -> Arc<Bitmap> {
         let mut ground = self.ground.lock().unwrap();
         if let Some((.., b)) = ground.iter().find(|(n, s, _)| (*n, *s) == (name, stage)) {
             return b.clone();
         }
-        let picture = &self.picture(name);
-        let (f, [ox, oy]) = (stage.factor(), stage.origin());
-        let (w, h) = (
-            ((PAGE[0] as f32 * f).round() as u32).min(stage.width),
-            ((PAGE[1] as f32 * f).round() as u32).min(stage.height),
-        );
-        let mut out = if (w, h) == (stage.width, stage.height) {
-            paint::resize(picture, w, h)
-        } else {
-            let mut out = cover(picture, stage.width, stage.height);
-            for p in out.rgba.chunks_exact_mut(4) {
-                for v in &mut p[..3] {
-                    *v = (*v as u32 * 2 / 5) as u8;
-                }
-            }
-            let page = paint::resize(picture, w, h);
-            let n = w as usize * 4;
-            for y in 0..h as usize {
-                let at = ((oy as usize + y) * stage.width as usize + ox as usize) * 4;
-                out.rgba[at..at + n].copy_from_slice(&page.rgba[y * n..(y + 1) * n]);
-            }
-            out
-        };
+        let mut out = framed(&self.picture(name), stage);
         for p in out.rgba.chunks_exact_mut(4) {
             p[3] = 255;
         }
@@ -215,13 +193,13 @@ impl Definitive {
     }
     /// The picture of the start, over the whole window.
     pub fn intro(&self, stage: Stage) -> Bitmap {
-        cover(&self.picture("intro"), stage.width, stage.height)
+        framed(&self.picture("intro"), stage)
     }
     /// One of the three pictures shown while a map is prepared, with its
     /// title, a piece of advice, and the groove of the bar ([`PROGRESS`]).
     pub fn loading(&self, stage: Stage, which: usize, title: &str, advice: &str) -> Bitmap {
         let name = ["carga1", "carga2", "carga3"][which % 3];
-        let b = cover(&self.picture(name), stage.width, stage.height);
+        let b = framed(&self.picture(name), stage);
         let mut p = Painter::new(b, stage, &self.cache);
         const STEPS: i32 = 40;
         for i in 0..STEPS {
@@ -824,7 +802,7 @@ impl MenuSkin {
                 let y = if a.y < 310 {
                     624
                 } else {
-                    684 + (a.y - 324) * 7 / 4
+                    676 + (a.y - 324) * 13 / 8
                 };
                 r(890, y, 950, 28)
             }

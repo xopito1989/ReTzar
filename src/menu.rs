@@ -231,7 +231,7 @@ impl Default for Settings {
         Self {
             window: [2560, 1440],
             resolution: None,
-            fullscreen: false,
+            fullscreen: true,
             vsync: true,
             sound: 75,
             music: 50,
