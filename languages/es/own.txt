@@ -2444,3 +2444,12 @@ es: Con Ctrl y un número formas un grupo; con el número solo lo vuelves a llam
 
 it: Questo codice d'invito non è di nessuna partita
 es: Ninguna partida tiene ese código de invitación
+
+it: Il rivale impara da te
+es: El rival aprende de ti
+
+it: Nelle partite per un giocatore il computer osserva come giochi e ti imita, anche nelle partite dopo. Vale dalla prossima partita.
+es: En las partidas de un jugador, el ordenador observa cómo juegas y te imita, también en las partidas siguientes. Se aplica desde la próxima partida.
+
+it: Il rivale ha studiato come giochi: {}
+es: El rival ha estudiado cómo juegas: {}

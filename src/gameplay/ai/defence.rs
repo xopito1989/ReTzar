@@ -186,6 +186,9 @@ impl Player {
         reach: u32,
         first: bool,
     ) -> bool {
+        if self.fortified(w, kind as usize) {
+            return false;
+        }
         let cost = rules::cost(w, self, kind);
         if first && rules::affordable(w, self, cost, bucket::DEFENCE, 1, false) {
             return self.place(w, kind, center, 1, reach, None, false).is_some();

@@ -1772,3 +1772,12 @@ zh: Ctrl 加数字编队;单按数字选中该队。
 
 it: Questo codice d'invito non è di nessuna partita
 zh: 没有使用此邀请码的游戏
+
+it: Il rivale impara da te
+zh: 对手向你学习
+
+it: Nelle partite per un giocatore il computer osserva come giochi e ti imita, anche nelle partite dopo. Vale dalla prossima partita.
+zh: 在单人游戏中，电脑会观察你的玩法并模仿你，在之后的游戏中也是如此。从下一局开始生效。
+
+it: Il rivale ha studiato come giochi: {}
+zh: 对手研究过你的玩法：{}

@@ -10,6 +10,7 @@ pub mod defence;
 pub mod goals;
 pub mod harvest;
 pub mod idle;
+pub mod mimic;
 pub mod navy;
 pub mod places;
 pub mod reach;
@@ -64,6 +65,10 @@ pub struct State {
     /// The AI command `off` took the manager away (0x581070 cleared); `on`
     /// may make it again.
     pub off: bool,
+    /// The player the computers learn from, in the games that have it
+    /// ([`mimic`]).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub mimic: Option<Box<mimic::Mimic>>,
 }
 impl State {
     pub(crate) fn next_seq(&mut self) -> u64 {
@@ -163,6 +168,9 @@ pub struct Player {
     /// 0x5abb10: its Build phase is running.
     #[serde(skip)]
     pub building: bool,
+    /// What it copies of the player ([`mimic`]).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub pupil: Option<Box<mimic::Pupil>>,
 }
 impl Player {
     fn new(k: u8, civilization: u8, mode: u16, script: &str, difficulty: usize) -> Self {

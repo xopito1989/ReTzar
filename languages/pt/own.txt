@@ -2444,3 +2444,12 @@ pt: Com Ctrl e um número forma um grupo; com o número sozinho volta a chamá-l
 
 it: Questo codice d'invito non è di nessuna partita
 pt: Nenhum jogo tem esse código de convite
+
+it: Il rivale impara da te
+pt: O rival aprende consigo
+
+it: Nelle partite per un giocatore il computer osserva come giochi e ti imita, anche nelle partite dopo. Vale dalla prossima partita.
+pt: Nos jogos de um jogador, o computador observa como joga e imita-o, também nos jogos seguintes. Aplica-se a partir do próximo jogo.
+
+it: Il rivale ha studiato come giochi: {}
+pt: O rival estudou a sua forma de jogar: {}

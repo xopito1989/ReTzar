@@ -321,6 +321,9 @@ impl Player {
         if (others_home || hostile_only) && self.peace_until != 0 && self.peace_until > now {
             return false;
         }
+        if others_home && self.waits(w, now) {
+            return false;
+        }
         for &o in &place.overlaps {
             let Some(other) = self.record_at(w, o) else {
                 continue;
@@ -339,6 +342,9 @@ impl Player {
         let mut members = Vec::new();
         let mut total = 0u32;
         let rect = sectors(place.rect);
+        // A computer player that learns goes to another home with as many as
+        // the player does.
+        let group = if others_home { self.raiders() } else { 0 };
         for (i, score) in pool {
             if score == 0 {
                 continue;
@@ -347,11 +353,11 @@ impl Player {
                 members.push(i);
             }
             total = total.wrapping_add(strength(w.sim, w.m, w.c, i).min(u32::MAX as u64) as u32);
-            if total >= r.wanted || (mode == 1 && total >= near) {
+            if members.len() >= group && (total >= r.wanted || (mode == 1 && total >= near)) {
                 break;
             }
         }
-        if members.is_empty() {
+        if members.is_empty() || members.len() < group {
             return false;
         }
         // The anchor's island, of its cell or round it.
@@ -424,6 +430,9 @@ impl Player {
         w.sim.gameplay.groups.retain(|g, _| used.contains(g));
         if others_home && self.peace_until != 0 && self.mode & 0x80 == 0 {
             self.peace_until = now + HOME_PAUSE_MS;
+        }
+        if others_home {
+            self.attacked(now);
         }
         true
     }
@@ -517,7 +526,10 @@ impl Player {
             .wrapping_sub(place.incoming[k].strength(mask::MILITARY))
             .wrapping_add(r.friendly_incoming.strength(mask::MILITARY));
         let roll = w.sim.gameplay.game_rng.range(1, 100);
-        let need = if roll <= BOLD {
+        let dares = place.kind == places::kind::HOME
+            && relation(w.m, place.param as u8, self.kingdom) & 0x40 == 0
+            && self.dares();
+        let need = if roll <= BOLD || dares {
             r.minimum >> 1
         } else {
             r.minimum
