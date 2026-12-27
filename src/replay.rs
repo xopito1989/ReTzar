@@ -121,7 +121,7 @@ pub fn carry_out(
     match order {
         Order::Request(req) => result = gameplay::issue(sim, m, g, lib, c, req),
         Order::Command(line) => {
-            gameplay::ai::chat(sim, m, line);
+            result = gameplay::ai::chat(sim, m, line).map(|()| String::new());
         }
         Order::Diplomacy(row) => {
             m.acting = acting;

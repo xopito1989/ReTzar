@@ -875,6 +875,11 @@ pub fn install_prepared(world: &mut World, mut prepared: PreparedScene, camera: 
             .map(|s| s.gameplay.aux_rng),
         ..Default::default()
     };
+    // The commands, costs and technologies of the version it is played with.
+    let edition = prepared.mission.game_rules.edition;
+    if let Err(e) = world.resource_mut::<Game>().play(edition) {
+        warn!("Dati della partita: {e}");
+    }
     let mut scene = scene::install(world, prepared);
     super::net::prepare_scene(world, &mut scene);
     let surface = world

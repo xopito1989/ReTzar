@@ -135,6 +135,9 @@ pub fn available(
     civ: u8,
     name: &str,
 ) -> bool {
+    if m.left_out(name) {
+        return false;
+    }
     // A kingdom without lists of its own forbids nothing and knows nothing.
     let none = world::KingdomRules::default();
     let r = m.rules.get((k as usize).wrapping_sub(1)).unwrap_or(&none);

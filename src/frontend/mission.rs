@@ -913,7 +913,7 @@ pub fn mission_input(
     (mut view, mut ui): (ResMut<MapView>, ResMut<MissionUi>),
     mut menu: ResMut<MenuState>,
     loaded: Res<Loaded>,
-    game: Res<Game>,
+    (game, audio): (Res<Game>, Option<Res<super::SoundPlayer>>),
     mut pending: ResMut<PendingAction>,
     mut next: ResMut<NextState<Mode>>,
     mut typed: MessageReader<KeyboardInput>,
@@ -998,7 +998,9 @@ pub fn mission_input(
                     ui.said.push(text);
                 } else if !text.trim().is_empty() {
                     let name = menu.current_settings().player_name.clone();
-                    menu.notice = format!("{name}: {}", text.trim());
+                    let line = super::taunt(audio.as_deref(), &text);
+                    let line = line.as_deref().unwrap_or(text.trim());
+                    menu.notice = format!("{name}: {line}");
                 }
                 ui.hud.set_panel(None);
                 menu.dirty = true;

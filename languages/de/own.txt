@@ -1086,9 +1086,6 @@ de: Auch das Gelände des HD-Pakets, falls es eines hat.
 it: Scegli una partita dell'elenco
 de: Wähle ein Spiel aus der Liste
 
-it: Scegli prima la mappa
-de: Wähle zuerst die Karte
-
 it: Mappa casuale {}×{}
 de: Zufallskarte {}×{}
 
@@ -1136,18 +1133,6 @@ de: Mit Passwort
 
 it: Senza password
 de: Ohne Passwort
-
-it: Ospite della stanza
-de: Gastgeber des Raums
-
-it: Scegli la mappa con i pulsanti qui sotto
-de: Wähle die Karte mit den Knöpfen unten
-
-it: L'ospite sta scegliendo la mappa
-de: Der Gastgeber wählt die Karte
-
-it: Per giocare in rete apri l'impostazione della missione e scegli i regni
-de: Für ein Netzwerkspiel öffne die Einstellungen der Mission und wähle die Reiche
 
 it: Scrivi l'indirizzo del server
 de: Gib die Adresse des Servers ein
@@ -2123,3 +2108,294 @@ de: Genutzte Prozessoren: {}
 
 it: Processi in esecuzione: {} ({})
 de: Laufende Prozesse: {} ({})
+
+it: {} è uscito dalla stanza
+de: {} hat den Raum verlassen
+
+it: In questa partita non c'è magia
+de: In dieser Partie gibt es keine Magie
+
+it: In questa partita non si condividono le risorse
+de: In dieser Partie werden keine Rohstoffe geteilt
+
+it: In questa partita non c'è l'assistente IA
+de: In dieser Partie gibt es keinen KI-Assistenten
+
+it: Luce VERDE: il giocatore è pronto. Luce ROSSA: non ancora. La partita comincia quando lo sono tutti
+de: GRÜNES Licht: Der Spieler ist bereit. ROTES Licht: noch nicht. Die Partie beginnt, wenn es alle sind
+
+it: Siediti in questo POSTO libero
+de: Diesen freien PLATZ einnehmen
+
+it: Chi gioca in questo POSTO: disponibile per un giocatore, il computer, o nessuno
+de: Wer auf diesem PLATZ spielt: offen für einen Spieler, der Computer oder niemand
+
+it: Scegli il COMPORTAMENTO di questo giocatore del computer
+de: Wähle das VERHALTEN dieses Computerspielers
+
+it: Scrivi un messaggio ai giocatori della stanza
+de: Schreib den Spielern im Raum eine Nachricht
+
+it: Scegli la MAPPA e le REGOLE della partita
+de: Wähle die KARTE und die REGELN der Partie
+
+it: COMINCIA la partita
+de: Partie STARTEN
+
+it: Esci dalla stanza
+de: Raum verlassen
+
+it: DETTAGLI PREDEFINITI. Verde: la missione com'è, con le sue forze e le sue regole. Rosso: ognuno comincia con un castello e i contadini, e le regole le scegli tu
+de: VORGEGEBENE DETAILS. Grün: die Mission wie sie ist, mit ihren Truppen und Regeln. Rot: Jeder beginnt mit einer Burg und Bauern, und du wählst die Regeln
+
+it: SENZA NEBBIA. Verde: si vede sempre quello che succede nelle zone già esplorate. Rosso: solo dove arrivano le tue unità
+de: OHNE NEBEL. Grün: In erkundeten Gebieten sieht man immer, was geschieht. Rot: nur dort, wo deine Einheiten hinsehen
+
+it: ESPLORARE. Verde: la mappa si conosce tutta dall'inizio. Rosso: bisogna esplorarla
+de: ERKUNDET. Grün: Die ganze Karte ist von Anfang an bekannt. Rot: Sie muss erkundet werden
+
+it: MASSIMO 2 CATAPULTE. Verde: ogni giocatore può avere solo 2 catapulte alla volta. Rosso: senza limite
+de: HÖCHSTENS 2 KATAPULTE. Grün: Jeder Spieler kann nur 2 Katapulte zugleich haben. Rot: ohne Grenze
+
+it: MAGIA. Verde: si può costruire la torre magica. Rosso: niente torre magica né maghi
+de: MAGIE. Grün: Der Magierturm kann gebaut werden. Rot: weder Magierturm noch Magier
+
+it: CONDIVIDERE LE RISORSE. Verde: gli alleati possono condividere le risorse e mandarsi tributi. Rosso: ognuno usa solo le sue
+de: ROHSTOFFE TEILEN. Grün: Verbündete können Rohstoffe teilen und Tribute senden. Rot: Jeder nutzt nur die eigenen
+
+it: TORRI NEL LIMITE DI POPOLAZIONE. Verde: ogni torre occupa un posto del limite. Rosso: le torri non contano
+de: TÜRME IN DER BEVÖLKERUNGSGRENZE. Grün: Jeder Turm belegt einen Platz der Grenze. Rot: Türme zählen nicht
+
+it: ASSISTENTE IA. Verde: i giocatori possono farsi aiutare dal computer. Rosso: ognuno gioca da solo
+de: KI-ASSISTENT. Grün: Die Spieler können sich vom Computer helfen lassen. Rot: Jeder spielt allein
+
+it: RESA DELL'IA. Verde: i regni del computer si arrendono quando perdono. Rosso: combattono fino alla fine
+de: AUFGABE DER KI. Grün: Die Reiche des Computers ergeben sich, wenn sie verlieren. Rot: Sie kämpfen bis zum Ende
+
+it: Servono almeno {} regni: aspetta un giocatore o aggiungi il computer
+de: Es braucht mindestens {} Reiche: Warte auf einen Spieler oder füge den Computer hinzu
+
+it: Massimo 2 catapulte
+de: Höchstens 2 Katapulte
+
+it: Magia
+de: Magie
+
+it: PRONTO
+de: BEREIT
+
+it: SONO PRONTO
+de: ICH BIN BEREIT
+
+it: NON SONO PRONTO
+de: NICHT BEREIT
+
+it: Siediti qui
+de: Hier Platz nehmen
+
+it: Tutti pronti: premi GIOCA per cominciare
+de: Alle sind bereit: Drücke SPIELEN, um zu beginnen
+
+it: Aspetta che l'ospite cominci la partita
+de: Warte, bis der Gastgeber die Partie startet
+
+it: Scegli colore, civiltà e squadra, poi premi SONO PRONTO
+de: Wähle Farbe, Zivilisation und Team, dann drücke ICH BIN BEREIT
+
+it: Passa il puntatore su un'opzione per sapere cosa fa
+de: Zeige auf eine Option, um zu erfahren, was sie bewirkt
+
+it: La mappa scelta ha meno regni dei giocatori della stanza
+de: Die gewählte Karte hat weniger Reiche als Spieler im Raum
+
+it: Servono più giocatori: apri un posto o aggiungi il computer
+de: Es werden mehr Spieler gebraucht: Öffne einen Platz oder füge den Computer hinzu
+
+it: Scegli la squadra, poi premi SONO PRONTO
+de: Wähle dein Team, dann drücke ICH BIN BEREIT
+
+it: DETTAGLI PREDEFINITI delle regole. Verde: le regole di sempre, che non si toccano. Rosso: le scegli tu
+de: VORGEGEBENE EINZELHEITEN der Regeln. Grün: die üblichen Regeln, unveränderlich. Rot: du wählst sie
+
+it: VERSIONE 1.11: i costi e le forze del gioco originale
+de: VERSION 1.11: Kosten und Stärken des Originalspiels
+
+it: VERSIONE 1.13b: altri costi e altre forze per unità, edifici, ricerche e magie. Serve a tutti il file ReTzar-extra.dat
+de: VERSION 1.13b: andere Kosten und Stärken für Einheiten, Gebäude, Forschung und Zauber. Alle brauchen die Datei ReTzar-extra.dat
+
+it: Per giocare la 1.13b serve il file {} accanto a ReTzar
+de: Für 1.13b muss die Datei {} neben ReTzar liegen
+
+it: La partita comincia quando tutti sono pronti
+de: Das Spiel beginnt, wenn alle bereit sind
+
+it: Versione
+de: Version
+
+it: Autunno
+de: Herbst
+
+it: Rive del male
+de: Ufer des Bösen
+
+it: Valle desertica
+de: Wüstental
+
+it: Prateria (nuova)
+de: Grasland (neu)
+
+it: Altopiano
+de: Hochebene
+
+it: Inverno (nuovo)
+de: Winter (neu)
+
+it: Terre desolate
+de: Ödland
+
+it: Come vuoi giocare?
+de: Wie möchtest du spielen?
+
+it: ONLINE
+de: ONLINE
+
+it: TCP/IP
+de: TCP/IP
+
+it: TORNA ALLA PARTITA
+de: ZURÜCK INS SPIEL
+
+it: Crea una partita o entra in quelle degli altri con un clic. Senza indirizzi IP, porte, Hamachi o Radmin VPN.
+de: Erstelle ein Spiel oder tritt anderen mit einem Klick bei. Ohne IP-Adressen, Ports, Hamachi oder Radmin VPN.
+
+it: Rete locale, Hamachi, Radmin VPN o un indirizzo che conosci: uno avvia il server e gli altri scrivono il suo IP.
+de: Lokales Netz, Hamachi, Radmin VPN oder eine bekannte Adresse: Einer startet den Server, die anderen geben seine IP ein.
+
+it: Hai una partita interrotta: «{}». Puoi tornarci finché gli altri giocano.
+de: Du hast ein unterbrochenes Spiel: „{}“. Du kannst zurück, solange die anderen spielen.
+
+it: Codice d'invito
+de: Einladungscode
+
+it: ENTRA CON IL CODICE
+de: MIT CODE BEITRETEN
+
+it: AGGIORNA
+de: AKTUALISIEREN
+
+it: completa
+de: voll
+
+it: in attesa
+de: wartet
+
+it: Non ci sono partite disponibili: creane una
+de: Keine Spiele verfügbar: Erstelle eins
+
+it: Ricerca delle partite…
+de: Suche nach Spielen…
+
+it: Creata da {} min
+de: Vor {} Min. erstellt
+
+it: Partita pubblica
+de: Öffentliches Spiel
+
+it: Partita privata
+de: Privates Spiel
+
+it: MAPPA E REGOLE
+de: KARTE UND REGELN
+
+it: Mappa e regole
+de: Karte und Regeln
+
+it: Nome della partita
+de: Name des Spiels
+
+it: Non compare nell'elenco: si entra solo con il codice d'invito, che vedrai nella stanza.
+de: Es steht nicht in der Liste: Nur der Einladungscode führt hinein. Du siehst ihn im Raum.
+
+it: Compare nell'elenco: può entrare chiunque finché c'è posto.
+de: Es steht in der Liste: Jeder kann beitreten, solange Platz ist.
+
+it: {} (codice {})
+de: {} (Code {})
+
+it: Connessione al servizio online…
+de: Verbindung mit dem Online-Dienst…
+
+it: Ritorno a «{}»…
+de: Rückkehr zu „{}“…
+
+it: {} ha perso la connessione: lo si aspetta per {} secondi
+de: {} hat die Verbindung verloren: Es wird {} Sekunden gewartet
+
+it: La partita prosegue senza {}, che può ancora tornare
+de: Das Spiel geht ohne {} weiter; eine Rückkehr ist noch möglich
+
+it: {} è tornato nella partita
+de: {} ist wieder im Spiel
+
+it: Connessione ristabilita
+de: Verbindung wiederhergestellt
+
+it: La tua partita non era più uguale alle altre: la si corregge
+de: Dein Spiel stimmte nicht mehr mit den anderen überein: Es wird korrigiert
+
+it: Si riceve la partita degli altri giocatori…
+de: Das Spiel der anderen wird empfangen…
+
+it: La partita è di nuovo uguale per tutti
+de: Das Spiel ist wieder für alle gleich
+
+it: Connessione persa: si cerca di tornare alla partita…
+de: Verbindung verloren: Rückkehr ins Spiel wird versucht…
+
+it: Non si può tornare alla partita: {}
+de: Rückkehr ins Spiel nicht möglich: {}
+
+it: Il servizio online non è raggiungibile: {}
+de: Der Online-Dienst ist nicht erreichbar: {}
+
+it: La partita è finita
+de: Das Spiel ist zu Ende
+
+it: L'ospite ha chiuso la stanza
+de: Der Gastgeber hat den Raum geschlossen
+
+it: Il servizio delle partite (relay) non è disponibile: riprova più tardi
+de: Der Spieldienst (Relay) ist nicht verfügbar: Versuche es später
+
+it: Il servizio delle partite (relay) non risponde: riprova
+de: Der Spieldienst (Relay) antwortet nicht: Versuche es erneut
+
+it: Il servizio delle partite (relay) è pieno: riprova più tardi
+de: Der Spieldienst (Relay) ist voll: Versuche es später
+
+it: Non si raggiunge il servizio delle partite (relay)
+de: Der Spieldienst (Relay) ist nicht erreichbar
+
+it: Il permesso per entrare nella partita non è valido o è scaduto
+de: Die Erlaubnis zum Beitritt ist ungültig oder abgelaufen
+
+it: Questa copia del gioco non ha ancora un server per le partite online
+de: Diese Kopie des Spiels hat noch keinen Server für Online-Spiele
+
+it: nessun server risponde a quell'indirizzo e porta
+de: unter dieser Adresse und diesem Port antwortet kein Server
+
+it: il server non risponde (tempo scaduto)
+de: der Server antwortet nicht (Zeitüberschreitung)
+
+it: indirizzo non trovato
+de: Adresse nicht gefunden; prüfe Adresse und Internetverbindung
+
+it: nessuna connessione di rete verso il server
+de: keine Netzwerkverbindung zum Server
+
+it: il server non è quello atteso (certificato non valido)
+de: der Server ist nicht der erwartete (ungültiges Zertifikat)
+
+it: Questo codice d'invito non è di nessuna partita
+de: Kein Spiel hat diesen Einladungscode

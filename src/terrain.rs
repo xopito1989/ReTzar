@@ -68,6 +68,33 @@ fn lcm(a: usize, b: usize) -> usize {
     }
     a / x * b
 }
+/// The terrains the archives hold, by their folder in lower case.
+pub fn biomes(assets: &GameAssets) -> Vec<String> {
+    assets
+        .names()
+        .iter()
+        .filter_map(|n| {
+            n.strip_prefix("IMAGES/TERRAIN/")?
+                .strip_suffix(".TERRAIN.INI")
+        })
+        .map(str::to_ascii_lowercase)
+        .collect()
+}
+/// The name of a terrain of [`crate::assets::TERRAINS`], which are only in
+/// English there; none for the original's own.
+pub fn added_name(biome: &str) -> Option<&'static str> {
+    let name = match biome {
+        "autumn" => "Autunno",
+        "bloodwater" => "Rive del male",
+        "desert2" => "Valle desertica",
+        "grass2" => "Prateria (nuova)",
+        "plateau" => "Altopiano",
+        "snow2" => "Inverno (nuovo)",
+        "wasteland" => "Terre desolate",
+        _ => return None,
+    };
+    Some(crate::lang::t(name))
+}
 /// The INI of a biome (`IMAGES/TERRAIN/<biome>.TERRAIN.INI`).
 fn biome_ini(assets: &GameAssets, biome: &str) -> Result<Ini> {
     if biome.is_empty() || !biome.chars().all(|c| c.is_ascii_alphanumeric() || c == '_') {

@@ -699,7 +699,11 @@ pub(super) fn build(w: &mut World, p: &mut Player, k: u8, others: &BTreeMap<u8, 
                 stop = true;
                 if flags & flag::TRUE != 0 && flags & flag::IN_PROGRESS == 0 {
                     let have = rule.have.unwrap_or_default();
-                    if available(w, p, have.kind) {
+                    // What the game leaves out (this version's rules) does
+                    // not hold up the goals after it.
+                    if left_out(w, k, have.kind) {
+                        stop = false;
+                    } else if available(w, p, have.kind) {
                         let made = count_of(w, p, k, have.kind);
                         let want = wanted(have.count as u32, limit(w.m, w.lib, k));
                         let one = cost(w, p, have.kind);
@@ -779,6 +783,13 @@ fn count_of(w: &World, p: &Player, k: u8, kind: u16) -> u32 {
     count(p, w.sim, w.m, &w.c.ai, k, kind).0
 }
 
+/// Whether the rules of the game keep `kind` from kingdom `k`: magic where
+/// there is none, a tower where they count and no place is left.
+fn left_out(w: &World, k: u8, kind: u16) -> bool {
+    w.c.ai.name(kind).is_some_and(|name| w.m.left_out(name))
+        || super::super::tower_full(w.m, w.lib, k, kind as usize)
+}
+
 /// Whether kingdom `k` has, or has on order, all the catapults it may have.
 fn siege_full(w: &World, k: u8, kind: u16) -> bool {
     if !super::super::siege(kind as usize) || !super::super::siege_limited(w.m) {
@@ -794,7 +805,7 @@ fn siege_full(w: &World, k: u8, kind: u16) -> bool {
 
 /// 0x409550: a goal carried out; whether it was.
 pub(super) fn execute(w: &mut World, p: &mut Player, k: u8, kind: u16, want: u32) -> bool {
-    if !available(w, p, kind) || siege_full(w, k, kind) {
+    if left_out(w, k, kind) || !available(w, p, kind) || siege_full(w, k, kind) {
         return false;
     }
     match kind {

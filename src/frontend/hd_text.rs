@@ -31,7 +31,8 @@ pub fn resolve(
     let drawable = font::has_arial();
     let (sharp, back): (Vec<_>, Vec<_>) = ops.into_iter().enumerate().partition(|(k, op)| {
         let k = (k + 1).min(u16::MAX as usize);
-        drawable && op.pixels.iter().all(|&(i, _)| rec.shows(k, i))
+        // Arial may lack the symbols of a name.
+        drawable && !font::has_symbols(&op.text) && op.pixels.iter().all(|&(i, _)| rec.shows(k, i))
     });
     if !back.is_empty() {
         let original = original();

@@ -47,6 +47,8 @@ jobs:
       - uses: Swatinem/rust-cache@v2
       - name: retzar
         run: cargo build --release --locked --features standalone --bin retzar --bin retzar-server
+      - name: Servers of the online mode
+        run: cargo build --release --locked --no-default-features --bin retzar-lobby --bin retzar-relay
       - name: Folder
         run: |
           mkdir ReTzar
@@ -59,3 +61,10 @@ jobs:
         with:
           name: ReTzar-portable-linux
           path: ReTzar
+      # Needs no game data: only for the machine on the Internet.
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ReTzar-online-servers-linux
+          path: |
+            target/release/retzar-lobby
+            target/release/retzar-relay

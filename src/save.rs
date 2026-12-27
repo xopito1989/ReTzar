@@ -179,7 +179,7 @@ impl Snapshot {
                 colors[j] = 2;
             }
         }
-        if self.hud.selected.len() > 50
+        if self.hud.selected.len() > crate::selection::MAX_SELECTED
             || self.hud.selected.iter().any(|&i| i >= n)
             || [
                 self.hud.inspected,
@@ -192,7 +192,7 @@ impl Snapshot {
             || self
                 .groups
                 .iter()
-                .any(|g| g.len() > 50 || g.iter().any(|&i| i >= n))
+                .any(|g| g.len() > crate::selection::MAX_SELECTED || g.iter().any(|&i| i >= n))
             || [
                 self.hud.diplomacy.as_ref(),
                 self.hud.diplomacy_draft.as_ref(),

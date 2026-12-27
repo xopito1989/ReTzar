@@ -28,6 +28,9 @@ const HELP: &str = "retzar-tools — strumenti di sviluppo per i formati origina
                                 della copia portatile (ReTzar.dat) dall'installazione,
                                 dal CD americano e dall'edizione spagnola di FX,
                                 controllato file per file
+  --crea-extra FILE [--terreni WDT] [--dati113 WDT] [--frasi WDT] [--suoni WDT]
+                                il file delle aggiunte (ReTzar-extra.dat): terreni,
+                                dati della 1.13b e suoni della chat
   --verifica-pacchetto FILE [--americano CARTELLA] [--spagnolo CARTELLA]   lo stesso
                                 controllo da solo
 
@@ -80,6 +83,23 @@ fn run(source: &Path, args: &[String]) -> Result<()> {
             mb(s.saved[0]),
             mb(s.saved[1]),
             mb(s.saved[2])
+        );
+        return Ok(());
+    }
+    if let Some(out) = value(args, "--crea-extra") {
+        let path = |key| value(args, key).map(Path::new);
+        let from = retzar::packing::ExtraSources {
+            terrains: path("--terreni"),
+            revised: path("--dati113"),
+            taunts: path("--frasi"),
+            sounds: path("--suoni"),
+        };
+        let s = retzar::packing::extra(from, Path::new(out), &mut |m| println!("{m}"))?;
+        println!(
+            "{out}: {} risorse, {:.1} MB in {:.1} MB",
+            s.resources,
+            s.original as f64 / 1e6,
+            s.packed as f64 / 1e6
         );
         return Ok(());
     }

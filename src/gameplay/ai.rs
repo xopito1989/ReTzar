@@ -402,9 +402,15 @@ pub fn chat_command(line: &str) -> bool {
 /// 0x404880 for a chat line of the local kingdom: the AI command of the
 /// kingdom whose digit 1–8 follows «AI », else of the local one, its
 /// line sent to the screen.
-pub fn chat(sim: &mut Simulation, m: &MissionWorld, line: &str) {
+///
+/// The rules of a network game may leave the assistant out: then nobody
+/// commands the computer players, their own or others'.
+pub fn chat(sim: &mut Simulation, m: &MissionWorld, line: &str) -> std::result::Result<(), String> {
     if !chat_command(line) {
-        return;
+        return Ok(());
+    }
+    if !m.game_rules.ai_assist {
+        return Err(crate::lang::t("In questa partita non c'è l'assistente IA").into());
     }
     let rest = line[3..].trim_start_matches(' ');
     let (kingdom, rest) = match rest.as_bytes().first() {
@@ -418,6 +424,7 @@ pub fn chat(sim: &mut Simulation, m: &MissionWorld, line: &str) {
             outbox.push(show);
         }
     }
+    Ok(())
 }
 
 /// `@setnoattacktime(mask, ms)` (0x4b81d0): the computer players of the

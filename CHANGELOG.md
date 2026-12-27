@@ -5,6 +5,80 @@ más antiguo. La base es [ReTzar](https://github.com/ColCarlo/ReTzar), de
 ColCarlo, una recreación libre de *Tzar: El poder de la Corona*; aquí solo
 aparece lo que se ha añadido o cambiado sobre ella.
 
+## 27 de diciembre de 2026: el modo ONLINE
+
+*Se puede jugar por TCP/IP con la versión del 25 de diciembre, pero lo de volver
+a la partida solo funciona si todos, y el servidor, tienen esta.*
+
+### Jugar sin direcciones IP
+- VARIOS JUGADORES pregunta cómo quieres jugar: **ONLINE** o **TCP/IP**. TCP/IP
+  es lo que había y sigue igual.
+- ONLINE: lista de partidas que se actualiza sola, crear una partida pública o
+  privada, elegir cuántos jugadores caben y entrar con un código de invitación.
+- Necesita un servidor propio, con dos programas nuevos: `retzar-lobby`
+  (partidas y salas) y `retzar-relay` (transporte). Se montan con Docker; la
+  guía es [docs/servidor-online.md](docs/servidor-online.md).
+
+### Cortes y partidas distintas, en los dos modos
+- Quien pierde la conexión vuelve solo a la partida, y los demás le esperan un
+  minuto. Si se cierra el juego, está el botón VOLVER A LA PARTIDA.
+- Si el anfitrión se va de una partida empezada, los demás siguen.
+- Si un ordenador deja de ver la misma partida que los demás, se corrige con la
+  de otro jugador y se sigue jugando.
+- La ventana ya no se queda parada mientras busca el servidor.
+
+### Arreglos
+- Guardar una partida con más de 50 objetos seleccionados, o con muchos avisos
+  de varios reinos, hacía un archivo que luego no se podía cargar.
+
+## 25 de diciembre de 2026: versión 1.13b, terrenos y sonidos del chat
+
+*Para jugar en red, todos los jugadores y el servidor necesitan esta versión, y
+también el archivo nuevo `ReTzar-extra.dat`.*
+
+### La sala
+- Ya no se cierra ni saca a nadie por estar unos minutos sin hacer nada: sigue
+  abierta mientras el anfitrión esté en ella.
+- Todos entran con la bombilla en rojo, también el anfitrión, y JUGAR no se
+  puede pulsar hasta que todas están en verde.
+- DETALLES está encima de los parámetros y JUGAR, abajo a la izquierda. Ya no
+  sale el texto «Faltan jugadores por estar listos».
+- Los nombres admiten todos los caracteres del código ASCII, como ø, §, « o ±,
+  también con Alt y el número.
+
+### Los parámetros de la partida
+- **1.11 o 1.13b**: dos botones en PARTIDA eligen con qué versión se juega. La
+  1.13b cambia precios, tiempos, vida, ataque y hechizos.
+- **Detalles predefinidos** en las reglas de MISIÓN EXISTENTE: deja las reglas
+  como son normalmente.
+- Siete terrenos nuevos para los mapas aleatorios: Otoño, Costas del mal, Valle
+  desértico, Pradera (nueva), Meseta, Invierno (nuevo) y Tierras baldías.
+
+### El chat
+- Sonidos con `/` y un número, del `/3` al `/59`, en la sala y en la partida.
+
+## 25 de diciembre de 2026: la sala del multijugador
+
+*Para jugar en red, todos los jugadores y el servidor necesitan esta versión.*
+
+### La sala
+- Es como la del juego original: una fila por jugador con su luz de listo,
+  color, nombre, civilización y equipo; el chat con los nombres en rojo y su
+  barra; y a la derecha, todos los parámetros de la partida.
+- Cada jugador elige su color, civilización, equipo y puesto, y pulsa ESTOY
+  LISTO. La partida no empieza hasta que lo están todos.
+- El anfitrión decide en cada puesto si puede entrar un jugador, juega el
+  ordenador o no juega nadie.
+
+### Los parámetros de la partida
+- Una pantalla nueva, DETALLES, con todo lo del mapa aleatorio, la lista de
+  mapas y misiones (también los tuyos) y las reglas, cada una explicada.
+- **Máximo 2 catapultas**: en verde, dos por jugador; en rojo, sin límite.
+- **Magia**: en rojo no hay torre mágica ni magos.
+- También se puede elegir compartir recursos, contar las torres en la
+  población, el asistente IA y la rendición de la IA.
+- La siguiente sala que creas empieza con los últimos parámetros aceptados.
+
 ## 25 de diciembre de 2026: criaturas de los magos y hechizos
 
 *Para jugar en red, todos los jugadores y el servidor necesitan esta versión.*

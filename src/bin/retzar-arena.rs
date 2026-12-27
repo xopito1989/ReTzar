@@ -35,6 +35,9 @@ Uso: retzar-arena [opzioni]
   --resign                    mappe casuali con la «Resa dell'IA» attiva
   --assistant                 il regno del giocatore ha un'IA completa (comando «AI full»), anche negli scenari
   --difficulty D              difficoltà delle mappe casuali: 0 facile, 1 normale, 2 difficile
+  --no-magic                  partite senza magia
+  --no-siege-limit            partite senza il limite di 2 catapulte
+  --towers-pop                le torri contano nel limite di popolazione
   --scenario ID[,ID…]         scenari dell'installazione (vedi retzar-tools --list)
   --trace                     scrive per ogni partita le regole, le azioni e le finestre
                               del copione (traccia-*.txt)
@@ -304,6 +307,10 @@ fn open(assets: &GameAssets, catalog: &ScenarioCatalog, map: &Map) -> Result<Wor
     {
         mission.game_rules.difficulty = *d;
     }
+    let given = |name: &str| std::env::args().any(|a| a == name);
+    mission.game_rules.magic &= !given("--no-magic");
+    mission.game_rules.siege_limit &= !given("--no-siege-limit");
+    mission.game_rules.towers_pop |= given("--towers-pop");
     let mut sim = mission.simulation.take().ok_or("Simulazione non avviata")?;
     if matches!(
         map,

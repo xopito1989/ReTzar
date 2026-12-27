@@ -4,16 +4,63 @@ use crate::{
     archive::{self, Archive},
     invalid,
 };
-use std::{collections::HashMap, path::Path};
+use std::{
+    collections::HashMap,
+    path::{Path, PathBuf},
+    sync::Arc,
+};
 
 /// Later packs replace earlier resources, including the Italian expansion art.
 /// One index maps every normalized name to the pack that provides it.
+#[derive(Clone)]
 pub struct GameAssets {
-    packs: Vec<Archive>,
+    packs: Arc<Vec<Archive>>,
     index: HashMap<String, (usize, usize)>,
+    /// The index of [`Edition::Original`].
+    base: Arc<HashMap<String, (usize, usize)>>,
     names: Vec<String>,
+    /// The place in `packs` of the data of [`Edition::Revised`].
+    revised: Option<usize>,
+    edition: Edition,
     language: Language,
     native: Option<Language>,
+}
+/// The version of the original's data a game is played with.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub enum Edition {
+    /// 1.11, the installation's own.
+    #[default]
+    Original,
+    /// 1.13b, the players' own version with other costs and strengths
+    /// (tzaronline.com/1-13b), from [`REVISED`].
+    Revised,
+}
+/// The pack of what this version adds to the original's data, beside
+/// `ReTzar.dat` or in the installation's folder: the terrains of
+/// [`TERRAINS`], the data of [`REVISED`] and the sounds of [`TAUNTS`]. The
+/// game goes on without it, and without what it holds.
+pub const EXTRA: &str = "ReTzar-extra.dat";
+pub const TERRAINS: &str = "Packs/terrains.wdt";
+pub const REVISED: &str = "Packs/data-1.13b.wdt";
+pub const TAUNTS: &str = "Packs/taunts.wdt";
+/// An archive of [`EXTRA`], when the pack is there and holds it.
+pub fn extra(source: &Path, name: &str) -> Option<Archive> {
+    let beside = if source.is_dir() {
+        Some(source.to_path_buf())
+    } else {
+        source.parent().map(Path::to_path_buf)
+    };
+    let exe = std::env::current_exe().ok();
+    let path: PathBuf = [beside, exe.and_then(|p| p.parent().map(Path::to_path_buf))]
+        .into_iter()
+        .flatten()
+        .map(|dir| dir.join(EXTRA))
+        .find(|p| p.is_file())?;
+    if let Err(e) = crate::vfs::mount(&path) {
+        eprintln!("{}: {e}", path.display());
+        return None;
+    }
+    Archive::open(&path.join(name)).ok()
 }
 /// The archives of an installation, in the order the engine reads them.
 const PACKS: [&str; 8] = [
@@ -100,6 +147,9 @@ impl GameAssets {
         if packs.is_empty() {
             return Err(invalid(crate::lang::t("Nessun archivio del gioco trovato")));
         }
+        if let Some(terrains) = extra(source, TERRAINS) {
+            packs.push((TERRAINS, terrains));
+        }
         // The installation's language, from its own texts; none for one
         // this version lacks.
         let plain = index_of(&packs, Some(SCREENS));
@@ -121,13 +171,51 @@ impl GameAssets {
         };
         let mut names: Vec<String> = index.keys().cloned().collect();
         names.sort();
+        // Kept aside: only a game of that version reads it.
+        let revised = extra(source, REVISED).map(|pack| {
+            packs.push((REVISED, pack));
+            packs.len() - 1
+        });
         Ok(Self {
-            packs: packs.into_iter().map(|(_, p)| p).collect(),
+            packs: Arc::new(packs.into_iter().map(|(_, p)| p).collect()),
+            base: Arc::new(index.clone()),
             index,
             names,
+            revised,
+            edition: Edition::Original,
             language,
             native,
         })
+    }
+    pub fn edition(&self) -> Edition {
+        self.edition
+    }
+    /// Whether the data of a version of the game is here.
+    pub fn has_edition(&self, edition: Edition) -> bool {
+        edition == Edition::Original || self.revised.is_some()
+    }
+    /// The same resources with the data of `edition`, to open a game of it.
+    pub fn of_edition(&self, edition: Edition) -> Result<Self> {
+        let mut assets = self.clone();
+        if edition == self.edition {
+            return Ok(assets);
+        }
+        assets.index = (*self.base).clone();
+        if edition == Edition::Revised {
+            let pack = self.revised.ok_or_else(|| {
+                invalid(crate::lang::fill(
+                    "Per giocare la 1.13b serve il file {} accanto a ReTzar",
+                    &[&EXTRA],
+                ))
+            })?;
+            for (e, entry) in self.packs[pack].entries.iter().enumerate() {
+                assets.index.insert(archive::key(&entry.name), (pack, e));
+            }
+        }
+        assets.names = assets.index.keys().cloned().collect();
+        assets.names.sort();
+        assets.edition = edition;
+        Ok(assets)
     }
     /// The language of the installation's own texts, if this version has it.
     pub fn native(&self) -> Option<Language> {

@@ -1,78 +1,290 @@
-//! The room server: `retzar-server`, or a thread of the game for a game
-//! on a local network (or a virtual one such as Hamachi or Radmin VPN).
+//! The rooms where the players meet, for the two ways to play:
+//!
+//! - the room server of the TCP/IP mode, `retzar-server` or a thread of the
+//!   game itself, for a local network (or a virtual one such as Hamachi or
+//!   Radmin VPN) or a known address: the games are played on it too;
+//! - the lobby of the online mode ([`super::lobby`]), which hands each game
+//!   that starts to a relay ([`super::relay`]).
 use super::{
-    CHECK_EVERY, FromServer, MAX_PLAYERS, Member, NAME_LENGTH, PROTOCOL, RoomInfo, RoomState,
-    TURN_MS, ToServer, encode, read_line,
+    FromServer, MAX_PLAYERS, Member, NAME_LENGTH, PROTOCOL, RoomGame, RoomInfo, RoomMap, RoomState,
+    Seat, SeatChange, ToServer, Who, encode,
+    lobby::Desk,
+    pass::random,
+    serve::{Limits, Out, Service, log},
+    table::Table,
 };
 use std::{
-    collections::{BTreeMap, BTreeSet},
-    io::{BufReader, Write},
-    net::{SocketAddr, TcpListener, TcpStream},
-    sync::{
-        Arc, Mutex,
-        atomic::{AtomicBool, Ordering},
-        mpsc::{Sender, channel},
-    },
+    collections::BTreeMap,
+    sync::{Arc, Mutex},
     time::{Duration, Instant},
 };
 
+pub use super::serve::Handle;
+
 const MAX_CLIENTS: usize = 512;
 const MAX_ROOMS: usize = 128;
-/// The turns a game may fall behind before the others wait for it.
-const LAG_LIMIT: u64 = 3 * CHECK_EVERY;
-/// How long the others wait for a game that is still opening the map.
-const LOAD_LIMIT: Duration = Duration::from_secs(180);
+/// How long a game may say nothing before it is taken for lost: many times
+/// [`super::KEEP_ALIVE`], for a bad line or a computer that dozes.
+const SILENCE: Duration = Duration::from_secs(300);
+
+struct Conn {
+    out: Out,
+    player: Option<u32>,
+    heard: Instant,
+    /// Rooms it asked for that do not exist.
+    misses: u32,
+}
 
 struct Client {
     name: String,
     version: String,
     room: Option<u32>,
-    out: Sender<String>,
-    greeted: bool,
+    /// It can take a game up again ([`ToServer::Hello`]).
+    able: bool,
+    /// What only this player knows, to come back to its game.
+    token: String,
+    /// Its link, the last one.
+    conn: u64,
 }
 
 enum Phase {
     Lobby,
-    Loading {
-        waiting: BTreeSet<u32>,
-        since: Instant,
-    },
-    Running {
-        next: u64,
-        due: Instant,
-        pending: Vec<(u32, serde_json::Value)>,
-        done: BTreeMap<u32, u64>,
-        /// The first fingerprint of each turn, and whether a difference was told.
-        checks: BTreeMap<u64, (u64, bool)>,
-    },
+    /// The game is played here.
+    Playing(Box<Table>),
+    /// A relay plays it.
+    Online(super::lobby::Match),
 }
 
-struct Room {
+pub(super) struct Room {
     name: String,
     password: String,
+    /// The invitation code and whether only it leads here (lobby).
+    code: Option<String>,
+    private: bool,
+    created: Instant,
     host: u32,
     members: Vec<u32>,
-    text: String,
+    game: RoomGame,
+    seats: Vec<Seat>,
     version: String,
     phase: Phase,
 }
 
+/// The places of a new room: one team against another, all open.
+fn empty_seats() -> Vec<Seat> {
+    (0..MAX_PLAYERS as u8)
+        .map(|i| Seat {
+            who: Who::Open,
+            color: i + 1,
+            team: if i == 0 { 1 } else { 2 },
+            race: 0,
+            ready: false,
+            ai: String::new(),
+        })
+        .collect()
+}
+
+impl Room {
+    fn places(&self) -> usize {
+        self.game.places().min(self.seats.len())
+    }
+    /// The host's new game: whether every player has a place in it. Who had
+    /// said to be ready has to look at it again.
+    fn set_game(&mut self, game: RoomGame) -> bool {
+        let places = game.places();
+        if self.members.len() > places {
+            return false;
+        }
+        // Whose place the new map does not have moves to another.
+        for i in places..self.seats.len() {
+            if matches!(self.seats[i].who, Who::Player(_)) {
+                let free = |who: Who| self.seats[..places].iter().position(|s| s.who == who);
+                let Some(to) = free(Who::Open)
+                    .or_else(|| free(Who::Closed))
+                    .or_else(|| free(Who::Computer))
+                else {
+                    return false;
+                };
+                self.seats.swap(i, to);
+                self.seats[i].who = Who::Open;
+            }
+        }
+        let mission = |g: &RoomGame| match &g.map {
+            RoomMap::Mission { id, details, .. } => Some((id.clone(), *details)),
+            RoomMap::Random { .. } => None,
+        };
+        let (old, new) = (mission(&self.game), mission(&game));
+        if old != new {
+            if let RoomMap::Mission { kingdoms, .. } = &game.map {
+                for (seat, k) in self.seats.iter_mut().zip(kingdoms) {
+                    seat.color = k.color.clamp(1, 8);
+                    seat.race = k.race.min(3);
+                }
+            }
+            if old.map(|o| o.0) != new.as_ref().map(|n| n.0.clone()) {
+                for (i, seat) in self.seats.iter_mut().enumerate() {
+                    seat.team = match (&new, i) {
+                        (Some(_), _) => 0,
+                        (None, 0) => 1,
+                        (None, _) => 2,
+                    };
+                }
+            }
+            // Outside the map's own details no two places share a colour.
+            if !game.fixed() {
+                for i in 1..self.seats.len() {
+                    let color = self.seats[i].color;
+                    if self.seats[..i].iter().any(|s| s.color == color)
+                        && let Some(free) =
+                            (1..=8).find(|&c| self.seats.iter().all(|s| s.color != c))
+                    {
+                        self.seats[i].color = free;
+                    }
+                }
+            }
+        }
+        if self.game != game {
+            for seat in &mut self.seats {
+                seat.ready = false;
+            }
+        }
+        self.game = game;
+        true
+    }
+    /// A change of place `at` asked by player `id`; whether it was theirs
+    /// to make.
+    fn change_seat(&mut self, id: u32, at: usize, change: SeatChange) -> bool {
+        if at >= self.places() || !matches!(self.phase, Phase::Lobby) {
+            return false;
+        }
+        let host = self.host == id;
+        let own = self.seats[at].who == Who::Player(id);
+        let player = matches!(self.seats[at].who, Who::Player(_));
+        let turn = |v: u8, d: i8, n: i8| (v as i8 + d.clamp(-1, 1)).rem_euclid(n) as u8;
+        let editable = own || (host && !player);
+        match change {
+            SeatChange::Take => {
+                let Some(from) = self.seats.iter().position(|s| s.who == Who::Player(id)) else {
+                    return false;
+                };
+                if self.seats[at].who != Who::Open {
+                    return false;
+                }
+                // The map's colours and civilizations stay with the places.
+                let fixed = self.game.fixed();
+                self.seats.swap(from, at);
+                if fixed {
+                    let (a, b) = (self.seats[from].clone(), self.seats[at].clone());
+                    (self.seats[from].color, self.seats[from].race) = (b.color, b.race);
+                    (self.seats[at].color, self.seats[at].race) = (a.color, a.race);
+                }
+            }
+            SeatChange::Ready(on) if own => self.seats[at].ready = on,
+            SeatChange::Color(d) if editable && !self.game.fixed() => {
+                let old = self.seats[at].color;
+                let mut next = old;
+                for _ in 0..8 {
+                    next = turn(next - 1, d, 8) + 1;
+                    let holder = self.seats.iter().position(|s| s.color == next);
+                    // A colour of a place nobody plays is free to take.
+                    match holder {
+                        Some(j) if j == at => return false,
+                        Some(j)
+                            if j < self.places()
+                                && matches!(self.seats[j].who, Who::Player(_) | Who::Computer) => {}
+                        Some(j) => {
+                            self.seats[j].color = old;
+                            self.seats[at].color = next;
+                            return true;
+                        }
+                        None => {
+                            self.seats[at].color = next;
+                            return true;
+                        }
+                    }
+                }
+                return false;
+            }
+            SeatChange::Team(d) if editable => {
+                self.seats[at].team = turn(self.seats[at].team, d, 5)
+            }
+            SeatChange::Race(d) if editable && !self.game.fixed() => {
+                self.seats[at].race = turn(self.seats[at].race, d, 4)
+            }
+            SeatChange::Who(who @ (Who::Open | Who::Closed | Who::Computer)) if host && !player => {
+                self.seats[at].who = who;
+                self.seats[at].ready = false;
+            }
+            SeatChange::Ai(ai) if host && self.seats[at].who == Who::Computer => {
+                self.seats[at].ai = ai.chars().take(200).collect()
+            }
+            _ => return false,
+        }
+        true
+    }
+    fn all_ready(&self) -> bool {
+        super::everybody_ready(&self.seats)
+    }
+    /// The kingdoms somebody plays.
+    fn playing(&self) -> usize {
+        self.seats[..self.places()]
+            .iter()
+            .filter(|s| matches!(s.who, Who::Player(_) | Who::Computer))
+            .count()
+    }
+}
+
 #[derive(Default)]
-struct State {
+pub(super) struct State {
+    conns: BTreeMap<u64, Conn>,
     clients: BTreeMap<u32, Client>,
-    rooms: BTreeMap<u32, Room>,
+    pub(super) rooms: BTreeMap<u32, Room>,
     next_id: u32,
+    /// The lobby's relays; none on a room server.
+    pub(super) desk: Option<Desk>,
+    swept: Option<Instant>,
 }
 
 impl State {
+    pub(super) fn lobby(desk: Desk) -> Self {
+        Self {
+            desk: Some(desk),
+            ..Default::default()
+        }
+    }
     fn new_id(&mut self) -> u32 {
         self.next_id = self.next_id.wrapping_add(1).max(1);
         self.next_id
     }
-    fn send(&self, id: u32, m: &FromServer) {
-        if let Some(c) = self.clients.get(&id) {
-            let _ = c.out.send(encode(m));
+    /// The number of a new room: on the lobby one that says nothing.
+    fn new_room_id(&mut self) -> u32 {
+        if self.desk.is_none() {
+            return self.new_id();
         }
+        loop {
+            let mut n = [0; 4];
+            getrandom::fill(&mut n).expect("numeri casuali del sistema");
+            let id = u32::from_ne_bytes(n) >> 1;
+            if id != 0 && !self.rooms.contains_key(&id) {
+                return id;
+            }
+        }
+    }
+    fn send_line(&self, id: u32, line: Arc<str>) {
+        if let Some(c) = self
+            .clients
+            .get(&id)
+            .and_then(|c| self.conns.get(&c.conn))
+            .filter(|c| c.player == Some(id))
+        {
+            c.out.send(line);
+        }
+    }
+    fn send(&self, id: u32, m: &FromServer) {
+        self.send_line(id, encode(m).into());
+    }
+    pub(super) fn error(&self, id: u32, text: &str) {
+        self.send(id, &FromServer::Error { text: text.into() });
     }
     fn name(&self, id: u32) -> String {
         self.clients
@@ -98,10 +310,13 @@ impl State {
             members: self.members(r),
             locked: !r.password.is_empty(),
             playing: !matches!(r.phase, Phase::Lobby),
-            text: r.text.clone(),
+            game: r.game.clone(),
+            seats: r.seats.clone(),
+            code: r.code.clone(),
+            private: r.private,
         })
     }
-    fn tell_room(&self, id: u32) {
+    pub(super) fn tell_room(&self, id: u32) {
         if let Some(state) = self.room_state(id) {
             for &m in &state.members.iter().map(|m| m.id).collect::<Vec<_>>() {
                 self.send(
@@ -115,26 +330,39 @@ impl State {
     }
     fn broadcast(&self, room: u32, m: &FromServer) {
         if let Some(r) = self.rooms.get(&room) {
-            let line = encode(m);
-            for id in &r.members {
-                if let Some(c) = self.clients.get(id) {
-                    let _ = c.out.send(line.clone());
-                }
+            let line: Arc<str> = encode(m).into();
+            for &id in &r.members {
+                self.send_line(id, line.clone());
             }
         }
     }
-    fn rooms(&self) -> Vec<RoomInfo> {
+    /// The rooms `asker` may see: on the lobby, those it could enter if
+    /// there is a place.
+    fn rooms(&self, asker: u32) -> Vec<RoomInfo> {
+        let version = self.clients.get(&asker).map(|c| c.version.as_str());
+        let online = self.desk.is_some();
         self.rooms
             .iter()
+            .filter(|(_, r)| {
+                !online
+                    || !r.private
+                        && matches!(r.phase, Phase::Lobby)
+                        && version == Some(r.version.as_str())
+            })
             .map(|(&id, r)| RoomInfo {
                 id,
                 name: r.name.clone(),
                 host: self.name(r.host),
                 players: r.members.len(),
-                max: MAX_PLAYERS,
+                max: r.members.len()
+                    + r.seats[..r.places()]
+                        .iter()
+                        .filter(|s| s.who == Who::Open)
+                        .count(),
                 locked: !r.password.is_empty(),
                 playing: !matches!(r.phase, Phase::Lobby),
-                text: r.text.clone(),
+                game: r.game.clone(),
+                age: online.then(|| r.created.elapsed().as_secs()),
             })
             .collect()
     }
@@ -143,60 +371,210 @@ impl State {
         let Some(room_id) = self.clients.get_mut(&id).and_then(|c| c.room.take()) else {
             return;
         };
-        let name = self.name(id);
+        let online = self.desk.is_some();
         let Some(room) = self.rooms.get_mut(&room_id) else {
             return;
         };
         room.members.retain(|&m| m != id);
+        for seat in room.seats.iter_mut().filter(|s| s.who == Who::Player(id)) {
+            seat.who = Who::Open;
+            seat.ready = false;
+        }
         let empty = room.members.is_empty();
-        if !empty && room.host == id {
+        let host = room.host == id;
+        if !empty && host {
             room.host = room.members[0];
         }
-        let playing = match &mut room.phase {
-            Phase::Lobby => false,
-            Phase::Loading { waiting, .. } => {
-                waiting.remove(&id);
-                true
-            }
-            Phase::Running { done, .. } => {
-                done.remove(&id);
-                true
-            }
-        };
+        let waiting = matches!(room.phase, Phase::Lobby);
+        let far = matches!(room.phase, Phase::Online(_));
+        if let Phase::Playing(table) = &mut room.phase {
+            table.quit(id, Instant::now());
+        }
         self.send(
             id,
             &FromServer::Left {
                 reason: reason.to_owned(),
             },
         );
+        self.flush(room_id);
+        if far {
+            // The relay says when its game is over.
+            return;
+        }
         if empty {
             self.rooms.remove(&room_id);
             return;
         }
-        if playing {
-            self.broadcast(room_id, &FromServer::Gone { id, name });
+        // Without its host a room of the lobby closes; elsewhere it passes
+        // to another player.
+        if online && host && waiting {
+            self.close_room(room_id, "L'ospite ha chiuso la stanza");
+            return;
         }
         self.tell_room(room_id);
-        self.check_loaded(room_id);
     }
-    fn check_loaded(&mut self, room_id: u32) {
-        let Some(room) = self.rooms.get_mut(&room_id) else {
+    pub(super) fn close_room(&mut self, room_id: u32, reason: &str) {
+        let Some(room) = self.rooms.remove(&room_id) else {
             return;
         };
-        if let Phase::Loading { waiting, since } = &room.phase
-            && (waiting.is_empty() || since.elapsed() > LOAD_LIMIT)
-        {
-            room.phase = Phase::Running {
-                next: 0,
-                due: Instant::now(),
-                pending: Vec::new(),
-                done: room.members.iter().map(|&m| (m, 0)).collect(),
-                checks: BTreeMap::new(),
-            };
-            self.broadcast(room_id, &FromServer::Go);
+        for m in room.members {
+            if let Some(c) = self.clients.get_mut(&m) {
+                c.room = None;
+            }
+            self.send(
+                m,
+                &FromServer::Left {
+                    reason: reason.into(),
+                },
+            );
         }
     }
-    fn handle(&mut self, id: u32, m: ToServer) {
+    /// Send what the game of a room has to say.
+    fn flush(&mut self, room_id: u32) {
+        let Some(Room {
+            phase: Phase::Playing(table),
+            ..
+        }) = self.rooms.get_mut(&room_id)
+        else {
+            return;
+        };
+        for (id, line) in table.take() {
+            self.send_line(id, line);
+        }
+    }
+    /// The game `id` is playing here.
+    fn table(&mut self, id: u32) -> Option<&mut Table> {
+        let room = self.clients.get(&id)?.room?;
+        match &mut self.rooms.get_mut(&room)?.phase {
+            Phase::Playing(t) => Some(t),
+            _ => None,
+        }
+    }
+    /// Something the player's game has to know of.
+    fn play(&mut self, id: u32, f: impl FnOnce(&mut Table)) {
+        if let Some(t) = self.table(id) {
+            f(t);
+            if let Some(room) = self.clients[&id].room {
+                self.flush(room);
+            }
+        }
+    }
+    /// The first word of a link: a new player, or one that comes back.
+    fn greet(&mut self, conn: u64, m: ToServer) {
+        let ToServer::Hello {
+            name,
+            protocol,
+            version,
+            able,
+            resume,
+        } = m
+        else {
+            return;
+        };
+        let Some(c) = self.conns.get(&conn) else {
+            return;
+        };
+        let out = c.out.clone();
+        if protocol != PROTOCOL {
+            let text =
+                "Versione del gioco diversa da quella del server: aggiorna il gioco o il server.";
+            out.send(encode(&FromServer::Error { text: text.into() }).into());
+            return;
+        }
+        if let Some(resume) = resume {
+            let id = self
+                .clients
+                .iter()
+                .find(|(_, c)| c.token == resume.token)
+                .map(|(&id, _)| id)
+                .filter(|&id| self.table(id).is_some_and(|t| t.has(id)));
+            let Some(id) = id else {
+                let reason = "La partita è finita".to_owned();
+                out.send(encode(&FromServer::Lost { reason }).into());
+                out.finish();
+                return;
+            };
+            let old = std::mem::replace(&mut self.clients.get_mut(&id).unwrap().conn, conn);
+            if let Some(old) = self.conns.get(&old).filter(|_| old != conn) {
+                old.out.close();
+            }
+            self.conns.get_mut(&conn).unwrap().player = Some(id);
+            self.welcome(id);
+            let room = self.clients[&id].room.unwrap();
+            self.play(id, |t| {
+                t.back(id, resume.next, Instant::now());
+            });
+            self.tell_room(room);
+            return;
+        }
+        let id = self.new_id();
+        let name = clean(&name, NAME_LENGTH);
+        self.clients.insert(
+            id,
+            Client {
+                name: if name.is_empty() {
+                    format!("Giocatore {id}")
+                } else {
+                    name
+                },
+                version,
+                room: None,
+                able,
+                token: random(18),
+                conn,
+            },
+        );
+        self.conns.get_mut(&conn).unwrap().player = Some(id);
+        self.welcome(id);
+    }
+    fn welcome(&self, id: u32) {
+        let c = &self.clients[&id];
+        // On the lobby no game is played: there is nothing to come back to.
+        let resume = (c.able && self.desk.is_none()).then(|| c.token.clone());
+        let server = if self.desk.is_some() {
+            format!("retzar-lobby {}", env!("CARGO_PKG_VERSION"))
+        } else {
+            format!("retzar-server {}", env!("CARGO_PKG_VERSION"))
+        };
+        self.send(id, &FromServer::Welcome { id, server, resume });
+    }
+    /// Another player comes into a room with a place for it.
+    fn enter(&mut self, id: u32, room: u32) {
+        self.leave(id, "");
+        // Leaving another room may have changed nothing here.
+        let Some(r) = self.rooms.get_mut(&room) else {
+            return;
+        };
+        let places = r.places();
+        if let Some(seat) = r.seats[..places].iter_mut().find(|s| s.who == Who::Open) {
+            seat.who = Who::Player(id);
+            seat.ready = false;
+        }
+        r.members.push(id);
+        self.clients.get_mut(&id).unwrap().room = Some(room);
+        self.tell_relay(id);
+        self.tell_room(room);
+    }
+    /// The way to the relays, for the player to try it.
+    fn tell_relay(&self, id: u32) {
+        if let Some(address) = self.desk.as_ref().and_then(|d| d.relay()) {
+            self.send(id, &FromServer::Relays { address });
+        }
+    }
+    /// The room `id` may not enter does not exist for it.
+    fn missing(&mut self, id: u32, reason: &str) {
+        self.error(id, reason);
+        let conn = self.clients[&id].conn;
+        if self.desk.is_some()
+            && let Some(c) = self.conns.get_mut(&conn)
+        {
+            c.misses += 1;
+            if c.misses > 20 {
+                c.out.finish();
+            }
+        }
+    }
+    fn act(&mut self, id: u32, m: ToServer) {
         let error = |s: &Self, text: &str| {
             s.send(
                 id,
@@ -205,120 +583,126 @@ impl State {
                 },
             )
         };
-        let greeted = self.clients.get(&id).is_some_and(|c| c.greeted);
-        if !greeted && !matches!(m, ToServer::Hello { .. } | ToServer::Ping) {
-            return;
-        }
         match m {
-            ToServer::Hello {
-                name,
-                protocol,
-                version,
-            } => {
-                if protocol != PROTOCOL {
-                    error(
-                        self,
-                        "Versione del gioco diversa da quella del server: aggiorna il gioco o il server.",
-                    );
-                    return;
-                }
-                let name: String = name
-                    .trim()
-                    .chars()
-                    .filter(|c| !c.is_control())
-                    .take(NAME_LENGTH)
-                    .collect();
-                if let Some(c) = self.clients.get_mut(&id) {
-                    c.name = if name.is_empty() {
-                        format!("Giocatore {id}")
-                    } else {
-                        name
-                    };
-                    c.version = version;
-                    c.greeted = true;
-                }
-                self.send(
-                    id,
-                    &FromServer::Welcome {
-                        id,
-                        server: format!("retzar-server {}", env!("CARGO_PKG_VERSION")),
-                    },
-                );
-            }
+            // Already greeted, or not for this server.
+            ToServer::Hello { .. } | ToServer::Enter { .. } => {}
             ToServer::List => self.send(
                 id,
                 &FromServer::Rooms {
-                    rooms: self.rooms(),
+                    rooms: self.rooms(id),
                 },
             ),
-            ToServer::Create { name, password } => {
+            ToServer::Create {
+                name,
+                password,
+                game,
+                private,
+                max,
+            } => {
                 self.leave(id, "");
+                let online = self.desk.is_some();
+                if online && self.desk.as_ref().is_some_and(|d| d.relay().is_none()) {
+                    error(
+                        self,
+                        "Il servizio delle partite (relay) non è disponibile: riprova più tardi",
+                    );
+                    return;
+                }
                 if self.rooms.len() >= MAX_ROOMS {
                     error(self, "Il server ha troppe stanze aperte");
                     return;
                 }
-                let name: String = name
-                    .trim()
-                    .chars()
-                    .filter(|c| !c.is_control())
-                    .take(40)
-                    .collect();
-                let room = self.new_id();
+                let name = clean(&name, 40);
+                let room = self.new_room_id();
+                let code = online.then(|| self.new_code());
                 let version = self.clients[&id].version.clone();
-                self.rooms.insert(
-                    room,
-                    Room {
-                        name: if name.is_empty() {
-                            format!("Partita di {}", self.name(id))
-                        } else {
-                            name
-                        },
-                        password: password.chars().take(40).collect(),
-                        host: id,
-                        members: vec![id],
-                        text: String::new(),
-                        version,
-                        phase: Phase::Lobby,
+                let mut seats = empty_seats();
+                seats[0].who = Who::Player(id);
+                let mut new = Room {
+                    name: if name.is_empty() {
+                        format!("Partita di {}", self.name(id))
+                    } else {
+                        name
                     },
-                );
+                    password: if online {
+                        String::new()
+                    } else {
+                        password.chars().take(40).collect()
+                    },
+                    code,
+                    private: online && private,
+                    created: Instant::now(),
+                    host: id,
+                    members: vec![id],
+                    game: RoomGame::default(),
+                    seats,
+                    version,
+                    phase: Phase::Lobby,
+                };
+                new.set_game(*game);
+                if online && max > 0 {
+                    for seat in new.seats.iter_mut().skip(max.max(2)) {
+                        seat.who = Who::Closed;
+                    }
+                }
+                self.rooms.insert(room, new);
                 self.clients.get_mut(&id).unwrap().room = Some(room);
+                self.tell_relay(id);
                 self.tell_room(room);
             }
             ToServer::Join { room, password } => {
                 if self.clients[&id].room == Some(room) {
                     return;
                 }
-                let Some(r) = self.rooms.get(&room) else {
-                    error(self, "La stanza non esiste più");
-                    return;
-                };
-                if !matches!(r.phase, Phase::Lobby) {
-                    error(self, "La partita di questa stanza è già cominciata");
-                } else if r.members.len() >= MAX_PLAYERS {
-                    error(self, "La stanza è piena");
-                } else if r.password != password {
-                    error(self, "Password sbagliata");
-                } else if r.version != self.clients[&id].version {
-                    error(
-                        self,
-                        "L'ospite ha un'altra versione del gioco: dovete avere la stessa.",
-                    );
-                } else {
-                    self.leave(id, "");
-                    self.rooms.get_mut(&room).unwrap().members.push(id);
-                    self.clients.get_mut(&id).unwrap().room = Some(room);
-                    self.tell_room(room);
+                match self.rooms.get(&room) {
+                    Some(r) if !r.private => self.join(id, room, &password),
+                    _ => self.missing(id, "La stanza non esiste più"),
+                }
+            }
+            ToServer::JoinCode { code } => {
+                let code = clean_code(&code);
+                let room = self
+                    .rooms
+                    .iter()
+                    .find(|(_, r)| r.code.as_ref() == Some(&code))
+                    .map(|(&id, _)| id);
+                match room {
+                    Some(room) if self.clients[&id].room == Some(room) => {}
+                    Some(room) => self.join(id, room, ""),
+                    None if self.desk.is_some() => {
+                        self.missing(id, "Questo codice d'invito non è di nessuna partita");
+                    }
+                    None => {}
                 }
             }
             ToServer::Leave | ToServer::Quit => self.leave(id, ""),
-            ToServer::Describe { text } => {
+            ToServer::Game { game } => {
                 let Some(room) = self.clients[&id].room else {
                     return;
                 };
-                if let Some(r) = self.rooms.get_mut(&room)
-                    && r.host == id
+                let Some(r) = self.rooms.get_mut(&room) else {
+                    return;
+                };
+                if r.host != id || !matches!(r.phase, Phase::Lobby) {
+                    return;
+                }
+                if !r.set_game(*game) {
+                    error(
+                        self,
+                        "La mappa scelta ha meno regni dei giocatori della stanza",
+                    );
+                }
+                self.tell_room(room);
+            }
+            ToServer::Seat { seat, change } => {
+                let Some(room) = self.clients[&id].room else {
+                    return;
+                };
+                if self
+                    .rooms
+                    .get_mut(&room)
+                    .is_some_and(|r| r.change_seat(id, seat, change))
                 {
-                    r.text = text.chars().take(200).collect();
                     self.tell_room(room);
                 }
             }
@@ -332,268 +716,291 @@ impl State {
                 if r.host != id || !matches!(r.phase, Phase::Lobby) {
                     return;
                 }
-                let seats = self.members(r);
-                let r = self.rooms.get_mut(&room).unwrap();
-                r.phase = Phase::Loading {
-                    waiting: r.members.iter().copied().collect(),
-                    since: Instant::now(),
+                // The lights of the room say who is missing.
+                if !r.all_ready() {
+                    self.tell_room(room);
+                    return;
+                }
+                if r.playing() < r.game.least() {
+                    error(
+                        self,
+                        "Servono più giocatori: apri un posto o aggiungi il computer",
+                    );
+                    return;
+                }
+                let players: Vec<(u32, String, bool)> = {
+                    let mut ids = r.members.clone();
+                    ids.sort_by_key(|&m| m != r.host);
+                    ids.into_iter()
+                        .map(|m| (m, self.name(m), self.clients[&m].able))
+                        .collect()
                 };
-                self.broadcast(room, &FromServer::Start { game, seats });
+                let phase = match &mut self.desk {
+                    None => {
+                        Phase::Playing(Box::new(Table::new(game, players, true, Instant::now())))
+                    }
+                    Some(desk) => {
+                        let Some(game) = desk.begin(game, players) else {
+                            error(
+                                self,
+                                "Il servizio delle partite (relay) non è disponibile: riprova più tardi",
+                            );
+                            return;
+                        };
+                        Phase::Online(game)
+                    }
+                };
+                self.rooms.get_mut(&room).unwrap().phase = phase;
+                self.flush(room);
                 self.tell_room(room);
             }
-            ToServer::Loaded => {
-                let Some(room) = self.clients[&id].room else {
-                    return;
-                };
-                if let Some(Room {
-                    phase: Phase::Loading { waiting, .. },
-                    ..
-                }) = self.rooms.get_mut(&room)
-                {
-                    waiting.remove(&id);
-                }
-                self.check_loaded(room);
-            }
-            ToServer::Order { data } => {
-                let Some(room) = self.clients[&id].room else {
-                    return;
-                };
-                if let Some(Room {
-                    phase: Phase::Running { pending, .. },
-                    ..
-                }) = self.rooms.get_mut(&room)
-                    && pending.len() < 4096
-                {
-                    pending.push((id, data));
-                }
-            }
+            ToServer::Loaded => self.play(id, |t| t.loaded(id, Instant::now())),
+            ToServer::Order { data } => self.play(id, |t| t.order(id, data)),
             ToServer::Check { turn, hash } => {
-                let Some(room) = self.clients[&id].room else {
-                    return;
-                };
-                let mut desync = false;
-                if let Some(Room {
-                    phase:
-                        Phase::Running {
-                            done, checks, next, ..
-                        },
-                    ..
-                }) = self.rooms.get_mut(&room)
-                {
-                    if turn > *next {
-                        return;
-                    }
-                    if let Some(d) = done.get_mut(&id) {
-                        *d = (*d).max(turn);
-                    }
-                    match checks.get_mut(&turn) {
-                        None => {
-                            checks.insert(turn, (hash, false));
-                        }
-                        Some((first, told)) if *first != hash && !*told => {
-                            *told = true;
-                            desync = true;
-                        }
-                        _ => {}
-                    }
-                    let keep = next.saturating_sub(10 * LAG_LIMIT);
-                    checks.retain(|&t, _| t >= keep);
-                }
-                if desync {
-                    self.broadcast(room, &FromServer::Desync { turn });
-                }
+                self.play(id, |t| t.check(id, turn, hash, Instant::now()))
             }
+            ToServer::State(part) => self.play(id, |t| t.state(id, part, Instant::now())),
             ToServer::Chat { text } => {
                 let Some(room) = self.clients[&id].room else {
                     return;
                 };
-                let text: String = text.chars().filter(|c| !c.is_control()).take(200).collect();
-                if !text.trim().is_empty() {
-                    self.broadcast(
-                        room,
-                        &FromServer::Chat {
-                            from: self.name(id),
-                            text,
-                        },
-                    );
+                if let Some(text) = super::clean_chat(&text) {
+                    let from = self.name(id);
+                    self.broadcast(room, &FromServer::Chat { from, text });
                 }
             }
             ToServer::Ping => self.send(id, &FromServer::Pong),
         }
     }
-    /// Hand out the turns that are due.
-    fn tick(&mut self, now: Instant) {
-        let mut out = Vec::new();
-        let mut loading = Vec::new();
-        for (&room_id, room) in &mut self.rooms {
-            match &mut room.phase {
-                Phase::Loading { .. } => loading.push(room_id),
-                Phase::Running {
-                    next,
-                    due,
-                    pending,
-                    done,
-                    ..
-                } => {
-                    let mut sent = 0;
-                    while *due <= now && sent < 50 {
-                        let slowest = done.values().copied().min().unwrap_or(*next);
-                        if *next > slowest + LAG_LIMIT {
-                            // Wait for the slowest game, without saving up turns.
-                            *due = now + Duration::from_millis(TURN_MS);
-                            break;
-                        }
-                        out.push((
-                            room_id,
-                            FromServer::Turn {
-                                n: *next,
-                                orders: std::mem::take(pending),
-                            },
-                        ));
-                        *next += 1;
-                        *due += Duration::from_millis(TURN_MS);
-                        sent += 1;
-                    }
-                    if *due + Duration::from_secs(2) < now {
-                        *due = now;
-                    }
-                }
-                Phase::Lobby => {}
+    fn join(&mut self, id: u32, room: u32, password: &str) {
+        let r = &self.rooms[&room];
+        let refusal = if !matches!(r.phase, Phase::Lobby) {
+            "La partita di questa stanza è già cominciata"
+        } else if !r.seats[..r.places()].iter().any(|s| s.who == Who::Open) {
+            "La stanza è piena"
+        } else if r.password != password {
+            "Password sbagliata"
+        } else if r.version != self.clients[&id].version {
+            "L'ospite ha un'altra versione del gioco: dovete avere la stessa."
+        } else {
+            return self.enter(id, room);
+        };
+        self.error(id, refusal);
+    }
+    /// An invitation code no other room has.
+    fn new_code(&self) -> String {
+        loop {
+            let mut bytes = [0; CODE_LENGTH];
+            getrandom::fill(&mut bytes).expect("numeri casuali del sistema");
+            // 256 is a multiple of the 32 letters: all equally likely.
+            let code: String = bytes
+                .iter()
+                .map(|&b| CODE_LETTERS[b as usize % CODE_LETTERS.len()] as char)
+                .collect();
+            if self.rooms.values().all(|r| r.code.as_ref() != Some(&code)) {
+                return code;
             }
         }
-        for (room, m) in out {
-            self.broadcast(room, &m);
+    }
+    /// The relay of a room's game answered, or gave it up.
+    pub(super) fn with_match(&mut self, session: &str) -> Option<(u32, &mut super::lobby::Match)> {
+        self.rooms
+            .iter_mut()
+            .find_map(|(&id, r)| match &mut r.phase {
+                Phase::Online(m) if m.session == session => Some((id, m)),
+                _ => None,
+            })
+    }
+    pub(super) fn matches(&self) -> Vec<(u32, super::lobby::Match)> {
+        self.rooms
+            .iter()
+            .filter_map(|(&id, r)| match &r.phase {
+                Phase::Online(m) => Some((id, m.clone())),
+                _ => None,
+            })
+            .collect()
+    }
+    /// The relay did not take the game: the room waits again.
+    pub(super) fn call_off(&mut self, room_id: u32, text: &str) {
+        let Some(room) = self.rooms.get_mut(&room_id) else {
+            return;
+        };
+        room.phase = Phase::Lobby;
+        if room.members.is_empty() {
+            self.rooms.remove(&room_id);
+            return;
         }
-        for room in loading {
-            self.check_loaded(room);
+        for id in room.members.clone() {
+            self.error(id, text);
         }
+        self.tell_room(room_id);
+    }
+    /// The game is on its relay: the way in for each player.
+    pub(super) fn hand_over(&self, room_id: u32, address: &str, pass: impl Fn(u32) -> String) {
+        let Some(room) = self.rooms.get(&room_id) else {
+            return;
+        };
+        for &id in &room.members {
+            self.send(
+                id,
+                &FromServer::Relay {
+                    address: address.into(),
+                    pass: pass(id),
+                },
+            );
+        }
+    }
+
+    /// Links that went quiet in the middle of a game, and games nobody plays
+    /// any more.
+    fn sweep(&mut self, now: Instant) {
+        if self
+            .swept
+            .is_some_and(|t| now.duration_since(t) < Duration::from_secs(1))
+        {
+            return;
+        }
+        self.swept = Some(now);
+        for c in self.conns.values() {
+            let quiet = now.saturating_duration_since(c.heard) > super::GAME_SILENCE;
+            let Some(client) = c.player.and_then(|p| self.clients.get(&p)) else {
+                continue;
+            };
+            let playing = client.room.and_then(|r| self.rooms.get(&r));
+            if quiet && client.able && playing.is_some_and(|r| matches!(r.phase, Phase::Playing(_)))
+            {
+                c.out.close();
+            }
+        }
+        let over: Vec<u32> = self
+            .rooms
+            .iter()
+            .filter(|(_, r)| matches!(&r.phase, Phase::Playing(t) if t.over(now)))
+            .map(|(&id, _)| id)
+            .collect();
+        for room in over {
+            self.close_room(room, "La partita è finita");
+        }
+        // Players without a link are kept only for their game.
+        let conns = &self.conns;
+        self.clients
+            .retain(|_, c| c.room.is_some() || conns.contains_key(&c.conn));
     }
 }
 
-/// A running server; dropping it does not stop it, [`Handle::stop`] does.
-#[derive(Clone)]
-pub struct Handle {
-    pub address: SocketAddr,
-    stop: Arc<AtomicBool>,
+/// Letters and figures that are not taken for one another.
+const CODE_LETTERS: &[u8; 32] = b"ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+pub const CODE_LENGTH: usize = 6;
+/// An invitation code as it may have been written: small letters, spaces.
+pub fn clean_code(text: &str) -> String {
+    text.chars()
+        .filter(char::is_ascii_alphanumeric)
+        .take(2 * CODE_LENGTH)
+        .collect::<String>()
+        .to_ascii_uppercase()
 }
-impl Handle {
-    pub fn stop(&self) {
-        self.stop.store(true, Ordering::Relaxed);
-        // Wake the listener.
-        let _ = TcpStream::connect_timeout(&self.address, Duration::from_millis(200));
+fn clean(text: &str, length: usize) -> String {
+    text.trim()
+        .chars()
+        .filter(|c| !c.is_control())
+        .take(length)
+        .collect()
+}
+
+impl Service for State {
+    type In = ToServer;
+    fn open(&mut self, conn: u64, out: Out) {
+        self.conns.insert(
+            conn,
+            Conn {
+                out,
+                player: None,
+                heard: Instant::now(),
+                misses: 0,
+            },
+        );
+    }
+    fn handle(&mut self, conn: u64, m: ToServer) {
+        let Some(c) = self.conns.get_mut(&conn) else {
+            return;
+        };
+        c.heard = Instant::now();
+        match (c.player, m) {
+            (_, ToServer::Ping) => c.out.send(encode(&FromServer::Pong).into()),
+            (None, m) => self.greet(conn, m),
+            // An older link of a player who came back on another.
+            (Some(id), _) if self.clients.get(&id).is_none_or(|c| c.conn != conn) => {}
+            (Some(id), m) => self.act(id, m),
+        }
+    }
+    fn gone(&mut self, conn: u64) {
+        let Some(id) = self.conns.remove(&conn).and_then(|c| c.player) else {
+            return;
+        };
+        let Some(client) = self.clients.get(&id).filter(|c| c.conn == conn) else {
+            return;
+        };
+        if client.able && self.table(id).is_some() {
+            log(&format!("{id} ha perso il collegamento"));
+            self.play(id, |t| t.lost(id, Instant::now()));
+            return;
+        }
+        self.leave(id, "");
+        self.clients.remove(&id);
+    }
+    fn tick(&mut self, now: Instant) {
+        let playing: Vec<u32> = self
+            .rooms
+            .iter_mut()
+            .filter_map(|(&id, r)| match &mut r.phase {
+                Phase::Playing(t) => {
+                    t.tick(now);
+                    Some(id)
+                }
+                _ => None,
+            })
+            .collect();
+        for room in playing {
+            self.flush(room);
+        }
+        self.sweep(now);
+        if self.desk.is_some() {
+            self.watch_relays(now);
+        }
     }
 }
 
 /// Listen on `bind` (such as `0.0.0.0:47600`) on threads of their own.
 pub fn spawn(bind: &str) -> crate::Result<Handle> {
-    let listener = TcpListener::bind(bind)?;
-    let address = listener.local_addr()?;
-    let state = Arc::new(Mutex::new(State::default()));
-    let stop = Arc::new(AtomicBool::new(false));
-    {
-        let state = state.clone();
-        let stop = stop.clone();
-        std::thread::Builder::new()
-            .name("Turni".into())
-            .spawn(move || {
-                while !stop.load(Ordering::Relaxed) {
-                    state.lock().unwrap().tick(Instant::now());
-                    std::thread::sleep(Duration::from_millis(5));
-                }
-            })?;
-    }
-    {
-        let stop = stop.clone();
-        std::thread::Builder::new()
-            .name("Server".into())
-            .spawn(move || {
-                for stream in listener.incoming() {
-                    if stop.load(Ordering::Relaxed) {
-                        break;
-                    }
-                    let Ok(stream) = stream else {
-                        continue;
-                    };
-                    let state = state.clone();
-                    let _ = std::thread::Builder::new()
-                        .name("Cliente".into())
-                        .spawn(move || serve(state, stream));
-                }
-            })?;
-    }
-    Ok(Handle { address, stop })
+    spawn_with(bind, SILENCE)
 }
-
-fn serve(state: Arc<Mutex<State>>, stream: TcpStream) {
-    let _ = stream.set_nodelay(true);
-    let peer = stream.peer_addr().ok();
-    let Ok(mut writer) = stream.try_clone() else {
-        return;
+fn spawn_with(bind: &str, silence: Duration) -> crate::Result<Handle> {
+    let limits = Limits {
+        links: MAX_CLIENTS,
+        links_each_address: MAX_CLIENTS,
+        silence,
+        greeting: None,
+        messages: None,
+        bytes: None,
     };
-    let (out, lines) = channel::<String>();
-    let id = {
-        let mut s = state.lock().unwrap();
-        if s.clients.len() >= MAX_CLIENTS {
-            let _ = writer.write_all(
-                encode(&FromServer::Error {
-                    text: "Il server è pieno".into(),
-                })
-                .as_bytes(),
-            );
-            return;
-        }
-        let id = s.new_id();
-        s.clients.insert(
-            id,
-            Client {
-                name: format!("Giocatore {id}"),
-                version: String::new(),
-                room: None,
-                out,
-                greeted: false,
-            },
-        );
-        id
-    };
-    log(&format!("{id} entra ({peer:?})"));
-    let _ = std::thread::Builder::new()
-        .name("Invio".into())
-        .spawn(move || {
-            for line in lines {
-                if writer.write_all(line.as_bytes()).is_err() {
-                    let _ = writer.shutdown(std::net::Shutdown::Both);
-                    break;
-                }
-            }
-        });
-    let _ = stream.set_read_timeout(Some(Duration::from_secs(120)));
-    let mut reader = BufReader::new(stream);
-    let mut buf = Vec::new();
-    while read_line(&mut reader, &mut buf).is_some() {
-        if buf.iter().all(u8::is_ascii_whitespace) {
-            continue;
-        }
-        let Ok(m) = serde_json::from_slice::<ToServer>(&buf) else {
-            break;
-        };
-        state.lock().unwrap().handle(id, m);
-    }
-    let mut s = state.lock().unwrap();
-    s.leave(id, "");
-    s.clients.remove(&id);
-    log(&format!("{id} esce"));
-    let _ = reader.get_ref().shutdown(std::net::Shutdown::Both);
-}
-
-fn log(text: &str) {
-    if std::env::var_os("RETZAR_SERVER_QUIET").is_none() {
-        eprintln!("{text}");
-    }
+    let full = encode(&FromServer::Error {
+        text: "Il server è pieno".into(),
+    });
+    super::serve::spawn(
+        bind,
+        Arc::new(Mutex::new(State::default())),
+        None,
+        limits,
+        full.into(),
+    )
 }
 
 #[cfg(test)]
 mod tests {
-    use super::super::*;
+    use super::super::{
+        client::{Status, TcpDirect as Connection, Transport},
+        *,
+    };
     use super::*;
 
     fn wait_for(c: &Connection, mut test: impl FnMut(&FromServer) -> bool) -> FromServer {
@@ -621,6 +1028,9 @@ mod tests {
         a.send(&ToServer::Create {
             name: "Prova".into(),
             password: "x".into(),
+            game: Default::default(),
+            private: false,
+            max: 0,
         });
         wait_for(&a, |m| matches!(m, FromServer::Room { .. }));
         b.send(&ToServer::List);
@@ -642,6 +1052,31 @@ mod tests {
         wait_for(
             &b,
             |m| matches!(m, FromServer::Room { room } if room.members.len() == 2),
+        );
+        // The game does not start before everybody is ready, the host too:
+        // the server only answers with the room as it is.
+        b.send(&ToServer::Seat {
+            seat: 1,
+            change: SeatChange::Ready(true),
+        });
+        wait_for(
+            &a,
+            |m| matches!(m, FromServer::Room { room } if room.seats[1].ready),
+        );
+        a.send(&ToServer::Start {
+            game: serde_json::json!({"map": 1}),
+        });
+        wait_for(
+            &a,
+            |m| matches!(m, FromServer::Room { room } if !room.playing && !room.all_ready()),
+        );
+        a.send(&ToServer::Seat {
+            seat: 0,
+            change: SeatChange::Ready(true),
+        });
+        wait_for(
+            &a,
+            |m| matches!(m, FromServer::Room { room } if room.all_ready()),
         );
         a.send(&ToServer::Start {
             game: serde_json::json!({"map": 1}),
@@ -674,9 +1109,186 @@ mod tests {
         assert_eq!(turn(&a), turn(&b));
         a.send(&ToServer::Check { turn: 1, hash: 5 });
         b.send(&ToServer::Check { turn: 1, hash: 6 });
-        wait_for(&a, |m| matches!(m, FromServer::Desync { turn: 1 }));
+        // The host's game is right: the other gets its state.
+        wait_for(&a, |m| matches!(m, FromServer::StateWanted { .. }));
+        wait_for(&b, |m| matches!(m, FromServer::Resync { .. }));
+        let ticket = b.ticket().unwrap();
+        assert!(!ticket.online);
         drop(b);
+        wait_for(&a, |m| matches!(m, FromServer::Away { wait: 60, .. }));
+        // Its program was closed: it opens the game again.
+        let b = Connection::resume(&ticket).unwrap();
+        wait_for(&b, |m| matches!(m, FromServer::Start { .. }));
+        wait_for(&a, |m| matches!(m, FromServer::Back { .. }));
+        b.send(&ToServer::Quit);
         wait_for(&a, |m| matches!(m, FromServer::Gone { .. }));
+        let late = Connection::resume(&ticket).unwrap();
+        let start = Instant::now();
+        while !matches!(late.status(), Status::Closed { .. }) {
+            late.poll();
+            assert!(start.elapsed() < Duration::from_secs(5));
+            std::thread::sleep(Duration::from_millis(5));
+        }
         server.stop();
+    }
+
+    /// Nobody writes or changes anything: the room stays while its host is
+    /// there, and only a link that gives no signs of life is dropped.
+    #[test]
+    fn a_quiet_room_stays_open() {
+        unsafe { std::env::set_var("RETZAR_SERVER_QUIET", "1") };
+        let server = spawn_with("127.0.0.1:0", Duration::from_millis(400)).unwrap();
+        let address = server.address.to_string();
+        let open = |name, every| Connection::open_with(&address, name, "1", every).unwrap();
+        let a = open("Ana", Duration::from_millis(50));
+        a.send(&ToServer::Create {
+            name: "Prova".into(),
+            password: String::new(),
+            game: Default::default(),
+            private: false,
+            max: 0,
+        });
+        wait_for(&a, |m| matches!(m, FromServer::Room { .. }));
+        let mute = open("Bea", Duration::from_secs(60));
+        std::thread::sleep(Duration::from_millis(1500));
+        mute.poll();
+        assert!(matches!(mute.status(), Status::Closed { .. }));
+        assert!(a.status() == Status::Up);
+        a.send(&ToServer::List);
+        wait_for(
+            &a,
+            |m| matches!(m, FromServer::Rooms { rooms } if rooms.len() == 1),
+        );
+        server.stop();
+    }
+
+    fn room(players: u32) -> Room {
+        let mut seats = empty_seats();
+        for id in 1..=players {
+            seats[id as usize - 1].who = Who::Player(id);
+        }
+        Room {
+            name: String::new(),
+            password: String::new(),
+            code: None,
+            private: false,
+            created: Instant::now(),
+            host: 1,
+            members: (1..=players).collect(),
+            game: RoomGame::default(),
+            seats,
+            version: String::new(),
+            phase: Phase::Lobby,
+        }
+    }
+    fn colors(r: &Room) -> Vec<u8> {
+        let mut c: Vec<u8> = r.seats.iter().map(|s| s.color).collect();
+        c.sort();
+        c
+    }
+    fn random(side: usize) -> RoomGame {
+        RoomGame {
+            map: RoomMap::Random {
+                side,
+                terrain: String::new(),
+                options: Default::default(),
+            },
+            ..Default::default()
+        }
+    }
+
+    #[test]
+    fn players_change_only_their_own_place() {
+        let mut r = room(2);
+        assert!(r.change_seat(2, 1, SeatChange::Race(1)));
+        assert_eq!(r.seats[1].race, 1);
+        assert!(r.change_seat(2, 1, SeatChange::Race(-1)));
+        assert!(r.change_seat(2, 1, SeatChange::Race(-1)));
+        assert_eq!(r.seats[1].race, 3);
+        // Neither the other player's, nor an empty one, which is the host's.
+        assert!(!r.change_seat(2, 0, SeatChange::Team(1)));
+        assert!(!r.change_seat(1, 1, SeatChange::Team(1)));
+        assert!(!r.change_seat(1, 1, SeatChange::Who(Who::Closed)));
+        assert!(!r.change_seat(2, 2, SeatChange::Who(Who::Computer)));
+        assert!(!r.change_seat(1, 2, SeatChange::Who(Who::Player(9))));
+        assert!(r.change_seat(1, 2, SeatChange::Who(Who::Computer)));
+        assert!(r.change_seat(1, 2, SeatChange::Team(1)));
+        assert_eq!(r.seats[2].team, 3);
+        // A place beyond those of the map does not exist.
+        assert!(!r.change_seat(1, 8, SeatChange::Team(1)));
+    }
+
+    #[test]
+    fn no_two_places_share_a_colour() {
+        let mut r = room(2);
+        assert!(r.change_seat(1, 0, SeatChange::Color(1)));
+        // Colour 2 is the other player's.
+        assert_eq!(r.seats[0].color, 3);
+        assert_eq!(colors(&r), (1..=8).collect::<Vec<_>>());
+        assert!(r.change_seat(2, 1, SeatChange::Color(-1)));
+        assert_eq!(r.seats[1].color, 1);
+        assert_eq!(colors(&r), (1..=8).collect::<Vec<_>>());
+        let mut full = room(8);
+        assert!(!full.change_seat(3, 2, SeatChange::Color(1)));
+        assert_eq!(colors(&full), (1..=8).collect::<Vec<_>>());
+    }
+
+    #[test]
+    fn a_player_moves_to_an_open_place() {
+        let mut r = room(2);
+        assert!(r.change_seat(2, 5, SeatChange::Take));
+        assert_eq!(r.seats[5].who, Who::Player(2));
+        assert_eq!(r.seats[1].who, Who::Open);
+        assert!(!r.change_seat(2, 0, SeatChange::Take));
+    }
+
+    #[test]
+    fn a_smaller_map_finds_every_player_a_place() {
+        let mut r = room(2);
+        assert!(r.change_seat(2, 7, SeatChange::Take));
+        r.seats[7].ready = true;
+        assert!(r.set_game(random(64)));
+        assert_eq!(r.places(), 4);
+        let at = r
+            .seats
+            .iter()
+            .position(|s| s.who == Who::Player(2))
+            .unwrap();
+        assert!(at < 4);
+        assert!(!r.seats[at].ready, "le regole nuove si guardano di nuovo");
+        let mut five = room(5);
+        assert!(!five.set_game(random(64)));
+        assert_eq!(five.places(), 8);
+    }
+
+    #[test]
+    fn a_mission_brings_its_colours_and_civilizations() {
+        let mut r = room(2);
+        let kingdom = |record, color, race| crate::net::RoomKingdom {
+            record,
+            color,
+            race,
+        };
+        let map = |details| RoomGame {
+            map: RoomMap::Mission {
+                id: "x".into(),
+                title: "X".into(),
+                kingdoms: vec![kingdom(0, 5, 2), kingdom(1, 5, 3), kingdom(4, 1, 1)],
+                least: 2,
+                details,
+                standard: false,
+            },
+            ..Default::default()
+        };
+        assert!(r.set_game(map(true)));
+        assert_eq!((r.seats[1].color, r.seats[1].race), (5, 3));
+        assert!(!r.change_seat(2, 1, SeatChange::Race(1)));
+        assert!(r.change_seat(2, 2, SeatChange::Take));
+        assert_eq!((r.seats[2].color, r.seats[2].race), (1, 1));
+        assert!(r.set_game(map(false)));
+        assert_eq!(colors(&r), (1..=8).collect::<Vec<_>>());
+        assert!(r.set_game(random(128)));
+        assert_eq!(colors(&r), (1..=8).collect::<Vec<_>>());
+        assert_eq!(r.seats[0].team, 1);
     }
 }

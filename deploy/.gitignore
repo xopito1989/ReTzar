@@ -1,0 +1,5 @@
+# Made by preparar.sh on each server.
+/.env
+/secretos/
+/autoridad/
+/para-los-jugadores/
