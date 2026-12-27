@@ -13,6 +13,8 @@ mod grid;
 mod hd_text;
 mod input;
 mod journal;
+#[cfg(all(unix, not(target_os = "macos")))]
+mod launcher;
 mod legacy_color;
 mod lightning;
 mod lights;
@@ -409,6 +411,8 @@ pub fn run(locations: &Locations, launch: Launch) -> Result<()> {
     menu.definitive = skin.definitive.is_some();
     let mut window = Window {
         title: window_title(),
+        #[cfg(all(unix, not(target_os = "macos")))]
+        name: Some(launcher::NAME.into()),
         resizable: true,
         // The menu's 800×600 page fits in the smallest window.
         resize_constraints: WindowResizeConstraints {
@@ -474,6 +478,11 @@ pub fn run(locations: &Locations, launch: Launch) -> Result<()> {
     .add_systems(Last, pace_frame);
     #[cfg(windows)]
     app.add_systems(Update, window_icon);
+    #[cfg(all(unix, not(target_os = "macos")))]
+    {
+        launcher::register();
+        app.add_systems(Update, launcher::window_icon);
+    }
     if let Some(player) = player {
         app.insert_resource(SoundPlayer {
             player,

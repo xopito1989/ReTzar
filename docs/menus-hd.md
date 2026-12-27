@@ -38,3 +38,14 @@ en las imágenes: los escribe el juego en el idioma elegido.
 | `opciones.jpg` | Opciones y créditos |
 | `carga1.jpg`, `carga2.jpg`, `carga3.jpg` | Pantallas de carga |
 | `mapa_aleatorio.jpg` | Dibujo de un mapa aleatorio |
+
+## El icono
+
+En Windows va dentro de `ReTzar.exe`. En Linux un programa no puede llevar icono,
+así que el juego lo pone cada vez que se abre: crea
+`~/.local/share/applications/retzar.desktop` y
+`~/.local/share/icons/hicolor/256x256/apps/retzar.png`, que apuntan a la copia
+abierta. Para quitarlo de las aplicaciones, borra esos dos archivos.
+
+Los dibujos son `tools/tzar.ico` y `tools/retzar.png`. Por debajo de 48 píxeles se
+usa solo la corona, porque las letras no se leen.
