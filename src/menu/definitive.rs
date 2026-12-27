@@ -457,6 +457,7 @@ impl MenuSkin {
             Screen::Connection | Screen::Multiplayer | Screen::Online | Screen::OnlineCreate => {
                 self.network_page(menu, widgets)
             }
+            Screen::Ranking | Screen::Player => self.ranking_page_hd(menu, widgets),
             Screen::Load => self.load_page(menu, widgets),
             Screen::Options => self.options_page(menu, widgets),
             Screen::Credits => self.credits_page(menu, widgets),
@@ -850,6 +851,43 @@ impl MenuSkin {
         }
         p
     }
+    /// The ladders and the page of a player: the tables of the original
+    /// screens' size on the panel of the settings.
+    fn ranking_page_hd(&self, menu: &Menu, widgets: Vec<Widget>) -> Page {
+        let mut p = Page::new("opciones", widgets);
+        let (from, to) = (r(52, 48, 720, 500), r(272, 158, 1476, 792));
+        for w in &mut p.widgets {
+            w.rect = match (&w.style, &w.action) {
+                (Style::Button(_), Action::Back) => r(1428, 996, 360, 70),
+                (Style::Button(_), _) => r(232, 996, 360, 70),
+                (Style::Tab, _) => {
+                    let a = carried(w.rect, from, to);
+                    r(a.x, 162, a.w, 48)
+                }
+                _ => carried(w.rect, from, to),
+            };
+        }
+        if let Some(bar) = menu.ranking_bar() {
+            let a = carried(bar.track, from, to);
+            let track = r(a.x + a.w - BAR, a.y, BAR, a.h);
+            p.bar(bar.target, track, bar.total, bar.visible, bar.offset);
+            p.areas.push((ScrollTarget::List, to));
+        }
+        for text in menu.texts(&self.locale) {
+            if text.rect.y < 48 {
+                p.head(r(664, 32, 752, 68), text.text, 36., Centre);
+                continue;
+            }
+            let a = carried(text.rect, from, to);
+            let align = if text.centered { Centre } else { Left };
+            match text.face {
+                super::Face::Big => p.head(a, text.text, 27., align),
+                _ if text.rect.h > 20 => p.lines(a, &text.text, 26., 34, ink(text.color)),
+                _ => p.label(a, text.text, 22., ink(text.color), align),
+            }
+        }
+        p
+    }
     fn view(menu: &Menu, map: &RoomMap) -> View {
         match map {
             RoomMap::Mission { id, .. } => menu
@@ -917,7 +955,8 @@ impl MenuSkin {
         }
         // The game.
         p.head(r(1390, 50, 484, 40), t("Mappa e regole"), 26., Centre);
-        let lines = menu.room_lines(&room.game, &self.locale);
+        let mut lines = menu.room_lines(&room.game, &self.locale);
+        lines.extend(menu.rated_line());
         p.views
             .push((r(1502, 104, 260, 260), Self::view(menu, &room.game.map)));
         p.head(r(1394, 372, 476, 36), lines[0].0.clone(), 27., Centre);
@@ -1739,6 +1778,11 @@ pub(super) mod tests {
             Screen::Online,
             Screen::OnlineCreate,
         ] {
+            menu.open(screen);
+            check(&skin, &menu);
+        }
+        super::super::ranking::tests::fill_in(&mut menu, 60);
+        for screen in [Screen::Ranking, Screen::Player] {
             menu.open(screen);
             check(&skin, &menu);
         }

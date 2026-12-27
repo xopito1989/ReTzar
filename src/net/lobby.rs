@@ -10,6 +10,7 @@
 use super::{
     FromServer, Member, encode,
     pass::{FromRelay, Keys, ToRelay, random},
+    ranking::{Board, Contest},
     serve::{Handle, Limits, Out, Rate, Service, log, spawn},
     server::State,
 };
@@ -76,11 +77,13 @@ pub(super) struct Desk {
     links: BTreeMap<u64, Link>,
     /// When each relay was last there.
     seen: BTreeMap<String, Instant>,
+    pub board: Board,
 }
 impl Desk {
-    fn new(keys: Keys) -> Self {
+    fn new(keys: Keys, board: Board) -> Self {
         Self {
             keys,
+            board,
             links: BTreeMap::new(),
             seen: BTreeMap::new(),
         }
@@ -104,6 +107,7 @@ impl Desk {
         &mut self,
         game: serde_json::Value,
         players: Vec<(u32, String, bool)>,
+        contest: Option<Contest>,
     ) -> Option<Match> {
         let session = random(18);
         let link = self.best()?;
@@ -117,6 +121,7 @@ impl Desk {
                 session: session.clone(),
                 game,
                 players,
+                contest,
             })
             .into(),
         );
@@ -268,6 +273,16 @@ impl Service for Links {
                     state.close_room(room, "");
                 }
             }
+            FromRelay::Result(outcome) => {
+                let changes = match desk.board.add(&outcome) {
+                    Ok(changes) => changes,
+                    // Not noted: the relay tells it again.
+                    Err(e) => return log(&format!("clasificatoria: {e}")),
+                };
+                let session = outcome.session;
+                link.out.send(encode(&ToRelay::Noted { session }).into());
+                state.tell_points(&changes);
+            }
             FromRelay::Hello { .. } | FromRelay::Ping => {}
         }
     }
@@ -284,6 +299,8 @@ impl Service for Links {
 pub struct Settings {
     pub keys: Keys,
     pub tls: Option<Arc<ServerConfig>>,
+    /// Where the lobby keeps the ranking.
+    pub data: Option<PathBuf>,
 }
 impl Settings {
     pub fn read() -> crate::Result<Self> {
@@ -318,6 +335,7 @@ impl Settings {
         Ok(Self {
             keys: Keys::new(&secret)?,
             tls,
+            data: var("RETZAR_DATA").map(PathBuf::from),
         })
     }
 }
@@ -335,7 +353,16 @@ impl Lobby {
 
 /// The lobby: the players at `bind`, the relays at `link_bind`.
 pub fn start(bind: &str, link_bind: &str, settings: Settings) -> crate::Result<Lobby> {
-    let state = Arc::new(Mutex::new(State::lobby(Desk::new(settings.keys))));
+    let board = Board::open(settings.data.as_deref())?;
+    match &settings.data {
+        Some(folder) => log(&format!(
+            "clasificatoria en {}: {} partidas",
+            folder.display(),
+            board.games()
+        )),
+        None => log("sin RETZAR_DATA: la clasificatoria se perderá al parar el programa"),
+    }
+    let state = Arc::new(Mutex::new(State::lobby(Desk::new(settings.keys, board))));
     let full = encode(&FromServer::Error {
         text: "Il server è pieno".into(),
     });

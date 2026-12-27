@@ -329,12 +329,16 @@ impl Shared {
 }
 
 fn hello(name: &str, version: &str, resume: Option<Resume>) -> ToServer {
+    greeting(name, version, resume, None)
+}
+fn greeting(name: &str, version: &str, resume: Option<Resume>, key: Option<String>) -> ToServer {
     ToServer::Hello {
         name: name.to_owned(),
         protocol: PROTOCOL,
         version: version.to_owned(),
         able: true,
         resume,
+        key,
     }
 }
 
@@ -496,12 +500,16 @@ impl Online {
         root: &std::path::Path,
         name: &str,
         version: &str,
+        key: Option<String>,
     ) -> crate::Result<Self> {
         let address = service.address().ok_or_else(|| {
             crate::invalid("Questa copia del gioco non ha ancora un server per le partite online")
         })?;
         let tls = service.config(root)?;
-        let lobby = Link::open(Self::dial(address, tls.clone()), hello(name, version, None))?;
+        let lobby = Link::open(
+            Self::dial(address, tls.clone()),
+            greeting(name, version, None, key),
+        )?;
         Ok(Self {
             tls,
             lobby: Some(lobby),
@@ -592,6 +600,7 @@ impl Transport for Online {
             ToServer::Loaded
             | ToServer::Order { .. }
             | ToServer::Check { .. }
+            | ToServer::Report(_)
             | ToServer::State(_) => {
                 if let Some(r) = &*relay {
                     r.send(message);

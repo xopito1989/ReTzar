@@ -11,7 +11,7 @@ con SERVIDOR EN ESTE PC, como explica [multijugador.md](multijugador.md).
 
 | | `retzar-lobby` | `retzar-relay` |
 |---|---|---|
-| Qué hace | Lista de partidas, salas, códigos de invitación, quién entra | Lleva las órdenes de cada partida empezada |
+| Qué hace | Lista de partidas, salas, códigos de invitación, quién entra, clasificatoria | Lleva las órdenes de cada partida empezada |
 | Puerto | 47610 TCP | 47611 TCP |
 | Si se para | No se ven ni se crean partidas; las empezadas siguen | Se cortan las partidas que llevaba |
 
@@ -50,7 +50,8 @@ menos.
    ```
 
    Crea el secreto que comparten lobby y relay, el certificado, el archivo
-   `.env` y la carpeta `para-los-jugadores`.
+   `.env`, la carpeta `para-los-jugadores` y la carpeta `datos`, donde se
+   guarda la clasificatoria.
 
 4. Arranca:
 
@@ -82,6 +83,47 @@ conexiones por dirección los dejaría fuera.
 Al cambiar de versión se cortan las partidas en curso: hazlo cuando no haya
 ninguna. Si cambias de IP o dominio, los jugadores necesitan el `online.json`
 nuevo.
+
+Si montaste el servidor antes de que existiera la clasificatoria, ejecuta otra
+vez `./preparar.sh` con la misma dirección antes de arrancar la versión nueva:
+crea la carpeta `datos` con el dueño que hace falta.
+
+## La clasificatoria
+
+Los puntos y las estadísticas del botón **RANKING** se calculan a partir de
+`deploy/datos/clasificatoria.jsonl`, que tiene una línea por partida. **Haz una
+copia de ese archivo de vez en cuando**: si se pierde, la clasificatoria empieza
+de cero. Para recuperarla o llevarla a otro servidor, para el lobby, pon ahí el
+archivo y arráncalo. Para empezar una temporada nueva, para el lobby y cámbiale
+el nombre.
+
+Hay dos listas, **1 vs 1** y **En equipo**, con puntos ELO: se empieza con 1200
+y en cada partida se ganan o pierden hasta 32, más cuanto más fuerte es el
+rival. En equipo cuenta la media de cada bando, y todos los de un bando ganan o
+pierden lo mismo.
+
+Una partida cuenta si:
+
+- es ONLINE, en mapa aleatorio, sin ordenadores y sin trucos;
+- juegan dos rivales, o dos equipos con el mismo número de personas;
+- dura dos minutos o más y hay un ganador.
+
+La sala dice antes de empezar si la partida contará y, si no, por qué. Quien se
+va antes de que se decida la partida la pierde. Quien pierde la conexión tiene
+un minuto para volver. Si se cortan todos a la vez, la partida no cuenta.
+
+A cada jugador se le reconoce por una clave que el juego crea solo la primera
+vez, sin registro ni contraseña. Está en el archivo `clave-jugador.txt`:
+
+| Sistema | Carpeta |
+|---|---|
+| Linux | `~/.local/share/retzar/` |
+| Windows | `%APPDATA%\ReTzar\` |
+| macOS | `~/Library/Application Support/ReTzar/` |
+
+Quien cambie de ordenador tiene que copiar ese archivo para conservar sus
+puntos, y no debe dárselo a nadie. Si dos jugadores usan el mismo nombre, el
+segundo sale con una marca detrás.
 
 ## Qué hay que guardar en secreto
 
@@ -125,6 +167,7 @@ Los dos programas se configuran con variables de entorno:
 | `RETZAR_SECRET_FILE` o `RETZAR_SECRET` | secreto común, de 32 caracteres o más | obligatorio |
 | `RETZAR_TLS_CERT`, `RETZAR_TLS_KEY` | certificado y clave (PEM) | obligatorio |
 | `RETZAR_LOBBY_BIND` | lobby: jugadores | `0.0.0.0:47610` |
+| `RETZAR_DATA` | lobby: carpeta donde guarda la clasificatoria | sin ella se pierde al parar |
 | `RETZAR_LINK_BIND` | lobby: relays (privado) | `127.0.0.1:47612` |
 | `RETZAR_RELAY_BIND` | relay: jugadores | `0.0.0.0:47611` |
 | `RETZAR_LOBBY_LINK` | relay: puerto privado del lobby | `127.0.0.1:47612` |
@@ -151,7 +194,11 @@ Junto al juego, un `online.json` con esto:
 {"lobby": "127.0.0.1", "tls": false}
 ```
 
-Abre el juego dos veces desde dos carpetas distintas y juega contigo.
+Abre el juego dos veces desde dos carpetas distintas y juega contigo. Las dos
+copias comparten la clave de jugador, así que esa partida no cuenta para la
+clasificatoria. Para que cuente, arranca una de ellas con otra clave:
+`RETZAR_KEY_FILE=/tmp/otro-jugador.txt ./retzar`. Aquí la clasificatoria se borra
+al parar el lobby.
 
 ## Llevar la dirección dentro del juego
 
@@ -177,6 +224,10 @@ con certificado de Let's Encrypt. Si hay un `online.json`, manda ese archivo.
   partidas abandonadas se borran solas.
 - No hay cuentas: cualquiera con el juego y `online.json` puede entrar en las
   partidas públicas y usar el nombre que quiera.
+- La clasificatoria se fía de lo que cuentan los juegos de la partida, y si no
+  coinciden, de la mayoría. Un juego modificado puede hacer que un 1 vs 1 no
+  cuente, pero no ganarlo él solo. Alguien con dos ordenadores sí puede darse
+  puntos jugando contra sí mismo.
 - Una partida pasa por la memoria de un relay. Si ese relay se reinicia, la
   partida se pierde.
 - Un ataque que sature la línea del VPS solo lo puede parar el proveedor.

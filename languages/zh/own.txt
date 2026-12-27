@@ -1772,3 +1772,120 @@ zh: Ctrl 加数字编队;单按数字选中该队。
 
 it: Questo codice d'invito non è di nessuna partita
 zh: 没有使用此邀请码的游戏
+
+it: CLASSIFICA
+zh: 排行榜
+
+it: Classifica
+zh: 排行榜
+
+it: LA TUA SCHEDA
+zh: 你的资料
+
+it: 1 contro 1
+zh: 1 对 1
+
+it: A squadre
+zh: 团队
+
+it: Nome
+zh: 名字
+
+it: Vinte
+zh: 胜
+
+it: Perse
+zh: 负
+
+it: Si chiede la classifica…
+zh: 正在获取排行榜…
+
+it: Nessuno ha ancora giocato: la prima partita apre la classifica
+zh: 还没有人比赛：第一局将开启排行榜
+
+it: La tua posizione: {} di {}, con {} punti
+zh: 你的名次：{} / {}，{} 分
+
+it: Contano le partite online su mappa casuale, senza computer: 1 contro 1 o due squadre uguali
+zh: 计分对局：随机地图、无电脑的在线对局，1 对 1 或人数相同的两队
+
+it: Partite classificate: {}
+zh: 排位对局：{}
+
+it: Tempo di gioco: {}
+zh: 游戏时间：{}
+
+it: Ha giocato anche come: {}
+zh: 曾用名：{}
+
+it: Non ha ancora giocato
+zh: 尚无对局
+
+it: Posizione {}: {} punti (massimo {})
+zh: 第 {} 名：{} 分（最高 {}）
+
+it: Vinte {}, perse {} ({})
+zh: 胜 {}，负 {}（{}）
+
+it: MEDIA PER MINUTO DI GIOCO
+zh: 每分钟平均值
+
+it: ULTIME PARTITE
+zh: 最近对局
+
+it: contro {}
+zh: 对手：{}
+
+it: Classifica: {} ({})
+zh: 排行榜：{}（{}）
+
+it: Classifica {}: {} punti ({})
+zh: 排行榜 {}：{} 分（{}）
+
+it: La partita non conta per la classifica: {}
+zh: 本局不计入排行榜：{}
+
+it: Questo giocatore non è in classifica
+zh: 该玩家不在排行榜中
+
+it: No ({})
+zh: 否（{}）
+
+it: solo le mappe casuali
+zh: 仅限随机地图
+
+it: gioca il computer
+zh: 有电脑玩家
+
+it: un giocatore non ha una chiave
+zh: 有玩家没有密钥
+
+it: lo stesso giocatore due volte
+zh: 同一玩家重复
+
+it: mancano giocatori
+zh: 人数不足
+
+it: tutti nella stessa squadra
+zh: 全部在同一队
+
+it: servono due squadre uguali
+zh: 需要人数相同的两队
+
+it: nessuno ha vinto da solo
+zh: 没有单独的胜方
+
+it: un giocatore non è mai entrato
+zh: 有玩家从未进入
+
+it: è durata meno di due minuti
+zh: 时长不足两分钟
+
+it: si sono usati i trucchi
+zh: 使用了作弊码
+
+it: i giocatori non vedono lo stesso risultato
+zh: 玩家看到的结果不一致
+
+it: si è persa la connessione di tutti
+zh: 所有人都掉线了

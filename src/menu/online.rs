@@ -62,8 +62,15 @@ impl Menu {
         match screen {
             Screen::Connection => {
                 let way = |online| Action::Net(NetAction::Way(online));
-                button(c, FRAMES[0], t("ONLINE").into(), way(true), true);
-                button(c, FRAMES[1], t("TCP/IP").into(), way(false), true);
+                button(c, 278, t("ONLINE").into(), way(true), true);
+                button(c, FRAMES[0], t("TCP/IP").into(), way(false), true);
+                button(
+                    c,
+                    FRAMES[1],
+                    t("CLASSIFICA").into(),
+                    Action::Net(NetAction::Ladder(net.ranking.ladder)),
+                    true,
+                );
                 button(
                     c,
                     FRAMES[2],
