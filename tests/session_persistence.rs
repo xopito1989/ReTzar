@@ -65,6 +65,7 @@ fn snapshot() -> (SavedSession, Snapshot) {
         simulation: Simulation {
             elapsed: Duration::from_millis(163245),
             ticks: 3264,
+            played_ns: Some(0),
             objects: states,
             fog: Fog::new(64),
             weather: Weather::Rain,
