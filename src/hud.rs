@@ -4277,7 +4277,7 @@ fn clock(skin: &MenuSkin, classic: &HudSkin, b: &mut Bitmap, v: &HudView, play: 
         let shadowed = |b: &mut Bitmap, s: &str, r: Rect| {
             map_text(&skin.small, b, s, r, v.selection, v.map_text)
         };
-        let seconds = sim.ticks * crate::gameplay::TICK_MS / 1000;
+        let seconds = sim.played().as_secs();
         shadowed(
             b,
             &format!(

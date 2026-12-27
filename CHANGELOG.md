@@ -10,9 +10,11 @@ aparece lo que se ha añadido o cambiado sobre ella.
 *Para jugar en red, todos los jugadores y el servidor necesitan esta versión.*
 
 - **Velocidad**: todo el juego va al ritmo del original, un 20 % más despacio que
-  antes en todas las velocidades. En Normal, un campesino tarda 10 segundos. El
-  reloj de la partida (F4) va a ese mismo ritmo. Las partidas guardadas y las
-  repeticiones siguen valiendo.
+  antes en todas las velocidades. En Normal, un campesino tarda 10 segundos. Las
+  partidas guardadas y las repeticiones siguen valiendo.
+- **Tiempo de la partida**: el reloj (F4), la duración de las estadísticas, del
+  ranking y de las repeticiones y el límite de tiempo de la partida cuentan tiempo
+  real, el de un reloj, a cualquier velocidad. Las pausas no cuentan.
 - **Banderines**: el del punto de reunión de un edificio y los de las rutas se ven
   también donde no está explorado con la opción «Niebla suave», que los tapaba.
 - **Árboles transparentes** (tecla º): solo mientras se mantiene pulsada. Con

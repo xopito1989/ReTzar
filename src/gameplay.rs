@@ -13386,6 +13386,11 @@ pub fn turn_share(speed: u8) -> u64 {
             50 * speed as u64 / 10
         }
 }
+/// Real time that a step ([`TICK_MS`] of the game) takes at a speed.
+pub fn step_real_ns(speed: u8) -> u64 {
+    // The turn at the pace of [`game_clock`], over the steps it gives.
+    (TURN_NS / 4 * PACE_NS) * TURN_NS / turn_share(speed)
+}
 pub fn advance_with_diplomacy(
     sim: &mut Simulation,
     m: &mut MissionWorld,
@@ -13441,6 +13446,7 @@ pub fn advance_with_diplomacy(
             sim.elapsed = Duration::from_millis(sim.ticks * TICK_MS);
             break;
         }
+        sim.played_ns = Some(sim.played().as_nanos() as u64 + step_real_ns(speed));
         sim.ticks += 1;
         step(sim, m, g, lib, c, diplomacy);
     }
@@ -17755,6 +17761,23 @@ mod tests {
             false,
         );
         assert_eq!(sim.elapsed - start, Duration::from_millis(750));
+    }
+    #[test]
+    #[ignore = "Requires the installed original game archives"]
+    fn player_gameplay_time_played_is_real_time_at_every_speed() {
+        let (c, lib, mut m, mut g, mut sim) = setup(1);
+        for (minute, speed) in (1..).zip([10u8, 0, 5, 15, 20, 40]) {
+            for _ in 0..600 {
+                let real = game_clock(Duration::from_millis(100));
+                advance(&mut sim, &mut m, &mut g, &lib, &c, real, speed, false);
+            }
+            let off = sim.played().abs_diff(Duration::from_secs(60 * minute));
+            assert!(off < Duration::from_millis(200), "speed {speed}: {off:?}");
+        }
+        // A game saved before the count: as if all at normal speed.
+        sim.played_ns = None;
+        sim.ticks = 16 * 60;
+        assert_eq!(sim.played(), Duration::from_secs(60));
     }
     #[test]
     #[ignore = "Requires the installed original game archives"]

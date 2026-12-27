@@ -200,7 +200,7 @@ pub fn report(sim: &Simulation, m: &MissionWorld) -> Report {
     // Stable: the scores stay from the best within a team.
     rows.sort_by_key(|r| (r.won != Some(true), r.team == 0, r.team));
     Report {
-        time_ms: sim.ticks * TICK_MS,
+        time_ms: sim.played().as_millis() as u64,
         rows,
     }
 }
@@ -208,7 +208,7 @@ pub fn report(sim: &Simulation, m: &MissionWorld) -> Report {
 /// How the game stands for the ranking ([`crate::net::ranking`]).
 pub fn for_ranking(sim: &Simulation, m: &MissionWorld) -> crate::net::ranking::Report {
     crate::net::ranking::Report {
-        ms: sim.ticks * TICK_MS,
+        ms: sim.played().as_millis() as u64,
         cheats: m.cheats.used != 0,
         rows: ends(sim, m)
             .into_iter()
