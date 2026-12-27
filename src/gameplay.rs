@@ -3904,6 +3904,9 @@ fn issue_as(
                     if !placement(g, m, lib, &probe, None, true) {
                         return Err("Spazio non disponibile per la crociata".into());
                     }
+                    if !crusade_reaches(m, lib, &selected, &probe) {
+                        return Err("Troppo lontano dalla cattedrale".into());
+                    }
                     begin_crusade(sim, m, g, lib, c, &o, ready, [probe.x, probe.y])?;
                 }
                 "create" | "technology" | "upgrade" => {
@@ -13357,7 +13360,20 @@ pub fn change_diplomacy(sim: &mut Simulation, m: &mut MissionWorld, from: u8, ro
         sim.gameplay.script.end_due = true;
     }
 }
-/// Real time of a turn of the game's clock.
+/// The game's clock for `real` time: four fifths of it, at every speed. The
+/// original's 50 ms turns wait for a Windows timer, whose beats of 15.6 ms
+/// make them last 62.5 ms: a peasant of 8 seconds takes 10. What drives the
+/// clock with real time goes through here; the steps of the simulation, the
+/// saves and the replays know nothing of it.
+///
+/// The computers of a network game give their time in different pieces, so
+/// theirs are whole multiples of [`PACE_NS`]: nothing is lost in between.
+pub fn game_clock(real: Duration) -> Duration {
+    Duration::from_nanos((real.as_nanos() as u64) / PACE_NS * 4)
+}
+/// The least real time [`game_clock`] tells from none.
+pub const PACE_NS: u64 = 5;
+/// Time of its clock ([`game_clock`]) in a turn of the game.
 pub const TURN_NS: u64 = 50_000_000;
 /// The game time a turn adds. Native game speed (0x48c380): levels 0–20 in
 /// steps of 5, 10 normal. Each 50 ms turn adds ms·(v + 10)/20 below 10, else
@@ -14504,6 +14520,40 @@ fn profit(cargo: u32, distance: u32, bonus: u64, side: u32) -> u32 {
 /// each full crusade, at most 36.
 fn crusade_ceiling(t: &Treasury) -> u16 {
     (16 + 4 * t.full_crusades).min(36)
+}
+/// How many cells from its cathedral a crusade is called at the most: a
+/// rule of this version.
+pub const CRUSADE_REACH: i32 = 2;
+/// Whether the banner `probe` stands within [`CRUSADE_REACH`] of one of
+/// `cathedrals`, counted from its walls.
+pub fn crusade_reaches(
+    m: &MissionWorld,
+    lib: &ObjectLibrary,
+    cathedrals: &[usize],
+    probe: &MapObject,
+) -> bool {
+    let b = movement::footprint_rect(lib, probe);
+    cathedrals
+        .iter()
+        .filter_map(|&i| m.objects.get(i))
+        .filter(|o| {
+            o.class == class::CATHEDRAL
+                && o.owner == probe.owner
+                && alive(o)
+                && o.flags & FLAG_CONSTRUCTION == 0
+        })
+        .any(|o| {
+            let a = movement::footprint_rect(lib, o);
+            b[0] >= a[0] - CRUSADE_REACH
+                && b[1] >= a[1] - CRUSADE_REACH
+                && b[2] <= a[2] + CRUSADE_REACH
+                && b[3] <= a[3] + CRUSADE_REACH
+        })
+}
+/// The crusaders the kingdom's cathedrals have gathered for the next
+/// crusade; none while one is under way.
+pub fn crusaders_ready(sim: &Simulation, kingdom: u8) -> Option<u16> {
+    (sim.gameplay.treasury.get(&kingdom)).map_or(Treasury::default().crusaders, |t| t.crusaders)
 }
 /// The crusade's anchor laid at `at` for the kingdom of `by` (a cathedral
 /// or its computer player) with `ready` crusaders gathered: its price
@@ -15725,7 +15775,14 @@ mod tests {
         ticks(&mut sim, &mut m, &mut g, &lib, &c, 1);
         assert_eq!(sim.gameplay.treasury[&1].crusaders, Some(16));
         let food = m.kingdoms[0].resources[2];
-        let preach = request("preach_crusade", vec![cathedral], [45, 45], None);
+        // This version's rule: two cells from the cathedral at the most.
+        let [_, _, x, y] = movement::footprint_rect(&lib, &m.objects[cathedral]);
+        let at = |n: i32| [(x + n) as u16, (y + n) as u16];
+        let far = request("preach_crusade", vec![cathedral], at(3), None);
+        assert!(issue(&mut sim, &mut m, &g, &lib, &c, &far).is_err());
+        assert_eq!(m.kingdoms[0].resources[2], food);
+        assert_eq!(crusaders_ready(&sim, 1), Some(16));
+        let preach = request("preach_crusade", vec![cathedral], at(2), None);
         issue(&mut sim, &mut m, &g, &lib, &c, &preach).unwrap();
         assert_eq!(m.kingdoms[0].resources[2], food - 2000);
         assert_eq!(sim.gameplay.treasury[&1].crusaders, None);

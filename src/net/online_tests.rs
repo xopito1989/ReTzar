@@ -429,12 +429,30 @@ fn a_game_goes_through_the_relay_and_survives_its_cuts() {
     b.link.send(&ToServer::Order {
         data: serde_json::json!(5),
     });
-    b.link.send(&ToServer::Chat {
-        text: "ciao".into(),
-    });
+    // Only who a line is for gets it from the server.
+    let bea_and = |to: Option<(ChatSide, u32)>, text: &str| ToServer::Chat {
+        text: text.into(),
+        to: to.map(|(side, id)| ChatTo {
+            side,
+            players: vec![id],
+        }),
+    };
+    let ana = a.me;
+    b.link
+        .send(&bea_and(Some((ChatSide::Allies, ana)), "solo Ana"));
+    b.link.send(&bea_and(None, "ciao"));
     until(5, &mut [&mut a, &mut b, &mut c], |p| {
-        p[0].heard(|m| matches!(m, FromServer::Chat { from, .. } if from == "Bea"))
+        p.iter()
+            .all(|x| x.heard(|m| matches!(m, FromServer::Chat { text, .. } if text == "ciao")))
     });
+    let secret = |p: &Player| {
+        p.heard(|m| {
+            matches!(m, FromServer::Chat { text, side: Some(ChatSide::Allies), .. }
+                if text == "solo Ana")
+        })
+    };
+    assert_eq!([secret(&a), secret(&b), secret(&c)], [true, true, false]);
+    assert!(!c.heard(|m| matches!(m, FromServer::Chat { text, .. } if text == "solo Ana")));
     agree(30, &mut [&mut a, &mut b, &mut c]);
     // A game being played is not offered.
     let mut d = site.player("Dora");

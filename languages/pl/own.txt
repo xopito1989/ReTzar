@@ -2079,6 +2079,24 @@ pl: {} zgadza się na kody ({} z {})
 it: Trucchi attivi per tutti i giocatori
 pl: Kody aktywne dla wszystkich graczy
 
+it: agli alleati
+pl: do sojuszników
+
+it: ai nemici
+pl: do wrogów
+
+it: in privato
+pl: prywatnie
+
+it: Nessun giocatore è tuo alleato: messaggio non inviato
+pl: Żaden gracz nie jest twoim sojusznikiem: wiadomość nie została wysłana
+
+it: Nessun giocatore è tuo nemico: messaggio non inviato
+pl: Żaden gracz nie jest twoim wrogiem: wiadomość nie została wysłana
+
+it: Scegli prima i giocatori: messaggio non inviato
+pl: Najpierw wybierz graczy: wiadomość nie została wysłana
+
 it: Una crociata è già in corso
 pl: Krucjata już trwa
 

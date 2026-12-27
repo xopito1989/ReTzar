@@ -2079,6 +2079,24 @@ pt: {} aceita os truques ({} de {})
 it: Trucchi attivi per tutti i giocatori
 pt: Truques ativos para todos os jogadores
 
+it: agli alleati
+pt: aos aliados
+
+it: ai nemici
+pt: aos inimigos
+
+it: in privato
+pt: em privado
+
+it: Nessun giocatore è tuo alleato: messaggio non inviato
+pt: Nenhum jogador é teu aliado: mensagem não enviada
+
+it: Nessun giocatore è tuo nemico: messaggio non inviato
+pt: Nenhum jogador é teu inimigo: mensagem não enviada
+
+it: Scegli prima i giocatori: messaggio non inviato
+pt: Escolhe primeiro os jogadores: mensagem não enviada
+
 it: Una crociata è già in corso
 pt: Já há uma cruzada em curso
 

@@ -600,7 +600,7 @@ fn player_gameplay_right_click_and_training_work_in_the_frontend_for_all_civiliz
         }
         app.world_mut()
             .resource_mut::<Time>()
-            .advance_by(Duration::from_secs(20));
+            .advance_by(Duration::from_secs(25)); // 20 s of the game: `game_clock`
         app.update();
         let s = app.world().resource::<Loaded>().scene.as_ref().unwrap();
         // The computer players build and train too: the live game and the

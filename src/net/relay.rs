@@ -313,7 +313,7 @@ impl Service for State {
             ToServer::Order { data } => table.order(id, data),
             ToServer::Check { turn, hash } => table.check(id, turn, hash, now),
             ToServer::State(part) => table.state(id, part, now),
-            ToServer::Chat { text } => table.chat(id, &text),
+            ToServer::Chat { text, to } => table.chat(id, &text, to),
             ToServer::Report(report) => {
                 if let Some(j) = &mut s.judge {
                     j.report(id, report);

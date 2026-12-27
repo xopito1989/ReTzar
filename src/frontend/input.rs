@@ -153,6 +153,10 @@ impl TypedKeys {
     pub fn release(&mut self, key: KeyCode) {
         self.held.remove(&key);
     }
+    /// The window lost the keyboard: nobody tells which keys come up.
+    pub fn clear(&mut self) {
+        self.held.clear();
+    }
     fn record(&mut self, event: &KeyboardInput) {
         match event.state {
             ButtonState::Pressed => {

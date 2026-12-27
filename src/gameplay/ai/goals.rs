@@ -12,9 +12,11 @@ pub const CRUSADE: u16 = class::CRUSADEANCHOR as u16;
 /// The crusader (0xb).
 const CRUSADER: u16 = 11;
 /// A summoned creature's spot is looked for this many rings round its mage
-/// (0x409ca2), the crusade's anchor this many round a cathedral (0x409e8f).
+/// (0x409ca2).
 const SUMMON_RINGS: i32 = 6;
-const ANCHOR_RINGS: u32 = 4;
+/// The crusade's anchor stays as near a cathedral as a player's: four rings
+/// in the original (0x409e8f).
+const ANCHOR_RINGS: u32 = CRUSADE_REACH as u32;
 
 /// The creature of a summoning goal: its spell, and whether it walks
 /// (0x409b3f to 0x409b6c, the golem's flag for 0x5073f0).
@@ -146,7 +148,7 @@ pub(super) fn crusade(w: &mut World, p: &mut Player) -> bool {
     true
 }
 /// 0x409d30: of the kingdom's cathedrals, the newest first, the first cell
-/// of the rings round each (from its rect grown by one, four rings) where a
+/// of the rings round each (from its rect grown by one, [`ANCHOR_RINGS`]) where a
 /// land unit may stand on the cathedral's island.
 fn anchor_spot(w: &mut World, k: u8) -> Option<[u16; 2]> {
     let side = w.g.side as i32;

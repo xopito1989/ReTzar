@@ -67,7 +67,7 @@ pub fn setup(mut commands: Commands) {
         Camera2d,
         bevy::core_pipeline::tonemapping::Tonemapping::None,
         Camera {
-            order: 3,
+            order: 4,
             is_active: false,
             clear_color: ClearColorConfig::None,
             ..default()

@@ -76,6 +76,8 @@ pub struct HudSkin {
     /// `frame1` of a checked button (+0x3c, 0x49b8df): remapped through
     /// colour table 5 ([`tinted`]).
     frame1_checked: Bitmap,
+    /// `frame1` of a button held down, red: an addition of this version.
+    frame1_pressed: Bitmap,
     multiselect: Bitmap,
     /// Previous page, holder, next page: four 25×25 states each.
     arrows: [Bitmap; 3],
@@ -393,6 +395,7 @@ impl HudSkin {
             menus: Ini::parse(&a.get("DATA/MENU.INI")?),
             commands,
             frame1_checked: tinted(&frame1, [0x80, 0, 0]),
+            frame1_pressed: tinted(&frame1, [0xf0, 0, 0]),
             frame1,
             multiselect: Bitmap::decode(&a.get("IMAGES/ICONS/MULTISELECT.BMP")?, true)?,
             arrows,
@@ -1025,6 +1028,9 @@ pub struct HudState {
     pub hover: Option<usize>,
     #[serde(skip)]
     pub press: Option<HudAction>,
+    /// The order of the command whose key is held down.
+    #[serde(skip)]
+    pub keyed: Option<String>,
     /// The help ball's mode (0x45c960 → 0x45c340), on with the pointer
     /// it last saw: the hint of the window's control under it shows in a
     /// box beneath it (0x45c600).
@@ -1633,6 +1639,10 @@ fn queued_count(state: &HudState, mission: &MissionWorld, skin: &HudSkin, order:
     // A tavern offer shows its number of units (+0x14 of the menu entry).
     if let Some(id) = order.strip_prefix("hire:").and_then(|s| s.parse().ok()) {
         return crate::gameplay::hire_offer(sim, id).map_or(0, |(_, _, h)| h.count as usize);
+    }
+    // In this version the button of the crusade tells how many would come.
+    if skin.orders.get(order, "classname") == Some("crusadeanchor") {
+        return crate::gameplay::crusaders_ready(sim, mission.player()).unwrap_or(0) as usize;
     }
     // Query 0x2713: the units of the button's kind queued in the selected
     // building (0x49ed42), or in all of several selected ones.
@@ -2326,6 +2336,14 @@ fn menu_commands(
                             locale.label("objects", r.trim())
                         )
                     })
+                })
+                .or_else(|| {
+                    // One crusade at a time.
+                    (action == "create crusadeanchor"
+                        && mission.simulation.as_ref().is_some_and(|sim| {
+                            crate::gameplay::crusaders_ready(sim, mission.player()).is_none()
+                        }))
+                    .then(|| crate::lang::t("Una crociata è già in corso").into())
                 })
                 .or_else(|| empty_list.then(String::new));
             Some(Command {
@@ -3652,13 +3670,18 @@ fn draw_dialog(
                 | Control::Cancel
                 | Control::Accept
         ) {
-            blit(b, &classic.frame1, whole(&classic.frame1), button.rect);
+            let frame = if pressed && enabled {
+                &classic.frame1_pressed
+            } else {
+                &classic.frame1
+            };
+            blit(b, frame, whole(frame), button.rect);
         }
         if button.active {
             frame(b, button.rect, [255, 255, 255, 255]);
         }
         if drawn && !enabled {
-            dim(b, button.rect);
+            grey(b, button.rect);
         }
     }
     // D_GAMBLE: the result face at (8,115), the dice over it while they roll.
@@ -3684,14 +3707,14 @@ fn draw_dialog(
         }
     }
 }
-/// A control that is off: its picture at half its light.
-fn dim(b: &mut Bitmap, r: Rect) {
+/// A control that is off: its picture without its colours, in grey.
+fn grey(b: &mut Bitmap, r: Rect) {
     for y in r.y.max(0)..(r.y + r.h).min(b.height as i32) {
         for x in r.x.max(0)..(r.x + r.w).min(b.width as i32) {
             let at = (y as usize * b.width as usize + x as usize) * 4;
-            for c in &mut b.rgba[at..at + 3] {
-                *c /= 2;
-            }
+            let [red, green, blue] = [0, 1, 2].map(|c| b.rgba[at + c] as u32);
+            let light = (red * 29 + green * 60 + blue * 11) / 100;
+            b.rgba[at..at + 3].fill((light * 4 / 5) as u8);
         }
     }
 }
@@ -4031,7 +4054,7 @@ pub fn render(skin: &MenuSkin, classic: &HudSkin, base: Bitmap, v: HudView<'_>) 
             );
         }
         if v.state.blocked(button.action) {
-            dim(&mut b, button.rect);
+            grey(&mut b, button.rect);
         }
     }
 
@@ -4096,7 +4119,8 @@ pub fn render(skin: &MenuSkin, classic: &HudSkin, base: Bitmap, v: HudView<'_>) 
         if let HudAction::InspectContent(index) | HudAction::Listed(index) = button.action {
             // 0x4a13e3: a button of the command grid's class (0x49b800): the
             // icon moves while pressed, the frame stays.
-            let shift = (v.state.press == Some(button.action) && v.state.hover == Some(i)) as i32;
+            let pressed = v.state.press == Some(button.action) && v.state.hover == Some(i);
+            let shift = pressed as i32;
             if let Some(o) = v.mission.objects.get(index)
                 && let Some((image, src)) = v
                     .library
@@ -4111,15 +4135,17 @@ pub fn render(skin: &MenuSkin, classic: &HudSkin, base: Bitmap, v: HudView<'_>) 
                 blit(&mut b, image, src, at);
             }
             // A checked button wears the frame of colour table 5 (0x49b8df).
-            let frame = if button.active {
+            let frame = if pressed && !halted {
+                &classic.frame1_pressed
+            } else if button.active {
                 &classic.frame1_checked
             } else {
                 &classic.frame1
             };
-            if halted {
-                dim(&mut b, button.rect);
-            }
             blit(&mut b, frame, whole(frame), button.rect);
+            if halted {
+                grey(&mut b, button.rect);
+            }
             let count = (matches!(button.action, HudAction::InspectContent(_)))
                 .then(|| stacks(v.state, v.mission))
                 .and_then(|s| s.into_iter().find(|(k, _)| k.contains(&index))?.1);
@@ -4151,16 +4177,24 @@ pub fn render(skin: &MenuSkin, classic: &HudSkin, base: Bitmap, v: HudView<'_>) 
                     ..button.rect
                 },
             );
+            let frame = if pressed && !halted {
+                &classic.frame1_pressed
+            } else {
+                &classic.frame1
+            };
+            blit(&mut b, frame, whole(frame), button.rect);
             if halted {
-                dim(&mut b, button.rect);
+                grey(&mut b, button.rect);
             }
-            blit(&mut b, &classic.frame1, whole(&classic.frame1), button.rect);
             continue;
         }
         let HudAction::Command(index) = button.action else {
             continue;
         };
-        let pressed = v.state.press == Some(button.action) && v.state.hover == Some(i);
+        let off = list[index].unavailable.is_some() || halted;
+        let pressed = !off
+            && (v.state.press == Some(button.action) && v.state.hover == Some(i)
+                || v.state.keyed.as_ref() == Some(&list[index].order));
         let icons = classic.commands.height as i32 / 48;
         let shift = pressed as i32;
         blit(
@@ -4173,11 +4207,17 @@ pub fn render(skin: &MenuSkin, classic: &HudSkin, base: Bitmap, v: HudView<'_>) 
                 ..button.rect
             },
         );
-        // The original frames the icon and only moves it while pressed.
-        if list[index].unavailable.is_some() || halted {
-            dim(&mut b, button.rect);
+        // The original frames the icon and only moves it while pressed; in
+        // this version the frame is red meanwhile, and what is off is grey.
+        let frame = if pressed {
+            &classic.frame1_pressed
+        } else {
+            &classic.frame1
+        };
+        blit(&mut b, frame, whole(frame), button.rect);
+        if off {
+            grey(&mut b, button.rect);
         }
-        blit(&mut b, &classic.frame1, whole(&classic.frame1), button.rect);
         let count = queued_count(v.state, v.mission, classic, &list[index].order);
         if count > 0 {
             // 0x49e9f0: "%3d" at the lower right, with nothing behind it.

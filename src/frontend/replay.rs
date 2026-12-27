@@ -293,7 +293,8 @@ pub fn step(world: &mut World, dt: Duration, focused: bool, weather: bool) {
             let viewer = scene.mission.viewer.take();
             let (before, modal) = (sim.ticks, sim.gameplay.script.modal);
             let dt = if runs {
-                dt.min(Duration::from_millis(100)).mul_f64(PACES[w.pace])
+                retzar::gameplay::game_clock(dt.min(Duration::from_millis(100)))
+                    .mul_f64(PACES[w.pace])
             } else {
                 Duration::ZERO
             };

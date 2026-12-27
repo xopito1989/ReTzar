@@ -2079,6 +2079,24 @@ es: {} acepta los trucos ({} de {})
 it: Trucchi attivi per tutti i giocatori
 es: Trucos activados para todos los jugadores
 
+it: agli alleati
+es: a los aliados
+
+it: ai nemici
+es: a los enemigos
+
+it: in privato
+es: en privado
+
+it: Nessun giocatore è tuo alleato: messaggio non inviato
+es: Ningún jugador es aliado tuyo: mensaje no enviado
+
+it: Nessun giocatore è tuo nemico: messaggio non inviato
+es: Ningún jugador es enemigo tuyo: mensaje no enviado
+
+it: Scegli prima i giocatori: messaggio non inviato
+es: Elige antes los jugadores: mensaje no enviado
+
 it: Una crociata è già in corso
 es: Ya hay una cruzada en marcha
 

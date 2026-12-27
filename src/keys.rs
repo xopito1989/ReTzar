@@ -99,8 +99,16 @@ fn oem_char(vk: u32) -> Option<char> {
     }
     #[cfg(not(windows))]
     {
-        let _ = vk;
-        None
+        // What these two keys type on a Spanish keyboard, as on Windows.
+        let spanish = ["LC_ALL", "LANG"]
+            .iter()
+            .find_map(|k| std::env::var(k).ok().filter(|v| !v.is_empty()))
+            .is_some_and(|v| v.starts_with("es"));
+        match vk {
+            0xc0 if spanish => Some('ñ'),
+            0xdc if spanish => Some('º'),
+            _ => None,
+        }
     }
 }
 

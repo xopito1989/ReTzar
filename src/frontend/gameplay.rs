@@ -1163,7 +1163,7 @@ pub fn update(world: &mut World) {
                     &mut scene.grid,
                     &scene.library,
                     &game.gameplay,
-                    dt,
+                    retzar::gameplay::game_clock(dt),
                     speed,
                     settings.weather,
                     None,
