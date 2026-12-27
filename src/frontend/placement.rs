@@ -32,6 +32,12 @@ pub struct Placement {
     /// The frames drawn since the building was chosen, for the journal.
     frames: u32,
 }
+/// Whether `probe`, placed by `selected`, can stand where it is.
+pub fn site(s: &super::scene::Scene, selected: &[usize], probe: &retzar::world::MapObject) -> bool {
+    gameplay::can_place(&s.grid, &s.mission, &s.library, probe)
+        && (probe.class != class::CRUSADEANCHOR
+            || gameplay::crusade_reaches(&s.mission, &s.library, selected, probe))
+}
 type Marked = (u64, u32, grid::Area, usize, u8);
 impl Placement {
     /// The first frames of every building placed go in the journal.
@@ -67,6 +73,7 @@ impl Placement {
         generation: u32,
         probe: &retzar::world::MapObject,
         area: grid::Area,
+        selected: &[usize],
     ) -> Vec<bool> {
         let ticks = s.mission.simulation.as_ref().map_or(0, |sim| sim.ticks);
         let key = (ticks, generation, area, probe.class, probe.owner);
@@ -75,7 +82,18 @@ impl Placement {
         {
             return cells.clone();
         }
-        let cells = gameplay::refused_cells(&s.grid, &s.mission, &s.library, probe, area);
+        let mut cells = gameplay::refused_cells(&s.grid, &s.mission, &s.library, probe, area);
+        // A crusade's banner stays by its cathedral.
+        if probe.class == class::CRUSADEANCHOR {
+            let [x0, y0, x1, _] = area;
+            let mut at = probe.clone();
+            for (i, refused) in cells.iter_mut().enumerate() {
+                let i = i as i32;
+                at.x = (x0 + i % (x1 - x0)) as u16;
+                at.y = (y0 + i / (x1 - x0)) as u16;
+                *refused |= !gameplay::crusade_reaches(&s.mission, &s.library, selected, &at);
+            }
+        }
         self.refused = Some((key, cells.clone()));
         cells
     }
@@ -231,7 +249,7 @@ pub fn update(world: &mut World) {
                 if let Some(probe) =
                     gameplay::building_at(&s.library, &game.gameplay, worker, order, [16, 16])
                 {
-                    let refused = preview.refused(s, loaded.generation, &probe, area);
+                    let refused = preview.refused(s, loaded.generation, &probe, area, &selected);
                     let width = grid::line_width(magnification);
                     (preview.grid).show(world, area, width, settings.grid_strength, refused);
                 }
@@ -258,7 +276,7 @@ pub fn update(world: &mut World) {
                 preview.clear_preview(world);
                 return;
             };
-            let valid = gameplay::can_place(&s.grid, &s.mission, &s.library, &probe);
+            let valid = site(s, &selected, &probe);
             let key = format!(
                 "{}:{order}:{}:{}",
                 loaded.generation, worker.civilization, worker.owner

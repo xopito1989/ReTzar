@@ -581,6 +581,50 @@ fn every_bound_key_does_its_work() {
                 }
                 continue;
             }
+            // The trees are see-through while their key is held; with Ctrl
+            // they stay so until the same again.
+            Some(c) if action == "transparent_trees" => {
+                let mut key = |ctrl: bool, state| {
+                    let mut keys = app.world_mut().resource_mut::<ButtonInput<KeyCode>>();
+                    if ctrl {
+                        keys.press(KeyCode::ControlLeft);
+                    } else {
+                        keys.release(KeyCode::ControlLeft);
+                    }
+                    app.world_mut().write_message(KeyboardInput {
+                        key_code: KeyCode::Backquote,
+                        logical_key: Key::Character(c.into()),
+                        state,
+                        text: Some(c.into()),
+                        repeat: false,
+                        window: Entity::PLACEHOLDER,
+                    });
+                    app.update();
+                    app.world().resource::<MissionUi>().transparent_trees
+                };
+                use ButtonState::{Pressed, Released};
+                let seen = [
+                    (false, Pressed),
+                    (false, Released),
+                    (true, Pressed),
+                    (true, Released),
+                    (false, Pressed),
+                    (false, Released),
+                    (true, Pressed),
+                    (true, Released),
+                ]
+                .map(|(ctrl, state)| key(ctrl, state));
+                assert_eq!(
+                    seen,
+                    [true, false, true, true, true, true, false, false],
+                    "{action}"
+                );
+                app.world_mut()
+                    .resource_mut::<ButtonInput<KeyCode>>()
+                    .release(KeyCode::ControlLeft);
+                app.update();
+                continue;
+            }
             Some(c) => {
                 let event = |state| KeyboardInput {
                     key_code: KeyCode::Comma,

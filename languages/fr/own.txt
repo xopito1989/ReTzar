@@ -2079,6 +2079,24 @@ fr: {} accepte les codes de triche ({} sur {})
 it: Trucchi attivi per tutti i giocatori
 fr: Codes de triche actifs pour tous les joueurs
 
+it: agli alleati
+fr: aux alliés
+
+it: ai nemici
+fr: aux ennemis
+
+it: in privato
+fr: en privé
+
+it: Nessun giocatore è tuo alleato: messaggio non inviato
+fr: Aucun joueur n'est votre allié : message non envoyé
+
+it: Nessun giocatore è tuo nemico: messaggio non inviato
+fr: Aucun joueur n'est votre ennemi : message non envoyé
+
+it: Scegli prima i giocatori: messaggio non inviato
+fr: Choisissez d'abord les joueurs : message non envoyé
+
 it: Una crociata è già in corso
 fr: Une croisade est déjà en cours
 

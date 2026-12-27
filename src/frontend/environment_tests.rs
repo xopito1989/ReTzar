@@ -111,9 +111,10 @@ fn stationary_environment_pauses_and_never_reveals_draft_shared_vision() {
             .unwrap()
             .elapsed
     };
+    // Ten seconds of the game take twelve and a half (`game_clock`).
     app.world_mut()
         .resource_mut::<Time>()
-        .advance_by(Duration::from_secs(10));
+        .advance_by(Duration::from_millis(12_500));
     app.update();
     assert_eq!(elapsed(&app), Duration::from_secs(10));
     app.world_mut().resource_mut::<MissionUi>().hud.panel = Some(Panel::Diplomacy);
@@ -783,7 +784,8 @@ fn stories_crawl_on_their_screen_and_conversations_speak_in_bubbles() {
     app.insert_resource(mission::StoryOnOpen(true));
     // The story screen (0x4c34c0): its text goes up over its time, then it
     // closes by itself.
-    step(&mut app, 50);
+    // One 50 ms turn of the game (`game_clock`).
+    step(&mut app, 63);
     assert_eq!(ui(&app).panel, Some(Panel::Narration));
     assert_eq!(ui(&app).crawl, Some([0, 1000]));
     step(&mut app, 500);

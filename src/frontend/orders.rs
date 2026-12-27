@@ -73,9 +73,11 @@ struct Mark {
     z: f32,
 }
 /// The marks over the objects, and those of an order given on the ground,
-/// which show over the black of the unexplored map too.
+/// which show over the black of the unexplored map too: they have a layer
+/// and a camera of their own (`MarkCamera`).
 const OVER_OBJECTS: f32 = 421.;
 const OVER_FOG: f32 = 455.;
+pub const LAYER: usize = 8;
 
 fn flag(
     world: &mut World,
@@ -472,14 +474,13 @@ pub fn update(world: &mut World) {
             Sprite::from_color(mark.color, mark.size)
         };
         let transform = Transform::from_xyz(mark.centre.x, mark.centre.y, mark.z);
+        let layer = RenderLayers::layer(if mark.z == OVER_FOG { LAYER } else { 1 });
         if let Some(&e) = state.entities.get(i) {
-            world.entity_mut(e).insert((sprite, transform));
+            world.entity_mut(e).insert((sprite, transform, layer));
         } else {
-            state.entities.push(
-                world
-                    .spawn((sprite, transform, RenderLayers::layer(1)))
-                    .id(),
-            );
+            state
+                .entities
+                .push(world.spawn((sprite, transform, layer)).id());
         }
     }
     world.insert_resource(state);

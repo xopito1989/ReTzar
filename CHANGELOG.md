@@ -20,6 +20,28 @@ aparece lo que se ha añadido o cambiado sobre ella.
 - Con Menús > Originales, o sin la carpeta `Interfaz DE`, salen las de antes. Las
   opciones del menú principal no cambian.
 
+## 27 de diciembre de 2026: velocidad, banderines, cruzada, botones y chat
+
+*Para jugar en red, todos los jugadores y el servidor necesitan esta versión.*
+
+- **Velocidad**: todo el juego va al ritmo del original, un 20 % más despacio que
+  antes en todas las velocidades. En Normal, un campesino tarda 10 segundos. El
+  reloj de la partida (F4) va a ese mismo ritmo. Las partidas guardadas y las
+  repeticiones siguen valiendo.
+- **Banderines**: el del punto de reunión de un edificio y los de las rutas se ven
+  también donde no está explorado con la opción «Niebla suave», que los tapaba.
+- **Árboles transparentes** (tecla º): solo mientras se mantiene pulsada. Con
+  Ctrl y la tecla se quedan así, y otra vez Ctrl y la tecla los devuelve.
+- **Cruzada**: el estandarte se pone a dos casillas de la catedral como mucho;
+  más lejos sale en rojo y no se puede poner. El botón enseña cuántos cruzados
+  vendrían, y está en gris mientras dura una cruzada. Vale igual para el
+  ordenador.
+- **Botones**: los que no se pueden usar salen en gris, con su dibujo, y el borde
+  del que se pulsa se pone rojo mientras se mantiene, con el ratón o con su tecla.
+- **Chat**: lo que se escribe para los aliados lo leen solo los aliados, y lo de los
+  enemigos, solo los enemigos; antes lo leían todos. El servidor ya no se lo manda
+  a nadie más, y quien lo lee ve para quién era.
+
 ## 27 de diciembre de 2026: nombres de las catapultas y lista de héroes
 
 - **Balista y catapulta**: en español tenían los nombres cambiados. Ahora cada

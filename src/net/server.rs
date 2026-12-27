@@ -353,14 +353,6 @@ impl State {
             }
         }
     }
-    fn broadcast(&self, room: u32, m: &FromServer) {
-        if let Some(r) = self.rooms.get(&room) {
-            let line: Arc<str> = encode(m).into();
-            for &id in &r.members {
-                self.send_line(id, line.clone());
-            }
-        }
-    }
     /// The rooms `asker` may see: on the lobby, those it could enter if
     /// there is a place.
     fn rooms(&self, asker: u32) -> Vec<RoomInfo> {
@@ -798,13 +790,19 @@ impl State {
                 self.play(id, |t| t.check(id, turn, hash, Instant::now()))
             }
             ToServer::State(part) => self.play(id, |t| t.state(id, part, Instant::now())),
-            ToServer::Chat { text } => {
+            ToServer::Chat { text, to } => {
                 let Some(room) = self.clients[&id].room else {
                     return;
                 };
                 if let Some(text) = super::clean_chat(&text) {
                     let from = self.name(id);
-                    self.broadcast(room, &FromServer::Chat { from, text });
+                    let side = to.as_ref().map(|t| t.side);
+                    let line: Arc<str> = encode(&FromServer::Chat { from, text, side }).into();
+                    for &other in self.rooms.get(&room).iter().flat_map(|r| &r.members) {
+                        if super::ChatTo::reaches(to.as_ref(), id, other) {
+                            self.send_line(other, line.clone());
+                        }
+                    }
                 }
             }
             ToServer::Ranking { ladder } => {
@@ -1161,6 +1159,24 @@ mod tests {
             n
         };
         assert_eq!(turn(&a), turn(&b));
+        // A line for others does not reach who is left out.
+        for (text, players) in [("para nadie", vec![]), ("para Ana", vec![seats[0].id])] {
+            b.send(&ToServer::Chat {
+                text: text.into(),
+                to: Some(super::super::ChatTo {
+                    side: super::super::ChatSide::Enemies,
+                    players,
+                }),
+            });
+        }
+        for (c, first) in [(&a, "para Ana"), (&b, "para nadie")] {
+            let FromServer::Chat { text, .. } =
+                wait_for(c, |m| matches!(m, FromServer::Chat { .. }))
+            else {
+                unreachable!()
+            };
+            assert_eq!(text, first);
+        }
         a.send(&ToServer::Check { turn: 1, hash: 5 });
         b.send(&ToServer::Check { turn: 1, hash: 6 });
         // The host's game is right: the other gets its state.

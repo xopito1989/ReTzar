@@ -1480,6 +1480,22 @@ pub const ENGLISH: &[(&str, &str)] = &[
         "Trucchi attivi per tutti i giocatori",
         "Cheats are on for every player",
     ),
+    // The chat for one side only (`frontend/net.rs`).
+    ("agli alleati", "to the allies"),
+    ("ai nemici", "to the enemies"),
+    ("in privato", "in private"),
+    (
+        "Nessun giocatore è tuo alleato: messaggio non inviato",
+        "No player is your ally: message not sent",
+    ),
+    (
+        "Nessun giocatore è tuo nemico: messaggio non inviato",
+        "No player is your enemy: message not sent",
+    ),
+    (
+        "Scegli prima i giocatori: messaggio non inviato",
+        "Choose the players first: message not sent",
+    ),
     (
         "Una crociata è già in corso",
         "A crusade is already under way",

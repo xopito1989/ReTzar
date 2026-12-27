@@ -2079,6 +2079,24 @@ de: {} stimmt den Cheats zu ({} von {})
 it: Trucchi attivi per tutti i giocatori
 de: Cheats sind für alle Spieler aktiv
 
+it: agli alleati
+de: an die Verbündeten
+
+it: ai nemici
+de: an die Feinde
+
+it: in privato
+de: privat
+
+it: Nessun giocatore è tuo alleato: messaggio non inviato
+de: Kein Spieler ist mit dir verbündet: Nachricht nicht gesendet
+
+it: Nessun giocatore è tuo nemico: messaggio non inviato
+de: Kein Spieler ist dein Feind: Nachricht nicht gesendet
+
+it: Scegli prima i giocatori: messaggio non inviato
+de: Wähle zuerst die Spieler: Nachricht nicht gesendet
+
 it: Una crociata è già in corso
 de: Ein Kreuzzug ist bereits im Gange
 

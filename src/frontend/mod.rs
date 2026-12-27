@@ -676,13 +676,28 @@ fn setup(mut commands: Commands, mut images: ResMut<Assets<Image>>) {
         Camera2d,
         bevy::core_pipeline::tonemapping::Tonemapping::None,
         Camera {
+            // Over the map as it goes to the screen, its fog included.
             order: 1,
+            is_active: false,
+            clear_color: ClearColorConfig::None,
+            ..default()
+        },
+        MarkCamera,
+        Msaa::Off,
+        CompositingSpace::Srgb,
+        RenderLayers::layer(orders::LAYER),
+    ));
+    commands.spawn((
+        Camera2d,
+        bevy::core_pipeline::tonemapping::Tonemapping::None,
+        Camera {
+            order: 2,
             clear_color: ClearColorConfig::None,
             ..default()
         },
         UiCamera,
         Msaa::Off,
-        // Both cameras share the encoded target, so ClearColorConfig::None
+        // The cameras share the encoded target, so ClearColorConfig::None
         // loads the map. Only MapCamera carries the RGB555 post-process.
         CompositingSpace::Srgb,
         RenderLayers::layer(2),
@@ -734,6 +749,10 @@ fn setup(mut commands: Commands, mut images: ResMut<Assets<Image>>) {
 
 #[derive(Component)]
 struct MapCamera;
+/// The marks of the orders on the ground (`orders`): «Nebbia morbida» is
+/// laid by the map camera's last pass, and would cover them.
+#[derive(Component)]
+struct MarkCamera;
 #[derive(Component)]
 struct UiCamera;
 
@@ -897,8 +916,14 @@ fn present(
     mut images: ResMut<Assets<Image>>,
     window: Single<&Window, With<PrimaryWindow>>,
     mut cameras: Query<
-        (&mut Camera, &mut Projection, &mut Transform, Has<MapCamera>),
-        Or<(With<MapCamera>, With<UiCamera>)>,
+        (
+            &mut Camera,
+            &mut Projection,
+            &mut Transform,
+            Has<MapCamera>,
+            Has<MarkCamera>,
+        ),
+        Or<(With<MapCamera>, With<MarkCamera>, With<UiCamera>)>,
     >,
     mut items: Query<(&mut Visibility, &mut Transform, &mut Sprite), Without<Camera>>,
 ) {
@@ -925,8 +950,8 @@ fn present(
     } else {
         canvas
     };
-    for (mut camera, mut projection, mut transform, is_map) in &mut cameras {
-        if is_map {
+    for (mut camera, mut projection, mut transform, is_map, marks) in &mut cameras {
+        if is_map || marks {
             camera.is_active = loaded.scene.is_some();
             let at = view.snapped(surface).extend(transform.translation.z);
             transform.set_if_neq(Transform::from_translation(at));

@@ -1407,6 +1407,24 @@ zh: {} 同意使用作弊码（{} / {}）
 it: Trucchi attivi per tutti i giocatori
 zh: 作弊码已对所有玩家生效
 
+it: agli alleati
+zh: 发给盟友
+
+it: ai nemici
+zh: 发给敌人
+
+it: in privato
+zh: 私聊
+
+it: Nessun giocatore è tuo alleato: messaggio non inviato
+zh: 没有玩家是你的盟友：消息未发送
+
+it: Nessun giocatore è tuo nemico: messaggio non inviato
+zh: 没有玩家是你的敌人：消息未发送
+
+it: Scegli prima i giocatori: messaggio non inviato
+zh: 请先选择玩家：消息未发送
+
 it: Una crociata è già in corso
 zh: 十字军东征已在进行中
 
