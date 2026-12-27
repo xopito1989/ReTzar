@@ -3748,27 +3748,26 @@ impl Menu {
                 let (x, y) = self.dialog_at();
                 // «RENDIRSE» (`surr`) takes the place of the restart in a
                 // network game, as in the original; a game of one player
-                // has it too, after leaving.
+                // has it too, in the row the original leaves empty.
                 let network = self.net.playing;
-                let surrender = ("surr", Action::Open(Screen::Surrender));
-                let mut rows = vec![
-                    ("load", Action::Open(Screen::Load)),
-                    ("save", Action::Open(Screen::Save)),
-                    ("opti", Action::Open(Screen::Options)),
-                    ("rest", Action::Restart),
-                    ("quit", Action::Open(Screen::Resign)),
-                ];
-                if network {
-                    rows[3] = surrender;
-                } else {
-                    rows.push(surrender);
-                }
-                rows.push(("back", Action::Resume));
-                // Without the instructions of the original, which F1 still
-                // opens, the column stays centred where it had eight rows.
-                let first = 186 - 20 * (rows.len() as i32 - 1);
-                for (i, (key, action)) in rows.into_iter().enumerate() {
-                    let dy = first + 40 * i as i32;
+                // The instructions of the original have no button here: F1
+                // opens them (`MenuSkin::cover_instructions`).
+                for (key, dy, action) in [
+                    ("load", 86, Action::Open(Screen::Load)),
+                    ("save", 126, Action::Open(Screen::Save)),
+                    ("opti", 166, Action::Open(Screen::Options)),
+                    ("rest", 206, Action::Restart),
+                    ("quit", 246, Action::Open(Screen::Resign)),
+                    (
+                        "surr",
+                        if network { 206 } else { 286 },
+                        Action::Open(Screen::Surrender),
+                    ),
+                    ("back", 326, Action::Resume),
+                ] {
+                    if network && key == "rest" {
+                        continue;
+                    }
                     // Who is out of the others' game leaves it there.
                     let (key, action) = if key == "surr" && self.looking_on {
                         ("disconnect", Action::Disconnect)
@@ -4745,6 +4744,9 @@ impl MenuSkin {
                 whole(b),
                 r(x, y, b.width as i32, b.height as i32),
             );
+            if menu.screen == Screen::Pause {
+                self.cover_instructions(&mut out, (x, y));
+            }
             if menu.screen == Screen::End && (menu.stats.is_some() || menu.keeps_replay()) {
                 self.cover_slots(&mut out, key, (x, y));
             }
@@ -5723,16 +5725,14 @@ mod tests {
                 .map(|w| (w.rect.y, w.enabled))
         };
         let surrender = Action::Open(Screen::Surrender);
-        // Alone, under the restart; in a network game, which has none, in
-        // its row. The instructions have no button.
+        // Alone, under the restart; in a network game, in its place. The
+        // instructions have no button.
         assert_eq!(button(&menu, Action::Open(Screen::Help)), None);
         let (restart, _) = button(&menu, Action::Restart).unwrap();
         let (y, enabled) = button(&menu, surrender.clone()).unwrap();
         assert!(enabled && y > restart);
         menu.net.playing = true;
         assert_eq!(button(&menu, Action::Restart), None);
-        let (options, _) = button(&menu, Action::Open(Screen::Options)).unwrap();
-        let restart = options + 40;
         assert_eq!(button(&menu, surrender.clone()), Some((restart, true)));
         // Not from a game that ended, nor while watching one.
         menu.over = true;

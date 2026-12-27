@@ -231,6 +231,30 @@ impl MenuSkin {
             );
         }
     }
+    /// The game menu at `(x, y)` without the slot of the instructions, which
+    /// have no button in it: the marble above and below it, mirrored, meets
+    /// in its place.
+    pub(super) fn cover_instructions(&self, out: &mut Bitmap, (x, y): (i32, i32)) {
+        const SLOT: Rect = r(60, 44, 157, 31);
+        let art = &self.art["D_MENU"];
+        let back = |k: i32, rows: i32| {
+            let k = k % (2 * rows);
+            if k < rows { k } else { 2 * rows - 1 - k }
+        };
+        for dy in 0..SLOT.h {
+            let above = SLOT.y - 1 - back(dy, 15);
+            let below = SLOT.y + SLOT.h + back(SLOT.h - 1 - dy, 9);
+            for dx in 0..SLOT.w {
+                let from = |row: i32| ((row * art.width as i32 + SLOT.x + dx) * 4) as usize;
+                let (a, b) = (from(above), from(below));
+                let at = ((y + SLOT.y + dy) * out.width as i32 + x + SLOT.x + dx) * 4;
+                for c in 0..3 {
+                    let (a, b) = (art.rgba[a + c] as i32, art.rgba[b + c] as i32);
+                    out.rgba[at as usize + c] = ((a * (SLOT.h - dy) + b * dy) / SLOT.h) as u8;
+                }
+            }
+        }
+    }
     /// Under the texts: the two tables darkened on the marble, every other
     /// row a little more, and each kingdom's colour and team.
     pub(super) fn stats_backdrop(&self, out: &mut Bitmap, menu: &Menu) {
