@@ -33,6 +33,8 @@ webpki-roots = "1"
 getrandom = "0.4"
 # The pictures of the portable copy's pack (BMP kept as PNG).
 png = "=0.18.1"
+# The recorded music (`audio/recorded.rs`), kept as Ogg Vorbis.
+lewton = "0.10"
 # The high-definition menus (`menu/definitive.rs`): their pictures and texts;
 # and «Testi in alta definizione» outside Windows (`font::arial`).
 zune-jpeg = "0.5"

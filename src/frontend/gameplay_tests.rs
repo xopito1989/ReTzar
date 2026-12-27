@@ -760,3 +760,70 @@ fn a_peasant_carrying_the_flag_waves_it_over_its_head() {
     assert_eq!(near(&mut app, at), before + 1);
     let _ = std::fs::remove_dir_all(root);
 }
+
+/// A mine that gave its last load shows its pit, whatever was left in it
+/// when its earlier pictures were made: 1280 and 0 share their low byte.
+#[test]
+#[ignore = "Requires original assets; mines without a window"]
+fn a_mine_that_ran_out_shows_its_pit() {
+    let root = test_root("spent-mine");
+    let (mut app, _) = headless(&root, (1280, 720).into());
+    app.insert_resource(mission::StoryOnOpen(false));
+    app.world_mut().resource_mut::<MenuState>().setup = Some(retzar::world::GameSetup {
+        players: Some(2),
+        human: Some(0),
+        options: Some(retzar::world::GameRules {
+            no_fog: true,
+            explored: true,
+            ..Default::default()
+        }),
+        ..Default::default()
+    });
+    menu_ui::load_now(
+        app.world_mut(),
+        Selection::Random {
+            side: 64,
+            seed: 741,
+        },
+        None,
+    )
+    .unwrap();
+    app.update();
+    for kind in [class::RES_GOLD, class::RES_STONE] {
+        let mine = app
+            .world()
+            .resource::<Loaded>()
+            .scene
+            .as_ref()
+            .unwrap()
+            .mission
+            .objects
+            .iter()
+            .position(|o| o.class == kind)
+            .unwrap();
+        let mut picture_with = |left: u32| {
+            let mut loaded = app.world_mut().resource_mut::<Loaded>();
+            let o = &mut loaded.scene.as_mut().unwrap().mission.objects[mine];
+            o.data.resize(o.data.len().max(64), 0);
+            o.data[58..62].copy_from_slice(&left.to_le_bytes());
+            if left == 0 {
+                o.flags |= retzar::world::FLAG_DEAD;
+            }
+            app.update();
+            let world = app.world();
+            let scene = world.resource::<Loaded>().scene.as_ref().unwrap();
+            let k = scene
+                .visuals
+                .iter()
+                .position(|v| v.object == mine && v.layer == retzar::world::Layer::Body)
+                .unwrap();
+            let sprite = world.get::<Sprite>(scene.visual_entities[k]).unwrap();
+            let image = world.resource::<Assets<Image>>().get(&sprite.image);
+            image.unwrap().data.clone().unwrap()
+        };
+        let full = picture_with(1290);
+        assert!(picture_with(1280) == full);
+        assert!(picture_with(10) == full);
+        assert!(picture_with(0) != full);
+    }
+}
