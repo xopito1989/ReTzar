@@ -1,5 +1,6 @@
 //! The two pages that open over a game: the settings of its menu and the
-//! statistics at its end. The game stays in sight, darkened, around a panel.
+//! statistics at its end. They are windows smaller than the screen
+//! ([`Stage::over`]), which the player may drag, with the game around them.
 use super::*;
 use crate::{gameplay::tally::TallyRow, lang::fill};
 
@@ -50,6 +51,8 @@ pub(super) fn tab_icon(tab: SettingsTab) -> &'static str {
 const GOLD: [u8; 3] = [214, 158, 62];
 const EDGE_GOLD: [u8; 3] = [150, 112, 56];
 
+/// How far the title stands out of a panel.
+const TITLE_OUT: i32 = 44;
 /// The panel of the settings, the column of its tabs, and its rows.
 const OPTIONS: Rect = r(170, 74, 1580, 966);
 const TABS: Rect = r(222, 168, 330, 92);
@@ -77,12 +80,22 @@ const TITLE_H: i32 = 38;
 const HEAD_H: i32 = 50;
 const GAP: i32 = 14;
 
+/// The window of a screen: its panel and the title that stands out above.
+pub(super) fn window(screen: Screen) -> Rect {
+    let a = if screen == Screen::Stats {
+        STATS
+    } else {
+        OPTIONS
+    };
+    r(a.x, a.y - TITLE_OUT, a.w, a.h + TITLE_OUT)
+}
+
 impl Page {
     /// A page over the game: its panel, with the title on the upper edge.
     fn over(panel: Rect, title: String, widgets: Vec<Widget>) -> Self {
         let mut p = Self::new("opciones", widgets);
         p.over = Some(panel);
-        let plate = r(panel.x + panel.w / 2 - 330, panel.y - 44, 660, 92);
+        let plate = r(panel.x + panel.w / 2 - 330, panel.y - TITLE_OUT, 660, 92);
         p.mark(plate, Mark::Plate);
         p.head(plate, title, 40., Centre);
         p
@@ -440,6 +453,20 @@ mod tests {
             super::super::tests::check(&skin, &menu);
             draw(&menu, format!("partida-{tab:?}.png"));
         }
+        // It is dragged whole, fifty pixels at least in sight, and opens
+        // centred again; the original page stays where it was.
+        let screen = r(-240, -135, 2400, 1350);
+        let a = skin.drag_rect(&menu).unwrap();
+        assert!(menu.drag_dialog((a.x + 60, a.y - 30), (a.w, a.h), screen));
+        assert_eq!(menu.canvas_shift(), (60, -30));
+        assert!(menu.drag_dialog((9000, a.y), (a.w, a.h), screen));
+        assert_eq!(skin.drag_rect(&menu).unwrap().x, 2160 - 50);
+        menu.definitive = false;
+        assert!(skin.drag_rect(&menu).is_none() && menu.canvas_shift() == (0, 0));
+        menu.definitive = true;
+        menu.open(Screen::Pause);
+        menu.open(Screen::Options);
+        assert_eq!(menu.canvas_shift(), (0, 0));
         for n in [2, 5, 8] {
             menu.stats = Some(super::super::super::stats::tests::report(n));
             menu.open(Screen::Stats);

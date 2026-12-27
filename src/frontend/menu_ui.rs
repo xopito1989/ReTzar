@@ -195,7 +195,9 @@ pub fn menu_input(
         pointer.dialog_grab = None;
         if !menu.help
             && let Some(p) = press_point
-            && !widgets.iter().any(|b| b.rect.has(p.x, p.y))
+            && !widgets
+                .iter()
+                .any(|b| b.action != Action::Inert && b.rect.has(p.x, p.y))
             && let Some(q) = frame.press.or(cursor).map(|c| base.point(surface, c))
             && let Some(d) = game.skin.drag_rect(&menu)
             && d.has(q.x, q.y)
@@ -258,7 +260,7 @@ pub fn menu_input(
         let q = base.point(surface, c);
         let screen = if menu.over_map() {
             let o = -base.origin / base.factor;
-            let size = hud_layout(surface, &menu.settings).size;
+            let size = (surface.physical / base.factor).ceil();
             retzar::menu::Rect {
                 x: o.x.round() as i32,
                 y: o.y.round() as i32,

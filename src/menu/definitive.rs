@@ -37,7 +37,7 @@ use paint::{
     Align::{self, *},
     Cache, FAINT, GREEN, Ink, LIGHT, Light, Painter, RED, SOFT, TEXT,
     Type::{self, *},
-    framed, measure, veil, wrap,
+    framed, measure, wrap,
 };
 pub use paint::{PAGE, Stage};
 
@@ -1286,7 +1286,12 @@ impl MenuSkin {
     pub fn render_definitive(&self, hd: &Definitive, menu: &Menu, stage: Stage) -> Bitmap {
         let page = self.page(menu);
         if let Some(a) = page.over {
-            let mut p = Painter::new(veil(stage), stage, &hd.cache);
+            let mut p = Painter::over(stage, &hd.cache);
+            // Its shadow on the game.
+            for (out, alpha) in [(14, 0.16), (9, 0.2), (4, 0.3)] {
+                let shade = r(a.x - out, a.y - out, a.w + 2 * out, a.h + 2 * out + 4);
+                p.fill(shade, [0, 0, 0], alpha);
+            }
             p.panel("panel", &hd.pictures["panel"], a, EDGE);
             self.draw_page(hd, &mut p, menu, &page, true);
             return p.out;
@@ -1760,6 +1765,10 @@ impl MenuSkin {
 }
 
 impl Menu {
+    /// The page open over a game, with its title: its place when it opens.
+    pub fn page_over_game(&self) -> Option<Rect> {
+        (self.over_map() && self.shows_definitive()).then(|| game::window(self.screen))
+    }
     /// Whether the screen open is one of the high-definition ones: those
     /// of the menus, and two of those that open over a game. The
     /// Chinese has none: their fonts lack its characters.

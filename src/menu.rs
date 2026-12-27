@@ -932,8 +932,16 @@ impl Menu {
                 | Screen::End
         )
     }
+    /// Whether the player may drag the window open: those dialogs, and the
+    /// new pages over a game.
+    pub fn moves(&self) -> bool {
+        Self::draggable(self.screen) || self.page_over_game().is_some()
+    }
     /// Where the dialog of the open screen opens: centred.
     fn dialog_centre(&self) -> (i32, i32) {
+        if let Some(a) = self.page_over_game() {
+            return (a.x, a.y);
+        }
         match self.screen {
             Screen::Pause => PAUSE_AT,
             Screen::End => self.end_at(),
@@ -961,7 +969,7 @@ impl Menu {
     /// How far the canvas lies from its place for a dialog dragged over the
     /// mission.
     pub fn canvas_shift(&self) -> (i32, i32) {
-        if !self.over_map() {
+        if !self.over_map() || !self.moves() {
             return (0, 0);
         }
         let ((x, y), (cx, cy)) = (self.dialog_place(), self.dialog_centre());
@@ -971,7 +979,7 @@ impl Menu {
     /// to `at`, kept with 50 pixels within `screen` (0x47f02b), all in the
     /// pixels of the canvas as it opened; whether it moved.
     pub fn drag_dialog(&mut self, at: (i32, i32), size: (i32, i32), screen: Rect) -> bool {
-        if !Self::draggable(self.screen) {
+        if !self.moves() {
             return false;
         }
         let place = |v: i32, size: i32, from: i32, span: i32| {
@@ -996,7 +1004,8 @@ impl Menu {
         let screen = self.screen;
         self.moved.retain(|&(s, _)| s != screen);
         self.moved.push((screen, to));
-        self.dirty = true;
+        // A page over the game moves as it is drawn, large as it is.
+        self.dirty |= self.page_over_game().is_none();
         true
     }
 }
@@ -4494,6 +4503,10 @@ impl MenuSkin {
     /// The open dialog the player may drag, where it lies in the pixels of
     /// the canvas as it opened ([`Menu::dialog_place`]).
     pub fn drag_rect(&self, menu: &Menu) -> Option<Rect> {
+        if let Some(a) = menu.page_over_game() {
+            let (x, y) = menu.dialog_place();
+            return Some(r(x, y, a.w, a.h));
+        }
         if !Menu::draggable(menu.screen) || self.definitive(menu).is_some() {
             return None;
         }

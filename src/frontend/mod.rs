@@ -69,7 +69,7 @@ use std::{
     sync::Arc,
     time::{Duration, Instant},
 };
-use view::{MapView, Surface, canvas_layout, hud_layout};
+use view::{MapView, Surface, canvas_base, canvas_layout, hud_layout};
 
 /// Whether the map or the menu has the input.
 #[derive(States, Default, Clone, Copy, PartialEq, Eq, Hash, Debug)]
@@ -1013,7 +1013,9 @@ fn present(
         }
         if let Ok((_, mut t, _)) = items.get_mut(entities.canvas) {
             let at = if definitive.is_some() {
-                Vec2::ZERO
+                // The whole window, moved with a page the player dragged.
+                let by = canvas.origin - canvas_base(surface, &menu).origin;
+                Vec2::new(by.x, -by.y) / layout.factor
             } else {
                 canvas.place(surface, Vec2::ZERO, view::DESIGN)
             };

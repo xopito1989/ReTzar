@@ -113,10 +113,15 @@ pub fn canvas_layout(surface: Surface, menu: &Menu) -> UiLayout {
 pub fn canvas_base(surface: Surface, menu: &Menu) -> UiLayout {
     if menu.shows_definitive() {
         let stage = stage(surface);
+        let (factor, origin) = if menu.over_map() {
+            stage.over()
+        } else {
+            (stage.factor(), stage.origin())
+        };
         return UiLayout {
-            factor: stage.factor(),
+            factor,
             size: Vec2::from(PAGE.map(|v| v as f32)),
-            origin: Vec2::from(stage.origin()),
+            origin: Vec2::from(origin),
             crisp: true,
         };
     }

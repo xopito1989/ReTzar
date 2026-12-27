@@ -8,10 +8,12 @@ aparece lo que se ha añadido o cambiado sobre ella.
 ## 27 de diciembre de 2026: opciones y estadísticas dentro de la partida
 
 - **Opciones**, al abrirlas desde el menú de la partida: diseño nuevo, con los
-  apartados en una columna con iconos y la partida oscurecida detrás.
+  apartados en una columna con iconos y la partida a la vista alrededor.
 - **Estadísticas**, al terminar una partida: diseño nuevo, con los datos de la
   partida arriba, el color de cada reino, una corona para quien gana y una barra
   bajo cada número para comparar de un vistazo.
+- Las dos son ventanas más pequeñas que la pantalla y **se arrastran con el
+  ratón** desde cualquier parte libre, también desde el título.
 - Con Menús > Originales, o sin la carpeta `Interfaz DE`, salen las de antes. Las
   opciones del menú principal no cambian.
 
