@@ -517,6 +517,20 @@ type Request = (
 );
 fn request(world: &mut World, selection: Selection) -> Result<Request> {
     let menu = world.resource::<MenuState>();
+    // The colours and teams chosen for the game being opened, and what the
+    // computer players have learned so far; the campaigns tell their story.
+    let campaign = matches!(
+        &selection,
+        Selection::Scenario {
+            campaign: Some(_),
+            ..
+        }
+    );
+    let mut setup = menu.setup.clone();
+    if let Some(s) = &mut setup {
+        let learns = menu.settings.learning && !campaign && !menu.editing;
+        s.study = learns.then(|| retzar::study::Study::for_game(&menu.root));
+    }
     Ok(match &selection {
         Selection::Scenario { .. } => {
             let s = menu
@@ -524,13 +538,12 @@ fn request(world: &mut World, selection: Selection) -> Result<Request> {
                 .ok_or("Missione non trovata")?
                 .clone();
             let title = s.title.clone();
-            // The colours and teams chosen for the game being opened.
-            (Some(s), title, menu.setup.clone())
+            (Some(s), title, setup)
         }
         Selection::Random { seed, .. } => (
             None,
             retzar::lang::fill("Mappa casuale {}", &[&seed]),
-            menu.setup.clone(),
+            setup,
         ),
     })
 }
@@ -960,7 +973,14 @@ pub fn install_prepared(world: &mut World, mut prepared: PreparedScene, camera: 
     }
     match replay {
         Some(r) => super::replay::watch(world, &mut scene, r),
-        None => super::replay::record(world, &mut scene, origin),
+        None => {
+            super::replay::record(world, &mut scene, origin);
+            let learns = world.resource::<MenuState>().settings.learning;
+            let taught = |s: &retzar::simulation::Simulation| s.gameplay.ai.mimic.is_some();
+            if learns && scene.mission.simulation.as_ref().is_some_and(taught) {
+                scene.lesson = Some(0);
+            }
+        }
     }
     let selection = scene.selection.clone();
     {

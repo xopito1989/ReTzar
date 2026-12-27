@@ -397,6 +397,9 @@ pub struct Scene {
     pub ground: Ground,
     /// The game records its replay, or is one being watched.
     pub recorder: Option<Recorder>,
+    /// The game teaches the computer players ([`retzar::study`]): the minute
+    /// its lesson was last kept.
+    pub lesson: Option<u64>,
     pub watching: Option<super::replay::Watching>,
     /// A network game that is over shows its whole map, without fog.
     pub revealed: bool,
@@ -796,6 +799,7 @@ pub fn install(world: &mut World, p: PreparedScene) -> Scene {
         portraits: p.portraits,
         ground,
         recorder: None,
+        lesson: None,
         revealed: false,
         watching: None,
     };

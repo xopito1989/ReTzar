@@ -780,6 +780,10 @@ pub struct GameSetup {
     /// are; empty when `players` says how many.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub records: Vec<usize>,
+    /// The computer players learn from the player, with what they know of
+    /// the games before: only in games of one player.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub study: Option<crate::study::Study>,
 }
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 pub struct KingdomChoice {

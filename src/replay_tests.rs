@@ -135,9 +135,23 @@ fn a_replay_runs_the_same_game() {
     let mut r = recording(0);
     r.events.clear();
     r.checks.clear();
+    // The computer players learn: what they knew goes with the setup.
     r.meta.setup = Some(GameSetup {
         players: Some(4),
         human: Some(0),
+        study: Some(crate::study::Study {
+            game: 2,
+            lessons: vec![crate::study::Lesson {
+                game: 1,
+                steps: vec![crate::study::Step {
+                    ms: 30_000,
+                    kind: "barrack".into(),
+                    count: 1,
+                }],
+                fighters: [("footman".to_owned(), 20)].into(),
+                ..Default::default()
+            }],
+        }),
         ..Default::default()
     });
     let root = folder("same");
@@ -221,6 +235,7 @@ fn a_replay_runs_the_same_game() {
     );
     assert!(replay.checks.len() as u64 >= minutes * 3 - 1 && orders > 3);
     let mut v = open(&assets, &replay.meta);
+    assert!(v.sim.gameplay.ai.mimic.is_some());
     let mut playback = Playback::new(replay, &mut v.sim, &mut v.m);
     let mut progress = Progress::default();
     while !progress.finished {

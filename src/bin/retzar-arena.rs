@@ -12,6 +12,7 @@ use retzar::{
     menu::Selection,
     scenario::ScenarioCatalog,
     simulation::Simulation,
+    study::Study,
     terrain::Climate,
     world::{GameSetup, MissionWorld, ObjectLibrary},
 };
@@ -34,6 +35,10 @@ Uso: retzar-arena [opzioni]
   --players N                 regni delle mappe casuali (2–8, predefinito 4)
   --resign                    mappe casuali con la «Resa dell'IA» attiva
   --assistant                 il regno del giocatore ha un'IA completa (comando «AI full»), anche negli scenari
+  --learn                     le IA imparano dal regno del giocatore, anche se lo guida
+                              un'IA (--assistant)
+  --study FILE                con --learn: le lezioni delle partite precedenti
+  --teacher COPIONE           il copione dell'IA del giocatore, es. data\\ai\\war.ais
   --difficulty D              difficoltà delle mappe casuali: 0 facile, 1 normale, 2 difficile
   --no-magic                  partite senza magia
   --no-siege-limit            partite senza il limite di 2 catapulte
@@ -100,6 +105,8 @@ struct Kingdom {
     peasants: usize,
     /// Combat units (flag 0x10000).
     military: usize,
+    /// The combat units by type.
+    army: std::collections::BTreeMap<&'static str, usize>,
     buildings: usize,
     score: u64,
     tally: gameplay::tally::Tally,
@@ -150,6 +157,9 @@ struct Report {
     /// How the game ended for the local kingdom: won, and when (ms).
     #[serde(skip_serializing_if = "Option::is_none")]
     over: Option<(bool, u64)>,
+    /// What the player taught (`--learn`).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    lesson: Option<retzar::study::Lesson>,
 }
 
 /// The folder of the script traces, when `--trace` asks for them.
@@ -319,7 +329,23 @@ fn open(assets: &GameAssets, catalog: &ScenarioCatalog, map: &Map) -> Result<Wor
             ..
         } | Map::Scenario(_, true, _)
     ) {
-        gameplay::ai::command(&mut sim, &mission, mission.player(), "full");
+        let args: Vec<String> = std::env::args().collect();
+        let k = mission.player();
+        if let Some(script) = value(&args, "--teacher") {
+            mission.kingdoms[k as usize - 1].ai_script = script.into();
+        }
+        gameplay::ai::command(&mut sim, &mission, k, "full");
+    }
+    if given("--learn") {
+        let args: Vec<String> = std::env::args().collect();
+        let mut study = Study::default();
+        if let Some(file) = value(&args, "--study") {
+            study = serde_json::from_slice(&std::fs::read(file)?)?;
+        }
+        if let Map::Random { seed, .. } = map {
+            study.game = *seed;
+        }
+        gameplay::ai::mimic::start(&mut sim, &mission, study, true);
     }
     Ok(World {
         grid: opened.grid,
@@ -421,7 +447,17 @@ fn sample(w: &World, minute: u64) -> Minute {
                     .clone()
                     .filter(|o| o.class == retzar::world::class::PEON)
                     .count(),
-                military: units.filter(|o| retzar::selection::combat(o)).count(),
+                military: units
+                    .clone()
+                    .filter(|o| retzar::selection::combat(o))
+                    .count(),
+                army: units.filter(|o| retzar::selection::combat(o)).fold(
+                    Default::default(),
+                    |mut n: std::collections::BTreeMap<_, _>, o| {
+                        *n.entry(retzar::world::CLASSES[o.class]).or_default() += 1;
+                        n
+                    },
+                ),
                 buildings: m
                     .objects
                     .iter()
@@ -494,6 +530,9 @@ fn run(
         if w.sim.gameplay.script.over.is_some() {
             break;
         }
+    }
+    if let Some(lesson) = gameplay::ai::mimic::lesson(&w.sim, &w.mission) {
+        report.lesson = Some(lesson);
     }
     report.ticks = w.sim.ticks;
     report.over = w.sim.gameplay.script.over;

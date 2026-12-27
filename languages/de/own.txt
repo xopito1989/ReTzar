@@ -2444,3 +2444,12 @@ de: Strg und eine Zahl bilden eine Gruppe; die Zahl allein ruft sie auf.
 
 it: Questo codice d'invito non è di nessuna partita
 de: Kein Spiel hat diesen Einladungscode
+
+it: Il rivale impara da te
+de: Der Gegner lernt von dir
+
+it: Nelle partite per un giocatore il computer osserva come giochi e ti imita, anche nelle partite dopo. Vale dalla prossima partita.
+de: In Einzelspielerpartien beobachtet der Computer, wie du spielst, und ahmt dich nach, auch in späteren Partien. Gilt ab der nächsten Partie.
+
+it: Il rivale ha studiato le tue partite: {}
+de: Der Gegner hat deine Partien studiert: {}
