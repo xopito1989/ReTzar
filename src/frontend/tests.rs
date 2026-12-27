@@ -156,14 +156,17 @@ fn the_settings_change_the_window_at_once_and_cancel_brings_it_back() {
     act(&mut app, Action::Change(OptionKey::Vsync, 1));
     assert_eq!(
         shown(&app),
-        (
-            WindowMode::BorderlessFullscreen(MonitorSelection::Current),
-            PresentMode::AutoNoVsync
-        )
+        (WindowMode::Windowed, PresentMode::AutoNoVsync)
     );
     // «Annulla» puts back what there was and saves nothing.
     act(&mut app, Action::Back);
-    assert_eq!(shown(&app), (WindowMode::Windowed, PresentMode::AutoVsync));
+    assert_eq!(
+        shown(&app),
+        (
+            WindowMode::BorderlessFullscreen(MonitorSelection::Current),
+            PresentMode::AutoVsync
+        )
+    );
     assert_eq!(std::fs::read(root.join("settings.json")).unwrap(), kept);
     // «OK» keeps the changes.
     act(&mut app, Action::Open(Screen::Options));
@@ -171,7 +174,10 @@ fn the_settings_change_the_window_at_once_and_cancel_brings_it_back() {
     act(&mut app, Action::Apply);
     assert_eq!(
         shown(&app),
-        (WindowMode::Windowed, PresentMode::AutoNoVsync)
+        (
+            WindowMode::BorderlessFullscreen(MonitorSelection::Current),
+            PresentMode::AutoNoVsync
+        )
     );
     assert!(!Settings::load(&root.join("settings.json")).unwrap().vsync);
     let _ = std::fs::remove_dir_all(root);
