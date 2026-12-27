@@ -1752,8 +1752,8 @@ zh: 这里没有可加载的内容
 it: Menu
 zh: 菜单
 
-it: I menu ad alta definizione o quelli del gioco originale. In partita cambiano solo le opzioni e le statistiche.
-zh: 高清菜单或原版游戏的菜单。游戏中只有选项和统计页面会改变。
+it: I menu ad alta definizione o quelli del gioco originale. In partita cambiano solo le opzioni, i salvataggi e le statistiche.
+zh: 高清菜单或原版游戏的菜单。游戏中只有选项、存档和统计页面会改变。
 
 it: I contadini senza lavoro cercano da soli qualcosa da fare vicino al magazzino appena costruito.
 zh: 空闲的农民会自己在刚建好的仓库附近找活干。

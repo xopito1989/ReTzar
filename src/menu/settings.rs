@@ -1183,7 +1183,7 @@ pub(super) const SETTINGS_HINTS: [(&str, &str, bool); 46] = [
     ),
     (
         "ST_MENUS",
-        "I menu ad alta definizione o quelli del gioco originale. In partita cambiano solo le opzioni e le statistiche.",
+        "I menu ad alta definizione o quelli del gioco originale. In partita cambiano solo le opzioni, i salvataggi e le statistiche.",
         true,
     ),
     ("ST_CRT", "Righe e curvatura di un vecchio monitor.", true),

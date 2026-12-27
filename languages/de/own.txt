@@ -2424,8 +2424,8 @@ de: Hier gibt es nichts zu laden
 it: Menu
 de: Menüs
 
-it: I menu ad alta definizione o quelli del gioco originale. In partita cambiano solo le opzioni e le statistiche.
-de: Die Menüs in hoher Auflösung oder die des Originalspiels. Im Spiel ändern sich nur die Optionen und die Statistik.
+it: I menu ad alta definizione o quelli del gioco originale. In partita cambiano solo le opzioni, i salvataggi e le statistiche.
+de: Die Menüs in hoher Auflösung oder die des Originalspiels. Im Spiel ändern sich nur die Optionen, die Spielstände und die Statistik.
 
 it: I contadini senza lavoro cercano da soli qualcosa da fare vicino al magazzino appena costruito.
 de: Bauern ohne Arbeit suchen sich selbst etwas in der Nähe des gerade gebauten Lagers.

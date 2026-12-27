@@ -2424,8 +2424,8 @@ fr: Il n'y a rien à charger ici
 it: Menu
 fr: Menus
 
-it: I menu ad alta definizione o quelli del gioco originale. In partita cambiano solo le opzioni e le statistiche.
-fr: Les menus en haute définition ou ceux du jeu original. En partie, seules les options et les statistiques changent.
+it: I menu ad alta definizione o quelli del gioco originale. In partita cambiano solo le opzioni, i salvataggi e le statistiche.
+fr: Les menus en haute définition ou ceux du jeu original. En partie, seules les options, les sauvegardes et les statistiques changent.
 
 it: I contadini senza lavoro cercano da soli qualcosa da fare vicino al magazzino appena costruito.
 fr: Les paysans sans travail cherchent d'eux-mêmes de quoi s'occuper près de l'entrepôt qu'ils viennent de bâtir.

@@ -12,7 +12,7 @@ originales.
 Opciones > Pantalla > Menús > Originales. El cambio se nota al momento y se puede
 deshacer igual, con «Definitive Edition».
 
-Las opciones y las estadísticas que se abren dentro de una partida siguen el
+Las opciones, las estadísticas y las ventanas de guardar y cargar que se abren dentro de una partida siguen el
 mismo ajuste. El resto de la interfaz de la partida es siempre la original.
 
 ## Pantalla completa y ventana

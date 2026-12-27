@@ -5,7 +5,7 @@
 //! The pictures are a folder beside the game ([`FOLDER`]), as they are not
 //! part of the program; without it, or with the original menus chosen in the
 //! settings, the screens of `MenuSkin::render` stay. Of what opens over a
-//! game only the settings and the statistics have pages here ([`game`]): its
+//! game only the settings, the statistics and the saves have pages here ([`game`]): its
 //! panels and dialogs are the original's.
 use super::{
     Action, Menu, MenuSkin, NetAction, RandomOption, Rect, RoomOption, SAVE_ROWS, Screen,
@@ -288,6 +288,8 @@ struct Page {
     over: Option<Rect>,
     /// A panel in front of the picture.
     panel: Option<Rect>,
+    /// Where the notices are written, if not on the strip.
+    notice: Rect,
     /// Where the words about the control under the pointer are written.
     strip: Option<Rect>,
 }
@@ -331,6 +333,7 @@ impl Page {
             marks: Vec::new(),
             over: None,
             panel: None,
+            notice: NOTICE,
             strip: None,
         }
     }
@@ -478,6 +481,8 @@ impl MenuSkin {
                 self.network_page(menu, widgets)
             }
             Screen::Ranking | Screen::Player => self.ranking_page_hd(menu, widgets),
+            Screen::Save => self.saves_page(menu, widgets),
+            Screen::Load if menu.over_map() => self.saves_page(menu, widgets),
             Screen::Load => self.load_page(menu, widgets),
             Screen::Options if menu.in_game() => self.game_options_page(menu, widgets),
             Screen::Stats => self.stats_page(menu, widgets),
@@ -1430,9 +1435,10 @@ impl MenuSkin {
             }
         }
         if !notice.is_empty() {
-            p.fill(NOTICE, [0, 0, 0], 0.75);
-            p.rim(NOTICE, [150, 112, 56], 0.7);
-            let a = r(NOTICE.x + 12, NOTICE.y, NOTICE.w - 24, NOTICE.h);
+            let a = page.notice;
+            p.fill(a, [0, 0, 0], 0.75);
+            p.rim(a, [150, 112, 56], 0.7);
+            let a = r(a.x + 12, a.y, a.w - 24, a.h);
             p.text(Body, 23., &notice, a, LIGHT, Centre);
         }
         // The hint beside the pointer, while the «?» is on.
@@ -1770,20 +1776,17 @@ impl Menu {
         (self.over_map() && self.shows_definitive()).then(|| game::window(self.screen))
     }
     /// Whether the screen open is one of the high-definition ones: those
-    /// of the menus, and two of those that open over a game. The
+    /// of the menus, and some of those that open over a game. The
     /// Chinese has none: their fonts lack its characters.
     pub fn shows_definitive(&self) -> bool {
         self.definitive
             && !self.current_settings().original_menus
-            && (!self.over_map() || self.in_game() || self.screen == Screen::Stats)
+            && (!self.over_map()
+                || self.in_game()
+                || matches!(self.screen, Screen::Stats | Screen::Save | Screen::Load))
             && !matches!(
                 self.screen,
-                Screen::Pause
-                    | Screen::Save
-                    | Screen::Help
-                    | Screen::Resign
-                    | Screen::Surrender
-                    | Screen::End
+                Screen::Pause | Screen::Help | Screen::Resign | Screen::Surrender | Screen::End
             )
             && crate::lang::current() != Language::Chinese
     }

@@ -1,5 +1,5 @@
-//! The two pages that open over a game: the settings of its menu and the
-//! statistics at its end. They are windows smaller than the screen
+//! The pages that open over a game: the settings and the saves of its menu,
+//! and the statistics at its end. They are windows smaller than the screen
 //! ([`Stage::over`]), which the player may drag, with the game around them.
 use super::*;
 use crate::{gameplay::tally::TallyRow, lang::fill};
@@ -65,6 +65,11 @@ const OLD: Rect = r(90, 80, 650, 414);
 /// How much taller than the original's the rows may be.
 const TALLEST: f32 = 1.75;
 
+/// The panel of the saves, the list on it and the height of its rows.
+const SAVES: Rect = r(420, 150, 1080, 780);
+const LIST: Rect = r(476, 314, 916, SAVE_ROWS as i32 * SAVE_STEP);
+const SAVE_STEP: i32 = 48;
+
 /// The panel of the statistics, and its tables from edge to edge.
 const STATS: Rect = r(90, 74, 1740, 966);
 const LEFT: i32 = 142;
@@ -82,10 +87,10 @@ const GAP: i32 = 14;
 
 /// The window of a screen: its panel and the title that stands out above.
 pub(super) fn window(screen: Screen) -> Rect {
-    let a = if screen == Screen::Stats {
-        STATS
-    } else {
-        OPTIONS
+    let a = match screen {
+        Screen::Stats => STATS,
+        Screen::Save | Screen::Load => SAVES,
+        _ => OPTIONS,
     };
     r(a.x, a.y - TITLE_OUT, a.w, a.h + TITLE_OUT)
 }
@@ -187,6 +192,7 @@ impl MenuSkin {
         p.head(r(ROWS.x + 70, 158, 700, 52), t(menu.tab.title()), 36., Left);
         p.mark(r(ROWS.x, 218, ROWS.w, 2), Mark::Fill(EDGE_GOLD, 0.8));
         let strip = r(ROWS.x, 852, ROWS.w, 66);
+        p.notice = strip;
         p.mark(strip, Mark::Groove);
         let hint = self.settings_hint(menu, &p.widgets);
         let lines = wrap(Body, 23., &hint, (strip.w - 36) as f32);
@@ -203,6 +209,46 @@ impl MenuSkin {
             28,
             TEXT,
         );
+        p
+    }
+
+    /// The saves of the game's menu, to load one or to write one.
+    pub(super) fn saves_page(&self, menu: &Menu, widgets: Vec<Widget>) -> Page {
+        let load = menu.screen == Screen::Load;
+        // As the buttons that open them.
+        let title = if load { "load" } else { "save" };
+        let mut p = Page::over(SAVES, self.locale.label("menu", title), widgets);
+        p.notice = r(LIST.x, 854, 968, 34);
+        p.mark(
+            r(LIST.x - 4, LIST.y - 4, LIST.w + 8, LIST.h + 8),
+            Mark::Groove,
+        );
+        for w in &mut p.widgets {
+            if w.style == Style::Name {
+                w.rect = r(LIST.x, 236, 880, 54);
+            }
+        }
+        p.place(r(904, 238, 452, 50), |a| matches!(a, Action::LoadType(_)));
+        p.place(r(LIST.x, 230, 400, 66), |a| *a == Action::KeepReplay);
+        p.rows(LIST, SAVE_STEP, |w| w.style == Style::Item);
+        p.areas.push((ScrollTarget::List, LIST));
+        let total = menu.listed_saves().len();
+        p.bar(
+            ScrollTarget::List,
+            r(LIST.x + LIST.w + 18, LIST.y, BAR, LIST.h),
+            total + usize::from(!load),
+            SAVE_ROWS,
+            menu.scroll.max(0) as usize,
+        );
+        if load && total == 0 {
+            p.label(LIST, t("Non c'è niente da caricare qui"), 28., SOFT, Centre);
+        }
+        let button = |i: i32| r(LIST.x + i * 328, 774, 308, 66);
+        p.place(button(0), |a| {
+            matches!(a, Action::LoadSlot | Action::SaveSlot)
+        });
+        p.place(button(1), |a| *a == Action::DeleteSlot);
+        p.place(button(2), |a| *a == Action::Back);
         p
     }
 
@@ -467,6 +513,14 @@ mod tests {
         menu.open(Screen::Pause);
         menu.open(Screen::Options);
         assert_eq!(menu.canvas_shift(), (0, 0));
+        for (screen, kind) in [(Screen::Save, 0), (Screen::Load, 0), (Screen::Load, 2)] {
+            menu.open(Screen::Pause);
+            menu.open(screen);
+            menu.load_type = kind;
+            assert!(menu.page_over_game().is_some());
+            super::super::tests::check(&skin, &menu);
+            draw(&menu, format!("partida-{screen:?}-{kind}.png"));
+        }
         for n in [2, 5, 8] {
             menu.stats = Some(super::super::super::stats::tests::report(n));
             menu.open(Screen::Stats);

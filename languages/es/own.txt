@@ -2424,8 +2424,8 @@ es: No hay nada que cargar aquí
 it: Menu
 es: Menús
 
-it: I menu ad alta definizione o quelli del gioco originale. In partita cambiano solo le opzioni e le statistiche.
-es: Los menús en alta definición o los del juego original. Durante la partida solo cambian las opciones y las estadísticas.
+it: I menu ad alta definizione o quelli del gioco originale. In partita cambiano solo le opzioni, i salvataggi e le statistiche.
+es: Los menús en alta definición o los del juego original. Durante la partida solo cambian las opciones, guardar, cargar y las estadísticas.
 
 it: I contadini senza lavoro cercano da soli qualcosa da fare vicino al magazzino appena costruito.
 es: Los campesinos sin trabajo buscan solos algo que hacer cerca del almacén que acaban de construir.

@@ -2424,8 +2424,8 @@ pt: Não há nada para carregar aqui
 it: Menu
 pt: Menus
 
-it: I menu ad alta definizione o quelli del gioco originale. In partita cambiano solo le opzioni e le statistiche.
-pt: Os menus em alta definição ou os do jogo original. Durante a partida só mudam as opções e as estatísticas.
+it: I menu ad alta definizione o quelli del gioco originale. In partita cambiano solo le opzioni, i salvataggi e le statistiche.
+pt: Os menus em alta definição ou os do jogo original. Durante a partida só mudam as opções, os jogos guardados e as estatísticas.
 
 it: I contadini senza lavoro cercano da soli qualcosa da fare vicino al magazzino appena costruito.
 pt: Os camponeses sem trabalho procuram sozinhos o que fazer perto do armazém que acabaram de construir.

@@ -5,15 +5,18 @@ más antiguo. La base es [ReTzar](https://github.com/ColCarlo/ReTzar), de
 ColCarlo, una recreación libre de *Tzar: El poder de la Corona*; aquí solo
 aparece lo que se ha añadido o cambiado sobre ella.
 
-## 27 de diciembre de 2026: opciones y estadísticas dentro de la partida
+## 27 de diciembre de 2026: las ventanas de la partida
 
 - **Opciones**, al abrirlas desde el menú de la partida: diseño nuevo, con los
   apartados en una columna con iconos y la partida a la vista alrededor.
 - **Estadísticas**, al terminar una partida: diseño nuevo, con los datos de la
   partida arriba, el color de cada reino, una corona para quien gana y una barra
   bajo cada número para comparar de un vistazo.
-- Las dos son ventanas más pequeñas que la pantalla y **se arrastran con el
+- **Guardar partida** y **Cargar partida**, desde el menú de la partida: el mismo
+  diseño.
+- Las cuatro son ventanas más pequeñas que la pantalla y **se arrastran con el
   ratón** desde cualquier parte libre, también desde el título.
+- El menú de la partida ya no tiene el botón de **Instrucciones**.
 - Con Menús > Originales, o sin la carpeta `Interfaz DE`, salen las de antes. Las
   opciones del menú principal no cambian.
 
