@@ -13,8 +13,8 @@ use crate::{
 
 /// A column of a table: its header, its value, and whether the highest one
 /// is worth showing (not so for the losses).
-type Column = (&'static str, fn(&TallyRow) -> u64, bool);
-const WAR: [Column; 7] = [
+pub(super) type Column = (&'static str, fn(&TallyRow) -> u64, bool);
+pub(super) const WAR: [Column; 7] = [
     ("Punti", |k| k.score, true),
     ("Danni inflitti", |k| k.tally.damage_dealt, true),
     ("Danni subiti", |k| k.tally.damage_taken, false),
@@ -27,7 +27,7 @@ const WAR: [Column; 7] = [
     ),
     ("Edifici persi", |k| k.tally.buildings_lost.into(), false),
 ];
-const ECONOMY: [Column; 9] = [
+pub(super) const ECONOMY: [Column; 9] = [
     (
         "Massimo di contadini",
         |k| k.tally.max_peasants.into(),
@@ -107,6 +107,29 @@ impl Menu {
             None => String::new(),
         }
     }
+    /// The facts of the game, each with the icon the new page gives it.
+    pub(super) fn stats_facts(
+        &self,
+        report: &Report,
+        number: fn(u64) -> String,
+    ) -> Vec<(&'static str, String)> {
+        let players = report.rows.len();
+        let total: u64 = report.rows.iter().map(|k| k.score).sum();
+        let mut facts = vec![
+            ("reloj", fill("Durata: {}", &[&clock(report.time_ms)])),
+            ("jugadores", fill("Giocatori: {}", &[&players])),
+            ("estrella", fill("Punti totali: {}", &[&number(total)])),
+            (
+                "media",
+                fill("Punti medi: {}", &[&number(total / players.max(1) as u64)]),
+            ),
+        ];
+        let map = self.stats_map();
+        if !map.is_empty() {
+            facts.insert(0, ("mapa", map));
+        }
+        facts
+    }
     pub(super) fn stats_widgets(&self, locale: &Ini, c: &mut Controls) {
         c.add(
             r(306, 556, 189, 27),
@@ -135,18 +158,11 @@ impl Menu {
         let Some(report) = &self.stats else {
             return;
         };
-        let players = report.rows.len();
-        let total: u64 = report.rows.iter().map(|k| k.score).sum();
-        let mut facts = vec![
-            fill("Durata: {}", &[&clock(report.time_ms)]),
-            fill("Giocatori: {}", &[&players]),
-            fill("Punti totali: {}", &[&total]),
-            fill("Punti medi: {}", &[&(total / players.max(1) as u64)]),
-        ];
-        let map = self.stats_map();
-        if !map.is_empty() {
-            facts.insert(0, map);
-        }
+        let facts: Vec<_> = self
+            .stats_facts(report, |n| n.to_string())
+            .into_iter()
+            .map(|(_, t)| t)
+            .collect();
         line(
             r(LEFT, 50, RIGHT - LEFT, 16),
             facts.join("   ·   "),
@@ -253,7 +269,7 @@ impl MenuSkin {
 }
 
 #[cfg(test)]
-mod tests {
+pub(super) mod tests {
     use super::*;
 
     #[test]
@@ -271,7 +287,7 @@ mod tests {
     }
 
     /// A game of `n` kingdoms that ended.
-    fn report(n: u8) -> Report {
+    pub fn report(n: u8) -> Report {
         Report {
             time_ms: 1_794_000,
             rows: (1..=n)

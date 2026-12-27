@@ -262,6 +262,20 @@ pub fn cover(b: &Bitmap, width: u32, height: u32) -> Bitmap {
     resize(cut.as_ref().unwrap_or(b), width, height)
 }
 
+/// The window clear but for a shade, for a page over the game.
+pub fn veil(stage: Stage) -> Bitmap {
+    let n = (stage.width * stage.height) as usize;
+    Bitmap {
+        width: stage.width,
+        height: stage.height,
+        rgba: [0, 0, 0, 150].repeat(n),
+    }
+}
+/// How much a point covers once `a` of 256 has been laid over it.
+fn covered(alpha: u8, a: u32) -> u8 {
+    255 - ((255 - alpha as u32) * (256 - a) >> 8) as u8
+}
+
 struct Shape {
     x: i32,
     y: i32,
@@ -376,6 +390,7 @@ impl<'a> Painter<'a> {
                 for k in 0..3 {
                     p[k] = ((p[k] as u32 * (256 - a) + c[k] as u32 * a) >> 8) as u8;
                 }
+                p[3] = covered(p[3], a);
             }
         }
     }
@@ -441,6 +456,7 @@ impl<'a> Painter<'a> {
                 for k in 0..3 {
                     d[k] = ((d[k] as u32 * (256 - a) + s[k] as u32 * a) >> 8) as u8;
                 }
+                d[3] = covered(d[3], a);
             }
         }
     }
@@ -655,6 +671,7 @@ impl<'a> Painter<'a> {
                 for (d, c) in self.out.rgba[at..at + 3].iter_mut().zip(c) {
                     *d = ((*d as u32 * (256 - a) + c as u32 * a) >> 8) as u8;
                 }
+                self.out.rgba[at + 3] = covered(self.out.rgba[at + 3], a);
             }
         }
     }

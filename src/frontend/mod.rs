@@ -1004,8 +1004,9 @@ fn present(
             if let Ok((_, _, mut sprite)) = items.get_mut(entities.canvas) {
                 renew_image(&mut images, &mut sprite, ui_image(bitmap, canvas.crisp));
                 // The high-definition picture is the whole window's, a pixel
-                // of it on each of the screen's.
-                sprite.custom_size = definitive.map(|_| surface.physical / canvas.factor);
+                // of it on each of the screen's; over a game the camera keeps
+                // the scale of its interface.
+                sprite.custom_size = definitive.map(|_| surface.physical / layout.factor);
             }
             presented.menu_key = canvas_key;
             menu.dirty = false;

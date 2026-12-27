@@ -4,8 +4,9 @@
 //!
 //! The pictures are a folder beside the game ([`FOLDER`]), as they are not
 //! part of the program; without it, or with the original menus chosen in the
-//! settings, the screens of `MenuSkin::render` stay. Nothing here is used
-//! while a game is open: its panels and dialogs are the original's.
+//! settings, the screens of `MenuSkin::render` stay. Of what opens over a
+//! game only the settings and the statistics have pages here ([`game`]): its
+//! panels and dialogs are the original's.
 use super::{
     Action, Menu, MenuSkin, NetAction, RandomOption, Rect, RoomOption, SAVE_ROWS, Screen,
     ScrollTarget, Scrollbar, SettingsTab, SetupOption, Style, Text, Widget, color, column, r,
@@ -30,12 +31,13 @@ use std::{
     },
 };
 
+mod game;
 mod paint;
 use paint::{
     Align::{self, *},
     Cache, FAINT, GREEN, Ink, LIGHT, Light, Painter, RED, SOFT, TEXT,
     Type::{self, *},
-    framed, measure, wrap,
+    framed, measure, veil, wrap,
 };
 pub use paint::{PAGE, Stage};
 
@@ -116,6 +118,9 @@ impl Definitive {
         for name in PIECES {
             let data = file(&format!("piezas/{name}.png"))?;
             pictures.insert(name, Bitmap::decode_picture(&data)?);
+        }
+        for (name, data) in game::ICONS {
+            pictures.insert(name, Bitmap::decode_picture(data)?);
         }
         let map = file("mapa_aleatorio.jpg")?;
         pictures.insert("mapa_aleatorio", Bitmap::decode_picture(&map)?);
@@ -259,6 +264,16 @@ enum View {
     /// The parchment that stands for a map still to be made.
     Random,
 }
+/// Something drawn under the texts of a page.
+enum Mark {
+    Fill([u8; 3], f32),
+    Groove,
+    /// The plate of a title.
+    Plate,
+    Icon(&'static str),
+    /// The shield of a team.
+    Team(u8),
+}
 /// A screen laid out.
 struct Page {
     back: &'static str,
@@ -268,6 +283,9 @@ struct Page {
     /// Where the wheel moves something other than under a bar.
     areas: Vec<(ScrollTarget, Rect)>,
     views: Vec<(Rect, View)>,
+    marks: Vec<(Rect, Mark)>,
+    /// The panel of a page over the game, in place of a picture behind it.
+    over: Option<Rect>,
     /// A panel in front of the picture.
     panel: Option<Rect>,
     /// Where the words about the control under the pointer are written.
@@ -310,6 +328,8 @@ impl Page {
             bars: Vec::new(),
             areas: Vec::new(),
             views: Vec::new(),
+            marks: Vec::new(),
+            over: None,
             panel: None,
             strip: None,
         }
@@ -459,13 +479,18 @@ impl MenuSkin {
             }
             Screen::Ranking | Screen::Player => self.ranking_page_hd(menu, widgets),
             Screen::Load => self.load_page(menu, widgets),
+            Screen::Options if menu.in_game() => self.game_options_page(menu, widgets),
+            Screen::Stats => self.stats_page(menu, widgets),
             Screen::Options => self.options_page(menu, widgets),
             Screen::Credits => self.credits_page(menu, widgets),
             _ => self.plain_page(menu, widgets),
         };
         for w in &mut p.widgets {
             if matches!(w.style, Style::HelpBall(_)) {
-                w.rect = r(1862, 14, 44, 44);
+                w.rect = match p.over {
+                    Some(a) => r(a.x + a.w - 98, a.y + 88, 44, 44),
+                    None => r(1862, 14, 44, 44),
+                };
             } else if w.style == Style::Hidden {
                 // The whole window, whatever its shape.
                 w.rect = r(-4000, -4000, 10000, 10000);
@@ -1171,21 +1196,25 @@ impl MenuSkin {
                 }
             };
         }
+        let text = self.settings_hint(menu, &p.widgets);
+        p.lines(r(290, 894, 1440, 64), &text, 24., 30, TEXT);
+        p
+    }
+    /// What the settings say about the control in hand.
+    fn settings_hint(&self, menu: &Menu, widgets: &[Widget]) -> String {
         let hovered = menu
             .hover
             .filter(|_| !menu.keyboard_focus)
             .or(menu.keyboard_focus.then_some(menu.focus))
-            .and_then(|i| p.widgets.get(i))
+            .and_then(|i| widgets.get(i))
             .and_then(|w| menu.hint_key(w));
-        let text = if menu.capturing.is_some() {
+        if menu.capturing.is_some() {
             "Premi il nuovo tasto; Esc annulla.".to_owned()
         } else if menu.editing_fps.is_some() {
             "Scrivi il numero e premi Invio; 0 toglie il limite, Esc annulla.".to_owned()
         } else {
             self.hint_text(hovered.unwrap_or(menu.tab.hint()))
-        };
-        p.lines(r(290, 894, 1440, 64), &text, 24., 30, TEXT);
-        p
+        }
     }
     fn credits_page(&self, menu: &Menu, widgets: Vec<Widget>) -> Page {
         let mut p = Page::new("opciones", widgets);
@@ -1256,6 +1285,12 @@ impl MenuSkin {
     /// The whole window, in its own pixels.
     pub fn render_definitive(&self, hd: &Definitive, menu: &Menu, stage: Stage) -> Bitmap {
         let page = self.page(menu);
+        if let Some(a) = page.over {
+            let mut p = Painter::new(veil(stage), stage, &hd.cache);
+            p.panel("panel", &hd.pictures["panel"], a, EDGE);
+            self.draw_page(hd, &mut p, menu, &page, true);
+            return p.out;
+        }
         let ground = hd.background(page.back, stage);
         let mut p = Painter::new((*ground).clone(), stage, &hd.cache);
         if menu.choose_ai.is_some() && page.panel.is_some() {
@@ -1296,6 +1331,9 @@ impl MenuSkin {
             } else {
                 p.picture(&name, &hd.pictures["mapa_aleatorio"], *a, Light::Plain);
             }
+        }
+        for (a, mark) in &page.marks {
+            self.draw_mark(hd, p, *a, mark);
         }
         for w in &page.widgets {
             if let Style::Row { band, .. } = w.style
@@ -1592,6 +1630,29 @@ impl MenuSkin {
                 let ink = if lit || on { Ink::Bright } else { Ink::Gold };
                 p.text(Head, 30., "?", a, ink, Centre);
             }
+            // The tabs in a column, over a game.
+            Style::Tab if a.h > 60 => {
+                let icon = match w.action {
+                    Action::Tab(tab) => game::tab_icon(tab),
+                    _ => "partida",
+                };
+                p.sprite("selector", &hd.pictures["selector"], a, light);
+                if on {
+                    p.glow(a, 0.5);
+                    p.fill(r(a.x, a.y, 7, a.h), [255, 214, 120], 1.);
+                }
+                p.rim(a, [206, 158, 80], if on || lit { 1. } else { 0.4 });
+                let look = if on { Light::Lit } else { light };
+                p.picture(
+                    icon,
+                    &hd.pictures[icon],
+                    r(a.x + 24, a.y + 18, 56, 56),
+                    look,
+                );
+                let c = if on || lit { Ink::Bright } else { TEXT };
+                let at = r(a.x + 100, a.y, a.w - 112, a.h);
+                p.text(Head, 29., &w.label, at, c, Left);
+            }
             Style::Tab | Style::Segment => {
                 let stone = &hd.pictures["selector"];
                 p.sprite("selector", stone, a, if on { Light::Lit } else { light });
@@ -1699,12 +1760,13 @@ impl MenuSkin {
 }
 
 impl Menu {
-    /// Whether the screen open is one of the high-definition ones. The
+    /// Whether the screen open is one of the high-definition ones: those
+    /// of the menus, and two of those that open over a game. The
     /// Chinese has none: their fonts lack its characters.
     pub fn shows_definitive(&self) -> bool {
         self.definitive
             && !self.current_settings().original_menus
-            && !self.over_map()
+            && (!self.over_map() || self.in_game() || self.screen == Screen::Stats)
             && !matches!(
                 self.screen,
                 Screen::Pause
@@ -1713,7 +1775,6 @@ impl Menu {
                     | Screen::Resign
                     | Screen::Surrender
                     | Screen::End
-                    | Screen::Stats
             )
             && crate::lang::current() != Language::Chinese
     }
