@@ -147,12 +147,6 @@ impl Menu {
         if !map.is_empty() {
             facts.insert(0, map);
         }
-        if let Some(c) = &self.net.counted {
-            facts.push(fill(
-                "Classifica: {} ({})",
-                &[&c.points, &format!("{:+}", c.change)],
-            ));
-        }
         line(
             r(LEFT, 50, RIGHT - LEFT, 16),
             facts.join("   ·   "),
@@ -160,6 +154,19 @@ impl Menu {
             color::GOLD,
             true,
         );
+        // What the game did to the points in the ranking.
+        if let Some(c) = &self.net.counted {
+            line(
+                r(LEFT + 310, WAR_Y, RIGHT - LEFT - 316, 16),
+                fill(
+                    "Classifica: {} ({})",
+                    &[&c.points, &format!("{:+}", c.change)],
+                ),
+                Face::Small,
+                color::WHITE,
+                true,
+            );
+        }
         for (y, title) in [(WAR_Y, "STATISTICHE MILITARI"), (ECONOMY_Y, "ECONOMIA")] {
             line(
                 r(LEFT + 6, y, 300, 18),
@@ -333,6 +340,19 @@ mod tests {
                     assert!(lines.len() <= 2, "{language:?}: {lines:?}");
                 }
             }
+        }
+        // What the ranking says stands whole beside the first title.
+        menu.open(Screen::Stats);
+        menu.net.counted = Some(crate::net::ranking::Change {
+            ladder: crate::net::ranking::Ladder::Duel,
+            points: 1216,
+            change: 16,
+        });
+        let texts = menu.texts(&skin.locale);
+        let said = texts.iter().find(|t| t.text.contains("(+16)")).unwrap();
+        for language in crate::lang::Language::ALL {
+            let text = crate::lang::t_in(language, "Classifica: {} ({})").replace("{}", "1216");
+            assert!(skin.small.measure(&text) as i32 <= said.rect.w, "{text}");
         }
         let _ = std::fs::remove_dir_all(&root);
     }

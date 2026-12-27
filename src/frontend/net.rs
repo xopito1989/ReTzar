@@ -1031,7 +1031,6 @@ fn begin(world: &mut World, net: &mut Net, game: serde_json::Value, seats: Vec<n
         let mut menu = world.resource_mut::<MenuState>();
         menu.setup = start.setup.clone();
         menu.net.playing = true;
-        menu.net.counted = None;
         menu.net.status = retzar::lang::fill("Caricamento di «{}»…", &[&start.title]);
     }
     if let Err(e) = super::menu_ui::start_load(world, start.selection, None) {
