@@ -1776,6 +1776,46 @@ pub const ENGLISH: &[(&str, &str)] = &[
         "il server non è quello atteso (certificato non valido)",
         "the server is not the expected one (invalid certificate)",
     ),
+    // The high definition menus (`menu/definitive.rs`).
+    ("GIOCATORE SINGOLO", "SINGLE PLAYER"),
+    ("MULTIGIOCATORE", "MULTIPLAYER"),
+    ("GIOCATORI", "PLAYERS"),
+    ("CIVILTÀ", "CIVILIZATION"),
+    ("SQUADRA", "TEAM"),
+    ("CHAT", "CHAT"),
+    (
+        "Non c'è niente da caricare qui",
+        "There is nothing to load here",
+    ),
+    ("Menu", "Menus"),
+    (
+        "I menu ad alta definizione o quelli del gioco originale. In partita l'interfaccia non cambia.",
+        "The high definition menus or those of the original game. The interface during a game does not change.",
+    ),
+    (
+        "I contadini senza lavoro cercano da soli qualcosa da fare vicino al magazzino appena costruito.",
+        "Peasants without work look by themselves for something to do near the storehouse they have just built.",
+    ),
+    (
+        "Le mura e le torri fermano la cavalleria: porta le catapulte prima dell'assalto.",
+        "Walls and towers stop cavalry: bring the catapults before the assault.",
+    ),
+    (
+        "I sacerdoti curano le truppe ferite: tienili dietro la prima linea.",
+        "Priests heal wounded troops: keep them behind the front line.",
+    ),
+    (
+        "La nebbia nasconde i nemici: manda un esploratore prima dell'esercito.",
+        "The fog hides the enemy: send a scout ahead of the army.",
+    ),
+    (
+        "Ogni eroe può portare oggetti: raccogli quelli che trovi sulla mappa.",
+        "Every hero can carry items: pick up those you find on the map.",
+    ),
+    (
+        "Con Ctrl e un numero formi un gruppo; con il solo numero lo richiami.",
+        "Ctrl and a number make a group; the number alone calls it back.",
+    ),
 ];
 
 /// The catalog of ReTzar's own texts in a language translated by this

@@ -2396,3 +2396,48 @@ de: keine Netzwerkverbindung zum Server
 
 it: il server non è quello atteso (certificato non valido)
 de: der Server ist nicht der erwartete (ungültiges Zertifikat)
+
+it: GIOCATORE SINGOLO
+de: EINZELSPIELER
+
+it: MULTIGIOCATORE
+de: MEHRSPIELER
+
+it: GIOCATORI
+de: SPIELER
+
+it: CIVILTÀ
+de: ZIVILISATION
+
+it: SQUADRA
+de: TEAM
+
+it: CHAT
+de: CHAT
+
+it: Non c'è niente da caricare qui
+de: Hier gibt es nichts zu laden
+
+it: Menu
+de: Menüs
+
+it: I menu ad alta definizione o quelli del gioco originale. In partita l'interfaccia non cambia.
+de: Die Menüs in hoher Auflösung oder die des Originalspiels. Die Oberfläche im Spiel ändert sich nicht.
+
+it: I contadini senza lavoro cercano da soli qualcosa da fare vicino al magazzino appena costruito.
+de: Bauern ohne Arbeit suchen sich selbst etwas in der Nähe des gerade gebauten Lagers.
+
+it: Le mura e le torri fermano la cavalleria: porta le catapulte prima dell'assalto.
+de: Mauern und Türme halten die Reiterei auf: Bringt die Katapulte vor dem Sturm.
+
+it: I sacerdoti curano le truppe ferite: tienili dietro la prima linea.
+de: Priester heilen verwundete Truppen: Haltet sie hinter der ersten Reihe.
+
+it: La nebbia nasconde i nemici: manda un esploratore prima dell'esercito.
+de: Der Nebel verbirgt den Feind: Schickt einen Späher vor dem Heer.
+
+it: Ogni eroe può portare oggetti: raccogli quelli che trovi sulla mappa.
+de: Jeder Held kann Gegenstände tragen: Sammelt auf, was ihr auf der Karte findet.
+
+it: Con Ctrl e un numero formi un gruppo; con il solo numero lo richiami.
+de: Strg und eine Zahl bilden eine Gruppe; die Zahl allein ruft sie auf.

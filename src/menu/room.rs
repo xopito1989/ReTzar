@@ -85,7 +85,7 @@ pub struct RoomStart {
 
 /// The first row of the players, their distance and the columns of a row:
 /// ready, colour, name, civilization, team.
-const ROWS: (i32, i32) = (42, 36);
+pub(super) const ROWS: (i32, i32) = (42, 36);
 const READY_X: i32 = 65;
 const COLOR_X: i32 = 98;
 const NAME_X: i32 = 132;
@@ -114,7 +114,7 @@ const DESCRIPTION: Rect = r(74, 342, 178, 132);
 pub(super) const RED: [u8; 3] = [0xe0, 0x22, 0x12];
 const GREEN: [u8; 3] = [0x3c, 0xc8, 0x28];
 
-fn yes_no(on: bool) -> String {
+pub(super) fn yes_no(on: bool) -> String {
     crate::lang::t(if on { "Sì" } else { "No" }).into()
 }
 
@@ -1538,6 +1538,7 @@ impl MenuSkin {
                     visible: self.chat_visible(),
                     offset: 0,
                     shown: true,
+                    end: ARROW,
                 };
                 bar.offset = menu.net.chat_scroll.min(bar.max());
                 bars.push(bar);
@@ -1551,6 +1552,7 @@ impl MenuSkin {
                     visible: MAP_ROWS,
                     offset: menu.scroll.max(0) as usize,
                     shown: true,
+                    end: ARROW,
                 });
             }
             _ => {}
@@ -1917,6 +1919,18 @@ mod tests {
             let path = PathBuf::from(folder).join(format!("{name}.png"));
             std::fs::write(path, page.to_png().unwrap()).unwrap();
         }
+    }
+    #[test]
+    #[ignore = "Requires the game data (TZAR_DATA_ROOT: the installation or ReTzar.dat)"]
+    fn the_high_definition_room_has_every_control() {
+        let _alone = alone();
+        let (mut menu, skin, root) = open("hd-room", crate::lang::Language::Spanish);
+        menu.definitive = true;
+        super::super::definitive::tests::check(&skin, &menu);
+        press(&mut menu, NetAction::Settings);
+        assert!(menu.screen == Screen::RoomSetup);
+        super::super::definitive::tests::check(&skin, &menu);
+        let _ = std::fs::remove_dir_all(&root);
     }
     fn press(menu: &mut Menu, action: NetAction) {
         menu.activate(Action::Net(action)).unwrap();

@@ -35,7 +35,7 @@ impl SettingsTab {
             Self::Keys => "Tasti",
         }
     }
-    fn hint(self) -> &'static str {
+    pub(super) fn hint(self) -> &'static str {
         match self {
             Self::Audio => "ST_TAB_AUDIO",
             Self::Game => "ST_TAB_GAME",
@@ -381,6 +381,18 @@ impl Menu {
                     },
                 }));
                 lines.push(Line::Heading("INTERFACCIA"));
+                // Only where there are two to choose from.
+                if self.definitive {
+                    lines.push(row(
+                        "Menu",
+                        "ST_MENUS",
+                        Control::Choice(
+                            K::MenuStyle,
+                            vec!["Definitive Edition", "Originali"],
+                            s.original_menus as usize,
+                        ),
+                    ));
+                }
                 lines.push(row(
                     "Scala",
                     "ST_UI_MODE",
@@ -885,6 +897,7 @@ impl Menu {
         (match k {
             OptionKey::Language => s.language,
             OptionKey::UiMode => s.ui_mode,
+            OptionKey::MenuStyle => s.original_menus as usize,
             OptionKey::Layout => s.layout,
             OptionKey::SystemCursor => s.system_cursor as usize,
             OptionKey::MapText => s.map_text,
@@ -921,6 +934,7 @@ impl Menu {
                 s.vsync = d.vsync;
                 s.max_fps = d.max_fps;
                 s.ui_mode = d.ui_mode;
+                s.original_menus = d.original_menus;
                 s.layout = d.layout;
                 s.system_cursor = d.system_cursor;
                 s.map_text = d.map_text;
@@ -1017,7 +1031,7 @@ pub fn slider_fps(value: u8) -> u32 {
 
 /// What each setting does, for the line under the frame, and whether it is
 /// an addition of this version.
-pub(super) const SETTINGS_HINTS: [(&str, &str, bool); 44] = [
+pub(super) const SETTINGS_HINTS: [(&str, &str, bool); 45] = [
     ("ST_TAB_AUDIO", "Volumi, voci e suoni del gioco.", false),
     (
         "ST_TAB_GAME",
@@ -1154,6 +1168,11 @@ pub(super) const SETTINGS_HINTS: [(&str, &str, bool); 44] = [
     (
         "ST_PIXELS",
         "Pixel originali, regolari a ogni zoom o levigati, con i bordi smussati.",
+        true,
+    ),
+    (
+        "ST_MENUS",
+        "I menu ad alta definizione o quelli del gioco originale. In partita l'interfaccia non cambia.",
         true,
     ),
     ("ST_CRT", "Righe e curvatura di un vecchio monitor.", true),
@@ -1323,7 +1342,7 @@ fn nine(out: &mut Bitmap, art: &Bitmap, from: Rect, to: Rect, cap: i32, middle: 
 }
 
 /// The flag beside a language's name, in «Lingua» and in its list.
-fn language_flag(w: &Widget) -> Option<&'static Bitmap> {
+pub(super) fn language_flag(w: &Widget) -> Option<&'static Bitmap> {
     let i = match w.action {
         Action::Set(OptionKey::Language, i) => usize::try_from(i).ok()?,
         Action::Dropdown(OptionKey::Language) => {

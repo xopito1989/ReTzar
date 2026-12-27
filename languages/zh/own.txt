@@ -1724,3 +1724,48 @@ zh: 没有到服务器的网络连接
 
 it: il server non è quello atteso (certificato non valido)
 zh: 服务器不符合预期（证书无效）
+
+it: GIOCATORE SINGOLO
+zh: 单人游戏
+
+it: MULTIGIOCATORE
+zh: 多人游戏
+
+it: GIOCATORI
+zh: 玩家
+
+it: CIVILTÀ
+zh: 文明
+
+it: SQUADRA
+zh: 队伍
+
+it: CHAT
+zh: 聊天
+
+it: Non c'è niente da caricare qui
+zh: 这里没有可加载的内容
+
+it: Menu
+zh: 菜单
+
+it: I menu ad alta definizione o quelli del gioco originale. In partita l'interfaccia non cambia.
+zh: 高清菜单或原版游戏的菜单。游戏中的界面不变。
+
+it: I contadini senza lavoro cercano da soli qualcosa da fare vicino al magazzino appena costruito.
+zh: 空闲的农民会自己在刚建好的仓库附近找活干。
+
+it: Le mura e le torri fermano la cavalleria: porta le catapulte prima dell'assalto.
+zh: 城墙和塔楼能挡住骑兵:进攻前先带上投石车。
+
+it: I sacerdoti curano le truppe ferite: tienili dietro la prima linea.
+zh: 牧师能治疗受伤的部队:让他们待在前线后面。
+
+it: La nebbia nasconde i nemici: manda un esploratore prima dell'esercito.
+zh: 迷雾遮住敌人:大军出发前先派侦察兵。
+
+it: Ogni eroe può portare oggetti: raccogli quelli che trovi sulla mappa.
+zh: 每位英雄都能携带物品:拾取你在地图上找到的东西。
+
+it: Con Ctrl e un numero formi un gruppo; con il solo numero lo richiami.
+zh: Ctrl 加数字编队;单按数字选中该队。

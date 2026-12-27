@@ -1,5 +1,6 @@
 //! Bevy front end. The menu, the mission view and the presentation are
 //! separate systems ordered in one chain; game data lives in resources.
+mod cover;
 mod crt;
 mod editor;
 mod editor_rules;
@@ -160,7 +161,8 @@ pub(crate) fn switch_language(world: &mut World) -> Result<()> {
     let source = world.resource::<MenuState>().source().to_path_buf();
     let edition = world.resource::<Game>().assets.edition();
     let assets = GameAssets::open_in(&source, language)?.of_edition(edition)?;
-    let skin = MenuSkin::load(&assets)?;
+    let mut skin = MenuSkin::load(&assets)?;
+    skin.definitive = world.resource::<Game>().skin.definitive.clone();
     let classic = HudSkin::load(&assets)?;
     let gameplay = retzar::gameplay::Catalog::load(&assets)?;
     let locale = retzar::assets::Ini::locale(&assets)?;
@@ -227,7 +229,7 @@ impl Default for WindowFit {
 /// What the interface textures were last drawn for.
 #[derive(Resource, Default)]
 struct Presented {
-    menu_key: Option<(Vec2, bool)>,
+    menu_key: Option<(Vec2, bool, bool)>,
     hud_key: Option<(Vec2, bool)>,
     hud_background: Option<((i32, i32, bool), Bitmap)>,
 }
@@ -371,13 +373,40 @@ fn graphics_settings() -> Result<WgpuSettings> {
     })
 }
 
+/// The high-definition menus, when the folder of their pictures lies beside
+/// the game; a damaged one leaves the original menus.
+fn definitive_menus(
+    locations: &Locations,
+    assets: &GameAssets,
+) -> Option<Arc<retzar::menu::definitive::Definitive>> {
+    use retzar::menu::definitive::Definitive;
+    let beside = |p: &std::path::Path| p.parent().map(PathBuf::from);
+    let places: Vec<PathBuf> = std::env::current_exe()
+        .ok()
+        .and_then(|p| beside(&p))
+        .into_iter()
+        .chain([locations.root.clone(), locations.source.clone()])
+        .chain(beside(&locations.source))
+        .collect();
+    let folder = Definitive::folder(&places)?;
+    match Definitive::load(&folder, assets.clone()) {
+        Ok(hd) => Some(Arc::new(hd)),
+        Err(e) => {
+            journal::note(&format!("the high-definition menus cannot be read: {e}"));
+            None
+        }
+    }
+}
+
 pub fn run(locations: &Locations, launch: Launch) -> Result<()> {
     journal::open(&locations.root);
     // The menu reads the settings and with them the language.
     let mut menu = Menu::new(&locations.source, &locations.root)?;
     let assets = GameAssets::open_in(&locations.source, retzar::lang::current())?;
-    let skin = MenuSkin::load(&assets)?;
+    let mut skin = MenuSkin::load(&assets)?;
     let classic = HudSkin::load(&assets)?;
+    skin.definitive = definitive_menus(locations, &assets);
+    menu.definitive = skin.definitive.is_some();
     let mut window = Window {
         title: window_title(),
         resizable: true,
@@ -459,6 +488,7 @@ pub fn run(locations: &Locations, launch: Launch) -> Result<()> {
     if launch.intro {
         app.world_mut().resource_mut::<movie::Movie>().request =
             movie::Request::start(&locations.source);
+        app.world_mut().resource_mut::<cover::Cover>().intro = true;
     }
     if let Some(path) = launch.capture {
         app.insert_resource(Capture {
@@ -529,9 +559,11 @@ impl Plugin for FrontendPlugin {
             .init_resource::<hd_text::HdText>()
             .init_resource::<WindowFit>()
             .init_resource::<movie::Movie>()
+            .init_resource::<cover::Cover>()
             .init_resource::<input::AltCode>()
             .init_resource::<net::Net>()
             .add_systems(Startup, movie::setup)
+            .add_systems(Startup, cover::setup)
             .add_systems(Startup, setup)
             .add_systems(Startup, filters::setup)
             .add_systems(Startup, lights::setup)
@@ -550,12 +582,13 @@ impl Plugin for FrontendPlugin {
                 Update,
                 (
                     (fit_window, remember_window).chain(),
-                    movie::update,
+                    (movie::update, cover::update).chain(),
                     mission::release_on_blur,
                     mission::confine_cursor,
                     menu_ui::menu_input
                         .run_if(in_state(Mode::Menu))
                         .run_if(movie::inactive)
+                        .run_if(cover::open)
                         .run_if(menu_ui::not_loading),
                     (
                         mission::hold_view,
@@ -868,9 +901,16 @@ fn present(
     let mission = playing || overlay;
     // The draft while the settings are open: a preview.
     let shown = menu.current_settings().clone();
-    hd.menu.shown = !playing && shown.hd_text;
+    hd.menu.shown = !playing && shown.hd_text && !menu.shows_definitive();
     hd.hud.shown = mission && shown.hd_text;
     let canvas = canvas_layout(surface, &menu);
+    let definitive = (!playing)
+        .then(|| game.skin.definitive(&menu))
+        .flatten()
+        .filter(|_| menu.shows_definitive());
+    if definitive.is_some_and(|hd| hd.fresh()) {
+        menu.dirty = true;
+    }
     let layout = if mission {
         hud_layout(surface, &shown)
     } else {
@@ -936,10 +976,14 @@ fn present(
         if !mission {
             presented.hud_key = None;
         }
-        let canvas_key = Some((surface.physical, canvas.crisp));
+        let canvas_key = Some((surface.physical, canvas.crisp, definitive.is_some()));
         if dirty || presented.menu_key != canvas_key {
             // «Testi in alta definizione»: the texts come out of the picture.
-            let bitmap = if shown.hd_text {
+            let bitmap = if let Some(definitive) = definitive {
+                hd.menu.ops.clear();
+                game.skin
+                    .render_definitive(definitive, &menu, view::stage(surface))
+            } else if shown.hd_text {
                 let [w, h] = [view::DESIGN.x as usize, view::DESIGN.y as usize];
                 let (mut b, rec) = retzar::font::record(w, h, || game.skin.render(&menu));
                 hd.menu.ops = hd_text::resolve(&mut b, rec, || game.skin.render(&menu));
@@ -950,12 +994,19 @@ fn present(
             };
             if let Ok((_, _, mut sprite)) = items.get_mut(entities.canvas) {
                 renew_image(&mut images, &mut sprite, ui_image(bitmap, canvas.crisp));
+                // The high-definition picture is the whole window's, a pixel
+                // of it on each of the screen's.
+                sprite.custom_size = definitive.map(|_| surface.physical / canvas.factor);
             }
             presented.menu_key = canvas_key;
             menu.dirty = false;
         }
         if let Ok((_, mut t, _)) = items.get_mut(entities.canvas) {
-            let at = canvas.place(surface, Vec2::ZERO, view::DESIGN);
+            let at = if definitive.is_some() {
+                Vec2::ZERO
+            } else {
+                canvas.place(surface, Vec2::ZERO, view::DESIGN)
+            };
             let z = if overlay { 2. } else { 0. };
             t.set_if_neq(Transform::from_translation(at.extend(z)));
             hd.menu.layout = Some(canvas);

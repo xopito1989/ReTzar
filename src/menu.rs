@@ -17,6 +17,7 @@ use std::{
     path::{Path, PathBuf},
 };
 
+pub mod definitive;
 mod flags;
 mod network;
 mod online;
@@ -109,6 +110,9 @@ pub struct Settings {
     pub cheats: bool,
     /// 0: whole-number pixel scaling (crisp original art), 1: fill the screen.
     pub ui_mode: usize,
+    /// The original menus, in place of the high-definition ones
+    /// (`menu/definitive.rs`).
+    pub original_menus: bool,
     /// The campaign missions already reached stay on the campaign screen's
     /// list, an addition of this version: the original lists only each
     /// campaign's entry missions.
@@ -261,6 +265,7 @@ impl Default for Settings {
             hd_terrain: true,
             cheats: false,
             ui_mode: 0,
+            original_menus: false,
             language: crate::lang::Language::English.index(),
             campaign_progress: true,
             player_name: default_player_name(),
@@ -481,6 +486,8 @@ pub enum OptionKey {
     HdPack,
     HdTerrain,
     UiMode,
+    /// «Menu»: the high-definition ones or the original's.
+    MenuStyle,
     /// The cheat panel of the open game.
     Cheats,
     /// «Lingua».
@@ -1005,24 +1012,26 @@ pub struct Scrollbar {
     pub offset: usize,
     /// False for lists scrolled only with the wheel (the credits).
     pub shown: bool,
+    /// Side of the arrows and of the thumb.
+    pub end: i32,
 }
 impl Scrollbar {
     pub fn max(self) -> usize {
         self.total.saturating_sub(self.visible)
     }
     fn travel(self) -> i32 {
-        (self.track.h - 3 * ARROW).max(0)
+        (self.track.h - 3 * self.end).max(0)
     }
     pub fn up(self) -> Rect {
         Rect {
-            h: ARROW,
+            h: self.end,
             ..self.track
         }
     }
     pub fn down(self) -> Rect {
         Rect {
-            y: self.track.y + self.track.h - ARROW,
-            h: ARROW,
+            y: self.track.y + self.track.h - self.end,
+            h: self.end,
             ..self.track
         }
     }
@@ -1032,14 +1041,14 @@ impl Scrollbar {
             / self.max().max(1) as f32)
             .round() as i32;
         Rect {
-            y: self.track.y + ARROW + step,
-            h: ARROW,
+            y: self.track.y + self.end + step,
+            h: self.end,
             ..self.track
         }
     }
     pub fn offset_at(self, y: f32, grab: f32) -> usize {
         let travel = self.travel().max(1) as f32;
-        (((y - (self.track.y + ARROW) as f32 - grab) / travel).clamp(0., 1.) * self.max() as f32)
+        (((y - (self.track.y + self.end) as f32 - grab) / travel).clamp(0., 1.) * self.max() as f32)
             .round() as usize
     }
 }
@@ -1211,6 +1220,8 @@ pub struct Menu {
     setup_locks: [bool; 4],
     return_options: Screen,
     return_load: Screen,
+    /// The pictures of the high-definition menus are there.
+    pub definitive: bool,
     pub root: PathBuf,
     /// The installation.
     pub source: PathBuf,
@@ -1433,6 +1444,7 @@ impl Menu {
             return_options: Screen::Main,
             tab: SettingsTab::default(),
             return_load: Screen::Single,
+            definitive: false,
             editing: false,
             root: root.to_path_buf(),
             source: source.to_path_buf(),
@@ -1818,10 +1830,9 @@ impl Menu {
         // The load page is reached from the single-player page or from the
         // pause menu of an open map; Back returns to where it came from.
         if screen == Screen::Load && self.screen != Screen::Load {
-            self.return_load = if self.screen == Screen::Pause {
-                Screen::Pause
-            } else {
-                Screen::Single
+            self.return_load = match self.screen {
+                from @ (Screen::Pause | Screen::Main) => from,
+                _ => Screen::Single,
             };
         }
         if screen == Screen::Random {
@@ -2132,6 +2143,7 @@ impl Menu {
                         s.window = [RESOLUTIONS[at].0, RESOLUTIONS[at].1];
                     }
                     OptionKey::UiMode => cycle(&mut s.ui_mode, UI_MODES.len()),
+                    OptionKey::MenuStyle => s.original_menus = !s.original_menus,
                     OptionKey::Fullscreen => s.fullscreen = !s.fullscreen,
                     OptionKey::Edge => s.edge_scroll = !s.edge_scroll,
                     OptionKey::Grid => {
@@ -3035,20 +3047,27 @@ impl Menu {
                 for (i, (key, to)) in [
                     ("single", Screen::Single),
                     ("multi", Screen::Connection),
+                    ("load", Screen::Load),
                     ("pref", Screen::Options),
                     ("credits", Screen::Credits),
                     ("quit", Screen::Quit),
                 ]
                 .into_iter()
+                // The original's page has no button to load a game.
+                .filter(|&(_, to)| to != Screen::Load || self.shows_definitive())
                 .enumerate()
                 {
-                    let w = c.add(
+                    let section = if to == Screen::Load {
+                        "singlescr"
+                    } else {
+                        "mainscr"
+                    };
+                    c.add(
                         r(270, 277 + 60 * i as i32, 235, 25),
-                        locale.label("mainscr", key),
+                        locale.label(section, key),
                         Action::Open(to),
                         Style::Button("S_MAIN/BTN"),
                     );
-                    let _ = w;
                 }
             }
             Screen::Single => {
@@ -4254,6 +4273,8 @@ pub struct MenuSkin {
     pub help_lines: Vec<Vec<(u8, String)>>,
     /// `LOCAL/HELP.INI`: the hints shown under the pointer.
     pub hints: Ini,
+    /// The high-definition menus, when their pictures are there.
+    pub definitive: Option<std::sync::Arc<definitive::Definitive>>,
 }
 /// Text column of the credits book's right page.
 const CREDITS_PAGE: Rect = r(492, 160, 250, 395);
@@ -4421,6 +4442,7 @@ impl MenuSkin {
             credit_fonts,
             help_lines,
             hints: Ini::parse(&assets.get("LOCAL/HELP.INI")?),
+            definitive: None,
         })
     }
     /// Distance between the lines of a text box.
@@ -4451,7 +4473,7 @@ impl MenuSkin {
     /// The open dialog the player may drag, where it lies in the pixels of
     /// the canvas as it opened ([`Menu::dialog_place`]).
     pub fn drag_rect(&self, menu: &Menu) -> Option<Rect> {
-        if !Menu::draggable(menu.screen) {
+        if !Menu::draggable(menu.screen) || self.definitive(menu).is_some() {
             return None;
         }
         let (key, _) = Self::dialog(menu)?;
@@ -4529,26 +4551,29 @@ impl MenuSkin {
             .map_or_else(|| self.hints.label("HELP", key), |(_, t)| (*t).into())
     }
     pub fn widgets(&self, menu: &Menu) -> Vec<Widget> {
-        let mut widgets = menu.widgets(&self.locale);
-        for bar in self.scrollbars(menu).into_iter().filter(|b| b.shown) {
-            widgets.push(Widget {
-                rect: bar.track,
-                label: "Scorrimento".into(),
-                action: Action::Scroll {
-                    target: bar.target,
-                    delta: bar.visible as i16,
-                    max: bar.max(),
-                },
-                enabled: true,
-                checked: None,
-                value: None,
-                hint: None,
-                style: Style::Scroll,
-            });
+        if self.definitive(menu).is_some() {
+            return self.definitive_widgets(menu);
         }
+        let mut widgets = menu.widgets(&self.locale);
+        widgets.extend(bar_widgets(&self.scrollbars(menu)));
         widgets
     }
+    /// What the wheel moves at `point`, apart from the bars.
+    pub fn wheel_target(&self, menu: &Menu, point: [f32; 2]) -> Option<ScrollTarget> {
+        if self.definitive(menu).is_some() {
+            return self.definitive_wheel(menu, point);
+        }
+        (0..2)
+            .find(|&panel| {
+                self.description(menu, panel)
+                    .is_some_and(|(_, rect, _)| rect.has(point[0], point[1]))
+            })
+            .map(ScrollTarget::Description)
+    }
     pub fn scrollbars(&self, menu: &Menu) -> Vec<Scrollbar> {
+        if self.definitive(menu).is_some() {
+            return self.definitive_bars(menu);
+        }
         let mut bars = Vec::new();
         let (fx, fy) = FILE_AT;
         let (mx, my) = menu.dialog_at();
@@ -4596,6 +4621,7 @@ impl MenuSkin {
                 visible,
                 offset: menu.scroll.max(0) as usize,
                 shown,
+                end: ARROW,
             });
         }
         for panel in 0..2 {
@@ -4613,6 +4639,7 @@ impl MenuSkin {
                     visible,
                     offset: menu.description_scroll[panel],
                     shown: true,
+                    end: ARROW,
                 });
             }
         }
@@ -5329,6 +5356,23 @@ pub fn rich_wrap(font: &BitmapFont, text: &str, width: usize) -> Vec<Vec<(u8, St
     lines
 }
 
+/// The controls of the bars that are shown.
+fn bar_widgets(bars: &[Scrollbar]) -> impl Iterator<Item = Widget> {
+    bars.iter().filter(|b| b.shown).map(|bar| Widget {
+        rect: bar.track,
+        label: "Scorrimento".into(),
+        action: Action::Scroll {
+            target: bar.target,
+            delta: bar.visible as i16,
+            max: bar.max(),
+        },
+        enabled: true,
+        checked: None,
+        value: None,
+        hint: None,
+        style: Style::Scroll,
+    })
+}
 fn write(font: &BitmapFont, out: &mut Bitmap, text: &str, r: Rect, color: [u8; 3], centered: bool) {
     font.draw_fit(
         &mut out.rgba,
@@ -5820,6 +5864,7 @@ mod tests {
             visible: 10,
             offset: 0,
             shown: true,
+            end: ARROW,
         };
         // The thumb runs between the arrows and keeps its size.
         assert_eq!(bar.thumb().y, bar.track.y + ARROW);

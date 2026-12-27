@@ -455,15 +455,7 @@ pub fn menu_input(
                 .find(|bar| point.is_some_and(|p| bar.track.has(p.x, p.y)))
                 .map(|bar| bar.target)
         })
-        .or_else(|| {
-            (0..2)
-                .find(|&panel| {
-                    game.skin
-                        .description(&menu, panel)
-                        .is_some_and(|(_, rect, _)| point.is_some_and(|p| rect.has(p.x, p.y)))
-                })
-                .map(ScrollTarget::Description)
-        })
+        .or_else(|| point.and_then(|p| game.skin.wheel_target(&menu, [p.x, p.y])))
         .unwrap_or(ScrollTarget::List);
         if let Some(bar) = bars.iter().find(|bar| bar.target == target) {
             action = Some(Action::Scroll {
@@ -507,7 +499,7 @@ pub struct LoadJob {
     camera: Option<[f32; 3]>,
     /// A save of an older version: only its view comes back.
     old_save: bool,
-    title: String,
+    pub(super) title: String,
     started: Instant,
 }
 pub fn loading(job: Option<Res<LoadJob>>) -> bool {
@@ -815,6 +807,14 @@ pub fn finish_load(world: &mut World) {
         .get_resource::<LoadJob>()
         .is_some_and(|job| job.handle.as_ref().is_none_or(|h| h.is_finished()));
     if !finished {
+        return;
+    }
+    // The others of a network game do not wait for a picture.
+    if !world.resource::<MenuState>().net.playing
+        && world
+            .get_resource::<super::cover::Cover>()
+            .is_some_and(|c| c.holds(world.resource::<LoadJob>().started))
+    {
         return;
     }
     let mut job = world.remove_resource::<LoadJob>().unwrap();
