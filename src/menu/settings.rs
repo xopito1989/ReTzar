@@ -290,6 +290,11 @@ impl Menu {
                     "ST_DAY_NIGHT",
                     Control::Switch(K::DayNight, s.day_night),
                 ));
+                lines.push(row(
+                    "Il rivale impara da te",
+                    "ST_LEARNING",
+                    Control::Switch(K::Learning, s.learning),
+                ));
                 // Only the settings of an open game offer its cheat panel.
                 if self.in_game() {
                     lines.push(row(
@@ -928,6 +933,7 @@ impl Menu {
                 s.scroll_speed = d.scroll_speed;
                 s.edge_scroll = d.edge_scroll;
                 s.campaign_progress = d.campaign_progress;
+                s.learning = d.learning;
             }
             SettingsTab::Display => {
                 s.fullscreen = d.fullscreen;
@@ -1031,7 +1037,7 @@ pub fn slider_fps(value: u8) -> u32 {
 
 /// What each setting does, for the line under the frame, and whether it is
 /// an addition of this version.
-pub(super) const SETTINGS_HINTS: [(&str, &str, bool); 45] = [
+pub(super) const SETTINGS_HINTS: [(&str, &str, bool); 46] = [
     ("ST_TAB_AUDIO", "Volumi, voci e suoni del gioco.", false),
     (
         "ST_TAB_GAME",
@@ -1088,6 +1094,11 @@ pub(super) const SETTINGS_HINTS: [(&str, &str, bool); 45] = [
         "ST_DAY_NIGHT",
         "Il passare del giorno e della notte, che cambia luce e visibilità.",
         false,
+    ),
+    (
+        "ST_LEARNING",
+        "Nelle partite per un giocatore il computer osserva come giochi e ti imita, anche nelle partite dopo. Vale dalla prossima partita.",
+        true,
     ),
     (
         "ST_CHEATS",

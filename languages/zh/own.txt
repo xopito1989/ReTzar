@@ -1892,3 +1892,12 @@ zh: 玩家看到的结果不一致
 
 it: si è persa la connessione di tutti
 zh: 所有人都掉线了
+
+it: Il rivale impara da te
+zh: 对手向你学习
+
+it: Nelle partite per un giocatore il computer osserva come giochi e ti imita, anche nelle partite dopo. Vale dalla prossima partita.
+zh: 在单人游戏中，电脑会观察你的玩法并模仿你，在之后的游戏中也是如此。从下一局开始生效。
+
+it: Il rivale ha studiato le tue partite: {}
+zh: 对手研究过你的对局数：{}

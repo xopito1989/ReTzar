@@ -34,6 +34,18 @@ anteriores, pero la partida solo cuenta si todos tienen esta.*
 - El servidor guarda la clasificatoria en la carpeta `datos`. Todo está
   explicado en [docs/servidor-online.md](docs/servidor-online.md).
 
+## 27 de diciembre de 2026: el rival aprende de ti
+
+- **En un jugador, la IA te imita**: copia el orden en que construyes e
+  investigas, los soldados que prefieres, cómo repartes a los aldeanos y cuándo
+  y con cuántos atacas. Lo hace durante la partida, con algo de retraso, y
+  recuerda tus 8 últimas partidas para las siguientes.
+- Se apaga en Opciones > Juego > «El rival aprende de ti». Para que olvide todo,
+  borra `aprendizaje.json`.
+- No cambia nada en red, en las campañas ni en un rival al que le elijas un
+  comportamiento concreto.
+- La guía está en [docs/ia-aprende.md](docs/ia-aprende.md).
+
 ## 27 de diciembre de 2026: menús «Tzar Definitive Edition HD»
 
 *Los menús nuevos usan la carpeta `Interfaz DE`, que va al lado del programa.

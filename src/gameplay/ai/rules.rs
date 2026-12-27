@@ -242,7 +242,10 @@ pub fn count(
         goal::WOOD => (p.available[3] as u32, 0),
         goal::CONVERT | goal::NEEDS_LOCKED | goal::RESIGN => (0, 0),
         k63 if k63 as usize == class::FIELD => (p.lists.fields.len() as u32, 0),
-        _ => record(sim, m, lib, k, kind),
+        _ => {
+            let (made, under) = record(sim, m, lib, k, kind);
+            (super::mimic::counted(p, kind, made), under)
+        }
     }
 }
 
@@ -681,6 +684,15 @@ pub(super) fn build(w: &mut World, p: &mut Player, k: u8, others: &BTreeMap<u8, 
     let mut groups: Vec<u32> = Vec::new();
     let mut r = 0usize;
     p.building = true;
+    // A computer player that learns first does as the player did.
+    let mut turn = None;
+    if p.pupil.is_some() {
+        turn = super::mimic::copy(w, p, k);
+        if turn.is_none() {
+            p.building = false;
+            return;
+        }
+    }
     'rules: while r < count {
         let Some(rule) = p.program.as_ref().map(|x| x.rules[r].clone()) else {
             break;
@@ -695,7 +707,18 @@ pub(super) fn build(w: &mut World, p: &mut Player, k: u8, others: &BTreeMap<u8, 
                 evaluate(w, p, k, others, r);
             }
             let flags = p.program.as_ref().map_or(0, |x| x.rules[r].flags);
-            if flags & flag::SATISFIED == 0 {
+            let mustered = match (&mut turn, rule.have) {
+                (Some(turn), Some(have))
+                    if flags & flag::TRUE != 0 && super::mimic::fighter(have.kind) =>
+                {
+                    let want = wanted(have.count as u32, limit(w.m, w.lib, k));
+                    super::mimic::muster(w, p, k, have.kind, want, turn)
+                }
+                _ => None,
+            };
+            if let Some(met) = mustered {
+                stop = !met;
+            } else if flags & flag::SATISFIED == 0 {
                 stop = true;
                 if flags & flag::TRUE != 0 && flags & flag::IN_PROGRESS == 0 {
                     let have = rule.have.unwrap_or_default();
@@ -724,7 +747,10 @@ pub(super) fn build(w: &mut World, p: &mut Player, k: u8, others: &BTreeMap<u8, 
                         } else {
                             book(p, part, one, want - made);
                             let first = matches!(have.kind as usize, class::CASTLE | class::LUMBER);
-                            if affordable(w, p, one, part, 1, first)
+                            let price = turn.as_ref().map_or(one, |t| t.over(one));
+                            let free = turn.as_ref().is_none_or(|t| !t.busy(w, p, have.kind));
+                            if free
+                                && affordable(w, p, price, part, 1, first)
                                 && execute(w, p, k, have.kind, want)
                             {
                                 stop = false;
@@ -779,19 +805,19 @@ fn resignation(p: &mut Player) {
     }
 }
 /// The Build phase's count of a goal: 0x407da0 without what is under way.
-fn count_of(w: &World, p: &Player, k: u8, kind: u16) -> u32 {
+pub(super) fn count_of(w: &World, p: &Player, k: u8, kind: u16) -> u32 {
     count(p, w.sim, w.m, &w.c.ai, k, kind).0
 }
 
 /// Whether the rules of the game keep `kind` from kingdom `k`: magic where
 /// there is none, a tower where they count and no place is left.
-fn left_out(w: &World, k: u8, kind: u16) -> bool {
+pub(super) fn left_out(w: &World, k: u8, kind: u16) -> bool {
     w.c.ai.name(kind).is_some_and(|name| w.m.left_out(name))
         || super::super::tower_full(w.m, w.lib, k, kind as usize)
 }
 
 /// Whether kingdom `k` has, or has on order, all the catapults it may have.
-fn siege_full(w: &World, k: u8, kind: u16) -> bool {
+pub(super) fn siege_full(w: &World, k: u8, kind: u16) -> bool {
     if !super::super::siege(kind as usize) || !super::super::siege_limited(w.m) {
         return false;
     }

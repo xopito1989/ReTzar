@@ -1890,6 +1890,15 @@ pub const ENGLISH: &[(&str, &str)] = &[
     (
         "si è persa la connessione di tutti",
         "everybody lost the connection",
+    // The computer that learns from the player (`gameplay/ai/mimic.rs`).
+    ("Il rivale impara da te", "The rival learns from you"),
+    (
+        "Nelle partite per un giocatore il computer osserva come giochi e ti imita, anche nelle partite dopo. Vale dalla prossima partita.",
+        "In single-player games the computer watches how you play and imitates you, in later games too. Applies from the next game.",
+    ),
+    (
+        "Il rivale ha studiato le tue partite: {}",
+        "The rival has studied your games: {}",
     ),
 ];
 

@@ -148,6 +148,9 @@ pub fn start(
     sim.snow_allowed = climate.snow;
     // 0x44092d: owner 9's units wait to be freed (program Rescue).
     crate::gameplay::hold_prisoners(&mut sim, mission, library);
+    if let Some(study) = setup.and_then(|s| s.study.clone()) {
+        crate::gameplay::ai::mimic::start(&mut sim, mission, study, false);
+    }
     mission.simulation = Some(sim);
     Ok(())
 }

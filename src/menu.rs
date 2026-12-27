@@ -118,6 +118,9 @@ pub struct Settings {
     /// list, an addition of this version: the original lists only each
     /// campaign's entry missions.
     pub campaign_progress: bool,
+    /// In the games of one player the computer learns how the player plays
+    /// ([`crate::study`]), an addition of this version.
+    pub learning: bool,
     /// The language of texts and voices, an index of
     /// [`crate::lang::LANGUAGES`]: English by default, or Italian, the
     /// installation's own, or one of this version's translations.
@@ -269,6 +272,7 @@ impl Default for Settings {
             original_menus: false,
             language: crate::lang::Language::English.index(),
             campaign_progress: true,
+            learning: true,
             player_name: default_player_name(),
             keys: BTreeMap::new(),
             command_keys: BTreeMap::new(),
@@ -501,6 +505,8 @@ pub enum OptionKey {
     Language,
     /// «Ricorda le missioni raggiunte».
     CampaignProgress,
+    /// «Il rivale impara da te».
+    Learning,
 }
 #[derive(Clone, Debug, PartialEq)]
 pub enum Action {
@@ -2184,6 +2190,7 @@ impl Menu {
                     OptionKey::Cheats => s.cheats = !s.cheats,
                     OptionKey::Language => cycle(&mut s.language, crate::lang::LANGUAGES.len()),
                     OptionKey::CampaignProgress => s.campaign_progress = !s.campaign_progress,
+                    OptionKey::Learning => s.learning = !s.learning,
                 }
                 Effect::None
             }

@@ -845,12 +845,20 @@ pub(crate) fn watch(
     let mut census = std::mem::take(&mut sim.gameplay.ai.census);
     census.resize(n, None);
     let mut events = Vec::new();
+    // What came to the player the computers learn from.
+    let teacher = sim.gameplay.ai.mimic.as_ref().map(|x| x.teacher);
+    let mut born = Vec::new();
     for (i, slot) in census.iter_mut().enumerate() {
         let now = seen(sim, m, i);
         match (*slot, now) {
             (None, None) => {}
             (Some(b), None) => events.push(Event::Removed(i, b)),
-            (None, Some(_)) => events.push(Event::Added(i)),
+            (None, Some(t)) => {
+                if teacher == Some(t.owner) {
+                    born.push(i);
+                }
+                events.push(Event::Added(i));
+            }
             (Some(b), Some(t)) => {
                 // A new owner, or a new class (the object replaced, op 0x5d),
                 // is a removal and an arrival.
@@ -872,6 +880,9 @@ pub(crate) fn watch(
     sim.gameplay.ai.census = census;
     if sim.gameplay.ai.manager.is_none() {
         return;
+    }
+    if teacher.is_some() {
+        super::mimic::watch(sim, m, g, lib, c, &born);
     }
     let kingdoms: Vec<u8> = sim.gameplay.ai.players.keys().copied().collect();
     let mut w = World {

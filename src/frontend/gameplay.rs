@@ -1316,6 +1316,7 @@ pub fn update(world: &mut World) {
                 });
             }
             script_shows(world, scene, &mut sim, &game, &mut recorder);
+            keep_lesson(world, scene, &sim, false);
             scene.recorder = recorder;
             scene.mission.simulation = Some(sim);
             scene.mission.refresh_walls(&scene.library, scene.side);
@@ -1725,6 +1726,7 @@ fn script_shows(
         && sim.ticks * retzar::gameplay::TICK_MS >= at + retzar::gameplay::END_DELAY_MS
     {
         ui.ended = true;
+        keep_lesson(world, scene, sim, true);
         // The replay of a map does not lead to the next one.
         let next = sim.gameplay.script.next_map.is_some() && scene.watching.is_none();
         let recorded = recorder.as_mut().map(|r| r.write());
@@ -1759,6 +1761,22 @@ fn script_shows(
         world
             .resource_mut::<NextState<super::Mode>>()
             .set(super::Mode::Menu);
+    }
+}
+
+/// What the computer players learn of this game, kept once a minute and at
+/// its end: a game left, or a closed window, taught what it had by then.
+fn keep_lesson(world: &World, scene: &mut Scene, sim: &retzar::simulation::Simulation, end: bool) {
+    let minute = sim.ticks * retzar::gameplay::TICK_MS / 60_000;
+    if scene.lesson.is_none_or(|kept| kept == minute && !end) {
+        return;
+    }
+    scene.lesson = Some(minute);
+    if let Some(lesson) = retzar::gameplay::ai::mimic::lesson(sim, &scene.mission) {
+        let root = &world.resource::<MenuState>().root;
+        if let Err(e) = retzar::study::Study::keep(root, lesson) {
+            eprintln!("{}: {e}", retzar::study::FILE);
+        }
     }
 }
 
