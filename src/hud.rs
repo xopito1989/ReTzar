@@ -690,7 +690,7 @@ impl Layout {
             self.rect(582, 30, 70, 111)
         }
     }
-    fn selection(self) -> Rect {
+    pub fn selection(self) -> Rect {
         if self.left {
             self.rect(6, 169, 118, 157)
         } else {
@@ -1774,6 +1774,32 @@ pub fn works(state: &HudState, mission: &MissionWorld) -> Vec<(usize, usize)> {
 /// The hand of a building at work, an addition of this version: it stops
 /// the technology, the upgrade or the item ([`works`]).
 pub const STOP_WORK: &str = "stop_work";
+/// The button at the end of the list of heroes, an addition of this version:
+/// it selects them all ([`own_heroes`]). Its key is the list's own, so the
+/// same key twice opens the list and takes them.
+pub const SELECT_HEROES: &str = "select_heroes";
+/// The picture of [`SELECT_HEROES`]: that of the order that selects the
+/// crusaders of a banner.
+fn heroes_command(skin: &HudSkin, state: &HudState) -> Command {
+    let key = "view_heroes";
+    let own = skin.menus.get("ownership", key).unwrap_or("");
+    Command {
+        unavailable: None,
+        order: SELECT_HEROES.into(),
+        icon: skin
+            .orders
+            .get("select_crusaders", "img")
+            .and_then(|v| v.trim().parse().ok())
+            .unwrap_or(0),
+        label: crate::lang::t("Seleziona tutti gli eroi").into(),
+        hotkey: (state.command_keys.get(key))
+            .map_or(own, String::as_str)
+            .trim()
+            .to_owned(),
+        cost: None,
+        submenu: None,
+    }
+}
 
 /// The commands of the selection, with the keys the player gave them.
 pub fn commands(
@@ -1845,6 +1871,13 @@ fn menu_commands(
     // 0x4a1180: the inventory takes the place of the commands.
     if state.contents_owner.is_some() {
         return vec![];
+    }
+    if listing(state) == Some(ListKind::Heroes) {
+        return if own_heroes(mission).is_empty() {
+            vec![]
+        } else {
+            vec![heroes_command(skin, state)]
+        };
     }
     // Civilization of the costs: the selected object's, else the player's.
     let civ_code = state
@@ -2417,10 +2450,33 @@ fn page_count(state: &HudState, mission: &MissionWorld, commands: usize) -> usiz
     pages(if state.contents_owner.is_some() {
         stacks(state, mission).len()
     } else if let Some(kind) = listing(state) {
-        list_entries(kind, mission).len()
+        return list_entries(kind, mission)
+            .len()
+            .div_ceil(list_rows(kind))
+            .max(1);
     } else {
         commands
     })
+}
+/// The objects of a list on a page of the grid: the heroes leave the last
+/// place to the button that selects them all.
+fn list_rows(kind: ListKind) -> usize {
+    match kind {
+        ListKind::Heroes => COMMANDS_PER_PAGE - 1,
+        _ => COMMANDS_PER_PAGE,
+    }
+}
+/// The heroes of the list the player gives orders to: those the button of
+/// this version ([`SELECT_HEROES`]) selects; an ally's, listed too, are left
+/// out.
+pub fn own_heroes(mission: &MissionWorld) -> Vec<usize> {
+    list_entries(ListKind::Heroes, mission)
+        .into_iter()
+        .filter(|&i| {
+            let o = &mission.objects[i];
+            o.owner == mission.player() && crate::selection::own_unit(o, mission)
+        })
+        .collect()
 }
 /// The inventory's button (0x49cc3e): live while the first selected object
 /// holds something (its list at +0x76, message 0x2710, with a count at
@@ -2772,8 +2828,8 @@ pub fn widgets(
         let entries = list_entries(kind, mission);
         for (slot, &index) in entries
             .iter()
-            .skip(page * COMMANDS_PER_PAGE)
-            .take(COMMANDS_PER_PAGE)
+            .skip(page * list_rows(kind))
+            .take(list_rows(kind))
             .enumerate()
         {
             add(
@@ -2784,13 +2840,12 @@ pub fn widgets(
             );
         }
     }
-    for (slot, (i, c)) in list
-        .iter()
-        .enumerate()
-        .skip(page * COMMANDS_PER_PAGE)
-        .take(shown)
-        .enumerate()
-    {
+    // The heroes' own button keeps the last place on every page.
+    let (from, first_slot) = match listing(state) {
+        Some(kind @ ListKind::Heroes) => (0, list_rows(kind)),
+        _ => (page * COMMANDS_PER_PAGE, 0),
+    };
+    for (slot, (i, c)) in list.iter().enumerate().skip(from).take(shown).enumerate() {
         let mut label = if c.hotkey.is_empty() {
             c.label.clone()
         } else {
@@ -2810,7 +2865,12 @@ pub fn widgets(
         {
             label = format!("{label}\n{description}");
         }
-        add(layout.command(slot), label, HudAction::Command(i), false);
+        add(
+            layout.command(first_slot + slot),
+            label,
+            HudAction::Command(i),
+            false,
+        );
     }
     // The cheat panel's button, after the kingdom's menu of an empty
     // selection.
@@ -4682,7 +4742,11 @@ fn selection_view(classic: &HudSkin, locale: &Ini, b: &mut Bitmap, v: &HudView, 
     };
     // A chosen tree (0x437bc0): the class's icon, the wood of 100 and the
     // name «tree» of `msg`, with no owner.
-    if let (None, Some((_, wood))) = (v.state.selected.first(), v.state.tree) {
+    if let (None, None, Some((_, wood))) = (
+        v.state.selected.first(),
+        v.state.inspected_object(),
+        v.state.tree,
+    ) {
         let r = at(6, 5, 48, 48);
         let class = crate::world::CLASSES[crate::world::class::TREESELECTION];
         if let Some((image, src)) = v
@@ -4711,7 +4775,9 @@ fn selection_view(classic: &HudSkin, locale: &Ini, b: &mut Bitmap, v: &HudView, 
         text(&classic.font, b, &name, at(3, 108, 113, 15), WHITE, false);
         return;
     }
-    let Some(&first) = v.state.selected.first() else {
+    // The object under the pointer in a list shows with nothing selected too.
+    let Some(first) = (v.state.selected.first().copied()).or_else(|| v.state.inspected_object())
+    else {
         return;
     };
     let o = &v.mission.objects[v.state.inspected_object().unwrap_or(first)];

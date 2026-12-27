@@ -1427,6 +1427,7 @@ pub const ENGLISH: &[(&str, &str)] = &[
     ("Premi {} per riprendere", "Press {} to go on"),
     ("{} ha messo in pausa la partita", "{} paused the game"),
     ("{} ha ripreso la partita", "{} resumed the game"),
+    ("Seleziona tutti gli eroi", "Select all the heroes"),
     (
         "Interrompi il lavoro e recupera le risorse",
         "Stop the work and get the resources back",

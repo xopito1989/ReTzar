@@ -5,6 +5,16 @@ más antiguo. La base es [ReTzar](https://github.com/ColCarlo/ReTzar), de
 ColCarlo, una recreación libre de *Tzar: El poder de la Corona*; aquí solo
 aparece lo que se ha añadido o cambiado sobre ella.
 
+## 27 de diciembre de 2026: nombres de las catapultas y lista de héroes
+
+- **Balista y catapulta**: en español tenían los nombres cambiados. Ahora cada
+  una lleva el suyo en las tres civilizaciones: en la unidad, en el botón del
+  taller y en la ayuda. Sus costes, su fuerza y el límite de dos no cambian.
+- **Lista de héroes**: al pasar el ratón por el icono de un héroe se ven su
+  imagen, su vida y sus estadísticas, aunque no haya nada seleccionado.
+- **Seleccionar todos los héroes**: con el último botón de la lista, o pulsando
+  H dos veces.
+
 ## 27 de diciembre de 2026: menús «Tzar Definitive Edition HD»
 
 *Los menús nuevos usan la carpeta `Interfaz DE`, que va al lado del programa.

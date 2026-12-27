@@ -2022,6 +2022,9 @@ pt: {} pôs o jogo em pausa
 it: {} ha ripreso la partita
 pt: {} retomou o jogo
 
+it: Seleziona tutti gli eroi
+pt: Selecionar todos os heróis
+
 it: Interrompi il lavoro e recupera le risorse
 pt: Parar o trabalho e recuperar os recursos
 

@@ -700,6 +700,15 @@ fn run_command(
                 ui.requests.push(req);
             }
         }
+        hud::SELECT_HEROES => {
+            let Some(s) = &loaded.scene else { return };
+            // The view stays: the heroes may be far from each other.
+            ui.hud.selected.clear();
+            let heroes = hud::own_heroes(&s.mission);
+            retzar::selection::add(&mut ui.hud.selected, &heroes, &s.mission);
+            ui.hud.selection_changed();
+            menu.dirty = true;
+        }
         "gamble" | "trade1" | "build_item" | "trade" | "trade_ship" => {
             open_dialog(&command.order, ui, menu, loaded)
         }
@@ -1173,6 +1182,7 @@ pub fn mission_input(
             ui.hud.close_panel();
         } else if let Some(previous) = ui.hud.command_history.pop() {
             ui.hud.command_menu = previous;
+            ui.hud.inspected_content = None;
             ui.hud.page = 0;
         } else if ui.hud.contents_owner.is_some() {
             ui.hud.contents_owner = None;
@@ -2547,6 +2557,7 @@ pub fn mission_input(
                 HudAction::BackMenu => {
                     if let Some(previous) = ui.hud.command_history.pop() {
                         ui.hud.command_menu = previous;
+                        ui.hud.inspected_content = None;
                         ui.hud.page = 0;
                     }
                 }

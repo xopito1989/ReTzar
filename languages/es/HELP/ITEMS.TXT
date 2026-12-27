@@ -182,8 +182,8 @@ brief = Jenízaro
 detail = Coste: 120 unidades de comida / 80 de oro. Alcance visual: 5. Salud: 130p. Capacidad de ataque: 18p. Capacidad de defensa: 4 ~ Puede moverse, atacar, recoger objetos, patrullar, hacer guardia y explorar.
 
 [U_C_CATAPULT]
-rollover = Saber más sobre la unidad: Balista
-brief = Balista
+rollover = Saber más sobre la unidad: Catapulta
+brief = Catapulta
 detail = Coste: 600 unidades de madera. Alcance visual: 16. Distancia de ataque: 14p. Energía: 110p. Capacidad de ataque: 10p. Capacidad de defensa: 0 ~ Puede moverse, atacar, patrullar, hacer guardia y explorar.
 
 [U_C_HEAVY_CATAPULT]
@@ -192,8 +192,8 @@ brief = Catapulta pesada
 detail = Coste: 1200 unidades de madera. Alcance visual: 24. Distancia de ataque: 22p. Energía: 250p. Capacidad de ataque: 25p. Capacidad de defensa: 0 ~ Puede moverse, atacar, patrullar, hacer guardia y explorar. Sólo disponible para la civilización europea.
 
 [U_C_BALLISTA]
-rollover = Saber más sobre la unidad: Catapulta
-brief = Catapulta
+rollover = Saber más sobre la unidad: Balista
+brief = Balista
 detail = Coste: 800 unidades de madera. Alcance visual: 14. Distancia de ataque: 12p. Energía: 75p. Capacidad de ataque: 25p. Capacidad de defensa: 0 ~ Puede moverse, atacar, patrullar, hacer guardia y explorar.
 
 [U_C_GALLEON]
@@ -699,7 +699,7 @@ detail = Coste: 400 unidades de oro ~ Permite que los mineros transporten 12 uni
 [T_E_ENGINEERING]
 rollover = Saber más sobre la tecnología: Ingeniería
 brief = Ingeniería
-detail = Coste: 400 unidades de oro ~ Aumenta en 5 puntos la capacidad de ataque de las balistas y de las catapultas pesadas.
+detail = Coste: 400 unidades de oro ~ Aumenta en 5 puntos la capacidad de ataque de las catapultas y de las catapultas pesadas.
 
 [T_E_CANNON_TOWER]
 rollover = Saber más sobre la tecnología: Torre de cañón
@@ -939,7 +939,7 @@ detail = Coste: 400 unidades de oro ~ Permite que los mineros transporten 12 uni
 [T_A_ENGINEERING]
 rollover = Saber más sobre la tecnología: Ingeniería
 brief = Ingeniería
-detail = Coste: 400 unidades de oro ~ Aumenta en 5 puntos la capacidad de ataque de las balistas y de las catapultas pesadas.
+detail = Coste: 400 unidades de oro ~ Aumenta en 5 puntos la capacidad de ataque de las catapultas y de las catapultas pesadas.
 
 [T_A_CANNON_TOWER]
 rollover = Saber más sobre la tecnología: Torre de cañón
@@ -1199,7 +1199,7 @@ detail = Coste: 400 unidades de oro ~ Permite que los mineros transporten 12 uni
 [T_R_ENGINEERING]
 rollover = Saber más sobre la tecnología: Ingeniería
 brief = Ingeniería
-detail = Coste: 400 unidades de oro ~ Aumenta en 5 puntos la capacidad de ataque de las balistas y de las catapultas pesadas.
+detail = Coste: 400 unidades de oro ~ Aumenta en 5 puntos la capacidad de ataque de las catapultas y de las catapultas pesadas.
 
 [T_R_CANNON_TOWER]
 rollover = Saber más sobre la tecnología: Torre de cañón

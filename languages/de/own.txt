@@ -2022,6 +2022,9 @@ de: {} hat das Spiel angehalten
 it: {} ha ripreso la partita
 de: {} setzt das Spiel fort
 
+it: Seleziona tutti gli eroi
+de: Alle Helden auswählen
+
 it: Interrompi il lavoro e recupera le risorse
 de: Arbeit abbrechen und Rohstoffe zurückerhalten
 

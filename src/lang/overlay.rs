@@ -67,11 +67,43 @@ fn files(language: Language) -> &'static [(&'static str, Mode, &'static str)] {
         Language::Chinese => &CHINESE,
     }
 }
+/// What this version corrects in FX's Spanish texts, whose translation gives
+/// the ballista the name of the catapult and the catapult that of the
+/// ballista. `languages/es` has the same names for the other editions.
+const SPANISH_CORRECTIONS: [(&str, &str); 2] = [
+    (
+        "LOCAL/STRINGS.INI",
+        "[objects]
+ballista = Balista
+catapult = Catapulta
+[orders_names]
+ballista = Construir balista
+catapult = Construir catapulta
+",
+    ),
+    (
+        "HELP/ITEMS.TXT",
+        "[U_C_CATAPULT]
+rollover = Saber más sobre la unidad: Catapulta
+brief = Catapulta
+[U_C_BALLISTA]
+rollover = Saber más sobre la unidad: Balista
+brief = Balista
+[T_E_ENGINEERING]
+detail = Coste: 400 unidades de oro ~ Aumenta en 5 puntos la capacidad de ataque de las catapultas y de las catapultas pesadas.
+[T_A_ENGINEERING]
+detail = Coste: 400 unidades de oro ~ Aumenta en 5 puntos la capacidad de ataque de las catapultas y de las catapultas pesadas.
+[T_R_ENGINEERING]
+detail = Coste: 400 unidades de oro ~ Aumenta en 5 puntos la capacidad de ataque de las catapultas y de las catapultas pesadas.
+",
+    ),
+];
+
 /// The files a language lays over a resource of an installation written in
 /// `native`, the lowest first: the English under a translation of this
-/// version. None in the installation's own language, whose texts are kept;
-/// every language has them over an edition in a language this version
-/// lacks (`native` none).
+/// version. The installation's own language keeps its texts, but for the
+/// [`SPANISH_CORRECTIONS`]; every language has them over an edition in a
+/// language this version lacks (`native` none).
 pub fn overlays(
     native: Option<Language>,
     language: Language,
@@ -79,7 +111,11 @@ pub fn overlays(
 ) -> Vec<(Mode, &'static str)> {
     let key = archive::key(name);
     if native == Some(language) {
-        return Vec::new();
+        return SPANISH_CORRECTIONS
+            .iter()
+            .filter(|(n, _)| language == Language::Spanish && *n == key)
+            .map(|&(_, text)| (Mode::Merge, text))
+            .collect();
     }
     let mut layers: Vec<Language> = Vec::new();
     if language != Language::English {
@@ -177,6 +213,7 @@ pub fn merge(original: &[u8], overlay: &str) -> Vec<u8> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::assets::Ini;
 
     #[test]
     fn merge_keeps_everything_but_the_values() {
@@ -189,6 +226,34 @@ mod tests {
             merged,
             b"; nota\r\n[terrain]\r\nwater = 1\r\nname = Grassland\r\n[terrainname]\r\n0 = Mare\r\n1=Dirt"
         );
+    }
+
+    #[test]
+    fn the_spanish_edition_names_the_ballista_and_the_catapult_right() {
+        let es = Some(Language::Spanish);
+        let laid = overlays(es, Language::Spanish, "Local/Strings.ini");
+        assert_eq!(laid.len(), 1);
+        let texts = "[objects]\r\nballista = Catapulta\r\ncatapult = Balista\r\nhcatapult = Catapulta pesada\r\n[orders_names]\r\ncatapult = Construir balista\r\nballista = Construir catapulta";
+        assert_eq!(
+            merge(texts.as_bytes(), laid[0].1),
+            b"[objects]\r\nballista = Balista\r\ncatapult = Catapulta\r\nhcatapult = Catapulta pesada\r\n[orders_names]\r\ncatapult = Construir catapulta\r\nballista = Construir balista"
+        );
+        // Every correction is what `languages/es` says to the other editions.
+        for (name, text) in SPANISH_CORRECTIONS {
+            let (_, _, own) = SPANISH.iter().find(|(n, _, _)| *n == name).unwrap();
+            let own = Ini::parse_text(own.as_bytes());
+            let mut section = "";
+            for line in text.lines() {
+                if let Some((key, value)) = line.split_once(" = ") {
+                    assert_eq!(own.get(section, key), Some(value));
+                } else {
+                    section = line.trim_matches(['[', ']']);
+                }
+            }
+        }
+        assert!(overlays(es, Language::Spanish, "LOCAL/HELP.INI").is_empty());
+        let it = Some(Language::Italian);
+        assert!(overlays(it, Language::Italian, "LOCAL/STRINGS.INI").is_empty());
     }
 
     #[test]
