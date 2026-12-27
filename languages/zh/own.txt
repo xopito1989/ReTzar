@@ -1724,3 +1724,6 @@ zh: 没有到服务器的网络连接
 
 it: il server non è quello atteso (certificato non valido)
 zh: 服务器不符合预期（证书无效）
+
+it: Questo codice d'invito non è di nessuna partita
+zh: 没有使用此邀请码的游戏

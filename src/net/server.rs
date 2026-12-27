@@ -562,8 +562,8 @@ impl State {
         }
     }
     /// The room `id` may not enter does not exist for it.
-    fn missing(&mut self, id: u32) {
-        self.error(id, "La stanza non esiste più");
+    fn missing(&mut self, id: u32, reason: &str) {
+        self.error(id, reason);
         let conn = self.clients[&id].conn;
         if self.desk.is_some()
             && let Some(c) = self.conns.get_mut(&conn)
@@ -656,7 +656,7 @@ impl State {
                 }
                 match self.rooms.get(&room) {
                     Some(r) if !r.private => self.join(id, room, &password),
-                    _ => self.missing(id),
+                    _ => self.missing(id, "La stanza non esiste più"),
                 }
             }
             ToServer::JoinCode { code } => {
@@ -670,7 +670,7 @@ impl State {
                     Some(room) if self.clients[&id].room == Some(room) => {}
                     Some(room) => self.join(id, room, ""),
                     None if self.desk.is_some() => {
-                        self.missing(id);
+                        self.missing(id, "Questo codice d'invito non è di nessuna partita");
                     }
                     None => {}
                 }

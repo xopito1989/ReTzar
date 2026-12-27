@@ -2396,3 +2396,6 @@ fr: aucune connexion réseau vers le serveur
 
 it: il server non è quello atteso (certificato non valido)
 fr: le serveur n'est pas celui attendu (certificat non valide)
+
+it: Questo codice d'invito non è di nessuna partita
+fr: Aucune partie n'a ce code d'invitation

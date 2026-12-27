@@ -2396,3 +2396,6 @@ pl: brak połączenia sieciowego z serwerem
 
 it: il server non è quello atteso (certificato non valido)
 pl: to nie jest oczekiwany serwer (nieprawidłowy certyfikat)
+
+it: Questo codice d'invito non è di nessuna partita
+pl: Żadna gra nie ma tego kodu zaproszenia

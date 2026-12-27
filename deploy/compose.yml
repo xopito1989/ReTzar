@@ -1,0 +1,63 @@
+# The servers of ReTzar's online mode, for a machine on the Internet.
+# Run ./preparar.sh first; see docs/servidor-online.md.
+name: retzar
+
+x-server: &server
+  image: retzar-online
+  user: "${RETZAR_UID}:${RETZAR_GID}"
+  restart: unless-stopped
+  read_only: true
+  cap_drop: [ALL]
+  security_opt: ["no-new-privileges:true"]
+  volumes:
+    - ./secretos:/secretos:ro
+  logging:
+    driver: json-file
+    options: {max-size: 5m, max-file: "3"}
+
+x-settings: &settings
+  RETZAR_SECRET_FILE: /secretos/relay.txt
+  RETZAR_TLS_CERT: /secretos/cert.pem
+  RETZAR_TLS_KEY: /secretos/clave.pem
+
+services:
+  lobby:
+    <<: *server
+    build:
+      context: ..
+      dockerfile: deploy/Dockerfile
+    command: retzar-lobby
+    environment:
+      <<: *settings
+      # The relays' port: only inside the private network below, never
+      # under "ports".
+      RETZAR_LINK_BIND: 0.0.0.0:47612
+    ports: ["${RETZAR_LOBBY_PORT:-47610}:47610"]
+    networks: [players, relays]
+    mem_limit: 256m
+    healthcheck: &check
+      test: [CMD, retzar-lobby, --check]
+      interval: 30s
+      timeout: 6s
+      start_period: 10s
+
+  relay:
+    <<: *server
+    command: retzar-relay
+    depends_on: [lobby]
+    environment:
+      <<: *settings
+      RETZAR_LOBBY_LINK: lobby:47612
+      RETZAR_RELAY_PUBLIC: "${RETZAR_HOST}:${RETZAR_RELAY_PORT:-47611}"
+      RETZAR_RELAY_GAMES: "${RETZAR_RELAY_GAMES:-200}"
+    ports: ["${RETZAR_RELAY_PORT:-47611}:47611"]
+    networks: [players, relays]
+    mem_limit: 1g
+    healthcheck:
+      <<: *check
+      test: [CMD, retzar-relay, --check]
+
+networks:
+  players:
+  relays:
+    internal: true

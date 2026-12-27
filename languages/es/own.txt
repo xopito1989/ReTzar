@@ -2396,3 +2396,6 @@ es: no hay conexión de red con el servidor
 
 it: il server non è quello atteso (certificato non valido)
 es: el servidor no es el esperado (certificado no válido)
+
+it: Questo codice d'invito non è di nessuna partita
+es: Ninguna partida tiene ese código de invitación

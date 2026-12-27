@@ -1776,6 +1776,11 @@ pub const ENGLISH: &[(&str, &str)] = &[
         "il server non è quello atteso (certificato non valido)",
         "the server is not the expected one (invalid certificate)",
     ),
+    // The room of a network game and its settings (`menu/room.rs`).
+    (
+        "Questo codice d'invito non è di nessuna partita",
+        "No game has this invitation code",
+    ),
 ];
 
 /// The catalog of ReTzar's own texts in a language translated by this

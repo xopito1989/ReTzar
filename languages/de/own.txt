@@ -2396,3 +2396,6 @@ de: keine Netzwerkverbindung zum Server
 
 it: il server non è quello atteso (certificato non valido)
 de: der Server ist nicht der erwartete (ungültiges Zertifikat)
+
+it: Questo codice d'invito non è di nessuna partita
+de: Kein Spiel hat diesen Einladungscode

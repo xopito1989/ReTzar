@@ -1,14 +1,40 @@
 # Partidas en red de ReTzar
 
-Las partidas en red funcionan con un servidor de salas: los jugadores se
-conectan a él, ven las salas abiertas, entran en una y juegan. El servidor
+En el menú principal, **VARIOS JUGADORES** ofrece dos maneras de conectarse:
+
+- **ONLINE**: creas una partida o entras en la de otro con un clic. No hay que
+  escribir direcciones IP, ni abrir puertos, ni usar Hamachi o Radmin VPN.
+- **TCP/IP**: red local, Hamachi, Radmin VPN o una dirección que conozcas. Uno
+  pone el servidor y los demás escriben su IP.
+
+Las dos son independientes, y la partida es igual en ambas. El servidor
 reparte las órdenes de cada jugador en turnos de 0,1 segundos; cada juego
 simula la partida entera por su cuenta y comprueba cada 2 segundos que
 todos ven lo mismo.
 
-## Jugar
+## Jugar ONLINE
 
-1. Menú principal → **Multijugador**.
+La primera vez, comprueba que junto a `ReTzar.exe` están los archivos
+`online.json` y `online-ca.pem` de tu grupo. Los da quien haya montado el
+[servidor](servidor-online.md). Sin ellos, el juego dice que todavía no hay
+servidor.
+
+- **Entrar en una partida**: elige una de la lista y pulsa **UNIRSE**. La lista
+  se actualiza sola; **ACTUALIZAR** la pide al momento. Se ve cuántos jugadores
+  hay y si está esperando, completa o ya en juego.
+- **Entrar en una partida privada**: escribe su **código de invitación** y pulsa
+  **UNIRSE CON CÓDIGO**.
+- **Crear una partida**: con **CREAR** eliges el nombre, cuántos jugadores
+  caben, si es pública o privada, y **MAPA Y REGLAS**. Una partida privada no
+  sale en la lista. Su código está arriba, en el título de la sala: dáselo a
+  quien quieras invitar.
+
+Dentro de la sala todo es igual en las dos maneras: está explicado
+[más abajo](#la-sala).
+
+## Jugar por TCP/IP
+
+1. Menú principal → **VARIOS JUGADORES** → **TCP/IP**.
 2. Escribe en **Servidor** la dirección del servidor (IP o nombre; el
    puerto por defecto es 47600, otro se escribe así: `mi.servidor.com:5000`).
 3. **BUSCAR** muestra las salas. Elige una y pulsa **UNIRSE** (si tiene
@@ -91,22 +117,35 @@ El anfitrión decide además:
 Abajo a la izquierda se explica la opción que señalas. La próxima sala que
 crees empieza con los últimos parámetros que aceptaste.
 
+## Si se corta la conexión
+
+- El juego intenta volver a la partida él solo. Los demás te esperan 60
+  segundos en cada corte, y 3 minutos como mucho en toda la partida; mientras,
+  la partida está parada.
+- Si se cierra el juego, ábrelo, entra en **VARIOS JUGADORES** y pulsa
+  **VOLVER A LA PARTIDA**. Puedes hacerlo aunque los demás ya hayan seguido:
+  recibes la partida como está en ese momento.
+- Si un jugador se va, también el anfitrión, los demás siguen jugando.
+- Si la partida de un ordenador deja de ser igual que la de los demás, el juego
+  lo nota y la corrige con la de otro jugador. Sale un aviso y se sigue jugando.
+
 ## Sonidos del chat
 
 Escribe en el chat `/` y un número, por ejemplo `/12`, en la sala o durante la
 partida. Todos oyen el sonido y leen su frase. Los nuevos van del `/3` al `/59`;
 `/0`, `/1` y `/2` son los del juego original. La lista está en `SONIDOS.txt`.
 
-## Montar el servidor
+## Montar el servidor de TCP/IP
 
-Hay tres maneras, de la más cómoda a la más sencilla:
+El del modo ONLINE es otro y tiene [su propia guía](servidor-online.md). Para
+TCP/IP hay tres maneras, de la más cómoda a la más sencilla:
 
 - **Un servidor propio siempre encendido** (un VPS barato o un PC de casa):
   ejecuta `retzar-server` (o `retzar-server.exe`). Abre el puerto TCP 47600
   en el cortafuegos y, si está en casa, redirígelo en el router a ese PC.
   Todos escriben la IP pública o el dominio de ese ordenador.
   Opciones: `--port PUERTO`, `--bind DIRECCIÓN`.
-- **Desde el propio juego**: en la pantalla Multijugador pulsa
+- **Desde el propio juego**: en la pantalla de TCP/IP pulsa
   **SERVIDOR EN ESTE PC**. Ese juego hace de servidor mientras está abierto;
   los demás escriben tu IP pública (con el puerto 47600 abierto en el router).
 - **Hamachi o Radmin VPN**: igual que la anterior, pero los demás escriben
@@ -136,6 +175,9 @@ archivo en su carpeta `Maps`; a quien le falte, el juego se lo dice.
 ## Límites conocidos
 
 - Las partidas en red no se guardan ni se cargan.
-- Si un jugador se desconecta, los demás siguen y su reino se queda quieto.
-- Si aparece el aviso de partida desincronizada, avisad: es un fallo que
-  hay que corregir.
+- Cuando un jugador se va o no vuelve, su reino se queda quieto.
+- Para volver a una partida hace falta que siga en ella al menos otro jugador.
+- Si se cierra el programa que hace de servidor (o el relay, en ONLINE), la
+  partida se pierde.
+- Con un `retzar-server` o un juego de antes de esta versión se puede jugar,
+  pero sin volver a la partida ni corregirla.

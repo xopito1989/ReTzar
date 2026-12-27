@@ -1,0 +1,34 @@
+# For trying the online mode on one's own computer: no encryption, a secret
+# that is no secret, and ports that only this computer can reach. Never on a
+# machine others connect to.
+#
+#   docker compose -f compose.dev.yml up --build
+#
+# Beside the game, online.json: {"lobby": "127.0.0.1", "tls": false}
+name: retzar-dev
+
+x-settings: &settings
+  RETZAR_SECRET: solo-para-pruebas-en-este-ordenador
+  RETZAR_TLS: "off"
+
+services:
+  lobby:
+    image: retzar-online
+    build:
+      context: ..
+      dockerfile: deploy/Dockerfile
+    command: retzar-lobby
+    environment:
+      <<: *settings
+      RETZAR_LINK_BIND: 0.0.0.0:47612
+    ports: ["127.0.0.1:47610:47610"]
+
+  relay:
+    image: retzar-online
+    command: retzar-relay
+    depends_on: [lobby]
+    environment:
+      <<: *settings
+      RETZAR_LOBBY_LINK: lobby:47612
+      RETZAR_RELAY_PUBLIC: 127.0.0.1:47611
+    ports: ["127.0.0.1:47611:47611"]

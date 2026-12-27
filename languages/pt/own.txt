@@ -2396,3 +2396,6 @@ pt: não há ligação de rede com o servidor
 
 it: il server non è quello atteso (certificato non valido)
 pt: o servidor não é o esperado (certificado inválido)
+
+it: Questo codice d'invito non è di nessuna partita
+pt: Nenhum jogo tem esse código de convite

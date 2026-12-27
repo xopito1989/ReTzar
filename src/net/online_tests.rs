@@ -385,7 +385,7 @@ fn rooms_are_public_or_by_invitation() {
     d.link.send(&ToServer::JoinCode {
         code: "ZZZZZZ".into(),
     });
-    until(5, &mut [&mut d], |p| p[0].error("non esiste"));
+    until(5, &mut [&mut d], |p| p[0].error("codice"));
     // The code, as somebody may write it.
     let written = format!(" {}-{} ", code[..3].to_lowercase(), &code[3..]);
     d.link.send(&ToServer::JoinCode { code: written });

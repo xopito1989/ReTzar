@@ -40,6 +40,8 @@ use std::{
 };
 
 const TURN_NS: u64 = net::TURN_MS * 1_000_000;
+/// How often a player without a link is told that the game is trying.
+const AWAY_NOTICE: Duration = Duration::from_secs(8);
 
 #[derive(Resource, Default)]
 pub struct Net {
@@ -48,8 +50,8 @@ pub struct Net {
     online: bool,
     /// It leads only to a game taken up again.
     returned: bool,
-    /// The link was not up the last time it was looked at.
-    away: bool,
+    /// While the link is down, when the player was last told so.
+    away: Option<Instant>,
     server: Option<net::server::Handle>,
     pub game: Option<NetGame>,
     last_list: Option<Instant>,
@@ -195,7 +197,7 @@ fn took<T: Transport + 'static>(
     menu: &mut retzar::menu::Menu,
     link: retzar::Result<T>,
 ) -> bool {
-    (net.online, net.returned, net.away) = (menu.net.online, false, false);
+    (net.online, net.returned, net.away) = (menu.net.online, false, None);
     match link {
         Ok(link) => {
             net.link = Some(Arc::new(link));
@@ -637,10 +639,12 @@ fn watch_link(world: &mut World, net: &mut Net) {
         return;
     };
     match link.status() {
-        Status::Up => net.away = false,
+        Status::Up => net.away = None,
         Status::Connecting => {}
         Status::Returning(_) => {
-            if !std::mem::replace(&mut net.away, true) {
+            // Said again now and then: the lines fade, and the game stands still.
+            if net.away.is_none_or(|said| said.elapsed() > AWAY_NOTICE) {
+                net.away = Some(Instant::now());
                 let line = retzar::lang::t("Connessione persa: si cerca di tornare alla partita…");
                 post(world, net, None, line.into());
             }

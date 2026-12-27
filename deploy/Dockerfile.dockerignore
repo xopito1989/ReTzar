@@ -1,0 +1,8 @@
+# Only what the servers are built from.
+*
+!Cargo.toml
+!Cargo.lock
+!build.rs
+!src
+!languages
+!vendor
