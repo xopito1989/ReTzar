@@ -1350,6 +1350,9 @@ zh: {} 暂停了游戏
 it: {} ha ripreso la partita
 zh: {} 继续了游戏
 
+it: Seleziona tutti gli eroi
+zh: 选择所有英雄
+
 it: Interrompi il lavoro e recupera le risorse
 zh: 停止工作并收回资源
 

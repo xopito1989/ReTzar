@@ -1262,6 +1262,124 @@ fn regression_heroes_spies_and_items_are_lists_in_the_grid() {
     assert_eq!(hud::listing(&hud(&app)), Some(hud::ListKind::Heroes));
     regression_hud_click(&mut app, window, hud::HudAction::Listed(heroes[0]));
     assert_eq!(hud(&app).selected, [heroes[0]]);
+    // This version: the button after the heroes takes them all, and closes
+    // the list; so does H once more.
+    tap(&mut app, KeyCode::Escape);
+    tap(&mut app, KeyCode::KeyH);
+    assert_eq!(hud::listing(&hud(&app)), Some(hud::ListKind::Heroes));
+    let own = |app: &App| {
+        let s = app.world().resource::<Loaded>().scene.as_ref().unwrap();
+        let mut own = hud::own_heroes(&s.mission);
+        own.sort();
+        own
+    };
+    let selected = |app: &App| {
+        let mut selected = hud(app).selected;
+        selected.sort();
+        selected
+    };
+    assert!(own(&app).len() > 1);
+    regression_hud_click(&mut app, window, hud::HudAction::Command(0));
+    assert_eq!(selected(&app), own(&app));
+    assert_eq!(hud::listing(&hud(&app)), None);
+    tap(&mut app, KeyCode::Escape);
+    assert!(hud(&app).selected.is_empty());
+    tap(&mut app, KeyCode::KeyH);
+    assert_eq!(hud::listing(&hud(&app)), Some(hud::ListKind::Heroes));
+    assert!(hud(&app).selected.is_empty());
+    tap(&mut app, KeyCode::KeyH);
+    assert_eq!(selected(&app), own(&app));
+}
+
+/// A hero under the pointer in the list shows as if it were selected, with
+/// nothing selected and with another unit selected; the button that selects
+/// them all is the last of every page.
+#[test]
+fn regression_a_hero_of_the_list_shows_under_the_pointer() {
+    use retzar::world::FLAG_HERO;
+    let (_, menu, skin, library, mut mission) = selection_fixture();
+    let mut hero = mission
+        .objects
+        .iter()
+        .find(|o| retzar::selection::own_unit(o, &mission))
+        .unwrap()
+        .clone();
+    hero.flags |= FLAG_HERO;
+    hero.name = "Merlino".into();
+    let mut other = hero.clone();
+    other.name = String::new();
+    other.flags &= !FLAG_HERO;
+    other.health = 1;
+    mission.objects = vec![other];
+    mission.objects.extend((0..9).map(|_| hero.clone()));
+    let layout = hud::Layout {
+        width: 800,
+        height: 600,
+        left: true,
+    };
+    let panel = |state: &hud::HudState| {
+        let view = layout.selection();
+        hud::render(
+            &menu,
+            &skin,
+            skin.background(800, 600, true),
+            hud::HudView {
+                width: 800,
+                height: 600,
+                left: true,
+                title: "",
+                description: "",
+                state,
+                mission: &mission,
+                library: &library,
+                portraits: &Default::default(),
+                camera: [0.; 3],
+                side: 64,
+                pixels: [1.; 2],
+                messages: &[],
+                status: "",
+                player_name: "Carlo",
+                selection: [255, 255, 255],
+                map_text: 0,
+            },
+        )
+        .crop(view.x as u32, view.y as u32, 140, 122)
+        .unwrap()
+        .rgba
+    };
+    let list = |selected: Vec<usize>, under: Option<usize>, page: usize| hud::HudState {
+        command_menu: Some("HEROES".into()),
+        inspected_content: under,
+        selected,
+        page,
+        ..default()
+    };
+    let chosen = panel(&hud::HudState {
+        selected: vec![1],
+        ..default()
+    });
+    assert_eq!(panel(&list(vec![], Some(1), 0)), chosen);
+    assert_eq!(panel(&list(vec![0], Some(1), 0)), chosen);
+    assert_ne!(panel(&list(vec![], None, 0)), chosen);
+    assert_ne!(panel(&list(vec![0], None, 0)), chosen);
+    for (page, heroes) in [(0, 7), (1, 2)] {
+        let buttons = hud::widgets(
+            &skin,
+            &menu.locale,
+            &list(vec![], None, page),
+            layout,
+            &mission,
+            &library,
+        );
+        let listed = |b: &&hud::HudButton| matches!(b.action, hud::HudAction::Listed(_));
+        assert_eq!(buttons.iter().filter(listed).count(), heroes);
+        let all: Vec<_> = (buttons.iter())
+            .filter(|b| matches!(b.action, hud::HudAction::Command(_)))
+            .collect();
+        assert_eq!(all.len(), 1);
+        assert_eq!(all[0].rect, layout.command(7));
+        assert!(all[0].label.ends_with("- 'H'"), "{}", all[0].label);
+    }
 }
 
 #[test]

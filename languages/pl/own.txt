@@ -2022,6 +2022,9 @@ pl: {} wstrzymuje grę
 it: {} ha ripreso la partita
 pl: {} wznawia grę
 
+it: Seleziona tutti gli eroi
+pl: Zaznacz wszystkich bohaterów
+
 it: Interrompi il lavoro e recupera le risorse
 pl: Przerwij pracę i odzyskaj surowce
 

@@ -80,6 +80,10 @@ Los controles del juego original siguen igual. Esta versión añade:
   de cualquiera de los tres tipos. La siguiente se queda al 100% en su taller
   hasta que se pierde una. Las misiones de campaña y las lecciones no tienen
   este límite.
+- **Héroes** (tecla H, sin nada seleccionado): al pasar el ratón por el icono de
+  un héroe se ven su imagen, su vida y sus estadísticas, como si estuviera
+  seleccionado. El último botón de la lista los selecciona a todos, y pulsar H
+  otra vez hace lo mismo: con H dos veces tienes a todos tus héroes.
 - **Trucos**: se escriben en el chat; están todos en `trucos.md`.
 - **Atajos de construcción**: las teclas de Comunes, Especiales y los demás
   submenús funcionan desde Construir, sin abrirlos.
