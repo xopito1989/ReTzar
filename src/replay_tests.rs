@@ -19,6 +19,7 @@ fn recording(ticks: u64) -> Recording {
             viewer: None,
             speed: 10,
             ticks,
+            played_ms: None,
         },
         events: vec![(3, Event::Order(None, Order::Reply(1)))],
         checks: vec![(400, u64::MAX)],
@@ -42,7 +43,8 @@ fn a_replay_is_written_listed_kept_and_deleted() {
     names.sort();
     assert_eq!(names, ["La gran partida", "tzar", "tzar 2"]);
     let r = read(&root, "La gran partida").unwrap();
-    assert_eq!(r.meta.length(), "1:00");
+    // 1200 steps of an older version, 62.5 ms each at normal speed.
+    assert_eq!(r.meta.length(), "1:15");
     assert_eq!(r.checks, [(400, u64::MAX)]);
     assert!(matches!(
         r.events[0],
