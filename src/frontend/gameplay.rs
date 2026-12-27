@@ -160,7 +160,13 @@ fn signature(s: &Scene, i: usize) -> Signature {
         s.mission.picture_slot(i, o),
         o.variant,
         o.word(56),
-        o.byte(58),
+        // A mine has two pictures, full and spent, whatever is left in it:
+        // the low byte of its amount is 0 at 1280 too, not only at the end.
+        if matches!(o.class, world::class::RES_GOLD | world::class::RES_STONE) {
+            o.spent_mine() as u8
+        } else {
+            o.byte(58)
+        },
         pose,
         actor.map_or(0, |a| a.direction),
         task,

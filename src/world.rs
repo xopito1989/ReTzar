@@ -420,6 +420,13 @@ impl MapObject {
         ]
         .contains(&self.class)
     }
+    /// Whether a mine has nothing left to give; the ones that never run dry
+    /// (+0x3f) always have.
+    pub fn spent_mine(&self) -> bool {
+        matches!(self.class, class::RES_GOLD | class::RES_STONE)
+            && self.dword(0x3a) == 0
+            && self.byte(0x3f) == 0
+    }
     pub fn building(&self) -> bool {
         (class::TOWER_STONE..=class::EVILCASTLE).contains(&self.class) || self.class == class::DUMMY
     }
@@ -2481,7 +2488,7 @@ impl ObjectLibrary {
             // Rubble shows the frame its timer reached (0x444bd0).
             class::DEBRIS => (o.variant as usize).min(rows - 1),
             class::RES_GOLD | class::RES_STONE if rows > 1 => {
-                if o.dword(0x3a) == 0 && o.byte(0x3f) == 0 {
+                if o.spent_mine() {
                     rows - 1
                 } else {
                     o.variant as usize % (rows - 1).min(3)
