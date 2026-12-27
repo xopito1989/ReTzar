@@ -26,6 +26,32 @@ Sin ella, el juego sale con los menús originales.*
   menús originales.
 - La guía está en [docs/menus-hd.md](docs/menus-hd.md).
 
+## 27 de diciembre de 2026: el modo ONLINE
+
+*Se puede jugar por TCP/IP con la versión del 25 de diciembre, pero lo de volver
+a la partida solo funciona si todos, y el servidor, tienen esta.*
+
+### Jugar sin direcciones IP
+- VARIOS JUGADORES pregunta cómo quieres jugar: **ONLINE** o **TCP/IP**. TCP/IP
+  es lo que había y sigue igual.
+- ONLINE: lista de partidas que se actualiza sola, crear una partida pública o
+  privada, elegir cuántos jugadores caben y entrar con un código de invitación.
+- Necesita un servidor propio, con dos programas nuevos: `retzar-lobby`
+  (partidas y salas) y `retzar-relay` (transporte). Se montan con Docker; la
+  guía es [docs/servidor-online.md](docs/servidor-online.md).
+
+### Cortes y partidas distintas, en los dos modos
+- Quien pierde la conexión vuelve solo a la partida, y los demás le esperan un
+  minuto. Si se cierra el juego, está el botón VOLVER A LA PARTIDA.
+- Si el anfitrión se va de una partida empezada, los demás siguen.
+- Si un ordenador deja de ver la misma partida que los demás, se corrige con la
+  de otro jugador y se sigue jugando.
+- La ventana ya no se queda parada mientras busca el servidor.
+
+### Arreglos
+- Guardar una partida con más de 50 objetos seleccionados, o con muchos avisos
+  de varios reinos, hacía un archivo que luego no se podía cargar.
+
 ## 25 de diciembre de 2026: versión 1.13b, terrenos y sonidos del chat
 
 *Para jugar en red, todos los jugadores y el servidor necesitan esta versión, y

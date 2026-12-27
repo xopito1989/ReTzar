@@ -2441,3 +2441,6 @@ es: Cada héroe puede llevar objetos: recoge los que encuentres en el mapa.
 
 it: Con Ctrl e un numero formi un gruppo; con il solo numero lo richiami.
 es: Con Ctrl y un número formas un grupo; con el número solo lo vuelves a llamar.
+
+it: Questo codice d'invito non è di nessuna partita
+es: Ninguna partida tiene ese código de invitación

@@ -1816,6 +1816,11 @@ pub const ENGLISH: &[(&str, &str)] = &[
         "Con Ctrl e un numero formi un gruppo; con il solo numero lo richiami.",
         "Ctrl and a number make a group; the number alone calls it back.",
     ),
+    // The room of a network game and its settings (`menu/room.rs`).
+    (
+        "Questo codice d'invito non è di nessuna partita",
+        "No game has this invitation code",
+    ),
 ];
 
 /// The catalog of ReTzar's own texts in a language translated by this

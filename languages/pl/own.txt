@@ -2441,3 +2441,6 @@ pl: Każdy bohater może nosić przedmioty: zbieraj te, które znajdziesz na map
 
 it: Con Ctrl e un numero formi un gruppo; con il solo numero lo richiami.
 pl: Ctrl i cyfra tworzą grupę; sama cyfra ją przywołuje.
+
+it: Questo codice d'invito non è di nessuna partita
+pl: Żadna gra nie ma tego kodu zaproszenia

@@ -2441,3 +2441,6 @@ pt: Cada herói pode levar objetos: recolha os que encontrar no mapa.
 
 it: Con Ctrl e un numero formi un gruppo; con il solo numero lo richiami.
 pt: Com Ctrl e um número forma um grupo; com o número sozinho volta a chamá-lo.
+
+it: Questo codice d'invito non è di nessuna partita
+pt: Nenhum jogo tem esse código de convite

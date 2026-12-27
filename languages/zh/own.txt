@@ -1769,3 +1769,6 @@ zh: 每位英雄都能携带物品:拾取你在地图上找到的东西。
 
 it: Con Ctrl e un numero formi un gruppo; con il solo numero lo richiami.
 zh: Ctrl 加数字编队;单按数字选中该队。
+
+it: Questo codice d'invito non è di nessuna partita
+zh: 没有使用此邀请码的游戏

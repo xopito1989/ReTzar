@@ -2441,3 +2441,6 @@ de: Jeder Held kann Gegenstände tragen: Sammelt auf, was ihr auf der Karte find
 
 it: Con Ctrl e un numero formi un gruppo; con il solo numero lo richiami.
 de: Strg und eine Zahl bilden eine Gruppe; die Zahl allein ruft sie auf.
+
+it: Questo codice d'invito non è di nessuna partita
+de: Kein Spiel hat diesen Einladungscode

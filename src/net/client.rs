@@ -27,6 +27,9 @@ const DIAL_LIMIT: Duration = Duration::from_secs(5);
 /// How long a player tries to come back to a game; the servers keep a game
 /// nobody is at for as long.
 const RETURN_LIMIT: Duration = Duration::from_secs(300);
+/// Before a player is told that no relay can be reached from here.
+const RELAY_TRIES: u32 = 3;
+const RELAY_PAUSE: Duration = Duration::from_millis(1500);
 const NO_TURN: u64 = u64::MAX;
 
 #[derive(Clone, Debug, PartialEq)]
@@ -549,15 +552,24 @@ impl Online {
         let _ = std::thread::Builder::new()
             .name("Prova relay".into())
             .spawn(move || {
-                let result = Wire::dial(&address, tls, DIAL_LIMIT).and_then(|wire| {
+                let reached = || {
+                    let wire = Wire::dial(&address, tls.clone(), DIAL_LIMIT)?;
                     wire.patience(Some(DIAL_LIMIT));
                     wire.write(encode(&ToServer::Ping).as_bytes())?;
                     let mut reader = BufReader::new(Reader::new(&wire));
                     let answer = read_line(&mut reader, &mut Vec::new());
                     wire.close();
-                    answer.ok_or_else(|| std::io::ErrorKind::TimedOut.into())
+                    answer.ok_or_else(|| std::io::Error::from(std::io::ErrorKind::TimedOut))
+                };
+                // One failure may be a moment of a bad network, or a relay
+                // that is starting again: that is no reason to lose the seat.
+                let lost = (0..RELAY_TRIES).all(|n| {
+                    if n > 0 {
+                        std::thread::sleep(RELAY_PAUSE);
+                    }
+                    reached().is_err()
                 });
-                if result.is_err() {
+                if lost {
                     let mut t = hold(&tried);
                     t.address.clear();
                     t.failed = true;

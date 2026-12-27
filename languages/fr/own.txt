@@ -2441,3 +2441,6 @@ fr: Chaque héros peut porter des objets : ramassez ceux que vous trouvez sur la
 
 it: Con Ctrl e un numero formi un gruppo; con il solo numero lo richiami.
 fr: Ctrl et un chiffre forment un groupe ; le chiffre seul le rappelle.
+
+it: Questo codice d'invito non è di nessuna partita
+fr: Aucune partie n'a ce code d'invitation
