@@ -300,8 +300,9 @@ pub(super) fn run(
         // 0x4d468d tests the time limit once it is past, 0x443530 the score
         // limit as the scores change; any other test follows an event.
         let rules = &ctx.m.game_rules;
-        let limits =
-            (rules.victory == 2 && now > rules.victory_limit as u64 * 60_000) || rules.victory == 3;
+        let limits = (rules.victory == 2
+            && ctx.sim.played() > Duration::from_secs(rules.victory_limit as u64 * 60))
+            || rules.victory == 3;
         if std::mem::take(&mut ctx.st.end_due) | limits && ctx.st.over.is_none() {
             ctx.check_end(None);
         }
@@ -1223,7 +1224,7 @@ impl Ctx<'_> {
             None => {
                 let kind = self.m.game_rules.victory;
                 let limit = self.m.game_rules.victory_limit as i64;
-                if kind == 2 && self.sim.ticks * TICK_MS > limit as u64 * 60_000 {
+                if kind == 2 && self.sim.played() > Duration::from_secs(limit as u64 * 60) {
                     // The highest raw score gains 1,000,000 and the rules
                     // become a score limit of that score − 1.
                     let raw = |p: u8| self.sim.gameplay.score.get(&p).copied().unwrap_or(0) as i64;

@@ -96,8 +96,13 @@ pub struct MissionUi {
     pub shift: bool,
     /// Position in the event list visited with Home, PgUp and PgDn.
     pub event_cursor: usize,
-    /// Trees drawn see-through (`\` key of the original).
+    /// Trees drawn see-through (`\` key of the original): in this version
+    /// while the key is held, or for good with Ctrl and the key.
     pub transparent_trees: bool,
+    pub trees_held: bool,
+    pub trees_fixed: bool,
+    /// The key of the command given from the keyboard, until it is let go.
+    pub held_key: Option<String>,
     /// A game speed key waiting for the game (0x4f5862–0x4f5985).
     pub speed_key: Option<retzar::simulation::SpeedKey>,
     /// F11, carried out by the window system.
@@ -700,6 +705,15 @@ fn run_command(
                 ui.requests.push(req);
             }
         }
+        hud::SELECT_HEROES => {
+            let Some(s) = &loaded.scene else { return };
+            // The view stays: the heroes may be far from each other.
+            ui.hud.selected.clear();
+            let heroes = hud::own_heroes(&s.mission);
+            retzar::selection::add(&mut ui.hud.selected, &heroes, &s.mission);
+            ui.hud.selection_changed();
+            menu.dirty = true;
+        }
         "gamble" | "trade1" | "build_item" | "trade" | "trade_ship" => {
             open_dialog(&command.order, ui, menu, loaded)
         }
@@ -851,8 +865,10 @@ pub fn release_on_blur(
     window: Single<&Window, With<PrimaryWindow>>,
     mut ui: ResMut<MissionUi>,
     mut chords: ResMut<KeyboardChordFrame>,
+    mut typed: ResMut<TypedKeys>,
 ) {
     if !window.focused {
+        typed.clear();
         if ui.drag.is_some()
             || ui.select_start.is_some()
             || ui.hud_scroll_grab.is_some()
@@ -920,6 +936,18 @@ pub fn mission_input(
     mut clipboard: Option<ResMut<bevy::clipboard::Clipboard>>,
 ) {
     let Some(scene) = &loaded.scene else { return };
+    // Keys that count while they are held, let go anywhere, even with a
+    // window open or the game in the background.
+    let still = |name: &str| window.focused && input::held(&keys, &typed_keys, name);
+    if ui.trees_held && !still(&menu.current_settings().key("transparent_trees")) {
+        ui.trees_held = false;
+        ui.transparent_trees = ui.trees_fixed;
+    }
+    if ui.held_key.as_ref().is_some_and(|k| !still(k)) {
+        ui.held_key = None;
+        ui.hud.keyed = None;
+        menu.dirty = true;
+    }
     if !window.focused {
         typed.clear();
         return;
@@ -1173,6 +1201,7 @@ pub fn mission_input(
             ui.hud.close_panel();
         } else if let Some(previous) = ui.hud.command_history.pop() {
             ui.hud.command_menu = previous;
+            ui.hud.inspected_content = None;
             ui.hud.page = 0;
         } else if ui.hud.contents_owner.is_some() {
             ui.hud.contents_owner = None;
@@ -1335,7 +1364,12 @@ pub fn mission_input(
         menu.dirty = true;
     }
     if hit("transparent_trees") {
-        ui.transparent_trees = !ui.transparent_trees;
+        if ctrl {
+            ui.trees_fixed = !ui.trees_fixed;
+        } else {
+            ui.trees_held = true;
+        }
+        ui.transparent_trees = ui.trees_held || ui.trees_fixed;
     }
     // Game speed on the keypad (0x4f58ce, 0x4f592c) and the hidden turbo of
     // `*` (0x4f5862), for the game to take (`speed_after`).
@@ -1428,6 +1462,8 @@ pub fn mission_input(
             .chain(&captured)
             .find(|c| pressed(&c.hotkey))
         {
+            ui.held_key = Some(retzar::keys::command_key(&command.hotkey));
+            ui.hud.keyed = Some(command.order.clone());
             run_command(
                 command,
                 &mut ui,
@@ -1967,6 +2003,27 @@ pub fn mission_input(
                         menu.dirty = true;
                         return;
                     }
+                }
+                // Where the banner of a crusade shows red it does not go: the
+                // order waits for another cell.
+                if game.gameplay.action(&order) == "create crusadeanchor"
+                    && !(selected.iter())
+                        .filter_map(|&i| scene.mission.objects.get(i))
+                        .find(|o| o.class == class::CATHEDRAL)
+                        .and_then(|o| {
+                            retzar::gameplay::building_at(
+                                &scene.library,
+                                &game.gameplay,
+                                o,
+                                &order,
+                                destination,
+                            )
+                        })
+                        .is_some_and(|probe| super::placement::site(scene, &selected, &probe))
+                {
+                    ui.target_order = Some(order);
+                    menu.dirty = true;
+                    return;
                 }
                 let request = retzar::gameplay::Request {
                     order,
@@ -2547,6 +2604,7 @@ pub fn mission_input(
                 HudAction::BackMenu => {
                     if let Some(previous) = ui.hud.command_history.pop() {
                         ui.hud.command_menu = previous;
+                        ui.hud.inspected_content = None;
                         ui.hud.page = 0;
                     }
                 }

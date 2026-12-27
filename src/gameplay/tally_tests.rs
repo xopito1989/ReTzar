@@ -98,7 +98,7 @@ fn work_exchange_and_peaks_are_counted() {
     sim.gameplay.script.over = Some((true, 0));
     sim.gameplay.script.kingdoms[2].defeated = true;
     let report = tally::report(&sim, &m);
-    assert_eq!(report.time_ms, sim.ticks * TICK_MS);
+    assert_eq!(report.time_ms, sim.played().as_millis() as u64);
     let ends: Vec<_> = report.rows.iter().map(|r| (r.player, r.won)).collect();
     assert_eq!(ends, [(1, Some(true)), (2, Some(false))]);
     assert_eq!(report.rows[0].tally, t);

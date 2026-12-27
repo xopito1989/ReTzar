@@ -5,6 +5,71 @@ más antiguo. La base es [ReTzar](https://github.com/ColCarlo/ReTzar), de
 ColCarlo, una recreación libre de *Tzar: El poder de la Corona*; aquí solo
 aparece lo que se ha añadido o cambiado sobre ella.
 
+## 27 de diciembre de 2026: velocidad, banderines, cruzada, botones y chat
+
+*Para jugar en red, todos los jugadores y el servidor necesitan esta versión.*
+
+- **Velocidad**: todo el juego va al ritmo del original, un 20 % más despacio que
+  antes en todas las velocidades. En Normal, un campesino tarda 10 segundos. Las
+  partidas guardadas y las repeticiones siguen valiendo.
+- **Tiempo de la partida**: el reloj (F4), la duración de las estadísticas, del
+  ranking y de las repeticiones y el límite de tiempo de la partida cuentan tiempo
+  real, el de un reloj, a cualquier velocidad. Las pausas no cuentan.
+- **Banderines**: el del punto de reunión de un edificio y los de las rutas se ven
+  también donde no está explorado con la opción «Niebla suave», que los tapaba.
+- **Árboles transparentes** (tecla º): solo mientras se mantiene pulsada. Con
+  Ctrl y la tecla se quedan así, y otra vez Ctrl y la tecla los devuelve.
+- **Cruzada**: el estandarte se pone a dos casillas de la catedral como mucho;
+  más lejos sale en rojo y no se puede poner. El botón enseña cuántos cruzados
+  vendrían, y está en gris mientras dura una cruzada. Vale igual para el
+  ordenador.
+- **Botones**: los que no se pueden usar salen en gris, con su dibujo, y el borde
+  del que se pulsa se pone rojo mientras se mantiene, con el ratón o con su tecla.
+- **Chat**: lo que se escribe para los aliados lo leen solo los aliados, y lo de los
+  enemigos, solo los enemigos; antes lo leían todos. El servidor ya no se lo manda
+  a nadie más, y quien lo lee ve para quién era.
+
+## 27 de diciembre de 2026: nombres de las catapultas y lista de héroes
+
+- **Balista y catapulta**: en español tenían los nombres cambiados. Ahora cada
+  una lleva el suyo en las tres civilizaciones: en la unidad, en el botón del
+  taller y en la ayuda. Sus costes, su fuerza y el límite de dos no cambian.
+- **Lista de héroes**: al pasar el ratón por el icono de un héroe se ven su
+  imagen, su vida y sus estadísticas, aunque no haya nada seleccionado.
+- **Seleccionar todos los héroes**: con el último botón de la lista, o pulsando
+  H dos veces.
+
+## 27 de diciembre de 2026: la clasificatoria
+
+*Necesita el servidor ONLINE de esta versión. Se puede jugar con las versiones
+anteriores, pero la partida solo cuenta si todos tienen esta.*
+
+- **RANKING**, en VARIOS JUGADORES, con dos listas: **1 vs 1** y **En equipo**.
+- **Puntos ELO**: se empieza con 1200, y ganar a alguien más fuerte da más
+  puntos. En equipo cuenta la media de cada bando.
+- **Ficha de jugador**: al hacer clic en un nombre salen su puesto, sus puntos,
+  partidas ganadas y perdidas con cada civilización, lo que hace por minuto y
+  sus últimas partidas. El botón TU FICHA abre la tuya.
+- La sala dice si la partida cuenta y, si no, por qué. Al terminar, la pantalla
+  de estadísticas dice los puntos ganados o perdidos.
+- Cuentan las partidas ONLINE en mapa aleatorio, sin ordenadores ni trucos, de
+  uno contra uno o de equipos iguales, que duren al menos dos minutos.
+- No hay que registrarse: el juego crea solo una clave para cada jugador.
+- El servidor guarda la clasificatoria en la carpeta `datos`. Todo está
+  explicado en [docs/servidor-online.md](docs/servidor-online.md).
+
+## 27 de diciembre de 2026: el rival aprende de ti
+
+- **En un jugador, la IA te imita**: copia el orden en que construyes e
+  investigas, los soldados que prefieres, cómo repartes a los aldeanos y cuándo
+  y con cuántos atacas. Lo hace durante la partida, con algo de retraso, y
+  recuerda tus 8 últimas partidas para las siguientes.
+- Se apaga en Opciones > Juego > «El rival aprende de ti». Para que olvide todo,
+  borra `aprendizaje.json`.
+- No cambia nada en red, en las campañas ni en un rival al que le elijas un
+  comportamiento concreto.
+- La guía está en [docs/ia-aprende.md](docs/ia-aprende.md).
+
 ## 27 de diciembre de 2026: menús «Tzar Definitive Edition HD»
 
 *Los menús nuevos usan la carpeta `Interfaz DE`, que va al lado del programa.

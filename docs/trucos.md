@@ -136,7 +136,7 @@ no se controlan.
 - Arquero: `archer`
 - Arquero a caballo: `horse_archer`
 - Arquero arco largo: `longbowman`
-- Balista: `catapult`
+- Balista: `ballista`
 - Banco de pesca: `fishpatch`
 - Barco de pesca: `fishing_boat`
 - Caballería pesada: `heavy_cavalry`
@@ -147,7 +147,7 @@ no se controlan.
 - Casa: `house`
 - Castillo: `castle`
 - Castillo del Mal: `evilcastle`
-- Catapulta: `ballista`
+- Catapulta: `catapult`
 - Catapulta pesada: `hcatapult`
 - Catedral, Shao Lin, Gran Mezquita: `cathedral`
 - Cruzada: `crusadeanchor`

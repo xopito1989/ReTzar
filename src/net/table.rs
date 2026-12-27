@@ -9,7 +9,7 @@
 //! they go on from it. Who comes back after losing the link gets the turns
 //! it missed; when they are no longer kept, or the program was closed, it
 //! gets another game's state too.
-use super::{CHECK_EVERY, FromServer, Member, StatePart, TURN_MS, encode};
+use super::{CHECK_EVERY, ChatTo, FromServer, Member, StatePart, TURN_MS, encode};
 use std::{
     collections::{BTreeMap, VecDeque},
     sync::Arc,
@@ -204,13 +204,19 @@ impl Table {
             self.pending.push((id, data));
         }
     }
-    pub fn chat(&mut self, id: u32, text: &str) {
+    pub fn chat(&mut self, id: u32, text: &str, to: Option<ChatTo>) {
         let Some(p) = self.players.get(&id) else {
             return;
         };
         if let Some(text) = super::clean_chat(text) {
             let from = p.name.clone();
-            self.tell(&FromServer::Chat { from, text }, None, false);
+            let side = to.as_ref().map(|t| t.side);
+            let line: Line = encode(&FromServer::Chat { from, text, side }).into();
+            for (&other, p) in &self.players {
+                if p.away.is_none() && ChatTo::reaches(to.as_ref(), id, other) {
+                    self.out.push((other, line.clone()));
+                }
+            }
         }
     }
 

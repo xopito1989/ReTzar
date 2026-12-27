@@ -108,6 +108,13 @@ pub enum ToRelay {
         session: String,
         game: serde_json::Value,
         players: Vec<super::Member>,
+        /// It counts for the ranking.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        contest: Option<super::ranking::Contest>,
+    },
+    /// The result of this game is kept.
+    Noted {
+        session: String,
     },
     Ping,
 }
@@ -133,6 +140,9 @@ pub enum FromRelay {
     Ended {
         session: String,
     },
+    /// How a game that counts for the ranking ended; told again until it is
+    /// [`ToRelay::Noted`].
+    Result(super::ranking::Outcome),
     Ping,
 }
 

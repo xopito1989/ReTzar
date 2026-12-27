@@ -157,7 +157,7 @@ pub fn setup(mut commands: Commands, mut images: ResMut<Assets<Image>>) {
         Camera2d,
         bevy::core_pipeline::tonemapping::Tonemapping::None,
         Camera {
-            order: 2,
+            order: 3,
             is_active: false,
             clear_color: ClearColorConfig::Custom(Color::BLACK),
             ..default()

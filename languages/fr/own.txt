@@ -2022,6 +2022,9 @@ fr: {} a mis la partie en pause
 it: {} ha ripreso la partita
 fr: {} a repris la partie
 
+it: Seleziona tutti gli eroi
+fr: Sélectionner tous les héros
+
 it: Interrompi il lavoro e recupera le risorse
 fr: Arrêter le travail et récupérer les ressources
 
@@ -2075,6 +2078,24 @@ fr: {} accepte les codes de triche ({} sur {})
 
 it: Trucchi attivi per tutti i giocatori
 fr: Codes de triche actifs pour tous les joueurs
+
+it: agli alleati
+fr: aux alliés
+
+it: ai nemici
+fr: aux ennemis
+
+it: in privato
+fr: en privé
+
+it: Nessun giocatore è tuo alleato: messaggio non inviato
+fr: Aucun joueur n'est votre allié : message non envoyé
+
+it: Nessun giocatore è tuo nemico: messaggio non inviato
+fr: Aucun joueur n'est votre ennemi : message non envoyé
+
+it: Scegli prima i giocatori: messaggio non inviato
+fr: Choisissez d'abord les joueurs : message non envoyé
 
 it: Una crociata è già in corso
 fr: Une croisade est déjà en cours
@@ -2444,3 +2465,126 @@ fr: Ctrl et un chiffre forment un groupe ; le chiffre seul le rappelle.
 
 it: Questo codice d'invito non è di nessuna partita
 fr: Aucune partie n'a ce code d'invitation
+
+it: CLASSIFICA
+fr: CLASSEMENT
+
+it: Classifica
+fr: Classement
+
+it: LA TUA SCHEDA
+fr: TA FICHE
+
+it: 1 contro 1
+fr: 1 contre 1
+
+it: A squadre
+fr: En équipe
+
+it: Vinte
+fr: Gagnées
+
+it: Perse
+fr: Perdues
+
+it: Si chiede la classifica…
+fr: Demande du classement…
+
+it: Nessuno ha ancora giocato: la prima partita apre la classifica
+fr: Personne n'a encore joué : la première partie ouvrira le classement
+
+it: La tua posizione: {} di {}, con {} punti
+fr: Ta place : {} sur {}, avec {} points
+
+it: Contano le partite online su mappa casuale, senza computer: 1 contro 1 o due squadre uguali
+fr: Comptent les parties en ligne sur carte aléatoire, sans ordinateur : 1 contre 1 ou deux équipes égales
+
+it: Partite classificate: {}
+fr: Parties classées : {}
+
+it: Tempo di gioco: {}
+fr: Temps de jeu : {}
+
+it: Ha giocato anche come: {}
+fr: A aussi joué sous : {}
+
+it: Non ha ancora giocato
+fr: N'a pas encore joué
+
+it: Posizione {}: {} punti (massimo {})
+fr: Place {} : {} points (maximum {})
+
+it: Vinte {}, perse {} ({})
+fr: Gagnées {}, perdues {} ({})
+
+it: MEDIA PER MINUTO DI GIOCO
+fr: MOYENNE PAR MINUTE DE JEU
+
+it: ULTIME PARTITE
+fr: DERNIÈRES PARTIES
+
+it: contro {}
+fr: contre {}
+
+it: Classifica: {} ({})
+fr: Classement : {} ({})
+
+it: Classifica {}: {} punti ({})
+fr: Classement {} : {} points ({})
+
+it: La partita non conta per la classifica: {}
+fr: La partie ne compte pas pour le classement : {}
+
+it: Questo giocatore non è in classifica
+fr: Ce joueur n'est pas au classement
+
+it: No ({})
+fr: Non ({})
+
+it: solo le mappe casuali
+fr: cartes aléatoires seulement
+
+it: gioca il computer
+fr: l'ordinateur joue
+
+it: un giocatore non ha una chiave
+fr: un joueur n'a pas de clé
+
+it: lo stesso giocatore due volte
+fr: deux fois le même joueur
+
+it: mancano giocatori
+fr: il manque des joueurs
+
+it: tutti nella stessa squadra
+fr: tous dans la même équipe
+
+it: servono due squadre uguali
+fr: il faut deux équipes égales
+
+it: nessuno ha vinto da solo
+fr: personne n'a gagné seul
+
+it: un giocatore non è mai entrato
+fr: un joueur n'est jamais entré
+
+it: è durata meno di due minuti
+fr: elle a duré moins de deux minutes
+
+it: si sono usati i trucchi
+fr: des codes de triche ont servi
+
+it: i giocatori non vedono lo stesso risultato
+fr: les joueurs ne voient pas le même résultat
+
+it: si è persa la connessione di tutti
+fr: tout le monde a perdu la connexion
+
+it: Il rivale impara da te
+fr: Le rival apprend de vous
+
+it: Nelle partite per un giocatore il computer osserva come giochi e ti imita, anche nelle partite dopo. Vale dalla prossima partita.
+fr: Dans les parties à un joueur, l'ordinateur observe votre façon de jouer et vous imite, même dans les parties suivantes. Effectif dès la prochaine partie.
+
+it: Il rivale ha studiato le tue partite: {}
+fr: Le rival a étudié vos parties : {}

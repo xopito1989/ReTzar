@@ -1350,6 +1350,9 @@ zh: {} 暂停了游戏
 it: {} ha ripreso la partita
 zh: {} 继续了游戏
 
+it: Seleziona tutti gli eroi
+zh: 选择所有英雄
+
 it: Interrompi il lavoro e recupera le risorse
 zh: 停止工作并收回资源
 
@@ -1403,6 +1406,24 @@ zh: {} 同意使用作弊码（{} / {}）
 
 it: Trucchi attivi per tutti i giocatori
 zh: 作弊码已对所有玩家生效
+
+it: agli alleati
+zh: 发给盟友
+
+it: ai nemici
+zh: 发给敌人
+
+it: in privato
+zh: 私聊
+
+it: Nessun giocatore è tuo alleato: messaggio non inviato
+zh: 没有玩家是你的盟友：消息未发送
+
+it: Nessun giocatore è tuo nemico: messaggio non inviato
+zh: 没有玩家是你的敌人：消息未发送
+
+it: Scegli prima i giocatori: messaggio non inviato
+zh: 请先选择玩家：消息未发送
 
 it: Una crociata è già in corso
 zh: 十字军东征已在进行中
@@ -1772,3 +1793,129 @@ zh: Ctrl 加数字编队;单按数字选中该队。
 
 it: Questo codice d'invito non è di nessuna partita
 zh: 没有使用此邀请码的游戏
+
+it: CLASSIFICA
+zh: 排行榜
+
+it: Classifica
+zh: 排行榜
+
+it: LA TUA SCHEDA
+zh: 你的资料
+
+it: 1 contro 1
+zh: 1 对 1
+
+it: A squadre
+zh: 团队
+
+it: Nome
+zh: 名字
+
+it: Vinte
+zh: 胜
+
+it: Perse
+zh: 负
+
+it: Si chiede la classifica…
+zh: 正在获取排行榜…
+
+it: Nessuno ha ancora giocato: la prima partita apre la classifica
+zh: 还没有人比赛：第一局将开启排行榜
+
+it: La tua posizione: {} di {}, con {} punti
+zh: 你的名次：{} / {}，{} 分
+
+it: Contano le partite online su mappa casuale, senza computer: 1 contro 1 o due squadre uguali
+zh: 计分对局：随机地图、无电脑的在线对局，1 对 1 或人数相同的两队
+
+it: Partite classificate: {}
+zh: 排位对局：{}
+
+it: Tempo di gioco: {}
+zh: 游戏时间：{}
+
+it: Ha giocato anche come: {}
+zh: 曾用名：{}
+
+it: Non ha ancora giocato
+zh: 尚无对局
+
+it: Posizione {}: {} punti (massimo {})
+zh: 第 {} 名：{} 分（最高 {}）
+
+it: Vinte {}, perse {} ({})
+zh: 胜 {}，负 {}（{}）
+
+it: MEDIA PER MINUTO DI GIOCO
+zh: 每分钟平均值
+
+it: ULTIME PARTITE
+zh: 最近对局
+
+it: contro {}
+zh: 对手：{}
+
+it: Classifica: {} ({})
+zh: 排行榜：{}（{}）
+
+it: Classifica {}: {} punti ({})
+zh: 排行榜 {}：{} 分（{}）
+
+it: La partita non conta per la classifica: {}
+zh: 本局不计入排行榜：{}
+
+it: Questo giocatore non è in classifica
+zh: 该玩家不在排行榜中
+
+it: No ({})
+zh: 否（{}）
+
+it: solo le mappe casuali
+zh: 仅限随机地图
+
+it: gioca il computer
+zh: 有电脑玩家
+
+it: un giocatore non ha una chiave
+zh: 有玩家没有密钥
+
+it: lo stesso giocatore due volte
+zh: 同一玩家重复
+
+it: mancano giocatori
+zh: 人数不足
+
+it: tutti nella stessa squadra
+zh: 全部在同一队
+
+it: servono due squadre uguali
+zh: 需要人数相同的两队
+
+it: nessuno ha vinto da solo
+zh: 没有单独的胜方
+
+it: un giocatore non è mai entrato
+zh: 有玩家从未进入
+
+it: è durata meno di due minuti
+zh: 时长不足两分钟
+
+it: si sono usati i trucchi
+zh: 使用了作弊码
+
+it: i giocatori non vedono lo stesso risultato
+zh: 玩家看到的结果不一致
+
+it: si è persa la connessione di tutti
+zh: 所有人都掉线了
+
+it: Il rivale impara da te
+zh: 对手向你学习
+
+it: Nelle partite per un giocatore il computer osserva come giochi e ti imita, anche nelle partite dopo. Vale dalla prossima partita.
+zh: 在单人游戏中，电脑会观察你的玩法并模仿你，在之后的游戏中也是如此。从下一局开始生效。
+
+it: Il rivale ha studiato le tue partite: {}
+zh: 对手研究过你的对局数：{}

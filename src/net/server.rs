@@ -10,6 +10,7 @@ use super::{
     Seat, SeatChange, ToServer, Who, encode,
     lobby::Desk,
     pass::random,
+    ranking::{self, Change, Rated},
     serve::{Limits, Out, Service, log},
     table::Table,
 };
@@ -45,6 +46,8 @@ struct Client {
     token: String,
     /// Its link, the last one.
     conn: u64,
+    /// Who it is for the ranking, when it gave a key (lobby).
+    account: Option<String>,
 }
 
 enum Phase {
@@ -314,7 +317,29 @@ impl State {
             seats: r.seats.clone(),
             code: r.code.clone(),
             private: r.private,
+            rated: self.desk.is_some().then(|| {
+                match ranking::sides(&r.game, &r.seats[..r.places()], |id| self.account(id)) {
+                    Ok((ladder, _)) => Rated::Counts(ladder),
+                    Err(why) => Rated::No(why.into()),
+                }
+            }),
         })
+    }
+    /// Who a player is for the ranking.
+    fn account(&self, id: u32) -> Option<String> {
+        self.clients.get(&id)?.account.clone()
+    }
+    /// The players of a game that counted learn what it gave them.
+    pub(super) fn tell_points(&self, changes: &[(String, Change)]) {
+        for (account, change) in changes {
+            for (&id, _) in self
+                .clients
+                .iter()
+                .filter(|(_, c)| c.account.as_ref() == Some(account))
+            {
+                self.send(id, &FromServer::Counted(change.clone()));
+            }
+        }
     }
     pub(super) fn tell_room(&self, id: u32) {
         if let Some(state) = self.room_state(id) {
@@ -325,14 +350,6 @@ impl State {
                         room: state.clone(),
                     },
                 );
-            }
-        }
-    }
-    fn broadcast(&self, room: u32, m: &FromServer) {
-        if let Some(r) = self.rooms.get(&room) {
-            let line: Arc<str> = encode(m).into();
-            for &id in &r.members {
-                self.send_line(id, line.clone());
             }
         }
     }
@@ -467,6 +484,7 @@ impl State {
             version,
             able,
             resume,
+            key,
         } = m
         else {
             return;
@@ -522,6 +540,9 @@ impl State {
                 able,
                 token: random(18),
                 conn,
+                account: key
+                    .filter(|_| self.desk.is_some())
+                    .and_then(|k| ranking::account(&k)),
             },
         );
         self.conns.get_mut(&conn).unwrap().player = Some(id);
@@ -735,12 +756,21 @@ impl State {
                         .map(|m| (m, self.name(m), self.clients[&m].able))
                         .collect()
                 };
+                let kingdoms: Vec<(u32, u8)> = game
+                    .get("by_id")
+                    .and_then(|v| serde_json::from_value(v.clone()).ok())
+                    .unwrap_or_default();
+                let contest = self.desk.as_ref().and_then(|_| {
+                    ranking::contest(&r.game, &r.seats[..r.places()], &kingdoms, |id| {
+                        Some((self.account(id)?, self.name(id)))
+                    })
+                });
                 let phase = match &mut self.desk {
                     None => {
                         Phase::Playing(Box::new(Table::new(game, players, true, Instant::now())))
                     }
                     Some(desk) => {
-                        let Some(game) = desk.begin(game, players) else {
+                        let Some(game) = desk.begin(game, players, contest) else {
                             error(
                                 self,
                                 "Il servizio delle partite (relay) non è disponibile: riprova più tardi",
@@ -760,15 +790,37 @@ impl State {
                 self.play(id, |t| t.check(id, turn, hash, Instant::now()))
             }
             ToServer::State(part) => self.play(id, |t| t.state(id, part, Instant::now())),
-            ToServer::Chat { text } => {
+            ToServer::Chat { text, to } => {
                 let Some(room) = self.clients[&id].room else {
                     return;
                 };
                 if let Some(text) = super::clean_chat(&text) {
                     let from = self.name(id);
-                    self.broadcast(room, &FromServer::Chat { from, text });
+                    let side = to.as_ref().map(|t| t.side);
+                    let line: Arc<str> = encode(&FromServer::Chat { from, text, side }).into();
+                    for &other in self.rooms.get(&room).iter().flat_map(|r| &r.members) {
+                        if super::ChatTo::reaches(to.as_ref(), id, other) {
+                            self.send_line(other, line.clone());
+                        }
+                    }
                 }
             }
+            ToServer::Ranking { ladder } => {
+                if let Some(desk) = &self.desk {
+                    let asker = self.clients[&id].account.as_deref();
+                    self.send(id, &FromServer::Ranking(desk.board.ranking(ladder, asker)));
+                }
+            }
+            ToServer::Profile { player } => {
+                if let Some(desk) = &self.desk {
+                    match desk.board.profile(&player) {
+                        Some(p) => self.send(id, &FromServer::Profile(Box::new(p))),
+                        None => error(self, "Questo giocatore non è in classifica"),
+                    }
+                }
+            }
+            // Only a relay counts the games.
+            ToServer::Report(_) => {}
             ToServer::Ping => self.send(id, &FromServer::Pong),
         }
     }
@@ -1107,6 +1159,24 @@ mod tests {
             n
         };
         assert_eq!(turn(&a), turn(&b));
+        // A line for others does not reach who is left out.
+        for (text, players) in [("para nadie", vec![]), ("para Ana", vec![seats[0].id])] {
+            b.send(&ToServer::Chat {
+                text: text.into(),
+                to: Some(super::super::ChatTo {
+                    side: super::super::ChatSide::Enemies,
+                    players,
+                }),
+            });
+        }
+        for (c, first) in [(&a, "para Ana"), (&b, "para nadie")] {
+            let FromServer::Chat { text, .. } =
+                wait_for(c, |m| matches!(m, FromServer::Chat { .. }))
+            else {
+                unreachable!()
+            };
+            assert_eq!(text, first);
+        }
         a.send(&ToServer::Check { turn: 1, hash: 5 });
         b.send(&ToServer::Check { turn: 1, hash: 6 });
         // The host's game is right: the other gets its state.

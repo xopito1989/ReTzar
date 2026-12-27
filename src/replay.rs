@@ -63,6 +63,9 @@ pub struct Meta {
     pub speed: u8,
     /// The steps recorded.
     pub ticks: u64,
+    /// The real time they took ([`Simulation::played`]).
+    #[serde(default)]
+    pub played_ms: Option<u64>,
 }
 impl Meta {
     /// Whether such a game keeps a replay: one on a random map, or over the
@@ -72,12 +75,14 @@ impl Meta {
     }
     /// The length of the game, `[h:]mm:ss`.
     pub fn length(&self) -> String {
-        clock(self.ticks)
+        // The replays of older versions: as if all at normal speed.
+        let normal = || self.ticks * gameplay::step_real_ns(10) / 1_000_000;
+        clock(Duration::from_millis(self.played_ms.unwrap_or_else(normal)))
     }
 }
-/// Steps of the game as a time.
-pub fn clock(ticks: u64) -> String {
-    let s = ticks * gameplay::TICK_MS / 1000;
+/// A time of a game, `[h:]mm:ss`.
+pub fn clock(time: Duration) -> String {
+    let s = time.as_secs();
     if s >= 3600 {
         format!("{}:{:02}:{:02}", s / 3600, s / 60 % 60, s % 60)
     } else {
@@ -198,6 +203,7 @@ impl Recorder {
     /// The simulation, its own stream in place, ran after step `before`.
     pub fn ran(&mut self, sim: &Simulation, m: &MissionWorld, before: u64) {
         self.recording.meta.ticks = sim.ticks;
+        self.recording.meta.played_ms = Some(sim.played().as_millis() as u64);
         self.ended |= sim.gameplay.script.over.is_some() || sim.gameplay.script.decided;
         let last = self.recording.checks.last().map_or(0, |c| c.0);
         if sim.ticks != before && sim.ticks >= last + CHECK_EVERY {

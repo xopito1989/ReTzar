@@ -19,6 +19,7 @@
 pub mod client;
 pub mod lobby;
 pub mod pass;
+pub mod ranking;
 pub mod relay;
 pub mod serve;
 pub mod server;
@@ -34,7 +35,7 @@ use std::{io::BufRead, time::Duration};
 
 /// Changes whenever the messages or the simulation change in a way that
 /// makes two versions unable to play together.
-pub const PROTOCOL: u32 = 12;
+pub const PROTOCOL: u32 = 13;
 /// The server's port when the address names none.
 pub const DEFAULT_PORT: u16 = 47_600;
 /// Real time between two turns.
@@ -72,6 +73,10 @@ pub enum ToServer {
         /// It comes back to the game it was playing.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         resume: Option<Resume>,
+        /// The player's key for the ranking ([`ranking::own_key`]); only the
+        /// lobby gets it.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        key: Option<String>,
     },
     /// To a relay: into the game this pass of the lobby opens ([`pass`]).
     Enter {
@@ -130,6 +135,19 @@ pub enum ToServer {
     State(StatePart),
     Chat {
         text: String,
+        /// Only for these players, by number, and nobody else; none for
+        /// everybody.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        to: Option<ChatTo>,
+    },
+    /// How a game that counts for the ranking goes (relay).
+    Report(ranking::Report),
+    /// A ladder of the ranking, and a player's page (lobby).
+    Ranking {
+        ladder: ranking::Ladder,
+    },
+    Profile {
+        player: String,
     },
     /// The game ends for this player; the others play on.
     Quit,
@@ -172,6 +190,9 @@ pub enum FromServer {
     Chat {
         from: String,
         text: String,
+        /// Whom it was written to, when not to everybody.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        side: Option<ChatSide>,
     },
     /// A player left the game being played.
     Gone {
@@ -227,6 +248,35 @@ pub enum FromServer {
     Relays {
         address: String,
     },
+    // What follows only goes to who asked, or has a key for the ranking.
+    Ranking(ranking::Ranking),
+    Profile(Box<ranking::Profile>),
+    /// The game counted for the ranking.
+    Counted(ranking::Change),
+    /// It did not, after all.
+    NotCounted {
+        reason: String,
+    },
+}
+
+/// Who a line of the chat is for: the server hands it to nobody else.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ChatTo {
+    pub side: ChatSide,
+    pub players: Vec<u32>,
+}
+impl ChatTo {
+    /// Whether player `id` reads the line that `from` wrote.
+    pub(crate) fn reaches(to: Option<&Self>, from: u32, id: u32) -> bool {
+        id == from || to.is_none_or(|t| t.players.contains(&id))
+    }
+}
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub enum ChatSide {
+    Allies,
+    Enemies,
+    /// Players picked one by one.
+    Some,
 }
 
 /// Coming back to a game.
@@ -289,6 +339,9 @@ pub struct RoomState {
     pub code: Option<String>,
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub private: bool,
+    /// Whether its game counts for the ranking (lobby).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub rated: Option<ranking::Rated>,
 }
 impl RoomState {
     /// The places the game chosen has.

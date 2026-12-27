@@ -350,6 +350,7 @@ impl Player {
     /// wood.
     pub(super) fn harvest(&mut self, w: &mut World) {
         self.want(w);
+        self.share_work(w);
         self.buckets[bucket::WORKERS] = [0; 4];
         for r in 0..4 {
             let have = self.lists.groups[group::GOLD as usize + r].len() as u32;
@@ -544,7 +545,7 @@ impl Player {
         // 0x40efeb: a new field (0x409550); booked by the workers' part
         // when it cannot pay for one.
         let cost = rules::cost(w, self, class::FIELD as u16);
-        if !rules::affordable(w, self, cost, bucket::WORKERS, 1, false) {
+        if self.saves_for_roof() || !rules::affordable(w, self, cost, bucket::WORKERS, 1, false) {
             rules::book(self, bucket::WORKERS, cost, 1);
             return None;
         }

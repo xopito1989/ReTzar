@@ -1427,6 +1427,7 @@ pub const ENGLISH: &[(&str, &str)] = &[
     ("Premi {} per riprendere", "Press {} to go on"),
     ("{} ha messo in pausa la partita", "{} paused the game"),
     ("{} ha ripreso la partita", "{} resumed the game"),
+    ("Seleziona tutti gli eroi", "Select all the heroes"),
     (
         "Interrompi il lavoro e recupera le risorse",
         "Stop the work and get the resources back",
@@ -1478,6 +1479,22 @@ pub const ENGLISH: &[(&str, &str)] = &[
     (
         "Trucchi attivi per tutti i giocatori",
         "Cheats are on for every player",
+    ),
+    // The chat for one side only (`frontend/net.rs`).
+    ("agli alleati", "to the allies"),
+    ("ai nemici", "to the enemies"),
+    ("in privato", "in private"),
+    (
+        "Nessun giocatore è tuo alleato: messaggio non inviato",
+        "No player is your ally: message not sent",
+    ),
+    (
+        "Nessun giocatore è tuo nemico: messaggio non inviato",
+        "No player is your enemy: message not sent",
+    ),
+    (
+        "Scegli prima i giocatori: messaggio non inviato",
+        "Choose the players first: message not sent",
     ),
     (
         "Una crociata è già in corso",
@@ -1820,6 +1837,85 @@ pub const ENGLISH: &[(&str, &str)] = &[
     (
         "Questo codice d'invito non è di nessuna partita",
         "No game has this invitation code",
+    ),
+    // The ranking of the online mode (`menu/ranking.rs`, `net/ranking.rs`).
+    ("CLASSIFICA", "RANKING"),
+    ("Classifica", "Ranking"),
+    ("LA TUA SCHEDA", "YOUR PAGE"),
+    ("1 contro 1", "1 vs 1"),
+    ("A squadre", "Teams"),
+    ("Vinte", "Won"),
+    ("Perse", "Lost"),
+    ("Si chiede la classifica…", "Asking for the ranking…"),
+    (
+        "Nessuno ha ancora giocato: la prima partita apre la classifica",
+        "Nobody has played yet: the first game opens the ranking",
+    ),
+    (
+        "La tua posizione: {} di {}, con {} punti",
+        "Your place: {} of {}, with {} points",
+    ),
+    (
+        "Contano le partite online su mappa casuale, senza computer: 1 contro 1 o due squadre uguali",
+        "Online games on a random map without computers count: 1 vs 1 or two equal teams",
+    ),
+    ("Partite classificate: {}", "Ranked games: {}"),
+    ("Tempo di gioco: {}", "Time played: {}"),
+    ("Ha giocato anche come: {}", "Also known as: {}"),
+    ("Non ha ancora giocato", "No games yet"),
+    (
+        "Posizione {}: {} punti (massimo {})",
+        "Place {}: {} points (best {})",
+    ),
+    ("Vinte {}, perse {} ({})", "Won {}, lost {} ({})"),
+    (
+        "MEDIA PER MINUTO DI GIOCO",
+        "AVERAGE FOR EACH MINUTE PLAYED",
+    ),
+    ("ULTIME PARTITE", "LATEST GAMES"),
+    ("contro {}", "against {}"),
+    ("Classifica: {} ({})", "Ranking: {} ({})"),
+    ("Classifica {}: {} punti ({})", "Ranking {}: {} points ({})"),
+    (
+        "La partita non conta per la classifica: {}",
+        "The game does not count for the ranking: {}",
+    ),
+    (
+        "Questo giocatore non è in classifica",
+        "This player is not in the ranking",
+    ),
+    ("No ({})", "No ({})"),
+    ("solo le mappe casuali", "random maps only"),
+    ("gioca il computer", "the computer plays"),
+    ("un giocatore non ha una chiave", "a player has no key"),
+    ("lo stesso giocatore due volte", "the same player twice"),
+    ("mancano giocatori", "players are missing"),
+    ("tutti nella stessa squadra", "all in the same team"),
+    ("servono due squadre uguali", "two equal teams are needed"),
+    ("nessuno ha vinto da solo", "nobody won alone"),
+    ("un giocatore non è mai entrato", "a player never came in"),
+    (
+        "è durata meno di due minuti",
+        "it lasted less than two minutes",
+    ),
+    ("si sono usati i trucchi", "the cheats were used"),
+    (
+        "i giocatori non vedono lo stesso risultato",
+        "the players do not see the same result",
+    ),
+    (
+        "si è persa la connessione di tutti",
+        "everybody lost the connection",
+    ),
+    // The computer that learns from the player (`gameplay/ai/mimic.rs`).
+    ("Il rivale impara da te", "The rival learns from you"),
+    (
+        "Nelle partite per un giocatore il computer osserva come giochi e ti imita, anche nelle partite dopo. Vale dalla prossima partita.",
+        "In single-player games the computer watches how you play and imitates you, in later games too. Applies from the next game.",
+    ),
+    (
+        "Il rivale ha studiato le tue partite: {}",
+        "The rival has studied your games: {}",
     ),
 ];
 

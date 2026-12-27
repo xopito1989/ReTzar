@@ -76,6 +76,8 @@ pub struct HudSkin {
     /// `frame1` of a checked button (+0x3c, 0x49b8df): remapped through
     /// colour table 5 ([`tinted`]).
     frame1_checked: Bitmap,
+    /// `frame1` of a button held down, red: an addition of this version.
+    frame1_pressed: Bitmap,
     multiselect: Bitmap,
     /// Previous page, holder, next page: four 25×25 states each.
     arrows: [Bitmap; 3],
@@ -393,6 +395,7 @@ impl HudSkin {
             menus: Ini::parse(&a.get("DATA/MENU.INI")?),
             commands,
             frame1_checked: tinted(&frame1, [0x80, 0, 0]),
+            frame1_pressed: tinted(&frame1, [0xf0, 0, 0]),
             frame1,
             multiselect: Bitmap::decode(&a.get("IMAGES/ICONS/MULTISELECT.BMP")?, true)?,
             arrows,
@@ -690,7 +693,7 @@ impl Layout {
             self.rect(582, 30, 70, 111)
         }
     }
-    fn selection(self) -> Rect {
+    pub fn selection(self) -> Rect {
         if self.left {
             self.rect(6, 169, 118, 157)
         } else {
@@ -1025,6 +1028,9 @@ pub struct HudState {
     pub hover: Option<usize>,
     #[serde(skip)]
     pub press: Option<HudAction>,
+    /// The order of the command whose key is held down.
+    #[serde(skip)]
+    pub keyed: Option<String>,
     /// The help ball's mode (0x45c960 → 0x45c340), on with the pointer
     /// it last saw: the hint of the window's control under it shows in a
     /// box beneath it (0x45c600).
@@ -1634,6 +1640,10 @@ fn queued_count(state: &HudState, mission: &MissionWorld, skin: &HudSkin, order:
     if let Some(id) = order.strip_prefix("hire:").and_then(|s| s.parse().ok()) {
         return crate::gameplay::hire_offer(sim, id).map_or(0, |(_, _, h)| h.count as usize);
     }
+    // In this version the button of the crusade tells how many would come.
+    if skin.orders.get(order, "classname") == Some("crusadeanchor") {
+        return crate::gameplay::crusaders_ready(sim, mission.player()).unwrap_or(0) as usize;
+    }
     // Query 0x2713: the units of the button's kind queued in the selected
     // building (0x49ed42), or in all of several selected ones.
     let name = skin.orders.get(order, "classname").unwrap_or(order);
@@ -1774,6 +1784,32 @@ pub fn works(state: &HudState, mission: &MissionWorld) -> Vec<(usize, usize)> {
 /// The hand of a building at work, an addition of this version: it stops
 /// the technology, the upgrade or the item ([`works`]).
 pub const STOP_WORK: &str = "stop_work";
+/// The button at the end of the list of heroes, an addition of this version:
+/// it selects them all ([`own_heroes`]). Its key is the list's own, so the
+/// same key twice opens the list and takes them.
+pub const SELECT_HEROES: &str = "select_heroes";
+/// The picture of [`SELECT_HEROES`]: that of the order that selects the
+/// crusaders of a banner.
+fn heroes_command(skin: &HudSkin, state: &HudState) -> Command {
+    let key = "view_heroes";
+    let own = skin.menus.get("ownership", key).unwrap_or("");
+    Command {
+        unavailable: None,
+        order: SELECT_HEROES.into(),
+        icon: skin
+            .orders
+            .get("select_crusaders", "img")
+            .and_then(|v| v.trim().parse().ok())
+            .unwrap_or(0),
+        label: crate::lang::t("Seleziona tutti gli eroi").into(),
+        hotkey: (state.command_keys.get(key))
+            .map_or(own, String::as_str)
+            .trim()
+            .to_owned(),
+        cost: None,
+        submenu: None,
+    }
+}
 
 /// The commands of the selection, with the keys the player gave them.
 pub fn commands(
@@ -1845,6 +1881,13 @@ fn menu_commands(
     // 0x4a1180: the inventory takes the place of the commands.
     if state.contents_owner.is_some() {
         return vec![];
+    }
+    if listing(state) == Some(ListKind::Heroes) {
+        return if own_heroes(mission).is_empty() {
+            vec![]
+        } else {
+            vec![heroes_command(skin, state)]
+        };
     }
     // Civilization of the costs: the selected object's, else the player's.
     let civ_code = state
@@ -2294,6 +2337,14 @@ fn menu_commands(
                         )
                     })
                 })
+                .or_else(|| {
+                    // One crusade at a time.
+                    (action == "create crusadeanchor"
+                        && mission.simulation.as_ref().is_some_and(|sim| {
+                            crate::gameplay::crusaders_ready(sim, mission.player()).is_none()
+                        }))
+                    .then(|| crate::lang::t("Una crociata è già in corso").into())
+                })
                 .or_else(|| empty_list.then(String::new));
             Some(Command {
                 unavailable,
@@ -2417,10 +2468,33 @@ fn page_count(state: &HudState, mission: &MissionWorld, commands: usize) -> usiz
     pages(if state.contents_owner.is_some() {
         stacks(state, mission).len()
     } else if let Some(kind) = listing(state) {
-        list_entries(kind, mission).len()
+        return list_entries(kind, mission)
+            .len()
+            .div_ceil(list_rows(kind))
+            .max(1);
     } else {
         commands
     })
+}
+/// The objects of a list on a page of the grid: the heroes leave the last
+/// place to the button that selects them all.
+fn list_rows(kind: ListKind) -> usize {
+    match kind {
+        ListKind::Heroes => COMMANDS_PER_PAGE - 1,
+        _ => COMMANDS_PER_PAGE,
+    }
+}
+/// The heroes of the list the player gives orders to: those the button of
+/// this version ([`SELECT_HEROES`]) selects; an ally's, listed too, are left
+/// out.
+pub fn own_heroes(mission: &MissionWorld) -> Vec<usize> {
+    list_entries(ListKind::Heroes, mission)
+        .into_iter()
+        .filter(|&i| {
+            let o = &mission.objects[i];
+            o.owner == mission.player() && crate::selection::own_unit(o, mission)
+        })
+        .collect()
 }
 /// The inventory's button (0x49cc3e): live while the first selected object
 /// holds something (its list at +0x76, message 0x2710, with a count at
@@ -2772,8 +2846,8 @@ pub fn widgets(
         let entries = list_entries(kind, mission);
         for (slot, &index) in entries
             .iter()
-            .skip(page * COMMANDS_PER_PAGE)
-            .take(COMMANDS_PER_PAGE)
+            .skip(page * list_rows(kind))
+            .take(list_rows(kind))
             .enumerate()
         {
             add(
@@ -2784,13 +2858,12 @@ pub fn widgets(
             );
         }
     }
-    for (slot, (i, c)) in list
-        .iter()
-        .enumerate()
-        .skip(page * COMMANDS_PER_PAGE)
-        .take(shown)
-        .enumerate()
-    {
+    // The heroes' own button keeps the last place on every page.
+    let (from, first_slot) = match listing(state) {
+        Some(kind @ ListKind::Heroes) => (0, list_rows(kind)),
+        _ => (page * COMMANDS_PER_PAGE, 0),
+    };
+    for (slot, (i, c)) in list.iter().enumerate().skip(from).take(shown).enumerate() {
         let mut label = if c.hotkey.is_empty() {
             c.label.clone()
         } else {
@@ -2810,7 +2883,12 @@ pub fn widgets(
         {
             label = format!("{label}\n{description}");
         }
-        add(layout.command(slot), label, HudAction::Command(i), false);
+        add(
+            layout.command(first_slot + slot),
+            label,
+            HudAction::Command(i),
+            false,
+        );
     }
     // The cheat panel's button, after the kingdom's menu of an empty
     // selection.
@@ -3592,13 +3670,18 @@ fn draw_dialog(
                 | Control::Cancel
                 | Control::Accept
         ) {
-            blit(b, &classic.frame1, whole(&classic.frame1), button.rect);
+            let frame = if pressed && enabled {
+                &classic.frame1_pressed
+            } else {
+                &classic.frame1
+            };
+            blit(b, frame, whole(frame), button.rect);
         }
         if button.active {
             frame(b, button.rect, [255, 255, 255, 255]);
         }
         if drawn && !enabled {
-            dim(b, button.rect);
+            grey(b, button.rect);
         }
     }
     // D_GAMBLE: the result face at (8,115), the dice over it while they roll.
@@ -3624,14 +3707,14 @@ fn draw_dialog(
         }
     }
 }
-/// A control that is off: its picture at half its light.
-fn dim(b: &mut Bitmap, r: Rect) {
+/// A control that is off: its picture without its colours, in grey.
+fn grey(b: &mut Bitmap, r: Rect) {
     for y in r.y.max(0)..(r.y + r.h).min(b.height as i32) {
         for x in r.x.max(0)..(r.x + r.w).min(b.width as i32) {
             let at = (y as usize * b.width as usize + x as usize) * 4;
-            for c in &mut b.rgba[at..at + 3] {
-                *c /= 2;
-            }
+            let [red, green, blue] = [0, 1, 2].map(|c| b.rgba[at + c] as u32);
+            let light = (red * 29 + green * 60 + blue * 11) / 100;
+            b.rgba[at..at + 3].fill((light * 4 / 5) as u8);
         }
     }
 }
@@ -3971,7 +4054,7 @@ pub fn render(skin: &MenuSkin, classic: &HudSkin, base: Bitmap, v: HudView<'_>) 
             );
         }
         if v.state.blocked(button.action) {
-            dim(&mut b, button.rect);
+            grey(&mut b, button.rect);
         }
     }
 
@@ -4036,7 +4119,8 @@ pub fn render(skin: &MenuSkin, classic: &HudSkin, base: Bitmap, v: HudView<'_>) 
         if let HudAction::InspectContent(index) | HudAction::Listed(index) = button.action {
             // 0x4a13e3: a button of the command grid's class (0x49b800): the
             // icon moves while pressed, the frame stays.
-            let shift = (v.state.press == Some(button.action) && v.state.hover == Some(i)) as i32;
+            let pressed = v.state.press == Some(button.action) && v.state.hover == Some(i);
+            let shift = pressed as i32;
             if let Some(o) = v.mission.objects.get(index)
                 && let Some((image, src)) = v
                     .library
@@ -4051,15 +4135,17 @@ pub fn render(skin: &MenuSkin, classic: &HudSkin, base: Bitmap, v: HudView<'_>) 
                 blit(&mut b, image, src, at);
             }
             // A checked button wears the frame of colour table 5 (0x49b8df).
-            let frame = if button.active {
+            let frame = if pressed && !halted {
+                &classic.frame1_pressed
+            } else if button.active {
                 &classic.frame1_checked
             } else {
                 &classic.frame1
             };
-            if halted {
-                dim(&mut b, button.rect);
-            }
             blit(&mut b, frame, whole(frame), button.rect);
+            if halted {
+                grey(&mut b, button.rect);
+            }
             let count = (matches!(button.action, HudAction::InspectContent(_)))
                 .then(|| stacks(v.state, v.mission))
                 .and_then(|s| s.into_iter().find(|(k, _)| k.contains(&index))?.1);
@@ -4091,16 +4177,24 @@ pub fn render(skin: &MenuSkin, classic: &HudSkin, base: Bitmap, v: HudView<'_>) 
                     ..button.rect
                 },
             );
+            let frame = if pressed && !halted {
+                &classic.frame1_pressed
+            } else {
+                &classic.frame1
+            };
+            blit(&mut b, frame, whole(frame), button.rect);
             if halted {
-                dim(&mut b, button.rect);
+                grey(&mut b, button.rect);
             }
-            blit(&mut b, &classic.frame1, whole(&classic.frame1), button.rect);
             continue;
         }
         let HudAction::Command(index) = button.action else {
             continue;
         };
-        let pressed = v.state.press == Some(button.action) && v.state.hover == Some(i);
+        let off = list[index].unavailable.is_some() || halted;
+        let pressed = !off
+            && (v.state.press == Some(button.action) && v.state.hover == Some(i)
+                || v.state.keyed.as_ref() == Some(&list[index].order));
         let icons = classic.commands.height as i32 / 48;
         let shift = pressed as i32;
         blit(
@@ -4113,11 +4207,17 @@ pub fn render(skin: &MenuSkin, classic: &HudSkin, base: Bitmap, v: HudView<'_>) 
                 ..button.rect
             },
         );
-        // The original frames the icon and only moves it while pressed.
-        if list[index].unavailable.is_some() || halted {
-            dim(&mut b, button.rect);
+        // The original frames the icon and only moves it while pressed; in
+        // this version the frame is red meanwhile, and what is off is grey.
+        let frame = if pressed {
+            &classic.frame1_pressed
+        } else {
+            &classic.frame1
+        };
+        blit(&mut b, frame, whole(frame), button.rect);
+        if off {
+            grey(&mut b, button.rect);
         }
-        blit(&mut b, &classic.frame1, whole(&classic.frame1), button.rect);
         let count = queued_count(v.state, v.mission, classic, &list[index].order);
         if count > 0 {
             // 0x49e9f0: "%3d" at the lower right, with nothing behind it.
@@ -4177,7 +4277,7 @@ fn clock(skin: &MenuSkin, classic: &HudSkin, b: &mut Bitmap, v: &HudView, play: 
         let shadowed = |b: &mut Bitmap, s: &str, r: Rect| {
             map_text(&skin.small, b, s, r, v.selection, v.map_text)
         };
-        let seconds = sim.ticks * crate::gameplay::TICK_MS / 1000;
+        let seconds = sim.played().as_secs();
         shadowed(
             b,
             &format!(
@@ -4682,7 +4782,11 @@ fn selection_view(classic: &HudSkin, locale: &Ini, b: &mut Bitmap, v: &HudView, 
     };
     // A chosen tree (0x437bc0): the class's icon, the wood of 100 and the
     // name «tree» of `msg`, with no owner.
-    if let (None, Some((_, wood))) = (v.state.selected.first(), v.state.tree) {
+    if let (None, None, Some((_, wood))) = (
+        v.state.selected.first(),
+        v.state.inspected_object(),
+        v.state.tree,
+    ) {
         let r = at(6, 5, 48, 48);
         let class = crate::world::CLASSES[crate::world::class::TREESELECTION];
         if let Some((image, src)) = v
@@ -4711,7 +4815,9 @@ fn selection_view(classic: &HudSkin, locale: &Ini, b: &mut Bitmap, v: &HudView, 
         text(&classic.font, b, &name, at(3, 108, 113, 15), WHITE, false);
         return;
     }
-    let Some(&first) = v.state.selected.first() else {
+    // The object under the pointer in a list shows with nothing selected too.
+    let Some(first) = (v.state.selected.first().copied()).or_else(|| v.state.inspected_object())
+    else {
         return;
     };
     let o = &v.mission.objects[v.state.inspected_object().unwrap_or(first)];

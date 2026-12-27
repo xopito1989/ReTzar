@@ -96,6 +96,8 @@ pub struct NetGame {
     /// had explored by then.
     sight: Option<Sight>,
     kept: Option<Instant>,
+    /// What the relay was last told for the ranking: how it stood, and when.
+    told: Option<(Vec<(u8, Option<bool>)>, Instant)>,
 }
 /// What a kingdom has explored and remembers.
 type Sight = (Fog, BTreeMap<usize, Memory>);
@@ -161,8 +163,11 @@ impl Net {
             self.send(&ToServer::Order { data });
         }
     }
-    pub fn chat(&self, text: &str) {
-        self.send(&ToServer::Chat { text: text.into() });
+    pub fn chat(&self, text: &str, to: Option<net::ChatTo>) {
+        self.send(&ToServer::Chat {
+            text: text.into(),
+            to,
+        });
     }
 }
 
@@ -175,8 +180,10 @@ fn connect(net: &mut Net, menu: &mut retzar::menu::Menu) -> bool {
     net.link = None;
     let name: String = menu.draft.player_name.trim().to_owned();
     if menu.net.online {
-        let open = Service::load(&menu.root)
-            .and_then(|service| Online::open(&service, &menu.root, &name, &version()));
+        let open = Service::load(&menu.root).and_then(|service| {
+            let key = net::ranking::own_key();
+            Online::open(&service, &menu.root, &name, &version(), key)
+        });
         menu.net.status = retzar::lang::t("Connessione al servizio online…").into();
         return took(net, menu, open);
     }
@@ -355,7 +362,7 @@ fn requests(world: &mut World, net: &mut Net) {
                 menu.net.draft = None;
             }
             NetRequest::Disconnect => disconnect(net, menu),
-            NetRequest::Chat(text) => net.chat(&text),
+            NetRequest::Chat(text) => net.chat(&text, None),
             NetRequest::Game(game) => net.send(&ToServer::Game {
                 game: Box::new(game),
             }),
@@ -389,6 +396,16 @@ fn requests(world: &mut World, net: &mut Net) {
                 }
             }
             NetRequest::Start => start(net, menu),
+            NetRequest::Ranking(ladder) => {
+                if connect(net, menu) {
+                    net.send(&ToServer::Ranking { ladder });
+                }
+            }
+            NetRequest::Profile(player) => {
+                if connect(net, menu) {
+                    net.send(&ToServer::Profile { player });
+                }
+            }
         }
     }
 }
@@ -525,7 +542,14 @@ fn messages(world: &mut World, net: &mut Net) {
                     g.received += 1;
                 }
             }
-            FromServer::Chat { from, text } => post(world, net, Some(from), text),
+            FromServer::Chat { from, text, side } => {
+                // Who reads it sees whom it was written to.
+                let from = match side.map(side_words) {
+                    Some([to, _]) => format!("{from} ({})", retzar::lang::t(to)),
+                    None => from,
+                };
+                post(world, net, Some(from), text);
+            }
             FromServer::Gone { name, .. } => {
                 let line = retzar::lang::fill("{} ha lasciato la partita", &[&name]);
                 post(world, net, None, line);
@@ -602,6 +626,42 @@ fn messages(world: &mut World, net: &mut Net) {
             }
             FromServer::State(part) => receive(world, net, part),
             FromServer::Lost { reason } => cut(world, net, &reason),
+            FromServer::Ranking(ranking) => {
+                let mut menu = world.resource_mut::<MenuState>();
+                let i = ranking.ladder.index();
+                menu.net.ranking.ladders[i] = Some(ranking);
+                menu.net.status.clear();
+            }
+            FromServer::Profile(profile) => {
+                let mut menu = world.resource_mut::<MenuState>();
+                if menu.net.ranking.player == profile.player {
+                    menu.net.ranking.profile = Some(*profile);
+                    menu.net.status.clear();
+                }
+            }
+            FromServer::Counted(change) => {
+                let line = retzar::lang::fill(
+                    "Classifica {}: {} punti ({})",
+                    &[
+                        &retzar::lang::t(change.ladder.name()),
+                        &change.points,
+                        &format!("{:+}", change.change),
+                    ],
+                );
+                let mut menu = world.resource_mut::<MenuState>();
+                menu.net.counted = Some(change);
+                if net.game.is_none() {
+                    menu.net.status = line.clone();
+                }
+                post(world, net, None, line);
+            }
+            FromServer::NotCounted { reason } => {
+                let line = retzar::lang::fill(
+                    "La partita non conta per la classifica: {}",
+                    &[&retzar::lang::tr(&reason)],
+                );
+                post(world, net, None, line);
+            }
             // For the transport alone.
             FromServer::Relay { .. } | FromServer::Relays { .. } => {}
             FromServer::Pong => {}
@@ -960,6 +1020,7 @@ fn begin(world: &mut World, net: &mut Net, game: serde_json::Value, seats: Vec<n
         wanted: Vec::new(),
         sight,
         kept: None,
+        told: None,
         kingdom,
         seats,
         speed: start.speed,
@@ -1012,6 +1073,35 @@ pub fn prepare_scene(world: &mut World, scene: &mut Scene) {
     net.send(&ToServer::Loaded);
 }
 
+/// How often the relay is told how a game goes that nobody has won yet.
+const REPORT_EVERY: Duration = Duration::from_secs(60);
+/// Tell the relay how the game stands, for the ranking: when a kingdom won
+/// or lost, now and then, and before leaving (`last`).
+fn report(net: &mut Net, scene: Option<&Scene>, last: bool) {
+    let online = net.online;
+    let (Some(link), Some(g), Some(scene)) = (net.link.clone(), net.game.as_mut(), scene) else {
+        return;
+    };
+    // A game that waits for another's state may see something else.
+    if !online || !g.ready || g.left || g.applied == 0 || g.hold.is_some() {
+        return;
+    }
+    let Some(sim) = scene.mission.simulation.as_ref() else {
+        return;
+    };
+    let ends = gameplay::tally::ends(sim, &scene.mission);
+    let known = g
+        .told
+        .as_ref()
+        .is_some_and(|(said, at)| *said == ends && at.elapsed() < REPORT_EVERY);
+    if known && !last {
+        return;
+    }
+    g.told = Some((ends, Instant::now()));
+    let report = gameplay::tally::for_ranking(sim, &scene.mission);
+    link.send(&ToServer::Report(report));
+}
+
 /// The player left the game for the menus (or the load failed): the
 /// server learns it.
 fn leave_if_gone(world: &mut World, net: &mut Net) {
@@ -1035,6 +1125,7 @@ fn leave_if_gone(world: &mut World, net: &mut Net) {
         );
     let failed = !g.ready && !loading;
     if (g.ready && !in_game) || failed {
+        report(net, world.resource::<Loaded>().scene.as_ref(), true);
         net.send(&ToServer::Quit);
         net.game = None;
         let mut menu = world.resource_mut::<MenuState>();
@@ -1085,6 +1176,7 @@ pub fn step(world: &mut World, dt: Duration) {
             );
             scene.mission.simulation = Some(sim);
         });
+        report(&mut net, world.resource::<Loaded>().scene.as_ref(), false);
         for (turn, hash) in checks {
             net.send(&ToServer::Check { turn, hash });
         }
@@ -1128,7 +1220,9 @@ fn run(
         11..=30 => 3.,
         _ => 10.,
     };
-    let mut budget = ((dt.as_nanos() as f64 * pace) as u64).min(60 * TURN_NS);
+    let budget = ((dt.as_nanos() as f64 * pace) as u64).min(60 * TURN_NS);
+    // Whole pieces of the game's clock: every computer's add up the same.
+    let mut budget = budget - budget % gameplay::PACE_NS;
     let anchor = scene.mission.player();
     loop {
         if g.real_ns == g.applied * TURN_NS {
@@ -1227,7 +1321,7 @@ fn run(
             &mut scene.grid,
             &scene.library,
             &game.gameplay,
-            Duration::from_nanos(step),
+            gameplay::game_clock(Duration::from_nanos(step)),
             g.speed,
             weather,
             None,
@@ -1261,6 +1355,9 @@ fn run(
 /// Who is out of the game ends its session: the others go on without them,
 /// and the end window follows.
 pub fn stop_watching(world: &mut World) {
+    world.resource_scope(|world, mut net: Mut<Net>| {
+        report(&mut net, world.resource::<Loaded>().scene.as_ref(), true);
+    });
     let mut net = world.resource_mut::<Net>();
     let Some(g) = net.game.as_mut().filter(|g| !g.left) else {
         return;
@@ -1312,6 +1409,52 @@ fn apply(
     }
 }
 
+/// How the chat says a line is for one side only, and that nobody is there
+/// to read it.
+fn side_words(side: net::ChatSide) -> [&'static str; 2] {
+    match side {
+        net::ChatSide::Allies => [
+            "agli alleati",
+            "Nessun giocatore è tuo alleato: messaggio non inviato",
+        ],
+        net::ChatSide::Enemies => [
+            "ai nemici",
+            "Nessun giocatore è tuo nemico: messaggio non inviato",
+        ],
+        net::ChatSide::Some => [
+            "in privato",
+            "Scegli prima i giocatori: messaggio non inviato",
+        ],
+    }
+}
+/// The players a line is for, as the chat window has them ticked: allies and
+/// enemies are those of the player's own diplomacy.
+pub fn chat_to(
+    chat: &retzar::hud::ChatState,
+    relations: &[u32],
+    me: u8,
+    seats: &[(u32, u8, String)],
+) -> Option<net::ChatTo> {
+    use retzar::hud::{Recipients, diplomacy};
+    let toward = |k: u8| {
+        (relations.get((me as usize).wrapping_sub(1) * 8 + (k as usize).wrapping_sub(1)))
+            .map_or(0, |d| d & diplomacy::ATTITUDE)
+    };
+    let (side, wanted): (_, &dyn Fn(u8) -> bool) = match chat.to {
+        Recipients::All => return None,
+        Recipients::Allies => (net::ChatSide::Allies, &|k| toward(k) == diplomacy::ALLY),
+        Recipients::Enemies => (net::ChatSide::Enemies, &|k| toward(k) == diplomacy::ENEMY),
+        Recipients::Custom => (net::ChatSide::Some, &|k| {
+            chat.custom.get((k as usize).wrapping_sub(1)) == Some(&true)
+        }),
+    };
+    let players = (seats.iter())
+        .filter(|(_, k, _)| *k != me && wanted(*k))
+        .map(|(id, _, _)| *id)
+        .collect();
+    Some(net::ChatTo { side, players })
+}
+
 /// The local player's orders of this frame, for the server: the commands,
 /// the chat lines (an «AI …» line is also the command of the computer
 /// players) and a new diplomacy.
@@ -1328,6 +1471,13 @@ pub fn send_orders(
         let now = scene.mission.diplomacy.get(v * 8..v * 8 + 8)?;
         (row[..] != *now).then_some(row)
     });
+    let to = (world.resource::<Net>().game.as_ref())
+        .zip(world.resource::<Loaded>().scene.as_ref())
+        .and_then(|(g, s)| {
+            let chat = &world.resource::<MissionUi>().hud.chat;
+            chat_to(chat, &s.mission.diplomacy, g.kingdom, &g.seats)
+        });
+    let mut unread = false;
     let net = world.resource::<Net>();
     for r in requests {
         net.order(&Order::Request(r.clone()));
@@ -1336,11 +1486,21 @@ pub fn send_orders(
         if gameplay::ai::chat_command(line) {
             net.order(&Order::Command(line.clone()));
         } else if !line.trim().is_empty() {
-            net.chat(line.trim());
+            if to.as_ref().is_some_and(|t| t.players.is_empty()) {
+                unread = true;
+            } else {
+                net.chat(line.trim(), to.clone());
+            }
         }
     }
     if let Some(row) = row {
         net.order(&Order::Diplomacy(row));
+    }
+    if let Some(to) = to.filter(|_| unread) {
+        let line = retzar::lang::t(side_words(to.side)[1]).to_owned();
+        if let Some(g) = world.resource_mut::<Net>().game.as_mut() {
+            g.lines.push(line);
+        }
     }
 }
 
@@ -1365,4 +1525,54 @@ pub fn reply(world: &mut World, answer: usize) {
     }
     g.replied = Some(g.applied);
     net.order(&Order::Reply(answer));
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use retzar::hud::{ChatState, Recipients, diplomacy};
+
+    /// A line for the allies or the enemies names nobody else: the server
+    /// goes by this list.
+    #[test]
+    fn the_chat_names_only_the_side_it_is_for() {
+        let seats: Vec<(u32, u8, String)> = [(11, 1), (12, 2), (13, 3), (14, 4)]
+            .map(|(id, k)| (id, k, String::new()))
+            .into();
+        let mut relations = vec![diplomacy::NEUTRAL; 64];
+        relations[8] = diplomacy::ALLY | diplomacy::VISION; // 2 toward 1
+        relations[8 + 2] = diplomacy::ENEMY; // 2 toward 3
+        relations[2] = diplomacy::ALLY; // 1 toward 3 is not 2's business
+        let mut chat = ChatState::default();
+        let mut to = |side| {
+            chat.to = side;
+            chat.custom[3] = true;
+            chat.custom[1] = true;
+            chat_to(&chat, &relations, 2, &seats).map(|t| t.players)
+        };
+        assert_eq!(to(Recipients::All), None);
+        assert_eq!(to(Recipients::Allies), Some(vec![11]));
+        assert_eq!(to(Recipients::Enemies), Some(vec![13]));
+        assert_eq!(to(Recipients::Custom), Some(vec![14]));
+    }
+
+    /// Computers that give the time in different pieces end at the same
+    /// point, a fifth behind the real time.
+    #[test]
+    fn the_game_clock_loses_nothing_between_pieces() {
+        let total = 60 * TURN_NS;
+        for piece in [16_666_665, 7_000_005, 99_999_995] {
+            let mut left = total;
+            let mut clock = Duration::ZERO;
+            while left > 0 {
+                let step = left.min(piece);
+                clock += gameplay::game_clock(Duration::from_nanos(step));
+                left -= step;
+            }
+            assert_eq!(clock, Duration::from_millis(60 * net::TURN_MS * 4 / 5));
+        }
+        // A peasant's 8 seconds are 10 on the player's watch.
+        let peasant = gameplay::game_clock(Duration::from_secs(10));
+        assert_eq!(peasant, Duration::from_secs(8));
+    }
 }

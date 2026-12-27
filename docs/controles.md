@@ -44,7 +44,17 @@ Los controles del juego original siguen igual. Esta versión añade:
   dañado siempre lo repara, aunque vayan cargados.
 - **Restos**: los de un edificio destruido o suprimido se quedan en el suelo
   hasta que se construye encima.
-- **Cruzada**: al convocarla aparece su estandarte. Con un clic en él se ve
+- **Árboles transparentes** (tecla º en el teclado español): mientras se mantiene
+  pulsada. Con Ctrl y la tecla se quedan así hasta que se repite.
+- **Punto de reunión**: con un edificio que crea unidades seleccionado, el clic
+  derecho pone su banderín, que se ve también en lo que no está explorado.
+- **Botones**: los que no se pueden usar están en gris; el que se pulsa, con el
+  ratón o con su tecla, tiene el borde rojo mientras se mantiene.
+- **Chat**: con los botones de su ventana se escribe a todos, solo a los aliados,
+  solo a los enemigos o a los jugadores que se marquen. Nadie más lo recibe.
+- **Cruzada**: el botón de la catedral enseña cuántos cruzados vendrían. El
+  estandarte se pone a dos casillas de ella como mucho; más lejos sale en rojo.
+  Al convocarla aparece su estandarte. Con un clic en él se ve
   cuántos cruzados quedan, y su botón los selecciona a todos.
 - **Inventario**: cada objeto muestra su cantidad; los iguales van juntos, y
   los libros enseñan los usos que les quedan.
@@ -80,6 +90,10 @@ Los controles del juego original siguen igual. Esta versión añade:
   de cualquiera de los tres tipos. La siguiente se queda al 100% en su taller
   hasta que se pierde una. Las misiones de campaña y las lecciones no tienen
   este límite.
+- **Héroes** (tecla H, sin nada seleccionado): al pasar el ratón por el icono de
+  un héroe se ven su imagen, su vida y sus estadísticas, como si estuviera
+  seleccionado. El último botón de la lista los selecciona a todos, y pulsar H
+  otra vez hace lo mismo: con H dos veces tienes a todos tus héroes.
 - **Trucos**: se escriben en el chat; están todos en `trucos.md`.
 - **Atajos de construcción**: las teclas de Comunes, Especiales y los demás
   submenús funcionan desde Construir, sin abrirlos.

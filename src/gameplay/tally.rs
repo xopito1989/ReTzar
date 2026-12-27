@@ -200,7 +200,38 @@ pub fn report(sim: &Simulation, m: &MissionWorld) -> Report {
     // Stable: the scores stay from the best within a team.
     rows.sort_by_key(|r| (r.won != Some(true), r.team == 0, r.team));
     Report {
-        time_ms: sim.ticks * TICK_MS,
+        time_ms: sim.played().as_millis() as u64,
         rows,
     }
+}
+
+/// How the game stands for the ranking ([`crate::net::ranking`]).
+pub fn for_ranking(sim: &Simulation, m: &MissionWorld) -> crate::net::ranking::Report {
+    crate::net::ranking::Report {
+        ms: sim.played().as_millis() as u64,
+        cheats: m.cheats.used != 0,
+        rows: ends(sim, m)
+            .into_iter()
+            .map(|(kingdom, won)| crate::net::ranking::ReportRow {
+                kingdom,
+                won,
+                race: m.kingdoms[usize::from(kingdom) - 1].civilization,
+                tally: sim
+                    .gameplay
+                    .tally
+                    .get(&kingdom)
+                    .copied()
+                    .unwrap_or_default(),
+            })
+            .collect(),
+    }
+}
+/// How the game ended for each kingdom, so far.
+pub fn ends(sim: &Simulation, m: &MissionWorld) -> Vec<(u8, Option<bool>)> {
+    (1u8..)
+        .zip(&m.kingdoms)
+        .take(8)
+        .filter(|(_, k)| k.active)
+        .map(|(k, _)| (k, scripting::outcome(&sim.gameplay.script, m, k)))
+        .collect()
 }

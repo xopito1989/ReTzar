@@ -96,6 +96,7 @@ pub fn record(world: &mut World, scene: &mut Scene, origin: Origin) {
                         retzar::simulation::NORMAL_SPEED
                     },
                     ticks: 0,
+                    played_ms: None,
                 },
                 events: Vec::new(),
                 checks: Vec::new(),
@@ -293,7 +294,8 @@ pub fn step(world: &mut World, dt: Duration, focused: bool, weather: bool) {
             let viewer = scene.mission.viewer.take();
             let (before, modal) = (sim.ticks, sim.gameplay.script.modal);
             let dt = if runs {
-                dt.min(Duration::from_millis(100)).mul_f64(PACES[w.pace])
+                retzar::gameplay::game_clock(dt.min(Duration::from_millis(100)))
+                    .mul_f64(PACES[w.pace])
             } else {
                 Duration::ZERO
             };
@@ -343,7 +345,7 @@ pub fn step(world: &mut World, dt: Duration, focused: bool, weather: bool) {
             };
             status = Some(fill(
                 "Replica {} / {} · {} · + e -: velocità · V: tutta la mappa",
-                &[&clock(sim.ticks), &w.playback.recording.meta.length(), &pace],
+                &[&clock(sim.played()), &w.playback.recording.meta.length(), &pace],
             ));
             w.stash = Some(stash);
             scene.mission.simulation = Some(sim);
