@@ -5,6 +5,18 @@ más antiguo. La base es [ReTzar](https://github.com/ColCarlo/ReTzar), de
 ColCarlo, una recreación libre de *Tzar: El poder de la Corona*; aquí solo
 aparece lo que se ha añadido o cambiado sobre ella.
 
+## 27 de diciembre de 2026: minas agotadas y música
+
+- **Minas agotadas**: una mina de oro o de piedra que se queda sin nada enseña ya
+  el hoyo vacío del original. Antes seguía dibujada como si estuviera llena,
+  aunque ya no se podía trabajar en ella.
+- **Música**: suenan las grabaciones de la carpeta `Musica`, que va al lado del
+  programa, en lugar de las canciones MIDI: en las partidas, todas en orden
+  aleatorio; en los menús, la primera o `Menu.ogg` si la hay. Las historias de los
+  mapas que traen música propia la conservan.
+
+*La música nueva necesita la carpeta `Musica`; sin ella suena la de siempre.*
+
 ## 27 de diciembre de 2026: las ventanas de la partida
 
 - **Opciones**, al abrirlas desde el menú de la partida: diseño nuevo, con los

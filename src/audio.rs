@@ -1,5 +1,6 @@
 //! Original PCM WAVE and Standard MIDI files, with an isolated native audio worker.
 mod ambience;
+pub mod recorded;
 use crate::{Result, archive::Archive, assets::Ini, invalid, u32_at};
 pub use ambience::{Catalog, Habitat, Moment, NatureContext, Scheduler};
 use std::{
@@ -297,6 +298,9 @@ pub struct AudioBank {
     /// 0x499660: a byte, 0 for a missing key).
     priorities: [u8; CATEGORIES.len()],
     music: Music,
+    /// The recorded music that takes the place of the MIDI songs, if any.
+    #[cfg_attr(not(any(windows, unix)), allow(dead_code))]
+    recorded: Option<recorded::Recordings>,
 }
 /// Mission songs from `[SOUND]` of Tzar.ini.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -364,6 +368,7 @@ impl AudioBank {
             midi,
             priorities,
             music,
+            recorded: recorded::Recordings::find(source),
         })
     }
     fn wave(&mut self, name: &str) -> Result<&Pcm> {
@@ -441,7 +446,9 @@ impl Rng {
 /// Mission songs STARTSONG..ENDSONG, shuffled once (Fisher-Yates) for the
 /// whole session as the original does at start-up (0x44145d).
 fn playlist(music: Music, rng: &mut Rng) -> Vec<u8> {
-    let mut songs: Vec<u8> = (music.first..=music.last).collect();
+    shuffled((music.first..=music.last).collect(), rng)
+}
+fn shuffled<T>(mut songs: Vec<T>, rng: &mut Rng) -> Vec<T> {
     for i in (1..songs.len()).rev() {
         songs.swap(i, rng.below(i as u32 + 1) as usize);
     }
@@ -815,7 +822,8 @@ pub struct Sounding {
     pub speaking: Vec<usize>,
     /// A movie's sound is playing.
     pub movie: bool,
-    /// The song playing: `MUSIC/….MID` of the list, or the story's own.
+    /// The song playing: `MUSIC/….MID` of the list or the file of its
+    /// recording, or the story's own.
     pub song: Option<String>,
 }
 
@@ -1083,14 +1091,29 @@ mod native {
             pan: f32,
             status: &mut Status,
         ) -> Option<i32> {
-            if self.pcm.is_null() || gain <= 0. {
+            self.play_from(p, 0, group, looped, gain, pan, status)
+        }
+        /// The same from byte `at` of the sound, the first of a frame.
+        #[allow(clippy::too_many_arguments)]
+        pub fn play_from(
+            &mut self,
+            p: &Pcm,
+            at: usize,
+            group: i32,
+            looped: bool,
+            gain: f32,
+            pan: f32,
+            status: &mut Status,
+        ) -> Option<i32> {
+            let bytes = p.bytes.get(at..).unwrap_or_default();
+            if self.pcm.is_null() || gain <= 0. || bytes.is_empty() {
                 return None;
             }
             let result = unsafe {
                 tz_audio_play(
                     self.pcm,
-                    p.bytes.as_ptr(),
-                    p.bytes.len() as u32,
+                    bytes.as_ptr(),
+                    bytes.len() as u32,
                     p.rate,
                     p.channels,
                     p.bits,
@@ -1153,7 +1176,9 @@ mod native {
                 );
             }
         }
+        /// Ends the song playing, MIDI or recorded.
         pub fn reset(&mut self, status: &mut Status) {
+            self.stop_group(MUSIC_GROUP);
             if !self.midi.is_null() {
                 unsafe {
                     midiOutReset(self.midi);
@@ -1212,6 +1237,16 @@ struct Song {
     cursor: usize,
     /// Position kept while the window is in the background.
     paused_at: Option<Duration>,
+    /// A recording's sound and voice; none for a MIDI song.
+    recording: Option<Recording>,
+}
+/// A recorded song: read by a thread of its own, since a whole song takes
+/// longer to decode than the worker may keep the other sounds waiting.
+#[cfg(any(windows, unix))]
+struct Recording {
+    loading: Option<mpsc::Receiver<std::result::Result<Pcm, String>>>,
+    pcm: Option<Pcm>,
+    voice: Option<i32>,
 }
 #[cfg(any(windows, unix))]
 impl Song {
@@ -1223,7 +1258,74 @@ impl Song {
             started: Instant::now(),
             cursor: 0,
             paused_at: (!focused).then_some(Duration::ZERO),
+            recording: None,
         }
+    }
+    /// The song `track` of the bank's recordings, or of its MIDI songs.
+    fn open(bank: &AudioBank, track: String, focused: bool) -> Self {
+        let file = bank.recorded.as_ref().and_then(|r| r.file(&track));
+        let recording = file.map(|file| {
+            let (tx, rx) = mpsc::channel();
+            thread::spawn(move || {
+                let _ = tx.send(recorded::decode(&file).map_err(|e| e.to_string()));
+            });
+            Recording {
+                loading: Some(rx),
+                pcm: None,
+                voice: None,
+            }
+        });
+        Self {
+            recording,
+            ..Self::start(track, focused)
+        }
+    }
+    /// The same song from its beginning.
+    fn again(&mut self) {
+        self.started = Instant::now();
+        self.cursor = 0;
+        if let Some(r) = &mut self.recording {
+            r.voice = None;
+        }
+    }
+}
+#[cfg(any(windows, unix))]
+impl Recording {
+    /// Takes the sound once it is read, and starts its voice where the song
+    /// is; whether the song ended.
+    fn step(
+        &mut self,
+        started: &mut Instant,
+        output: &mut native::Output,
+        music: u8,
+        status: &mut Status,
+    ) -> bool {
+        if let Some(rx) = &self.loading {
+            match rx.try_recv() {
+                Err(mpsc::TryRecvError::Empty) => return false,
+                Ok(Ok(pcm)) => self.pcm = Some(pcm),
+                Ok(Err(e)) => status.fail(e),
+                Err(e) => status.fail(e),
+            }
+            self.loading = None;
+            *started = Instant::now();
+        }
+        // One that cannot be read ends at once.
+        let Some(pcm) = &self.pcm else { return true };
+        let elapsed = started.elapsed().as_secs_f64();
+        if elapsed >= pcm.seconds() {
+            return true;
+        }
+        if self.voice.is_none() && music > 0 {
+            let frame = pcm.channels as usize * pcm.bits as usize / 8;
+            let at = (elapsed * pcm.rate as f64) as usize * frame;
+            let g = gain(music, 0);
+            // A voice the device refuses is not asked for again.
+            self.voice = output
+                .play_from(pcm, at, MUSIC_GROUP, false, g, 0., status)
+                .or(Some(-1));
+        }
+        false
     }
 }
 
@@ -1253,6 +1355,9 @@ const MOVIE_GROUP: i32 = 6;
 /// The chat's, alone in its group.
 #[cfg(any(windows, unix))]
 const TAUNT_GROUP: i32 = 7;
+/// The recorded music's.
+#[cfg(any(windows, unix))]
+const MUSIC_GROUP: i32 = 8;
 #[cfg(any(windows, unix))]
 fn gain(sound: u8, volume: i32) -> f32 {
     sound as f32 / 100. * amplitude(volume as f32)
@@ -1388,7 +1493,17 @@ fn worker(
         options: false,
     };
     let mut rng = Rng::seeded();
-    let songs = playlist(bank.music, &mut rng);
+    let songs: Vec<String> = match &bank.recorded {
+        Some(r) => shuffled(r.songs(), &mut rng),
+        None => playlist(bank.music, &mut rng)
+            .into_iter()
+            .map(|n| format!("MUSIC/{n}.MID"))
+            .collect(),
+    };
+    let menu_song = bank
+        .recorded
+        .as_ref()
+        .map_or("MUSIC/INTRO.MID".into(), |r| r.menu());
     let mut next_song = 0usize;
     let mut song: Option<Song> = None;
     // The mission's music check; idle outside a game.
@@ -1540,7 +1655,7 @@ fn worker(
                             check = MusicCheck::begin(Instant::now());
                         } else {
                             check = MusicCheck::default();
-                            song = Some(Song::start("MUSIC/INTRO.MID".into(), next.focused));
+                            song = Some(Song::open(&bank, menu_song.clone(), next.focused));
                         }
                     } else if next.movie != state.movie {
                         // 0x47f7cf: a movie ends the song and holds the
@@ -1555,6 +1670,9 @@ fn worker(
                         // Leaving: silence held notes and remember the position.
                         // Returning: restore instruments, then continue from there.
                         output.reset(&mut status);
+                        if let Some(r) = &mut s.recording {
+                            r.voice = None;
+                        }
                         if !next.focused {
                             s.paused_at.get_or_insert(s.started.elapsed());
                         } else if let Some(position) = s.paused_at.take() {
@@ -1605,7 +1723,7 @@ fn worker(
                             && let Some(n) = songs.get(next_song % songs.len().max(1))
                         {
                             next_song += 1;
-                            song = Some(Song::start(format!("MUSIC/{n}.MID"), true));
+                            song = Some(Song::open(&bank, n.clone(), true));
                         }
                     }
                     if next.sound != state.sound {
@@ -1620,6 +1738,9 @@ fn worker(
                         }
                     }
                     output.volume(if next.focused { next.music } else { 0 }, &mut status);
+                    if let Some(id) = song.as_ref().and_then(|s| s.recording.as_ref()?.voice) {
+                        output.set(id, gain(next.music, 0), 0.);
+                    }
                     state = next;
                 }
             }
@@ -1635,14 +1756,20 @@ fn worker(
         }
         if state.focused
             && let Some(s) = &mut song
-            && let Some(midi) = bank.midi.get(&s.track)
         {
-            let elapsed = s.started.elapsed().as_secs_f64();
-            while s.cursor < midi.events.len() && midi.events[s.cursor].seconds <= elapsed {
-                output.message(midi.events[s.cursor].message, state.music, &mut status);
-                s.cursor += 1;
-            }
-            if elapsed >= midi.seconds {
+            let ended = if let Some(r) = &mut s.recording {
+                r.step(&mut s.started, &mut output, state.music, &mut status)
+            } else if let Some(midi) = bank.midi.get(&s.track) {
+                let elapsed = s.started.elapsed().as_secs_f64();
+                while s.cursor < midi.events.len() && midi.events[s.cursor].seconds <= elapsed {
+                    output.message(midi.events[s.cursor].message, state.music, &mut status);
+                    s.cursor += 1;
+                }
+                elapsed >= midi.seconds
+            } else {
+                false
+            };
+            if ended {
                 output.reset(&mut status);
                 output.volume(state.music, &mut status);
                 if s.track == STORY_SONG {
@@ -1654,8 +1781,11 @@ fn worker(
                     // and the check starts the next after SONGPAUSE.
                     check.ended(bank.music.pause);
                     song = None;
+                } else if s.recording.as_ref().is_some_and(|r| r.pcm.is_none()) {
+                    // A menu song that cannot be read.
+                    song = None;
                 } else {
-                    *s = Song::start(std::mem::take(&mut s.track), true);
+                    s.again();
                 }
             }
         }
@@ -1663,7 +1793,7 @@ fn worker(
             && let Some(n) = songs.get(next_song % songs.len().max(1))
         {
             next_song += 1;
-            song = Some(Song::start(format!("MUSIC/{n}.MID"), true));
+            song = Some(Song::open(&bank, n.clone(), true));
         }
         if let Ok(s) = shared.lock()
             && s.errors.len() != status.errors.len()
