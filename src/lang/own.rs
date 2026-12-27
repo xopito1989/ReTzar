@@ -1828,8 +1828,8 @@ pub const ENGLISH: &[(&str, &str)] = &[
         "In single-player games the computer watches how you play and imitates you, in later games too. Applies from the next game.",
     ),
     (
-        "Il rivale ha studiato come giochi: {}",
-        "The rival has studied how you play: {}",
+        "Il rivale ha studiato le tue partite: {}",
+        "The rival has studied your games: {}",
     ),
 ];
 

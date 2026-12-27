@@ -437,7 +437,7 @@ fn enrol(w: &mut World, lessons: &[Lesson], teacher: u8) {
             .values()
             .any(|p| p.pupil.is_some())
     {
-        let line = crate::lang::fill("Il rivale ha studiato come giochi: {}", &[&lessons.len()]);
+        let line = crate::lang::fill("Il rivale ha studiato le tue partite: {}", &[&lessons.len()]);
         w.sim.gameplay.script.outbox.push(Show::Line(line));
     }
 }

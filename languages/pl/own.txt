@@ -2451,5 +2451,5 @@ pl: Rywal uczy się od ciebie
 it: Nelle partite per un giocatore il computer osserva come giochi e ti imita, anche nelle partite dopo. Vale dalla prossima partita.
 pl: W grach dla jednego gracza komputer obserwuje, jak grasz, i naśladuje cię, także w następnych grach. Działa od następnej gry.
 
-it: Il rivale ha studiato come giochi: {}
-pl: Rywal przestudiował twój styl gry: {}
+it: Il rivale ha studiato le tue partite: {}
+pl: Rywal przestudiował twoje gry: {}
