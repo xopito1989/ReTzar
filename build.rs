@@ -1,7 +1,7 @@
 //! Builds the Core Audio, AppKit and AVFoundation bridges on macOS, or the
 //! XAudio2, Media Foundation and GDI bridges on Windows, using the target's
 //! C++ compiler: cl for windows-msvc, the configured CXX for windows-gnu.
-//! With MSVC the game's executable also gets Tzar's icon.
+//! On Windows the game's executable also gets its icon.
 
 fn main() {
     println!("cargo:rerun-if-changed=tools/audio_mac.cpp");
@@ -41,13 +41,27 @@ fn main() {
     if !target.contains("windows") {
         return;
     }
-    if target.ends_with("windows-msvc") {
-        // The Italian edition's golden Z (its launcher's icon, the richer
-        // copy of Tzar.exe's own), as a .res the linker takes as it is.
+    {
+        // The crown of the «Definitive Edition», as a .res: MSVC's linker
+        // takes it as it is, GNU's as an object.
         let ico = std::fs::read("tools/tzar.ico").expect("tools/tzar.ico");
         let res = std::path::Path::new(&std::env::var("OUT_DIR").unwrap()).join("tzar.res");
         std::fs::write(&res, icon_resource(&ico)).unwrap();
-        println!("cargo:rustc-link-arg-bin=retzar={}", res.display());
+        let mut link = res.clone();
+        if target.ends_with("windows-gnu") {
+            link.set_extension("o");
+            let own = format!("{}-w64-mingw32-windres", target.split('-').next().unwrap());
+            // The cross compiler's own name first, then a native MinGW's.
+            let made = [own.as_str(), "windres"].iter().any(|tool| {
+                std::process::Command::new(tool)
+                    .args(["-J", "res", "-O", "coff"])
+                    .args([&res, &link])
+                    .status()
+                    .is_ok_and(|s| s.success())
+            });
+            assert!(made, "windres, part of MinGW, could not make the icon");
+        }
+        println!("cargo:rustc-link-arg-bin=retzar={}", link.display());
     }
     let mut build = cc::Build::new();
     build

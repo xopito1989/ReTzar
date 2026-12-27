@@ -34,6 +34,9 @@ Sin ella, el juego sale con los menús originales.*
 - **Los menús originales siguen ahí**: Opciones > Pantalla > Menús > Originales.
 - La interfaz durante la partida es la misma de siempre. En chino se usan los
   menús originales.
+- **Icono nuevo**: la corona con el logo, en el ejecutable de Windows y en la
+  ventana. En Linux, al abrir el juego se añade ReTzar a las aplicaciones con su
+  icono, y el archivo del programa también lo muestra.
 - La guía está en [docs/menus-hd.md](docs/menus-hd.md).
 
 ## 27 de diciembre de 2026: el modo ONLINE
