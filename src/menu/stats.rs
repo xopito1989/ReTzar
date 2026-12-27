@@ -147,6 +147,12 @@ impl Menu {
         if !map.is_empty() {
             facts.insert(0, map);
         }
+        if let Some(c) = &self.net.counted {
+            facts.push(fill(
+                "Classifica: {} ({})",
+                &[&c.points, &format!("{:+}", c.change)],
+            ));
+        }
         line(
             r(LEFT, 50, RIGHT - LEFT, 16),
             facts.join("   ·   "),

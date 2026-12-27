@@ -32,6 +32,11 @@ services:
       # The relays' port: only inside the private network below, never
       # under "ports".
       RETZAR_LINK_BIND: 0.0.0.0:47612
+      # The ranking: the one thing the servers keep.
+      RETZAR_DATA: /datos
+    volumes:
+      - ./secretos:/secretos:ro
+      - ./datos:/datos
     ports: ["${RETZAR_LOBBY_PORT:-47610}:47610"]
     networks: [players, relays]
     mem_limit: 256m

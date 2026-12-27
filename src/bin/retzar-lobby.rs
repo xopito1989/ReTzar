@@ -14,6 +14,7 @@ Se configura con variables de entorno:
   RETZAR_TLS_CERT, RETZAR_TLS_KEY      certificado y clave (PEM)
   RETZAR_TLS=off                       sin cifrar, solo para pruebas locales
   RETZAR_LOBBY_BIND                    jugadores (por defecto 0.0.0.0:47610)
+  RETZAR_DATA                          carpeta de la clasificatoria (sin ella no se guarda)
   RETZAR_LINK_BIND                     relays (por defecto 127.0.0.1:47612)
 
   --check   comprueba que el servidor de esta máquina responde

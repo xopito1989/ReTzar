@@ -2444,3 +2444,117 @@ es: Con Ctrl y un número formas un grupo; con el número solo lo vuelves a llam
 
 it: Questo codice d'invito non è di nessuna partita
 es: Ninguna partida tiene ese código de invitación
+
+it: CLASSIFICA
+es: RANKING
+
+it: Classifica
+es: Ranking
+
+it: LA TUA SCHEDA
+es: TU FICHA
+
+it: 1 contro 1
+es: 1 vs 1
+
+it: A squadre
+es: En equipo
+
+it: Vinte
+es: Ganadas
+
+it: Perse
+es: Perdidas
+
+it: Si chiede la classifica…
+es: Pidiendo el ranking…
+
+it: Nessuno ha ancora giocato: la prima partita apre la classifica
+es: Todavía no ha jugado nadie: la primera partida abre el ranking
+
+it: La tua posizione: {} di {}, con {} punti
+es: Tu puesto: {} de {}, con {} puntos
+
+it: Contano le partite online su mappa casuale, senza computer: 1 contro 1 o due squadre uguali
+es: Cuentan las partidas online en mapa aleatorio y sin ordenadores: 1 vs 1 o dos equipos iguales
+
+it: Partite classificate: {}
+es: Partidas del ranking: {}
+
+it: Tempo di gioco: {}
+es: Tiempo de juego: {}
+
+it: Ha giocato anche come: {}
+es: También ha jugado como: {}
+
+it: Non ha ancora giocato
+es: Todavía no ha jugado
+
+it: Posizione {}: {} punti (massimo {})
+es: Puesto {}: {} puntos (máximo {})
+
+it: Vinte {}, perse {} ({})
+es: Ganadas {}, perdidas {} ({})
+
+it: MEDIA PER MINUTO DI GIOCO
+es: MEDIA POR MINUTO DE JUEGO
+
+it: ULTIME PARTITE
+es: ÚLTIMAS PARTIDAS
+
+it: contro {}
+es: contra {}
+
+it: Classifica: {} ({})
+es: Ranking: {} ({})
+
+it: Classifica {}: {} punti ({})
+es: Ranking {}: {} puntos ({})
+
+it: La partita non conta per la classifica: {}
+es: La partida no cuenta para el ranking: {}
+
+it: Questo giocatore non è in classifica
+es: Este jugador no está en el ranking
+
+it: No ({})
+es: No ({})
+
+it: solo le mappe casuali
+es: solo mapas aleatorios
+
+it: gioca il computer
+es: juega el ordenador
+
+it: un giocatore non ha una chiave
+es: un jugador no tiene clave
+
+it: lo stesso giocatore due volte
+es: el mismo jugador dos veces
+
+it: mancano giocatori
+es: faltan jugadores
+
+it: tutti nella stessa squadra
+es: todos en el mismo equipo
+
+it: servono due squadre uguali
+es: hacen falta dos equipos iguales
+
+it: nessuno ha vinto da solo
+es: nadie ha ganado en solitario
+
+it: un giocatore non è mai entrato
+es: un jugador no llegó a entrar
+
+it: è durata meno di due minuti
+es: ha durado menos de dos minutos
+
+it: si sono usati i trucchi
+es: se han usado trucos
+
+it: i giocatori non vedono lo stesso risultato
+es: los jugadores no ven el mismo resultado
+
+it: si è persa la connessione di tutti
+es: se ha perdido la conexión de todos

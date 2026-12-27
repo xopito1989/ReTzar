@@ -2444,3 +2444,117 @@ pl: Ctrl i cyfra tworzą grupę; sama cyfra ją przywołuje.
 
 it: Questo codice d'invito non è di nessuna partita
 pl: Żadna gra nie ma tego kodu zaproszenia
+
+it: CLASSIFICA
+pl: RANKING
+
+it: Classifica
+pl: Ranking
+
+it: LA TUA SCHEDA
+pl: TWOJA KARTA
+
+it: 1 contro 1
+pl: 1 na 1
+
+it: A squadre
+pl: Drużynowo
+
+it: Vinte
+pl: Wygrane
+
+it: Perse
+pl: Przegrane
+
+it: Si chiede la classifica…
+pl: Pobieranie rankingu…
+
+it: Nessuno ha ancora giocato: la prima partita apre la classifica
+pl: Nikt jeszcze nie grał: pierwsza gra otworzy ranking
+
+it: La tua posizione: {} di {}, con {} punti
+pl: Twoje miejsce: {} z {}, punkty: {}
+
+it: Contano le partite online su mappa casuale, senza computer: 1 contro 1 o due squadre uguali
+pl: Liczą się gry online na losowej mapie bez komputerów: 1 na 1 lub dwie równe drużyny
+
+it: Partite classificate: {}
+pl: Gry rankingowe: {}
+
+it: Tempo di gioco: {}
+pl: Czas gry: {}
+
+it: Ha giocato anche come: {}
+pl: Grał(a) też jako: {}
+
+it: Non ha ancora giocato
+pl: Jeszcze bez gier
+
+it: Posizione {}: {} punti (massimo {})
+pl: Miejsce {}: {} pkt (najwięcej {})
+
+it: Vinte {}, perse {} ({})
+pl: Wygrane {}, przegrane {} ({})
+
+it: MEDIA PER MINUTO DI GIOCO
+pl: ŚREDNIO NA MINUTĘ GRY
+
+it: ULTIME PARTITE
+pl: OSTATNIE GRY
+
+it: contro {}
+pl: przeciw: {}
+
+it: Classifica: {} ({})
+pl: Ranking: {} ({})
+
+it: Classifica {}: {} punti ({})
+pl: Ranking {}: {} pkt ({})
+
+it: La partita non conta per la classifica: {}
+pl: Gra nie liczy się do rankingu: {}
+
+it: Questo giocatore non è in classifica
+pl: Tego gracza nie ma w rankingu
+
+it: No ({})
+pl: Nie ({})
+
+it: solo le mappe casuali
+pl: tylko losowe mapy
+
+it: gioca il computer
+pl: gra komputer
+
+it: un giocatore non ha una chiave
+pl: gracz nie ma klucza
+
+it: lo stesso giocatore due volte
+pl: dwa razy ten sam gracz
+
+it: mancano giocatori
+pl: brakuje graczy
+
+it: tutti nella stessa squadra
+pl: wszyscy w jednej drużynie
+
+it: servono due squadre uguali
+pl: potrzebne dwie równe drużyny
+
+it: nessuno ha vinto da solo
+pl: nikt nie wygrał samodzielnie
+
+it: un giocatore non è mai entrato
+pl: jeden z graczy nie dołączył
+
+it: è durata meno di due minuti
+pl: trwała krócej niż dwie minuty
+
+it: si sono usati i trucchi
+pl: użyto kodów
+
+it: i giocatori non vedono lo stesso risultato
+pl: gracze widzą różne wyniki
+
+it: si è persa la connessione di tutti
+pl: wszyscy stracili połączenie

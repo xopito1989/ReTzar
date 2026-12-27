@@ -19,6 +19,7 @@
 pub mod client;
 pub mod lobby;
 pub mod pass;
+pub mod ranking;
 pub mod relay;
 pub mod serve;
 pub mod server;
@@ -72,6 +73,10 @@ pub enum ToServer {
         /// It comes back to the game it was playing.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         resume: Option<Resume>,
+        /// The player's key for the ranking ([`ranking::own_key`]); only the
+        /// lobby gets it.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        key: Option<String>,
     },
     /// To a relay: into the game this pass of the lobby opens ([`pass`]).
     Enter {
@@ -130,6 +135,15 @@ pub enum ToServer {
     State(StatePart),
     Chat {
         text: String,
+    },
+    /// How a game that counts for the ranking goes (relay).
+    Report(ranking::Report),
+    /// A ladder of the ranking, and a player's page (lobby).
+    Ranking {
+        ladder: ranking::Ladder,
+    },
+    Profile {
+        player: String,
     },
     /// The game ends for this player; the others play on.
     Quit,
@@ -227,6 +241,15 @@ pub enum FromServer {
     Relays {
         address: String,
     },
+    // What follows only goes to who asked, or has a key for the ranking.
+    Ranking(ranking::Ranking),
+    Profile(Box<ranking::Profile>),
+    /// The game counted for the ranking.
+    Counted(ranking::Change),
+    /// It did not, after all.
+    NotCounted {
+        reason: String,
+    },
 }
 
 /// Coming back to a game.
@@ -289,6 +312,9 @@ pub struct RoomState {
     pub code: Option<String>,
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub private: bool,
+    /// Whether its game counts for the ranking (lobby).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub rated: Option<ranking::Rated>,
 }
 impl RoomState {
     /// The places the game chosen has.

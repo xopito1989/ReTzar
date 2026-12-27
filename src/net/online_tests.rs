@@ -73,6 +73,7 @@ impl Site {
         Settings {
             keys: Keys::new(secret).unwrap(),
             tls: Some(tls.unwrap()),
+            data: Some(self.folder.join("datos")),
         }
     }
     fn link(&self) -> String {
@@ -93,8 +94,14 @@ impl Site {
         self.relay = Some(relay);
         std::thread::sleep(Duration::from_millis(300));
     }
+    /// A player with a key for the ranking.
+    fn keyed(&self, name: &str) -> Player {
+        let key = Some(name.repeat(12));
+        let link = Online::open(&self.service, &self.folder, name, "1", key).unwrap();
+        Player::new(Box::new(link))
+    }
     fn player(&self, name: &str) -> Player {
-        let link = Online::open(&self.service, &self.folder, name, "1").unwrap();
+        let link = Online::open(&self.service, &self.folder, name, "1", None).unwrap();
         Player::new(Box::new(link))
     }
 }
@@ -403,7 +410,7 @@ fn rooms_are_public_or_by_invitation() {
     // Another version of the game does not see what it could not play.
     a.create(false, 0);
     until(5, &mut [&mut a], |p| p[0].room.is_some());
-    let other = Online::open(&site.service, &site.folder, "Eva", "2").unwrap();
+    let other = Online::open(&site.service, &site.folder, "Eva", "2", None).unwrap();
     let mut e = Player::new(Box::new(other));
     list(&e);
     until(5, &mut [&mut e], |p| {
@@ -565,13 +572,124 @@ fn the_servers_do_not_trust_who_they_do_not_know() {
         authority: String::new(),
         ..site.service.clone()
     };
-    let link = Online::open(&strange, &site.folder, "Eva", "1").unwrap();
+    let link = Online::open(&strange, &site.folder, "Eva", "1", None).unwrap();
     let mut e = Player::new(Box::new(link));
     until(
         5,
         &mut [&mut e],
         |p| matches!(p[0].link.status(), Status::Closed { reason, reached: false } if reason.contains("certificato")),
     );
+}
+
+fn ranked(p: &Player) -> Option<&ranking::Ranking> {
+    p.heard.iter().rev().find_map(|m| match m {
+        FromServer::Ranking(r) => Some(r),
+        _ => None,
+    })
+}
+/// The first two players' game for the ranking, begun.
+#[track_caller]
+fn compete(players: &mut [&mut Player]) {
+    gather(players);
+    let by_id: Vec<(u32, u8)> = players.iter().map(|p| p.me).zip(1..).collect();
+    players[0].link.send(&ToServer::Start {
+        game: serde_json::json!({ "by_id": by_id }),
+    });
+    until(5, players, |p| p.iter().all(|x| x.applied > 5));
+}
+fn end(ms: u64, first: Option<bool>) -> ToServer {
+    ToServer::Report(ranking::Report {
+        ms,
+        cheats: false,
+        rows: [(1, first), (2, first.map(|w| !w))]
+            .map(|(kingdom, won)| ranking::ReportRow {
+                kingdom,
+                won,
+                race: kingdom,
+                tally: Default::default(),
+            })
+            .into(),
+    })
+}
+
+#[test]
+fn a_game_that_counts_gives_points() {
+    let mut site = Site::new();
+    // Without a key a game does not count, and the room says why.
+    let (mut a, mut x) = (site.keyed("Ana"), site.player("Xoan"));
+    gather(&mut [&mut a, &mut x]);
+    let rated = |p: &Player| p.room.as_ref().unwrap().rated.clone();
+    assert!(matches!(rated(&a), Some(ranking::Rated::No(_))));
+    drop(x);
+    drop(a);
+    let (mut a, mut b) = (site.keyed("Ana"), site.keyed("Bea"));
+    compete(&mut [&mut a, &mut b]);
+    assert_eq!(
+        rated(&a),
+        Some(ranking::Rated::Counts(ranking::Ladder::Duel))
+    );
+    // The lobby is away when the game ends: the result waits for it.
+    let link = site.link();
+    site.lobby.take().unwrap().stop();
+    a.link.send(&end(600_000, Some(true)));
+    b.link.send(&end(600_000, Some(true)));
+    a.link.send(&ToServer::Quit);
+    b.link.send(&ToServer::Quit);
+    std::thread::sleep(Duration::from_millis(500));
+    let players = site.service.lobby.replace("localhost", "127.0.0.1");
+    // The same ports, once the old links let go of them.
+    let start = Instant::now();
+    site.lobby = loop {
+        match lobby::start(&players, &link, site.settings(SECRET)) {
+            Ok(l) => break Some(l),
+            Err(e) => assert!(start.elapsed() < Duration::from_secs(20), "{e}"),
+        }
+        std::thread::sleep(Duration::from_millis(200));
+    };
+    let (mut a, mut b) = (site.keyed("Ana"), site.keyed("Bea"));
+    let start = Instant::now();
+    while ranked(&a).is_none_or(|r| r.total == 0) {
+        assert!(start.elapsed() < Duration::from_secs(40), "sin resultado");
+        a.link.send(&ToServer::Ranking {
+            ladder: ranking::Ladder::Duel,
+        });
+        a.step();
+        std::thread::sleep(Duration::from_millis(100));
+    }
+    let r = ranked(&a).unwrap().clone();
+    assert_eq!((r.rows[0].name.as_str(), r.rows[0].points), ("Ana", 1216));
+    assert_eq!(r.own.as_ref(), Some(&r.rows[0]));
+    // No key anywhere in what a player gets.
+    assert!(
+        !serde_json::to_string(&r)
+            .unwrap()
+            .contains(&"Ana".repeat(12))
+    );
+    // The other way round now: Ana leaves a game nobody has won.
+    compete(&mut [&mut a, &mut b]);
+    a.link.send(&end(600_000, None));
+    a.link.send(&ToServer::Quit);
+    until(5, &mut [&mut b], |p| {
+        p[0].heard(|m| matches!(m, FromServer::Counted(c) if c.change == 17 && c.points == 1201))
+    });
+    a.link.send(&ToServer::Profile {
+        player: r.rows[0].player.clone(),
+    });
+    until(5, &mut [&mut a], |p| {
+        p[0].heard(|m| {
+            matches!(m, FromServer::Profile(p) if p.ladders[0].won == 1 && p.ladders[0].lost == 1
+                && p.latest[0].change == -17 && p.latest[0].rivals == ["Bea"])
+        })
+    });
+    // Too short a game counts for nobody, and they are told.
+    b.link.send(&ToServer::Quit);
+    let (mut a, mut b) = (site.keyed("Ana"), site.keyed("Bea"));
+    compete(&mut [&mut a, &mut b]);
+    a.link.send(&end(30_000, None));
+    a.link.send(&ToServer::Quit);
+    until(5, &mut [&mut b], |p| {
+        p[0].heard(|m| matches!(m, FromServer::NotCounted { .. }))
+    });
 }
 
 #[test]
@@ -652,6 +770,6 @@ fn an_address_without_a_server_is_told_at_once() {
         &mut [&mut a],
         |p| matches!(p[0].link.status(), Status::Closed { reason, reached: false } if reason.contains("nessun server")),
     );
-    let nobody = Online::open(&Service::default(), &std::env::temp_dir(), "Ana", "1");
+    let nobody = Online::open(&Service::default(), &std::env::temp_dir(), "Ana", "1", None);
     assert!(option_env!("RETZAR_LOBBY").is_some() || nobody.is_err());
 }

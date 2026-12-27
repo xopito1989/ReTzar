@@ -2444,3 +2444,117 @@ de: Strg und eine Zahl bilden eine Gruppe; die Zahl allein ruft sie auf.
 
 it: Questo codice d'invito non è di nessuna partita
 de: Kein Spiel hat diesen Einladungscode
+
+it: CLASSIFICA
+de: RANGLISTE
+
+it: Classifica
+de: Rangliste
+
+it: LA TUA SCHEDA
+de: DEINE SEITE
+
+it: 1 contro 1
+de: 1 gegen 1
+
+it: A squadre
+de: Teams
+
+it: Vinte
+de: Gewonnen
+
+it: Perse
+de: Verloren
+
+it: Si chiede la classifica…
+de: Rangliste wird abgefragt…
+
+it: Nessuno ha ancora giocato: la prima partita apre la classifica
+de: Noch hat niemand gespielt: Die erste Partie eröffnet die Rangliste
+
+it: La tua posizione: {} di {}, con {} punti
+de: Dein Platz: {} von {}, mit {} Punkten
+
+it: Contano le partite online su mappa casuale, senza computer: 1 contro 1 o due squadre uguali
+de: Es zählen Online-Partien auf Zufallskarten ohne Computer: 1 gegen 1 oder zwei gleich große Teams
+
+it: Partite classificate: {}
+de: Gewertete Partien: {}
+
+it: Tempo di gioco: {}
+de: Spielzeit: {}
+
+it: Ha giocato anche come: {}
+de: Spielte auch als: {}
+
+it: Non ha ancora giocato
+de: Noch keine Partien
+
+it: Posizione {}: {} punti (massimo {})
+de: Platz {}: {} Punkte (Bestwert {})
+
+it: Vinte {}, perse {} ({})
+de: Gewonnen {}, verloren {} ({})
+
+it: MEDIA PER MINUTO DI GIOCO
+de: DURCHSCHNITT PRO SPIELMINUTE
+
+it: ULTIME PARTITE
+de: LETZTE PARTIEN
+
+it: contro {}
+de: gegen {}
+
+it: Classifica: {} ({})
+de: Rangliste: {} ({})
+
+it: Classifica {}: {} punti ({})
+de: Rangliste {}: {} Punkte ({})
+
+it: La partita non conta per la classifica: {}
+de: Die Partie zählt nicht für die Rangliste: {}
+
+it: Questo giocatore non è in classifica
+de: Dieser Spieler ist nicht in der Rangliste
+
+it: No ({})
+de: Nein ({})
+
+it: solo le mappe casuali
+de: nur Zufallskarten
+
+it: gioca il computer
+de: der Computer spielt mit
+
+it: un giocatore non ha una chiave
+de: ein Spieler hat keinen Schlüssel
+
+it: lo stesso giocatore due volte
+de: zweimal derselbe Spieler
+
+it: mancano giocatori
+de: es fehlen Spieler
+
+it: tutti nella stessa squadra
+de: alle im selben Team
+
+it: servono due squadre uguali
+de: zwei gleich große Teams nötig
+
+it: nessuno ha vinto da solo
+de: niemand hat allein gewonnen
+
+it: un giocatore non è mai entrato
+de: ein Spieler kam nie herein
+
+it: è durata meno di due minuti
+de: sie dauerte keine zwei Minuten
+
+it: si sono usati i trucchi
+de: es wurden Cheats benutzt
+
+it: i giocatori non vedono lo stesso risultato
+de: die Spieler sehen nicht dasselbe Ergebnis
+
+it: si è persa la connessione di tutti
+de: alle haben die Verbindung verloren

@@ -21,6 +21,7 @@ pub mod definitive;
 mod flags;
 mod network;
 mod online;
+mod ranking;
 mod room;
 mod settings;
 mod stats;
@@ -401,6 +402,10 @@ pub enum Screen {
     /// The online games, and the creation of one (`online.rs`).
     Online,
     OnlineCreate,
+    /// The ranking of the online mode, and a player's page of it
+    /// (`ranking.rs`).
+    Ranking,
+    Player,
     /// The room of a network game (`S_MULTIPLAYER`).
     Lobby,
     /// The settings of the room's game, for its host (`D_MAPSETTINGS`).
@@ -420,7 +425,7 @@ pub enum Screen {
     Stats,
 }
 impl Screen {
-    pub const ALL: [Screen; 22] = [
+    pub const ALL: [Screen; 24] = [
         Self::Main,
         Self::Single,
         Self::Campaign,
@@ -434,6 +439,8 @@ impl Screen {
         Self::Multiplayer,
         Self::Online,
         Self::OnlineCreate,
+        Self::Ranking,
+        Self::Player,
         Self::Lobby,
         Self::Credits,
         Self::Help,
@@ -2035,7 +2042,7 @@ impl Menu {
                     return Ok(Effect::None);
                 }
                 match self.screen {
-                    Screen::Multiplayer | Screen::Online => {
+                    Screen::Multiplayer | Screen::Online | Screen::Ranking => {
                         self.net.requests.push(NetRequest::Disconnect)
                     }
                     Screen::Lobby => self.net.requests.push(NetRequest::Leave),
@@ -2048,7 +2055,12 @@ impl Menu {
                 let to = match self.screen {
                     Screen::Main => Screen::Quit,
                     Screen::Lobby => self.search_screen(),
-                    Screen::Multiplayer | Screen::Online => Screen::Connection,
+                    Screen::Multiplayer | Screen::Online | Screen::Ranking => Screen::Connection,
+                    Screen::Player => {
+                        self.open(Screen::Ranking);
+                        self.scroll = self.net.ranking.scroll;
+                        return Ok(Effect::None);
+                    }
                     Screen::OnlineCreate => Screen::Online,
                     Screen::RoomSetup => {
                         self.net.draft = None;
@@ -3783,6 +3795,7 @@ impl Menu {
             Screen::Connection | Screen::Online | Screen::OnlineCreate => {
                 self.online_widgets(screen, locale, &mut c)
             }
+            Screen::Ranking | Screen::Player => self.ranking_widgets(screen, locale, &mut c),
             Screen::Multiplayer | Screen::Lobby | Screen::RoomSetup => {
                 self.net_widgets(screen, locale, &mut c)
             }
@@ -4047,6 +4060,7 @@ impl Menu {
             Screen::Connection | Screen::Online | Screen::OnlineCreate => {
                 self.online_texts(locale, &mut out)
             }
+            Screen::Ranking | Screen::Player => self.ranking_texts(locale, &mut out),
             Screen::Multiplayer | Screen::Lobby | Screen::RoomSetup => {
                 self.net_texts(locale, &mut out)
             }
@@ -4643,6 +4657,7 @@ impl MenuSkin {
                 });
             }
         }
+        bars.extend(menu.ranking_bar());
         self.room_bars(menu, &mut bars);
         bars
     }
@@ -4739,6 +4754,7 @@ impl MenuSkin {
             self.settings_backdrop(&mut out, &widgets);
         }
         self.stats_backdrop(&mut out, menu);
+        self.ranking_page(&mut out, menu);
         for t in menu.texts(&self.locale) {
             if menu.screen == Screen::Main {
                 // The version, right-aligned with the original's black shadow.

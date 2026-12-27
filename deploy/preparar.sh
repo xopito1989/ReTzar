@@ -4,7 +4,7 @@
 #
 #   ./preparar.sh DOMINIO_O_IP
 #
-# Running it again keeps the secret and the authority, and makes a new
+# Running it again keeps the secret, the authority and the ranking, and makes a new
 # certificate; the players' files stay valid.
 set -eu
 cd "$(dirname "$0")"
@@ -16,7 +16,7 @@ case $host in
 esac
 command -v openssl >/dev/null || { echo "Falta openssl: sudo apt install openssl" >&2; exit 1; }
 umask 077
-mkdir -p secretos autoridad para-los-jugadores
+mkdir -p secretos autoridad datos para-los-jugadores
 
 [ -s secretos/relay.txt ] || openssl rand -hex 32 > secretos/relay.txt
 
@@ -41,11 +41,11 @@ openssl x509 -req -in secretos/peticion -days 3650 -extfile secretos/ext \
     -set_serial "0x$(openssl rand -hex 16)" -out secretos/cert.pem
 rm secretos/ext secretos/peticion
 
-# The containers run as whoever owns the secrets, but never as root.
+# The containers run as whoever owns the secrets and the ranking, but never as root.
 uid=$(id -u) gid=$(id -g)
 if [ "$uid" = 0 ]; then
     uid=65534 gid=65534
-    chown -R $uid:$gid secretos
+    chown -R $uid:$gid secretos datos
 fi
 [ -f .env ] || cp .env.example .env
 sed -e "s/^RETZAR_HOST=.*/RETZAR_HOST=$host/" \
@@ -64,3 +64,4 @@ echo
 echo "Listo. Ahora: docker compose up -d --build"
 echo "Los dos archivos de para-los-jugadores/ van junto a ReTzar en cada ordenador."
 echo "Guarda una copia de autoridad/ en otro sitio y no se la des a nadie."
+echo "En datos/ se guarda la clasificatoria: copiala de vez en cuando."
