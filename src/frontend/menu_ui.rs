@@ -558,6 +558,8 @@ fn begin_load(
     }
     select_hd_pack(world);
     let (scenario, title, setup) = request(world, selection.clone())?;
+    // The points were the last game's.
+    world.resource_mut::<MenuState>().net.counted = None;
     // A campaign mission opened has been reached.
     if let (
         Some(s),

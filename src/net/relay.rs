@@ -7,6 +7,7 @@ use super::{
     FromServer, PROTOCOL, ToServer, encode,
     lobby::{Settings, limits},
     pass::{FromRelay, Keys, ToRelay, random},
+    ranking::{Contest, Judge, Outcome, Verdict},
     read_line,
     serve::{Handle, Out, Service, log, spawn},
     table::Table,
@@ -26,6 +27,8 @@ use std::{
 pub const PORT: u16 = 47_611;
 /// The games a relay takes unless told otherwise.
 pub const GAMES: usize = 200;
+/// How often the lobby is told the results it has not noted.
+const TELL_AGAIN: Duration = Duration::from_secs(60);
 
 struct Conn {
     out: Out,
@@ -43,6 +46,8 @@ struct Seat {
 struct Session {
     table: Table,
     seats: BTreeMap<u32, Seat>,
+    /// While the game counts for the ranking and is not decided.
+    judge: Option<Judge>,
 }
 
 struct State {
@@ -53,6 +58,9 @@ struct State {
     sessions: BTreeMap<String, Session>,
     /// To the lobby, while there is a link with it.
     lobby: Option<Sender<FromRelay>>,
+    /// The results the lobby has not noted, and when they were last told.
+    results: BTreeMap<String, Outcome>,
+    told: Instant,
     swept: Instant,
 }
 impl State {
@@ -61,7 +69,13 @@ impl State {
             let _ = l.send(m);
         }
     }
-    fn open(&mut self, session: String, game: serde_json::Value, players: Vec<super::Member>) {
+    fn open(
+        &mut self,
+        session: String,
+        game: serde_json::Value,
+        players: Vec<super::Member>,
+        contest: Option<Contest>,
+    ) {
         if self.sessions.contains_key(&session) {
             return;
         }
@@ -85,13 +99,50 @@ impl State {
             .collect();
         let players = players.into_iter().map(|p| (p.id, p.name, true)).collect();
         let table = Table::new(game, players, false, Instant::now());
-        self.sessions
-            .insert(session.clone(), Session { table, seats });
+        self.sessions.insert(
+            session.clone(),
+            Session {
+                table,
+                seats,
+                judge: contest.map(Judge::new),
+            },
+        );
         log(&format!(
             "partita aperta ({} in tutto)",
             self.sessions.len()
         ));
         self.tell_lobby(FromRelay::Opened { session });
+    }
+    /// Whether a game that counts is decided; `over` when it ends anyway.
+    fn settle(&mut self, session: &str, over: bool) {
+        let Some(s) = self.sessions.get_mut(session) else {
+            return;
+        };
+        let Some(judge) = &s.judge else {
+            return;
+        };
+        match judge.verdict(over) {
+            Verdict::Open => return,
+            Verdict::Void(reason) => {
+                let line: Arc<str> = encode(&FromServer::NotCounted {
+                    reason: reason.into(),
+                })
+                .into();
+                for c in s.seats.values().filter_map(|s| s.conn) {
+                    if let Some(c) = self.conns.get(&c) {
+                        c.out.send(line.clone());
+                    }
+                }
+            }
+            Verdict::Won(team) => {
+                let outcome = judge.outcome(session, team);
+                self.results.insert(session.into(), outcome.clone());
+                s.judge = None;
+                self.tell_lobby(FromRelay::Result(outcome));
+                return;
+            }
+        }
+        s.judge = None;
     }
     /// Send what a game has to say.
     fn flush(&mut self, session: &str) {
@@ -179,6 +230,9 @@ impl State {
             .into(),
         );
         s.table.back(id, next, Instant::now());
+        if let Some(j) = &mut s.judge {
+            j.back(id);
+        }
         self.conns.get_mut(&conn).unwrap().who = Some((name.clone(), id));
         self.flush(&name);
     }
@@ -199,6 +253,7 @@ impl State {
             .map(|(n, _)| n.clone())
             .collect();
         for session in over {
+            self.settle(&session, true);
             self.sessions.remove(&session);
             for c in self.conns.values_mut() {
                 if c.who.as_ref().is_some_and(|w| w.0 == session) {
@@ -211,6 +266,12 @@ impl State {
                 self.sessions.len()
             ));
             self.tell_lobby(FromRelay::Ended { session });
+        }
+        if now.duration_since(self.told) > TELL_AGAIN {
+            self.told = now;
+            for o in self.results.values() {
+                self.tell_lobby(FromRelay::Result(o.clone()));
+            }
         }
     }
 }
@@ -253,9 +314,17 @@ impl Service for State {
             ToServer::Check { turn, hash } => table.check(id, turn, hash, now),
             ToServer::State(part) => table.state(id, part, now),
             ToServer::Chat { text } => table.chat(id, &text),
+            ToServer::Report(report) => {
+                if let Some(j) = &mut s.judge {
+                    j.report(id, report);
+                }
+            }
             ToServer::Quit | ToServer::Leave => {
                 table.quit(id, now);
                 s.seats.remove(&id);
+                if let Some(j) = &mut s.judge {
+                    j.left(id, now);
+                }
                 let c = self.conns.get_mut(&conn).unwrap();
                 c.who = None;
                 c.out.finish();
@@ -263,6 +332,7 @@ impl Service for State {
             _ => {}
         }
         self.flush(&name);
+        self.settle(&name, false);
     }
     fn gone(&mut self, conn: u64) {
         let Some((name, id)) = self.conns.remove(&conn).and_then(|c| c.who) else {
@@ -276,6 +346,9 @@ impl Service for State {
         };
         seat.conn = None;
         s.table.lost(id, Instant::now());
+        if let Some(j) = &mut s.judge {
+            j.lost(id, Instant::now());
+        }
         self.flush(&name);
     }
     fn tick(&mut self, now: Instant) {
@@ -321,6 +394,8 @@ pub fn start(place: Place, settings: Settings) -> crate::Result<Relay> {
         conns: BTreeMap::new(),
         sessions: BTreeMap::new(),
         lobby: None,
+        results: BTreeMap::new(),
+        told: Instant::now(),
         swept: Instant::now(),
     }));
     let full = encode(&FromServer::Lost {
@@ -391,6 +466,9 @@ fn keep_link(
                 let mut s = state.lock().unwrap();
                 // What happens from here on is told after the greeting.
                 let (tx, rx) = channel();
+                for o in s.results.values() {
+                    let _ = tx.send(FromRelay::Result(o.clone()));
+                }
                 s.lobby = Some(tx);
                 news = Some(rx);
                 let hello = FromRelay::Hello {
@@ -436,7 +514,11 @@ fn keep_link(
                 session,
                 game,
                 players,
-            } => state.lock().unwrap().open(session, game, players),
+                contest,
+            } => state.lock().unwrap().open(session, game, players, contest),
+            ToRelay::Noted { session } => {
+                state.lock().unwrap().results.remove(&session);
+            }
             ToRelay::Ping => {}
         }
     }

@@ -96,6 +96,8 @@ pub struct NetGame {
     /// had explored by then.
     sight: Option<Sight>,
     kept: Option<Instant>,
+    /// What the relay was last told for the ranking: how it stood, and when.
+    told: Option<(Vec<(u8, Option<bool>)>, Instant)>,
 }
 /// What a kingdom has explored and remembers.
 type Sight = (Fog, BTreeMap<usize, Memory>);
@@ -175,8 +177,10 @@ fn connect(net: &mut Net, menu: &mut retzar::menu::Menu) -> bool {
     net.link = None;
     let name: String = menu.draft.player_name.trim().to_owned();
     if menu.net.online {
-        let open = Service::load(&menu.root)
-            .and_then(|service| Online::open(&service, &menu.root, &name, &version()));
+        let open = Service::load(&menu.root).and_then(|service| {
+            let key = net::ranking::own_key();
+            Online::open(&service, &menu.root, &name, &version(), key)
+        });
         menu.net.status = retzar::lang::t("Connessione al servizio online…").into();
         return took(net, menu, open);
     }
@@ -389,6 +393,16 @@ fn requests(world: &mut World, net: &mut Net) {
                 }
             }
             NetRequest::Start => start(net, menu),
+            NetRequest::Ranking(ladder) => {
+                if connect(net, menu) {
+                    net.send(&ToServer::Ranking { ladder });
+                }
+            }
+            NetRequest::Profile(player) => {
+                if connect(net, menu) {
+                    net.send(&ToServer::Profile { player });
+                }
+            }
         }
     }
 }
@@ -602,6 +616,42 @@ fn messages(world: &mut World, net: &mut Net) {
             }
             FromServer::State(part) => receive(world, net, part),
             FromServer::Lost { reason } => cut(world, net, &reason),
+            FromServer::Ranking(ranking) => {
+                let mut menu = world.resource_mut::<MenuState>();
+                let i = ranking.ladder.index();
+                menu.net.ranking.ladders[i] = Some(ranking);
+                menu.net.status.clear();
+            }
+            FromServer::Profile(profile) => {
+                let mut menu = world.resource_mut::<MenuState>();
+                if menu.net.ranking.player == profile.player {
+                    menu.net.ranking.profile = Some(*profile);
+                    menu.net.status.clear();
+                }
+            }
+            FromServer::Counted(change) => {
+                let line = retzar::lang::fill(
+                    "Classifica {}: {} punti ({})",
+                    &[
+                        &retzar::lang::t(change.ladder.name()),
+                        &change.points,
+                        &format!("{:+}", change.change),
+                    ],
+                );
+                let mut menu = world.resource_mut::<MenuState>();
+                menu.net.counted = Some(change);
+                if net.game.is_none() {
+                    menu.net.status = line.clone();
+                }
+                post(world, net, None, line);
+            }
+            FromServer::NotCounted { reason } => {
+                let line = retzar::lang::fill(
+                    "La partita non conta per la classifica: {}",
+                    &[&retzar::lang::tr(&reason)],
+                );
+                post(world, net, None, line);
+            }
             // For the transport alone.
             FromServer::Relay { .. } | FromServer::Relays { .. } => {}
             FromServer::Pong => {}
@@ -960,6 +1010,7 @@ fn begin(world: &mut World, net: &mut Net, game: serde_json::Value, seats: Vec<n
         wanted: Vec::new(),
         sight,
         kept: None,
+        told: None,
         kingdom,
         seats,
         speed: start.speed,
@@ -1012,6 +1063,35 @@ pub fn prepare_scene(world: &mut World, scene: &mut Scene) {
     net.send(&ToServer::Loaded);
 }
 
+/// How often the relay is told how a game goes that nobody has won yet.
+const REPORT_EVERY: Duration = Duration::from_secs(60);
+/// Tell the relay how the game stands, for the ranking: when a kingdom won
+/// or lost, now and then, and before leaving (`last`).
+fn report(net: &mut Net, scene: Option<&Scene>, last: bool) {
+    let online = net.online;
+    let (Some(link), Some(g), Some(scene)) = (net.link.clone(), net.game.as_mut(), scene) else {
+        return;
+    };
+    // A game that waits for another's state may see something else.
+    if !online || !g.ready || g.left || g.applied == 0 || g.hold.is_some() {
+        return;
+    }
+    let Some(sim) = scene.mission.simulation.as_ref() else {
+        return;
+    };
+    let ends = gameplay::tally::ends(sim, &scene.mission);
+    let known = g
+        .told
+        .as_ref()
+        .is_some_and(|(said, at)| *said == ends && at.elapsed() < REPORT_EVERY);
+    if known && !last {
+        return;
+    }
+    g.told = Some((ends, Instant::now()));
+    let report = gameplay::tally::for_ranking(sim, &scene.mission);
+    link.send(&ToServer::Report(report));
+}
+
 /// The player left the game for the menus (or the load failed): the
 /// server learns it.
 fn leave_if_gone(world: &mut World, net: &mut Net) {
@@ -1035,6 +1115,7 @@ fn leave_if_gone(world: &mut World, net: &mut Net) {
         );
     let failed = !g.ready && !loading;
     if (g.ready && !in_game) || failed {
+        report(net, world.resource::<Loaded>().scene.as_ref(), true);
         net.send(&ToServer::Quit);
         net.game = None;
         let mut menu = world.resource_mut::<MenuState>();
@@ -1085,6 +1166,7 @@ pub fn step(world: &mut World, dt: Duration) {
             );
             scene.mission.simulation = Some(sim);
         });
+        report(&mut net, world.resource::<Loaded>().scene.as_ref(), false);
         for (turn, hash) in checks {
             net.send(&ToServer::Check { turn, hash });
         }
@@ -1261,6 +1343,9 @@ fn run(
 /// Who is out of the game ends its session: the others go on without them,
 /// and the end window follows.
 pub fn stop_watching(world: &mut World) {
+    world.resource_scope(|world, mut net: Mut<Net>| {
+        report(&mut net, world.resource::<Loaded>().scene.as_ref(), true);
+    });
     let mut net = world.resource_mut::<Net>();
     let Some(g) = net.game.as_mut().filter(|g| !g.left) else {
         return;

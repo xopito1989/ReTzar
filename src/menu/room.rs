@@ -1620,7 +1620,8 @@ impl MenuSkin {
             }
         }
         // The game, as the original writes it: gold names and red values.
-        let lines = menu.room_lines(&room.game, &self.locale);
+        let mut lines = menu.room_lines(&room.game, &self.locale);
+        lines.extend(menu.rated_line());
         let mut rows: Rows = Vec::new();
         let width = GAME_BOX.w - 20;
         for (i, (name, value)) in lines.iter().enumerate() {
@@ -1873,6 +1874,7 @@ mod tests {
         seats.extend((5..=8).map(|c| seat(Who::Closed, c, 0)));
         RoomState {
             code: None,
+            rated: None,
             private: false,
             id: 1,
             name: "Partita di Aruk".into(),
@@ -2310,6 +2312,73 @@ mod tests {
             menu.net.status.clear();
             menu.open(Screen::Lobby);
             picture(&skin, &menu, &format!("sala-online-{code}"));
+        }
+    }
+
+    /// Every text of the ranking in its place in each language; pictures of
+    /// both looks with `RETZAR_PICTURES` and, for the high-definition one,
+    /// its folder in `RETZAR_PICTURES_HD`.
+    #[test]
+    #[ignore = "Requires the installed original game archives"]
+    fn the_ranking_reads_in_every_language() {
+        use super::super::definitive::{Definitive, Stage};
+        let _alone = alone();
+        let hd = std::env::var_os("RETZAR_PICTURES_HD").map(PathBuf::from);
+        for language in crate::lang::Language::ALL {
+            let (mut menu, mut skin, root) = open("ranking-languages", language);
+            if let Some(folder) = &hd {
+                let assets = GameAssets::open(crate::vfs::test_root()).unwrap();
+                skin.definitive = Some(Definitive::load(folder, assets).unwrap().into());
+            }
+            let code = format!("{language:?}").to_lowercase();
+            super::super::ranking::tests::fill_in(&mut menu, 60);
+            let room = menu.net.room.as_mut().unwrap();
+            room.rated = Some(crate::net::ranking::Rated::No("gioca il computer".into()));
+            for (screen, name) in [
+                (Screen::Connection, "conexion"),
+                (Screen::Ranking, "ranking"),
+                (Screen::Player, "ficha"),
+                (Screen::Lobby, "sala"),
+            ] {
+                menu.definitive = false;
+                menu.open(screen);
+                picture(&skin, &menu, &format!("{name}-{code}"));
+                if !matches!(screen, Screen::Ranking | Screen::Player) {
+                    continue;
+                }
+                for text in menu.texts(&skin.locale) {
+                    // Names shrink to their column; the words never need to.
+                    let font = match text.face {
+                        Face::Small => &skin.small,
+                        Face::Big => &skin.font,
+                        Face::Title => &skin.title_font,
+                    };
+                    let width = font.measure(&text.text) as i32;
+                    let room = text.rect.w * (text.rect.h / 16).max(1);
+                    assert!(width <= room, "{language:?}: {width} {text:?}");
+                }
+            }
+            if let (Some(hd), Some(folder)) =
+                (&skin.definitive, std::env::var_os("RETZAR_PICTURES"))
+            {
+                menu.definitive = true;
+                for (screen, name) in [
+                    (Screen::Connection, "conexion"),
+                    (Screen::Ranking, "ranking"),
+                    (Screen::Player, "ficha"),
+                    (Screen::Lobby, "sala"),
+                ] {
+                    menu.open(screen);
+                    let stage = Stage {
+                        width: 1920,
+                        height: 1080,
+                    };
+                    let page = skin.render_definitive(hd, &menu, stage);
+                    let path = PathBuf::from(&folder).join(format!("hd-{name}-{code}.png"));
+                    std::fs::write(path, page.to_png().unwrap()).unwrap();
+                }
+            }
+            let _ = std::fs::remove_dir_all(&root);
         }
     }
 }

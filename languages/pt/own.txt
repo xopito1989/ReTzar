@@ -2447,3 +2447,117 @@ pt: Com Ctrl e um número forma um grupo; com o número sozinho volta a chamá-l
 
 it: Questo codice d'invito non è di nessuna partita
 pt: Nenhum jogo tem esse código de convite
+
+it: CLASSIFICA
+pt: RANKING
+
+it: Classifica
+pt: Ranking
+
+it: LA TUA SCHEDA
+pt: A TUA FICHA
+
+it: 1 contro 1
+pt: 1 contra 1
+
+it: A squadre
+pt: Em equipa
+
+it: Vinte
+pt: Ganhas
+
+it: Perse
+pt: Perdidas
+
+it: Si chiede la classifica…
+pt: A pedir o ranking…
+
+it: Nessuno ha ancora giocato: la prima partita apre la classifica
+pt: Ainda ninguém jogou: o primeiro jogo abre o ranking
+
+it: La tua posizione: {} di {}, con {} punti
+pt: O teu lugar: {} de {}, com {} pontos
+
+it: Contano le partite online su mappa casuale, senza computer: 1 contro 1 o due squadre uguali
+pt: Contam os jogos online em mapa aleatório, sem computador: 1 contra 1 ou duas equipas iguais
+
+it: Partite classificate: {}
+pt: Jogos do ranking: {}
+
+it: Tempo di gioco: {}
+pt: Tempo de jogo: {}
+
+it: Ha giocato anche come: {}
+pt: Também jogou como: {}
+
+it: Non ha ancora giocato
+pt: Ainda não jogou
+
+it: Posizione {}: {} punti (massimo {})
+pt: Lugar {}: {} pontos (máximo {})
+
+it: Vinte {}, perse {} ({})
+pt: Ganhas {}, perdidas {} ({})
+
+it: MEDIA PER MINUTO DI GIOCO
+pt: MÉDIA POR MINUTO DE JOGO
+
+it: ULTIME PARTITE
+pt: ÚLTIMOS JOGOS
+
+it: contro {}
+pt: contra {}
+
+it: Classifica: {} ({})
+pt: Ranking: {} ({})
+
+it: Classifica {}: {} punti ({})
+pt: Ranking {}: {} pontos ({})
+
+it: La partita non conta per la classifica: {}
+pt: O jogo não conta para o ranking: {}
+
+it: Questo giocatore non è in classifica
+pt: Este jogador não está no ranking
+
+it: No ({})
+pt: Não ({})
+
+it: solo le mappe casuali
+pt: só mapas aleatórios
+
+it: gioca il computer
+pt: joga o computador
+
+it: un giocatore non ha una chiave
+pt: um jogador não tem chave
+
+it: lo stesso giocatore due volte
+pt: o mesmo jogador duas vezes
+
+it: mancano giocatori
+pt: faltam jogadores
+
+it: tutti nella stessa squadra
+pt: todos na mesma equipa
+
+it: servono due squadre uguali
+pt: são precisas duas equipas iguais
+
+it: nessuno ha vinto da solo
+pt: ninguém ganhou sozinho
+
+it: un giocatore non è mai entrato
+pt: um jogador nunca entrou
+
+it: è durata meno di due minuti
+pt: durou menos de dois minutos
+
+it: si sono usati i trucchi
+pt: usaram-se truques
+
+it: i giocatori non vedono lo stesso risultato
+pt: os jogadores não veem o mesmo resultado
+
+it: si è persa la connessione di tutti
+pt: todos perderam a ligação

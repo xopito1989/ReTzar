@@ -11,7 +11,10 @@ use super::{
 };
 use crate::{
     assets::Ini,
-    net::{RoomGame, RoomInfo, RoomState, SeatChange},
+    net::{
+        RoomGame, RoomInfo, RoomState, SeatChange,
+        ranking::{Change, Ladder},
+    },
 };
 use serde::{Deserialize, Serialize};
 
@@ -64,6 +67,10 @@ pub enum NetAction {
     MorePlayers,
     /// Public or by invitation.
     Private,
+    /// A ladder of the ranking.
+    Ladder(Ladder),
+    /// The page of this player of the ranking.
+    Player(String),
 }
 
 /// What the player asked of the server, for the game to send.
@@ -83,6 +90,8 @@ pub enum NetRequest {
     Game(RoomGame),
     Seat(usize, SeatChange),
     Start,
+    Ranking(Ladder),
+    Profile(String),
 }
 
 /// What the network screens show, kept by the game from the server's
@@ -120,6 +129,9 @@ pub struct NetMenu {
     pub max_players: usize,
     /// A game this player was in when the program closed.
     pub kept_ticket: Option<KeptTicket>,
+    pub ranking: super::ranking::RankingMenu,
+    /// What the last game that counted gave.
+    pub counted: Option<Change>,
     pub requests: Vec<NetRequest>,
 }
 
@@ -317,6 +329,8 @@ impl Menu {
                 self.net.max_players = if now >= places { 2 } else { now + 1 };
             }
             NetAction::Private => self.net.private = !self.net.private,
+            NetAction::Ladder(ladder) => self.open_ranking(ladder),
+            NetAction::Player(player) => self.open_player(player),
             a => self.room_action(a)?,
         }
         Ok(())

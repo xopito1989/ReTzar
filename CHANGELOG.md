@@ -15,6 +15,25 @@ aparece lo que se ha añadido o cambiado sobre ella.
 - **Seleccionar todos los héroes**: con el último botón de la lista, o pulsando
   H dos veces.
 
+## 27 de diciembre de 2026: la clasificatoria
+
+*Necesita el servidor ONLINE de esta versión. Se puede jugar con las versiones
+anteriores, pero la partida solo cuenta si todos tienen esta.*
+
+- **RANKING**, en VARIOS JUGADORES, con dos listas: **1 vs 1** y **En equipo**.
+- **Puntos ELO**: se empieza con 1200, y ganar a alguien más fuerte da más
+  puntos. En equipo cuenta la media de cada bando.
+- **Ficha de jugador**: al hacer clic en un nombre salen su puesto, sus puntos,
+  partidas ganadas y perdidas con cada civilización, lo que hace por minuto y
+  sus últimas partidas. El botón TU FICHA abre la tuya.
+- La sala dice si la partida cuenta y, si no, por qué. Al terminar, la pantalla
+  de estadísticas dice los puntos ganados o perdidos.
+- Cuentan las partidas ONLINE en mapa aleatorio, sin ordenadores ni trucos, de
+  uno contra uno o de equipos iguales, que duren al menos dos minutos.
+- No hay que registrarse: el juego crea solo una clave para cada jugador.
+- El servidor guarda la clasificatoria en la carpeta `datos`. Todo está
+  explicado en [docs/servidor-online.md](docs/servidor-online.md).
+
 ## 27 de diciembre de 2026: menús «Tzar Definitive Edition HD»
 
 *Los menús nuevos usan la carpeta `Interfaz DE`, que va al lado del programa.

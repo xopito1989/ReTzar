@@ -1822,6 +1822,75 @@ pub const ENGLISH: &[(&str, &str)] = &[
         "Questo codice d'invito non è di nessuna partita",
         "No game has this invitation code",
     ),
+    // The ranking of the online mode (`menu/ranking.rs`, `net/ranking.rs`).
+    ("CLASSIFICA", "RANKING"),
+    ("Classifica", "Ranking"),
+    ("LA TUA SCHEDA", "YOUR PAGE"),
+    ("1 contro 1", "1 vs 1"),
+    ("A squadre", "Teams"),
+    ("Vinte", "Won"),
+    ("Perse", "Lost"),
+    ("Si chiede la classifica…", "Asking for the ranking…"),
+    (
+        "Nessuno ha ancora giocato: la prima partita apre la classifica",
+        "Nobody has played yet: the first game opens the ranking",
+    ),
+    (
+        "La tua posizione: {} di {}, con {} punti",
+        "Your place: {} of {}, with {} points",
+    ),
+    (
+        "Contano le partite online su mappa casuale, senza computer: 1 contro 1 o due squadre uguali",
+        "Online games on a random map without computers count: 1 vs 1 or two equal teams",
+    ),
+    ("Partite classificate: {}", "Ranked games: {}"),
+    ("Tempo di gioco: {}", "Time played: {}"),
+    ("Ha giocato anche come: {}", "Also known as: {}"),
+    ("Non ha ancora giocato", "No games yet"),
+    (
+        "Posizione {}: {} punti (massimo {})",
+        "Place {}: {} points (best {})",
+    ),
+    ("Vinte {}, perse {} ({})", "Won {}, lost {} ({})"),
+    (
+        "MEDIA PER MINUTO DI GIOCO",
+        "AVERAGE FOR EACH MINUTE PLAYED",
+    ),
+    ("ULTIME PARTITE", "LATEST GAMES"),
+    ("contro {}", "against {}"),
+    ("Classifica: {} ({})", "Ranking: {} ({})"),
+    ("Classifica {}: {} punti ({})", "Ranking {}: {} points ({})"),
+    (
+        "La partita non conta per la classifica: {}",
+        "The game does not count for the ranking: {}",
+    ),
+    (
+        "Questo giocatore non è in classifica",
+        "This player is not in the ranking",
+    ),
+    ("No ({})", "No ({})"),
+    ("solo le mappe casuali", "random maps only"),
+    ("gioca il computer", "the computer plays"),
+    ("un giocatore non ha una chiave", "a player has no key"),
+    ("lo stesso giocatore due volte", "the same player twice"),
+    ("mancano giocatori", "players are missing"),
+    ("tutti nella stessa squadra", "all in the same team"),
+    ("servono due squadre uguali", "two equal teams are needed"),
+    ("nessuno ha vinto da solo", "nobody won alone"),
+    ("un giocatore non è mai entrato", "a player never came in"),
+    (
+        "è durata meno di due minuti",
+        "it lasted less than two minutes",
+    ),
+    ("si sono usati i trucchi", "the cheats were used"),
+    (
+        "i giocatori non vedono lo stesso risultato",
+        "the players do not see the same result",
+    ),
+    (
+        "si è persa la connessione di tutti",
+        "everybody lost the connection",
+    ),
 ];
 
 /// The catalog of ReTzar's own texts in a language translated by this
