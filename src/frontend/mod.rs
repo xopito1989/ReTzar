@@ -3,6 +3,7 @@
 mod alert;
 mod cover;
 mod crt;
+mod depth;
 mod editor;
 mod editor_rules;
 mod effects;
@@ -474,6 +475,7 @@ pub fn run(locations: &Locations, launch: Launch) -> Result<()> {
         deadline: Instant::now(),
     })
     .add_plugins(FrontendPlugin)
+    .add_plugins(depth::plugin)
     .add_systems(Startup, journal::device)
     .add_systems(First, journal::beat)
     .add_systems(Last, pace_frame);

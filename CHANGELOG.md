@@ -25,7 +25,8 @@ aparece lo que se ha añadido o cambiado sobre ella.
 **Edificios**
 - Construir **cultivos** ya no hace ruido, y al colocar un edificio no sale la
   cuadrícula.
-- Los **estandartes** llevan siempre el color del dueño.
+- Los **estandartes** llevan siempre el color del dueño, y un castillo ya no
+  tapa los suyos cuando se mueve o aparece algo cerca.
 - Lo que se construye en la **niebla** no da visión hasta que lo descubres.
 - Las **torres** sin terminar no atacan.
 - **Cancelar** unidades en cola las quita de verdad y devuelve su coste.
