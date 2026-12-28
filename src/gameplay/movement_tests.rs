@@ -460,6 +460,8 @@ fn at(p: [u16; 2]) -> [i32; 2] {
 #[ignore = "Requires the installed original game archives"]
 fn a_group_sent_at_an_object_spreads_over_its_edge() {
     let (c, lib, mut m, mut g, mut sim) = setup(1);
+    // The original's shared path, which the older replays still walk.
+    sim.gameplay.rules = 15;
     m.game_rules.no_fog = true;
     let mut squad = Vec::new();
     for y in 30..32 {

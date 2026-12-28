@@ -2604,6 +2604,18 @@ de: Aufzeichnung anhalten und fortsetzen (K)
 it: Avanti di 30 secondi (L)
 de: 30 Sekunden vor (L)
 
+it: Esplorazione: mostra tutto il territorio
+de: Erkundet: das ganze Land zeigen
+
+it: Esplorazione: solo quello che ha esplorato il giocatore
+de: Erkundet: nur was der Spieler erkundet hat
+
+it: Nebbia di guerra: sì
+de: Nebel des Krieges: ja
+
+it: Nebbia di guerra: no
+de: Nebel des Krieges: nein
+
 it: Un clic porta la replica a quel momento
 de: Ein Klick bringt die Aufzeichnung zu diesem Moment
 

@@ -33,6 +33,7 @@ pub mod mvp;
 mod pathing;
 mod scripting;
 pub mod tally;
+mod travel;
 pub use movement::{
     Group, GroupPath, JUMP_PICTURE, Movement, Pathing, Walk, air_path, blocked_since, jump_frame,
     motion_offset, walk_progress,
@@ -628,6 +629,9 @@ pub struct Actor {
     /// A mage gathering, standing, the mana of a great creature
     /// ([`gathering`]).
     pub gathering: bool,
+    /// The creature is ready to be called and waits for a place in the
+    /// population; its player was told.
+    pub crowded: bool,
     pub action_point: Option<[u16; 2]>,
     /// Cannon upgrade (+0x146), independent of the unit's experience level.
     pub ship_level: u8,
@@ -981,9 +985,16 @@ fn discord(sim: &mut Simulation, m: &mut MissionWorld, lib: &ObjectLibrary, j: u
         transfer_owner(sim, m, lib, j, DISCORD_OWNER);
     }
 }
+/// The rules of a new game, numbered as the protocol that brought them. A
+/// replay runs by those it was recorded with: what changes how units move or
+/// what a spell costs asks [`Runtime::modern`] first.
+pub const RULES: u32 = 16;
 #[derive(Clone, Debug, Default, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(default)]
 pub struct Runtime {
+    /// The rules the game is played by ([`RULES`]); 0 in the games saved and
+    /// recorded before them, which go on as they were.
+    pub rules: u32,
     pub actors: Vec<Actor>,
     /// The sector lists' arrivals (0x5001a0, 0x500da0): a count bumped for
     /// each object that comes into an 8×8 sector, which goes to the head of
@@ -1408,6 +1419,11 @@ fn event(
     );
 }
 impl Runtime {
+    /// The movement of `travel`, and creatures that cost their gold and a
+    /// place in the population.
+    pub fn modern(&self) -> bool {
+        self.rules >= 16
+    }
     /// What an old snapshot without gameplay reads.
     pub fn missing() -> Self {
         Self {
@@ -1482,7 +1498,16 @@ impl Runtime {
                     && x.paths.len() <= 4096
                     && x.paths
                         .iter()
-                        .all(|p| p.path.len() <= side * side && p.path.iter().copied().all(cell))
+                        .all(|p| {
+                            p.path.len() <= side * side
+                                && p.path.iter().copied().all(cell)
+                                && p.places.iter().all(|&(k, q)| k < n && cell(q))
+                                && p.routes.iter().all(|(k, r)| {
+                                    *k < n
+                                        && r.len() <= side * side
+                                        && r.iter().copied().all(cell)
+                                })
+                        })
             })
             && self.actors.iter().all(|a| {
                 a.direction < 8
@@ -1528,7 +1553,13 @@ impl Runtime {
                         .is_none_or(|w| cell(w.from) && w.step_ms > 0 && w.step_ms <= 1000)
                     && a.movement
                         .as_ref()
-                        .is_none_or(|mv| mv.state <= 2 && mv.target.is_none_or(|j| j < n))
+                        .is_none_or(|mv| {
+                            mv.state <= 2
+                                && mv.target.is_none_or(|j| j < n)
+                                && mv.way.route.len() <= side * side
+                                && mv.way.route.iter().copied().all(cell)
+                                && mv.way.place.is_none_or(cell)
+                        })
                     && a.waiting_for.is_none_or(cell)
                     && a.group.is_none_or(|k| self.groups.contains_key(&k))
                     && a.production_blocked.as_ref().is_none_or(|s| s.len() <= 256)
@@ -3065,6 +3096,7 @@ fn set_order(
         a.work_target = None;
         a.work_cell = None;
         a.action_image.clear();
+        a.crowded = false;
         a.action_elapsed_ms = 0;
         a.action_point = None;
         a.work_cooldown = 0;
@@ -4894,6 +4926,10 @@ fn issue_as(
                     if sim.objects[i].mana < cost && !waits {
                         return Err(c.notmanna.clone());
                     }
+                    can_pay_summon(sim, m, c, &o, key)?;
+                    if summoned(key).is_some() {
+                        summon_room(sim, m, lib, c, o.owner)?;
+                    }
                     let p = req
                         .cell
                         .or_else(|| {
@@ -5826,6 +5862,7 @@ fn finish(sim: &mut Simulation, i: usize) {
     a.action_image.clear();
     a.stab = None;
     a.loiter = None;
+    a.crowded = false;
     halt(a);
     a.depositing = None;
     a.search_at = None;
@@ -9918,6 +9955,16 @@ fn job_time(c: &Catalog, m: &MissionWorld, o: &MapObject, job: &Job) -> u64 {
     };
     c.stats(o, name, researches(m, o.owner)).time_ms.max(1)
 }
+/// The time between two ticks of a step, each worth 666 ms of it. The game's
+/// clock runs at four fifths of the real one ([`game_clock`]), and the 8
+/// seconds of a peasant took 10: from the rules of version 16 on they are 8
+/// real ones, and nothing else is any faster.
+fn job_beat(sim: &Simulation, job: &Job) -> u64 {
+    match job.kind {
+        JobKind::Train(class::PEON) if sim.gameplay.modern() => 666 * 4 / 5,
+        _ => 666,
+    }
+}
 /// The building's queue (message 0x4000, 0x41f0bf): a step starts with its
 /// TIME and runs its first tick 50 ms later (0x503290), then one every
 /// 666 ms, each adding 666 ms of progress; it completes in the tick that
@@ -9957,12 +10004,13 @@ fn production(
             return;
         }
         let instant = m.instant_build(m.objects[i].owner);
+        let beat = job_beat(sim, sim.gameplay.actors[i].jobs.front().unwrap());
         let job = sim.gameplay.actors[i].jobs.front_mut().unwrap();
         if job.remaining > 0 {
             job.remaining = job.remaining.saturating_sub(666);
             // 0x41f113: with «buildozer» the step ends at this tick.
             if job.remaining > 0 && !instant {
-                job.due_ms = Some(due + 666);
+                job.due_ms = Some(due + beat);
                 return;
             }
         }
@@ -10508,6 +10556,30 @@ fn work(
                     a.cooldown = (2000 / TICK_MS) as u32;
                     return;
                 }
+                // The mana is there: a creature still needs its place in
+                // the population, for which it waits as a unit in training
+                // does (0x41f153), and its gold.
+                if summoned(&key).is_some() {
+                    if let Err(full) = summon_room(sim, m, lib, c, o.owner) {
+                        if ai_managed(sim, m, i) {
+                            finish(sim, i);
+                            return;
+                        }
+                        sim.objects[i].order = OrderState::Idle;
+                        let a = &mut sim.gameplay.actors[i];
+                        a.cooldown = (2000 / TICK_MS) as u32;
+                        if !std::mem::replace(&mut a.crowded, true) {
+                            tell(sim, m, o.owner, full);
+                        }
+                        return;
+                    }
+                    if let Err(error) = can_pay_summon(sim, m, c, &o, &key) {
+                        tell(sim, m, o.owner, error);
+                        finish(sim, i);
+                        return;
+                    }
+                }
+                sim.gameplay.actors[i].crowded = false;
                 // The spell takes effect when the casting reaches `actionrow`;
                 // a caster without the picture waits 1000 ms.
                 let a = &mut sim.gameplay.actors[i];
@@ -12210,6 +12282,50 @@ fn great_creature(key: &str) -> bool {
         "spell_spawnstonegolem" | "spell_spawndragon" | "spell_spawnjin" | "spell_spawncarpet"
     )
 }
+/// The gold, stone, food and wood a creature costs besides its mana
+/// (COMM UNITS: 120 gold for the golem, 80 for the dragon, the genie and the
+/// carpet, none for the bat).
+fn summon_cost(c: &Catalog, o: &MapObject, class: usize) -> [u32; 4] {
+    c.stats(o, CLASSES[class], &[]).cost
+}
+/// Whether the caster's kingdom has what the creature of `key` costs. Asked
+/// when the order is given and again when the creature is called, which is
+/// when it is paid: a mage stopped or killed before has spent nothing.
+fn can_pay_summon(
+    sim: &Simulation,
+    m: &MissionWorld,
+    c: &Catalog,
+    o: &MapObject,
+    key: &str,
+) -> std::result::Result<(), String> {
+    let Some(class) = summoned(key).filter(|_| sim.gameplay.modern()) else {
+        return Ok(());
+    };
+    let cost = summon_cost(c, o, class);
+    let have = stock(m, o.owner);
+    match [0, 1, 3, 2].into_iter().find(|&r| have[r] < cost[r]) {
+        Some(r) => Err(c.notres[r].clone()),
+        None => Ok(()),
+    }
+}
+/// The places left in the kingdom's population for creatures, which count
+/// as any unit; the message of a full one.
+fn summon_room(
+    sim: &Simulation,
+    m: &MissionWorld,
+    lib: &ObjectLibrary,
+    c: &Catalog,
+    owner: u8,
+) -> std::result::Result<usize, String> {
+    if !sim.gameplay.modern() {
+        return Ok(usize::MAX);
+    }
+    let (pop, housing, cap) = population_parts(m, lib, owner);
+    match housing.min(cap).saturating_sub(pop) {
+        0 => Err(c.poplimit[usize::from(cap >= housing)].clone()),
+        n => Ok(n),
+    }
+}
 /// Creature of a summoning spell (0x4739c6).
 fn summoned(key: &str) -> Option<usize> {
     match key {
@@ -13186,13 +13302,33 @@ fn cast(
             };
             // 0x472409: the mage spends its mana in multiples of the creature's
             // cost and calls one creature per multiple.
-            let count = (sim.objects[i].mana / cost.max(1)).max(1);
+            let mut count = (sim.objects[i].mana / cost.max(1)).max(1);
+            let price = summon_cost(c, &o, class);
+            if sim.gameplay.modern() {
+                // One great creature a call, and never more creatures than
+                // there are places and gold for.
+                let room = summon_room(sim, m, lib, c, o.owner)?;
+                let most = if great_creature(key) { 1 } else { room };
+                count = count.min(most.min(u16::MAX as usize) as u16);
+                can_pay_summon(sim, m, c, &o, key)?;
+            }
             cost = count * cost;
             let mut probe = o.clone();
             probe.class = class;
-            for _ in 0..count {
-                let cell = free_near(g, m, lib, &probe, p, None)
-                    .ok_or("Nessuno spazio per l'evocazione")?;
+            for n in 0..count {
+                let Some(cell) = free_near(g, m, lib, &probe, p, None) else {
+                    if n > 0 && sim.gameplay.modern() {
+                        cost = cost / count * n;
+                        break;
+                    }
+                    return Err("Nessuno spazio per l'evocazione".into());
+                };
+                // Paid as each comes, once there is a cell for it.
+                if sim.gameplay.modern() && price != [0; 4] && debit(c, m, o.owner, price).is_err()
+                {
+                    cost = cost / count * n;
+                    break;
+                }
                 let summoned = new_unit(sim, m, lib, class, o.owner, o.civilization, cell)?;
                 appear(sim, m, lib, summoned);
             }
@@ -15463,6 +15599,9 @@ mod mission_tests;
 #[path = "gameplay/movement_tests.rs"]
 mod movement_tests;
 #[cfg(test)]
+#[path = "gameplay/travel_tests.rs"]
+mod travel_tests;
+#[cfg(test)]
 #[path = "gameplay/pathing_stress_tests.rs"]
 mod pathing_stress_tests;
 #[cfg(test)]
@@ -16602,6 +16741,8 @@ mod tests {
         m.game_rules.no_fog = true;
         assert!(ai::controls(&sim, 2));
         let mage = caster(&mut sim, &mut m, &lib, 2, [30, 30]);
+        // The bats of its book take their places in the population.
+        m.population_limit.insert(2, 20);
         let book = |sim: &mut Simulation, m: &mut MissionWorld, spell: u8, charges: u16| {
             let b = new_unit(sim, m, &lib, class::ITEM_MAGIC, 0, 0, [1, 1]).unwrap();
             m.objects[b].data.resize(110, 0);

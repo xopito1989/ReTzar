@@ -1935,6 +1935,13 @@ pub const ENGLISH: &[(&str, &str)] = &[
         "Pause and resume the replay (K)",
     ),
     ("Avanti di 30 secondi (L)", "Forward 30 seconds (L)"),
+    ("Esplorazione: mostra tutto il territorio", "Explored: show the whole land"),
+    (
+        "Esplorazione: solo quello che ha esplorato il giocatore",
+        "Explored: only what the player explored",
+    ),
+    ("Nebbia di guerra: sì", "Fog of war: yes"),
+    ("Nebbia di guerra: no", "Fog of war: no"),
     (
         "Un clic porta la replica a quel momento",
         "A click takes the replay to that moment",

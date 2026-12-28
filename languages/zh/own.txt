@@ -1935,6 +1935,18 @@ zh: 暂停和继续回放 (K)
 it: Avanti di 30 secondi (L)
 zh: 前进 30 秒 (L)
 
+it: Esplorazione: mostra tutto il territorio
+zh: 已探索：显示整个地图
+
+it: Esplorazione: solo quello che ha esplorato il giocatore
+zh: 已探索：仅显示玩家探索过的区域
+
+it: Nebbia di guerra: sì
+zh: 战争迷雾：开
+
+it: Nebbia di guerra: no
+zh: 战争迷雾：关
+
 it: Un clic porta la replica a quel momento
 zh: 点击可将回放跳转到该时刻
 

@@ -579,6 +579,7 @@ impl Simulation {
             })
             .collect();
         out.gameplay.game_rng = rng;
+        out.gameplay.rules = crate::gameplay::RULES;
         out.gameplay.aux_rng = NativeRng(666);
         // 0x406450 → 0x402760: the computer players of the kingdoms.
         out.gameplay.ai = crate::gameplay::ai::State::start(m);
@@ -741,7 +742,12 @@ impl Simulation {
         // remembered as they were when the fog covers them (0x420b90), until
         // any of their cells is in view again (0x420e30).
         for (i, (o, state)) in mission.objects.iter().zip(&self.objects).enumerate() {
-            if !(o.building() || matches!(o.class, class::RES_GOLD | class::RES_STONE))
+            // Rubble too: what fell out of sight is not known to have fallen.
+            if !(o.building()
+                || matches!(
+                    o.class,
+                    class::RES_GOLD | class::RES_STONE | class::DEBRIS
+                ))
                 || o.owner == player
             {
                 self.memory.remove(&i);
@@ -871,6 +877,72 @@ impl Simulation {
         self.fog.area([o.x, o.y], size).1
     }
     /// Explored ground under any of the object's cells (0x505610).
+    /// Whether the player sees object `i` drawn on the map now. The one rule
+    /// for its body, its shadow and what goes with them, for every class the
+    /// fog covers and whatever the object is doing: one that dies in the fog
+    /// is not `selectable` any more, but it is still in the fog.
+    pub fn shown(&self, mission: &MissionWorld, i: usize) -> bool {
+        let Some(o) = mission.objects.get(i) else {
+            return true;
+        };
+        let living = crate::selection::unit(o);
+        let covered = living
+            || o.building()
+            || o.item()
+            || matches!(
+                o.class,
+                class::RES_GOLD
+                    | class::RES_STONE
+                    | class::ITEM
+                    | class::RESITEM
+                    | class::CRUSADEANCHOR
+                    | class::DEBRIS
+            );
+        // The trees, the ground and the birds are not the fog's.
+        if !covered {
+            return true;
+        }
+        let gone = o.flags & (FLAG_INACTIVE | crate::world::FLAG_DYING | crate::world::FLAG_DEAD);
+        let player = mission.player();
+        let own = o.owner == player || vision_shared(&mission.diplomacy, o.owner, player);
+        // The player's own fall is seen to its end, though with them went
+        // the eyes that lit the place.
+        if own && gone != 0 {
+            return true;
+        }
+        if living {
+            // A step is taken in the grid at once and drawn little by
+            // little: the picture is still on the cell it leaves.
+            return self.visible(o)
+                && (own
+                    || self
+                        .gameplay
+                        .actors
+                        .get(i)
+                        .and_then(|a| a.walk.as_ref())
+                        .filter(|w| self.elapsed.as_millis() < w.due_ms as u128)
+                        .is_none_or(|w| {
+                            let size = self.footprints.get(&o.id).copied().unwrap_or([1, 1]);
+                            self.fog.area(w.from, size).1
+                        }));
+        }
+        // Others' buildings show only once seen, as remembered while the
+        // fog covers them (0x4204b0).
+        self.visible(o)
+            || (self.known(o)
+                && self
+                    .appearance(i, o)
+                    .is_some_and(|seen| gone == 0 || !std::ptr::eq(seen, o)))
+    }
+    /// Whether the player sees what happens at a point of the map, in map
+    /// pixels (y down): an impact, a missile, a flash. Those over a unit or
+    /// a building stand a few pixels above the cell they belong to.
+    pub fn glimpsed(&self, [x, y]: [i32; 2]) -> bool {
+        let seen = |y: i32| {
+            x >= 0 && y >= 0 && self.fog.at((x / 32) as usize, (y / 32) as usize).1
+        };
+        seen(y) || seen(y + 12)
+    }
     pub fn known(&self, o: &MapObject) -> bool {
         let size = self.footprints.get(&o.id).copied().unwrap_or([1, 1]);
         self.fog.area([o.x, o.y], size).0

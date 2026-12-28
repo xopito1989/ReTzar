@@ -5,6 +5,40 @@ más antiguo. La base es [ReTzar](https://github.com/ColCarlo/ReTzar), de
 ColCarlo, una recreación libre de *Tzar: El poder de la Corona*; aquí solo
 aparece lo que se ha añadido o cambiado sobre ella.
 
+## 28 de diciembre de 2026: movimiento, invocaciones, niebla y repeticiones
+
+*Para jugar en red, todos los jugadores y el servidor necesitan esta versión.
+Las repeticiones y las partidas guardadas anteriores siguen con las reglas con
+las que se jugaron.*
+
+**Movimiento**
+- Las unidades buscan el camino entero hasta su destino y lo siguen con menos
+  giros. Rodean árboles, edificios y a otras unidades, y cruzan los bosques
+  por donde caben.
+- Un grupo reparte los sitios antes de salir. Dos unidades que se estorban se
+  cambian el sitio, y las paradas dejan pasar a las suyas.
+- La que deja de avanzar busca otro camino, y si no lo hay se para junto al
+  destino. La velocidad es la de siempre.
+
+**Invocaciones**
+- El golem, el dragón, el genio y la alfombra cuestan ahora su **oro** además
+  del maná, y ocupan su sitio en la población, como dicen los datos del juego.
+- El oro se cobra cuando sale la criatura: parar o perder al mago no cuesta
+  nada. Cada invocación trae una sola.
+
+**Niebla**
+- Las unidades enemigas ocultas ya no asoman un instante, ni se ven las que
+  mueren en la niebla. Tampoco sus proyectiles, impactos, incendios, rayos y
+  luces, ni los escombros que nadie ha visto.
+
+**Repeticiones**
+- El panel lateral tiene un botón por jugador, con el soldado de su
+  civilización y su color, los de atrás, pausa y adelante, y dos parejas de
+  gemas para **explorar** y para la **niebla**. El selector de arriba sigue.
+
+**Castillo**
+- El **campesino** tarda 8 segundos reales. Los demás tiempos no cambian.
+
 ## 28 de diciembre de 2026: segunda fase
 
 *Para jugar en red, todos los jugadores y el servidor necesitan esta versión.*

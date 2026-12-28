@@ -1,0 +1,1385 @@
+//! How units get to where they are sent, from the rules of version 16 on.
+//!
+//! The original's search (0x4a9060) gives up after 128 cells and leads to
+//! the best one it saw, a group walks one path shifted by each unit's place
+//! without looking at the ground, and a unit whose way is taken for a moment
+//! drops its order: units stayed behind at the first wood or narrow pass.
+//! Here a unit first finds a whole way over what stands still, then walks it
+//! a stretch at a time, going round who stands there, waiting for who is
+//! passing and, where there is no way round, changing places with who comes
+//! the other way or asking an idle friend to step aside. A step takes the
+//! time it always took ([`movement::step`]).
+//!
+//! Everything is worked out on integers and in a fixed order: every computer
+//! of a network game, and every replay, finds the same ways.
+
+use super::movement::{
+    self, Begin, GroupPath, Op, arrived, block, enters, occupant, on_map, step,
+    target_rect,
+};
+use super::pathing::{Cells, Cost, GATEWAY, OCCUPIED, Query, TRANSIT};
+use super::*;
+use std::cell::RefCell;
+use std::cmp::Reverse;
+use std::collections::BinaryHeap;
+use std::sync::Arc;
+
+/// A unit held up looks again every step of the simulation.
+const POLL_MS: u64 = 50;
+/// Cells of its way a unit plans ahead, and the cells looked at for it.
+const AHEAD: usize = 12;
+const LEG_NODES: usize = 320;
+/// Polls behind a unit on the move before looking for a way round it, and
+/// before anything more than waiting is tried.
+const PATIENCE: u32 = 4;
+const HELD: u32 = 10;
+/// Polls before a gate's cells the unit waits, as the original does.
+const GATE_POLLS: u32 = 50;
+/// Without getting nearer for this long, the whole way is looked for again;
+/// after so many of those the walk fails.
+const STUCK_MS: u64 = 3000;
+const TRIES: u8 = 5;
+/// Near its target a unit that has to get beside it or within its range
+/// gives up sooner: who sent it chooses another.
+const CROWDED: u32 = 30;
+/// How far from its middle a unit keeps its place in a group.
+const SPREAD: i32 = 9;
+
+/// The way of a walk (kept in its [`movement::Movement`]).
+#[derive(Clone, Debug, Default, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(default)]
+pub struct Way {
+    /// The cells to the end over what stands still, and how far along them
+    /// the unit is.
+    pub route: Vec<[u16; 2]>,
+    pub along: u32,
+    /// Where the unit stops, when it is not the place it was sent to: its
+    /// place in the group, or the nearest free or reachable cell.
+    pub place: Option<[u16; 2]>,
+    /// What the unit adds to the cells of a group's way.
+    pub offset: [i32; 2],
+    /// `place` is only the nearest cell that can be reached.
+    pub short: bool,
+    /// The rect the way leads to; the way was looked for.
+    pub aim: [i32; 4],
+    pub ready: bool,
+    /// Cells left at the best, and when it last got better.
+    pub best: u32,
+    pub best_ms: u64,
+    pub tries: u8,
+    /// Polls since the last step.
+    pub polls: u32,
+}
+
+/// The cells open to a kind of unit, numbered by the land they belong to;
+/// 0 for the closed ones.
+#[derive(Clone, Debug, Default)]
+pub(super) struct Land {
+    layer: usize,
+    size: [i32; 2],
+    label: Arc<Vec<u32>>,
+}
+
+/// The unit goes by these rules: not the ninja, which climbs.
+pub(super) fn travels(sim: &Simulation, m: &MissionWorld, i: usize) -> bool {
+    sim.gameplay.modern() && m.objects[i].class != class::NINJA
+}
+
+/// The unit walks to a point only to be there, and beside it is as good: not
+/// one that has something to do on that very cell.
+fn strolls(sim: &Simulation, i: usize, mv: &movement::Movement) -> bool {
+    mv.target.is_none()
+        && mv.range == 0
+        && point([mv.asked[0], mv.asked[1]]) == mv.asked
+        && matches!(
+            sim.gameplay.actors[i].intent,
+            Some(Intent::Move(_) | Intent::Patrol(..) | Intent::Circuit(..) | Intent::Explore(_) | Intent::Flee(..))
+        )
+}
+
+const AROUND: [[i32; 2]; 8] = [
+    [0, -1],
+    [1, 0],
+    [0, 1],
+    [-1, 0],
+    [1, -1],
+    [1, 1],
+    [-1, 1],
+    [-1, -1],
+];
+fn at(p: [u16; 2]) -> [i32; 2] {
+    [p[0] as i32, p[1] as i32]
+}
+fn cell(p: [i32; 2]) -> [u16; 2] {
+    [p[0] as u16, p[1] as u16]
+}
+fn chebyshev(a: [i32; 2], b: [i32; 2]) -> i32 {
+    (a[0] - b[0]).abs().max((a[1] - b[1]).abs())
+}
+fn square(a: [i32; 2], b: [i32; 2]) -> i32 {
+    let d = [a[0] - b[0], a[1] - b[1]];
+    d[0] * d[0] + d[1] * d[1]
+}
+fn point(p: [i32; 2]) -> [i32; 4] {
+    [p[0], p[1], p[0], p[1]]
+}
+/// The nearest cell of the rect.
+fn nearest(p: [i32; 2], r: [i32; 4]) -> [i32; 2] {
+    [
+        p[0].clamp(r[0], r[2].max(r[0])),
+        p[1].clamp(r[1], r[3].max(r[1])),
+    ]
+}
+/// The cost of the straightest way over open cells, as the original counts
+/// a step: 16, or 22 across.
+fn octile(a: [i32; 2], b: [i32; 2]) -> u32 {
+    let (dx, dy) = ((a[0] - b[0]).unsigned_abs(), (a[1] - b[1]).unsigned_abs());
+    16 * dx.max(dy) + 6 * dx.min(dy)
+}
+
+/// The lands of a kind of unit on the fixed cells of this step.
+fn land(sim: &mut Simulation, layer: usize, size: [i32; 2]) -> Arc<Vec<u32>> {
+    let fixed = &mut sim.gameplay.pathing.fixed;
+    if let Some(l) = (fixed.lands.iter()).find(|l| l.layer == layer && l.size == size) {
+        return l.label.clone();
+    }
+    let label = Arc::new(lands(fixed.cells(), layer, size));
+    fixed.lands.push(Land {
+        layer,
+        size,
+        label: label.clone(),
+    });
+    label
+}
+fn lands(cells: &Cells, layer: usize, size: [i32; 2]) -> Vec<u32> {
+    const NEW: u32 = u32::MAX;
+    let side = cells.side as i32;
+    let large = size != [1, 1];
+    let mut label: Vec<u32> = (0..side * side)
+        .map(|k| {
+            let [x, y] = [k % side, k / side];
+            let open = (x..x + size[0])
+                .all(|cx| (y..y + size[1]).all(|cy| cells.open(layer, large, [cx, cy])));
+            if open { NEW } else { 0 }
+        })
+        .collect();
+    let mut next = 0;
+    let mut heap = Vec::new();
+    for k in 0..label.len() {
+        if label[k] != NEW {
+            continue;
+        }
+        next += 1;
+        label[k] = next;
+        heap.push(k as i32);
+        while let Some(k) = heap.pop() {
+            let [x, y] = [k % side, k / side];
+            for [dx, dy] in AROUND {
+                let [nx, ny] = [x + dx, y + dy];
+                if nx < 0 || ny < 0 || nx >= side || ny >= side {
+                    continue;
+                }
+                let n = (ny * side + nx) as usize;
+                if label[n] == NEW {
+                    label[n] = next;
+                    heap.push(n as i32);
+                }
+            }
+        }
+    }
+    label
+}
+
+/// What a search needs to know of the unit and the map.
+struct Trip {
+    side: i32,
+    label: Arc<Vec<u32>>,
+    layer: usize,
+    size: [i32; 2],
+    here: [i32; 2],
+    /// The land it stands on.
+    home: u32,
+}
+impl Trip {
+    fn new(sim: &mut Simulation, m: &MissionWorld, lib: &ObjectLibrary, i: usize) -> Self {
+        let o = &m.objects[i];
+        let layer = lib.layer(o);
+        let size = footprint(lib, o).map(|n| n as i32);
+        let label = land(sim, layer, size);
+        let mut trip = Self {
+            side: sim.gameplay.pathing.cells.side as i32,
+            label,
+            layer,
+            size,
+            here: [o.x as i32, o.y as i32],
+            home: 0,
+        };
+        trip.home = trip.land_near(trip.here);
+        trip
+    }
+    fn inside(&self, p: [i32; 2]) -> bool {
+        p[0] >= 0 && p[1] >= 0 && p[0] < self.side && p[1] < self.side
+    }
+    fn index(&self, p: [i32; 2]) -> usize {
+        (p[1] * self.side + p[0]) as usize
+    }
+    fn label(&self, p: [i32; 2]) -> u32 {
+        if self.inside(p) {
+            self.label[self.index(p)]
+        } else {
+            0
+        }
+    }
+    /// The land at a cell, or beside it for who stands on a closed one: at
+    /// the door of its building, under a tree.
+    fn land_near(&self, p: [i32; 2]) -> u32 {
+        (0..=3)
+            .find_map(|r| {
+                ring(p, r)
+                    .into_iter()
+                    .map(|q| self.label(q))
+                    .find(|&l| l != 0)
+            })
+            .unwrap_or(0)
+    }
+    /// The nearest cell of the unit's land to the rect.
+    fn nearest(&self, rect: [i32; 4]) -> Option<[i32; 2]> {
+        let middle = [(rect[0] + rect[2]) / 2, (rect[1] + rect[3]) / 2];
+        let half = (rect[2] - rect[0]).max(rect[3] - rect[1]) / 2 + 1;
+        let mut best: Option<(i32, i32, [i32; 2])> = None;
+        for r in 0..self.side {
+            if best.is_some_and(|(d, ..)| (r - half).max(0).pow(2) > d) {
+                break;
+            }
+            for q in ring(middle, r) {
+                if self.label(q) == self.home {
+                    let key = (square(q, nearest(q, rect)), square(q, self.here), q);
+                    if best.is_none_or(|b| key < b) {
+                        best = Some(key);
+                    }
+                }
+            }
+        }
+        best.map(|(.., q)| q)
+    }
+    /// Whether the straight line of cells between two is open.
+    fn straight(&self, a: [i32; 2], b: [i32; 2]) -> bool {
+        let n = chebyshev(a, b).max(1);
+        (0..=n).all(|k| {
+            let v = |c: usize| a[c] + ((b[c] - a[c]) * k * 2 + n).div_euclid(2 * n);
+            self.label([v(0), v(1)]) == self.home
+        })
+    }
+}
+/// The cells `r` away from `p`, in a fixed order.
+fn ring(p: [i32; 2], r: i32) -> Vec<[i32; 2]> {
+    if r == 0 {
+        return vec![p];
+    }
+    let [x, y] = p;
+    let mut out = Vec::with_capacity(8 * r as usize);
+    out.extend((x - r..=x + r).map(|cx| [cx, y - r]));
+    out.extend((y - r + 1..=y + r).map(|cy| [x + r, cy]));
+    out.extend((x - r..x + r).rev().map(|cx| [cx, y + r]));
+    out.extend((y - r + 1..y + r).rev().map(|cy| [x - r, cy]));
+    out
+}
+
+/// What the searches write on, kept between them: a cell counts only when
+/// its stamp is the search's own.
+#[derive(Default)]
+struct Board {
+    stamp: Vec<u32>,
+    cost: Vec<u32>,
+    from: Vec<u32>,
+    now: u32,
+}
+impl Board {
+    fn open(&mut self, n: usize) {
+        if self.stamp.len() != n || self.now == u32::MAX {
+            *self = Self {
+                stamp: vec![0; n],
+                cost: vec![0; n],
+                from: vec![0; n],
+                now: 0,
+            };
+        }
+        self.now += 1;
+    }
+    fn cost(&self, k: usize) -> u32 {
+        if self.stamp[k] == self.now {
+            self.cost[k]
+        } else {
+            u32::MAX
+        }
+    }
+    fn write(&mut self, k: usize, cost: u32, from: usize) {
+        self.stamp[k] = self.now;
+        self.cost[k] = cost;
+        self.from[k] = from as u32;
+    }
+}
+thread_local! {
+    static BOARD: RefCell<Board> = RefCell::default();
+}
+
+/// Searches over the unit's land from where it stands: `extra` is what a
+/// cell costs above the step, or nothing for one it may not enter; `left`
+/// the least cost from a cell to the goal, 0 only there. Without the goal
+/// among the `limit` cells looked at, the way to the one with least left, if
+/// that is nearer than the start; whether the goal was reached.
+fn search(
+    trip: &Trip,
+    limit: usize,
+    extra: impl Fn([i32; 2]) -> Option<u32>,
+    left: impl Fn([i32; 2]) -> u32,
+    goal: impl Fn([i32; 2]) -> bool,
+) -> Option<(Vec<[u16; 2]>, bool)> {
+    BOARD.with_borrow_mut(|b| {
+        let side = trip.side;
+        b.open((side * side) as usize);
+        let start = trip.index(trip.here);
+        // The least total first, then the least left, then who came first.
+        let mut heap = BinaryHeap::new();
+        let first = left(trip.here);
+        b.write(start, 0, start);
+        heap.push(Reverse((first, first, 0u32, 0u32, start as u32)));
+        let mut order = 0u32;
+        let mut seen = 0;
+        let mut best = (first, 0u32, start);
+        let mut found = None;
+        while let Some(Reverse((_, h, _, g, k))) = heap.pop() {
+            let k = k as usize;
+            if g != b.cost(k) {
+                continue;
+            }
+            let p = [k as i32 % side, k as i32 / side];
+            if goal(p) {
+                found = Some(k);
+                break;
+            }
+            if h < best.0 {
+                best = (h, g, k);
+            }
+            seen += 1;
+            if seen > limit {
+                break;
+            }
+            let from = b.from[k] as i32;
+            let came = [p[0] - from % side, p[1] - from / side];
+            for d in AROUND {
+                let q = [p[0] + d[0], p[1] + d[1]];
+                if trip.label(q) == 0 {
+                    continue;
+                }
+                let Some(more) = extra(q) else {
+                    continue;
+                };
+                // A turn costs a little: of two ways as long the straighter.
+                let turn = u32::from(k != start && came != d);
+                let cost = g + if d[0] != 0 && d[1] != 0 { 22 } else { 16 } + more + turn;
+                let n = trip.index(q);
+                if cost < b.cost(n) {
+                    b.write(n, cost, k);
+                    let h = left(q);
+                    order += 1;
+                    heap.push(Reverse((cost + h, h, order, cost, n as u32)));
+                }
+            }
+        }
+        let end = found.unwrap_or(best.2);
+        if end == start {
+            return found.map(|_| (Vec::new(), true));
+        }
+        let mut path = Vec::new();
+        let mut k = end;
+        while k != start {
+            path.push([(k as i32 % side) as u16, (k as i32 / side) as u16]);
+            k = b.from[k] as usize;
+        }
+        path.reverse();
+        Some((path, found.is_some()))
+    })
+}
+
+/// Who holds the cells a unit of `trip` would stand on at `p`.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Held {
+    Free,
+    Moving,
+    Standing,
+}
+fn held(cells: &Cells, trip: &Trip, p: [i32; 2]) -> Held {
+    let [w, h] = trip.size;
+    let mut out = Held::Free;
+    for x in p[0]..p[0] + w {
+        for y in p[1]..p[1] + h {
+            let own = (trip.here[0]..trip.here[0] + w).contains(&x)
+                && (trip.here[1]..trip.here[1] + h).contains(&y);
+            if own || !cells.inside([x, y]) {
+                continue;
+            }
+            let c = cells.at([x, y]);
+            if c & OCCUPIED[trip.layer] == 0 {
+                continue;
+            }
+            if c & TRANSIT[trip.layer] == 0 {
+                return Held::Standing;
+            }
+            out = Held::Moving;
+        }
+    }
+    out
+}
+
+/// Where a walk ends: the unit's own place, or the cells from which it
+/// reaches what it was sent to.
+#[derive(Clone, Copy)]
+struct Goal {
+    rect: [i32; 4],
+    range: u32,
+    place: Option<[i32; 2]>,
+}
+impl Goal {
+    fn of(mv: &movement::Movement) -> Self {
+        Self {
+            rect: mv.rect,
+            range: mv.range,
+            place: mv.way.place.map(at),
+        }
+    }
+    fn met(&self, p: [i32; 2]) -> bool {
+        match self.place {
+            Some(q) => p == q,
+            None => arrived(cell(p), self.rect, self.range),
+        }
+    }
+    fn left(&self, p: [i32; 2]) -> u32 {
+        match self.place {
+            Some(q) => octile(p, q),
+            None => {
+                let d = octile(p, nearest(p, self.rect));
+                // A cell of the range costs 22 at the most.
+                d.saturating_sub(22 * self.range)
+            }
+        }
+    }
+}
+
+/// The whole way over what stands still, or round who stands there too.
+fn route(sim: &Simulation, trip: &Trip, goal: &Goal, standing: bool) -> Option<Vec<[u16; 2]>> {
+    let cells = &sim.gameplay.pathing.cells;
+    // More than the cells there are: a turn's cost may open one again.
+    let all = 4 * (trip.side * trip.side) as usize;
+    search(
+        trip,
+        all,
+        |p| {
+            (!standing || goal.met(p) || held(cells, trip, p) != Held::Standing).then_some(0)
+        },
+        |p| goal.left(p),
+        |p| goal.met(p),
+    )
+    .filter(|(_, whole)| *whole)
+    .map(|(path, _)| path)
+}
+
+/// The walk of a group: its members of the same kind get a place each round
+/// the point, as they stand round their middle now, and the ways there from
+/// one search back from the goal.
+fn muster(
+    sim: &mut Simulation,
+    m: &MissionWorld,
+    lib: &ObjectLibrary,
+    i: usize,
+    trip: &Trip,
+    mv: &movement::Movement,
+) -> Option<(Vec<[u16; 2]>, Option<[u16; 2]>)> {
+    let id = sim.gameplay.actors[i].group?;
+    let kind = [trip.layer as u8, trip.size[0] as u8, trip.size[1] as u8];
+    let to_point = strolls(sim, i, mv);
+    let group = sim.gameplay.groups.get(&id)?;
+    let same = |p: &GroupPath| {
+        p.kind == kind
+            && p.range == mv.range
+            && if mv.target.is_some() {
+                p.target == mv.target
+            } else {
+                p.target.is_none() && p.rect == mv.asked
+            }
+    };
+    let slot = group.paths.iter().position(same);
+    // One made just now has the unit's way; an old one is made again (a
+    // patrol turning back).
+    if let Some(k) = slot
+        && let Some(n) = group.paths[k].routes.iter().position(|r| r.0 == i)
+    {
+        let entry = &mut sim.gameplay.groups.get_mut(&id)?.paths[k];
+        let (_, route) = entry.routes.swap_remove(n);
+        let place = entry.places.iter().find(|p| p.0 == i).map(|p| p.1);
+        return Some((route, place));
+    }
+    if slot.is_some_and(|k| sim.ticks < group.paths[k].tick + 40) {
+        return None;
+    }
+    let members: Vec<usize> = group
+        .members
+        .iter()
+        .copied()
+        .filter(|&k| {
+            let Some(o) = m.objects.get(k) else {
+                return false;
+            };
+            on_map(sim, k, o)
+                && sim.gameplay.actors[k].group == Some(id)
+                && o.class != class::NINJA
+                && lib.layer(o) == trip.layer
+                && footprint(lib, o).map(|n| n as i32) == trip.size
+                && trip.land_near([o.x as i32, o.y as i32]) == trip.home
+        })
+        .collect();
+    if members.len() < 2 {
+        return None;
+    }
+    let spot = |k: usize| [m.objects[k].x as i32, m.objects[k].y as i32];
+    let n = members.len() as i32;
+    let sum = members.iter().fold([0, 0], |s, &k| {
+        let p = spot(k);
+        [s[0] + p[0], s[1] + p[1]]
+    });
+    let middle = [(sum[0] + n / 2) / n, (sum[1] + n / 2) / n];
+    let mut places = Vec::new();
+    let seeds: Vec<[i32; 2]> = if to_point {
+        let goal = trip.nearest(mv.asked)?;
+        let mine: BTreeSet<usize> = members.iter().copied().collect();
+        // Cells others stand on are nobody's place.
+        let taken: BTreeSet<[i32; 2]> = m
+            .objects
+            .iter()
+            .enumerate()
+            .filter(|&(k, o)| {
+                mobile(o)
+                    && !mine.contains(&k)
+                    && on_map(sim, k, o)
+                    && lib.layer(o) == trip.layer
+                    && sim.gameplay.actors[k].movement.is_none()
+            })
+            .flat_map(|(_, o)| movement::unit_block(lib, o))
+            .collect();
+        let area = (trip.size[0] * trip.size[1]).max(1);
+        let around = flood(trip, goal, (n * area * 4).clamp(400, 2400) as usize, |_| true);
+        let mut used = taken;
+        let mut order: Vec<(i32, usize)> = members
+            .iter()
+            .map(|&k| (square(spot(k), middle), k))
+            .collect();
+        order.sort_unstable();
+        for (_, k) in order {
+            let p = spot(k);
+            let far = chebyshev(p, middle).max(1);
+            let shift = |c: usize| {
+                let d = p[c] - middle[c];
+                if far > SPREAD { d * SPREAD / far } else { d }
+            };
+            let want = [goal[0] + shift(0), goal[1] + shift(1)];
+            let size = trip.size.map(|n| n as usize);
+            let place = around
+                .iter()
+                .enumerate()
+                .filter(|(_, q)| block(cell(**q), size).all(|c| !used.contains(&c)))
+                .min_by_key(|&(order, &q)| (square(q, want), order))
+                .map(|(_, &q)| q);
+            if let Some(q) = place {
+                used.extend(block(cell(q), size));
+                places.push((k, cell(q)));
+            }
+        }
+        vec![goal]
+    } else {
+        let goal = Goal::of(mv);
+        let reach = mv.range as i32 + 1;
+        let r = mv.rect;
+        let seeds: Vec<[i32; 2]> = (r[1] - reach..=r[3] + reach)
+            .flat_map(|y| (r[0] - reach..=r[2] + reach).map(move |x| [x, y]))
+            .filter(|&p| trip.label(p) == trip.home && goal.met(p))
+            .collect();
+        if seeds.is_empty() {
+            return None;
+        }
+        seeds
+    };
+    let starts: Vec<[i32; 2]> = members.iter().map(|&k| spot(k)).collect();
+    let ways = back_from(trip, &seeds, &starts);
+    let mut routes: Vec<(usize, Vec<[u16; 2]>)> = members.iter().copied().zip(ways).collect();
+    let mine = routes.iter().position(|r| r.0 == i)?;
+    let (_, route) = routes.swap_remove(mine);
+    let place = places.iter().find(|p| p.0 == i).map(|p| p.1);
+    let entry = GroupPath {
+        start: middle,
+        rect: mv.asked,
+        target: mv.target,
+        range: mv.range,
+        kind,
+        tick: sim.ticks,
+        places,
+        routes,
+        ..GroupPath::default()
+    };
+    let paths = &mut sim.gameplay.groups.get_mut(&id)?.paths;
+    if let Some(k) = slot {
+        paths.remove(k);
+    }
+    paths.insert(0, entry);
+    paths.truncate(8);
+    Some((route, place))
+}
+/// The cells of the unit's land joined to `from`, the nearest first.
+fn flood(
+    trip: &Trip,
+    from: [i32; 2],
+    count: usize,
+    open: impl Fn([i32; 2]) -> bool,
+) -> Vec<[i32; 2]> {
+    let mut seen = BTreeSet::from([from]);
+    let mut out = vec![from];
+    let mut k = 0;
+    while k < out.len() && out.len() < count {
+        let p = out[k];
+        k += 1;
+        for d in AROUND {
+            let q = [p[0] + d[0], p[1] + d[1]];
+            if trip.label(q) == trip.home && open(q) && seen.insert(q) {
+                out.push(q);
+            }
+        }
+    }
+    out
+}
+/// The ways from each start to the nearest of the goals, by one search from
+/// the goals back.
+fn back_from(trip: &Trip, goals: &[[i32; 2]], starts: &[[i32; 2]]) -> Vec<Vec<[u16; 2]>> {
+    let side = trip.side;
+    BOARD.with_borrow_mut(|b| {
+        b.open((side * side) as usize);
+        let mut heap = BinaryHeap::new();
+        for &p in goals {
+            let k = trip.index(p);
+            b.write(k, 0, k);
+            heap.push(Reverse((0u32, k as u32)));
+        }
+        let mut waiting: BTreeSet<usize> = starts.iter().map(|&p| trip.index(p)).collect();
+        while let Some(Reverse((g, k))) = heap.pop() {
+            let k = k as usize;
+            if g != b.cost(k) {
+                continue;
+            }
+            waiting.remove(&k);
+            if waiting.is_empty() {
+                break;
+            }
+            // Out of a closed cell (a door) the way starts, never crosses.
+            if trip.label[k] == 0 && g != 0 {
+                continue;
+            }
+            let p = [k as i32 % side, k as i32 / side];
+            for d in AROUND {
+                let q = [p[0] + d[0], p[1] + d[1]];
+                if !trip.inside(q) {
+                    continue;
+                }
+                let n = trip.index(q);
+                if trip.label[n] == 0 && !waiting.contains(&n) {
+                    continue;
+                }
+                let cost = g + if d[0] != 0 && d[1] != 0 { 22 } else { 16 };
+                if cost < b.cost(n) {
+                    b.write(n, cost, k);
+                    heap.push(Reverse((cost, n as u32)));
+                }
+            }
+        }
+        starts
+            .iter()
+            .map(|&p| {
+                let mut out = Vec::new();
+                let mut k = trip.index(p);
+                while b.cost(k) != u32::MAX && b.from[k] as usize != k {
+                    k = b.from[k] as usize;
+                    out.push([(k as i32 % side) as u16, (k as i32 / side) as u16]);
+                }
+                out
+            })
+            .collect()
+    })
+}
+
+/// A cell `p` near the unit, where a walk to a point ends, is taken: the
+/// nearest free cell to it the unit can get to without crossing who stands
+/// there, if nearer than it already is.
+fn settle_near(sim: &Simulation, trip: &Trip, p: [i32; 2]) -> Option<[i32; 2]> {
+    let cells = &sim.gameplay.pathing.cells;
+    flood(trip, trip.here, 900, |q| held(cells, trip, q) != Held::Standing)
+        .into_iter()
+        .filter(|&q| q != trip.here && held(cells, trip, q) == Held::Free)
+        .map(|q| (square(q, p), square(q, trip.here), q))
+        .min()
+        .filter(|&(d, ..)| d < square(trip.here, p))
+        .map(|(.., q)| q)
+}
+/// The walk to the taken point ends beside it: at a cell given by
+/// [`settle_near`], or here (`false`).
+fn settle(sim: &mut Simulation, i: usize, trip: &Trip, p: [i32; 2]) -> bool {
+    let Some(q) = settle_near(sim, trip, p) else {
+        return false;
+    };
+    let a = &mut sim.gameplay.actors[i];
+    a.path.clear();
+    a.goal = Some(cell(q));
+    if let Some(mv) = a.movement.as_mut() {
+        mv.way.place = Some(cell(q));
+        mv.way.offset = [0, 0];
+        mv.rect = point(q);
+        mv.way.aim = mv.rect;
+        mv.way.route.clear();
+        mv.way.along = 0;
+        mv.way.best = u32::MAX;
+    }
+    true
+}
+
+/// Finds the way of a walk that has none. `false` when there is nowhere to
+/// go.
+fn set_out(
+    sim: &mut Simulation,
+    m: &MissionWorld,
+    lib: &ObjectLibrary,
+    i: usize,
+    trip: &Trip,
+    standing: bool,
+) -> bool {
+    let Some(mut mv) = sim.gameplay.actors[i].movement.clone() else {
+        return false;
+    };
+    let t = sim.ticks * TICK_MS;
+    let first = !mv.way.ready;
+    let kept = std::mem::take(&mut mv.way);
+    mv.way = Way {
+        tries: kept.tries,
+        polls: kept.polls,
+        place: kept.place,
+        offset: kept.offset,
+        short: kept.short,
+        aim: mv.rect,
+        ready: true,
+        best: u32::MAX,
+        best_ms: t,
+        ..Way::default()
+    };
+    if trip.home == 0 {
+        return false;
+    }
+    let to_point = strolls(sim, i, &mv);
+    let mut found = None;
+    if first && let Some((route, place)) = muster(sim, m, lib, i, trip, &mv) {
+        if let Some(p) = place {
+            let end = route.last().map_or(trip.here, |&p| at(p));
+            mv.way.place = Some(p);
+            mv.way.offset = [p[0] as i32 - end[0], p[1] as i32 - end[1]];
+            mv.rect = point(at(p));
+            mv.way.aim = mv.rect;
+        }
+        found = Some(route);
+    }
+    if found.is_none() {
+        let mut goal = Goal::of(&mv);
+        // Somewhere it can get to at all?
+        let reach = mv.range as i32;
+        let r = mv.rect;
+        let open = match goal.place {
+            Some(p) => trip.label(p) == trip.home,
+            None => (r[1] - reach..=r[3] + reach).any(|y| {
+                (r[0] - reach..=r[2] + reach)
+                    .any(|x| trip.label([x, y]) == trip.home && goal.met([x, y]))
+            }),
+        };
+        if !open {
+            let Some(p) = trip.nearest(mv.asked) else {
+                return false;
+            };
+            mv.way.place = Some(cell(p));
+            mv.way.short = true;
+            mv.way.offset = [0, 0];
+            goal = Goal::of(&mv);
+        } else if to_point && goal.place.is_none() {
+            // Somebody stands there already: beside them.
+            let p = [mv.rect[0], mv.rect[1]];
+            if chebyshev(p, trip.here) <= AHEAD as i32
+                && held(&sim.gameplay.pathing.cells, trip, p) == Held::Standing
+            {
+                if let Some(q) = settle_near(sim, trip, p) {
+                    mv.way.place = Some(cell(q));
+                    mv.rect = point(q);
+                    mv.way.aim = mv.rect;
+                    goal = Goal::of(&mv);
+                }
+            }
+        }
+        found = route(sim, trip, &goal, standing);
+        if found.is_none() && standing {
+            found = route(sim, trip, &goal, false);
+        }
+        // A computer's units may break through the walls (0x4df5f0).
+        let o = &m.objects[i];
+        if trip.layer == 1 && o.flags & FLAG_DYING == 0 && super::ai_managed(sim, m, i) {
+            let q = Query {
+                start: trip.here,
+                rect: mv.rect,
+                // Its test (0x4aa000) is a little stricter than where a walk
+                // stops ([`arrived`]).
+                range: mv.range as i32 + i32::from(mv.range > 0),
+                repath: false,
+                cost: Cost::Land,
+                size: trip.size,
+            };
+            let there = goal.place.is_some_and(|p| p == trip.here) && mv.way.short;
+            found = super::ai::breach::path(sim, m, lib, i, &q, found.filter(|_| !there));
+        }
+    }
+    let Some(route) = found else {
+        return false;
+    };
+    mv.way.route = route;
+    let a = &mut sim.gameplay.actors[i];
+    a.path.clear();
+    if let Some(p) = mv.way.place.filter(|_| to_point) {
+        a.goal = Some(p);
+    }
+    a.movement = Some(mv);
+    true
+}
+
+/// Plans the next stretch from where the unit stands. `moving` also keeps
+/// away from who is on the move next to it.
+fn leg(sim: &mut Simulation, i: usize, trip: &Trip, moving: bool) -> Option<VecDeque<[u16; 2]>> {
+    let mv = sim.gameplay.actors[i].movement.as_ref()?;
+    let goal = Goal::of(mv);
+    let cells = &sim.gameplay.pathing.cells;
+    let here = trip.here;
+    let way = &mv.way;
+    let along = way.along as usize;
+    let extra = |p: [i32; 2]| {
+        let near = chebyshev(p, here);
+        match held(cells, trip, p) {
+            Held::Free => Some(0),
+            Held::Moving if moving && near <= 1 => None,
+            Held::Moving if near <= 3 => Some(20),
+            Held::Moving => Some(4),
+            Held::Standing if near <= AHEAD as i32 => None,
+            Held::Standing => Some(48),
+        }
+    };
+    let last = way.route.len().saturating_sub(1);
+    let mut nearer = None;
+    // Straight for the end when it is close.
+    if way.route.len() <= along + AHEAD || goal.left(here) <= 16 * 8 {
+        let end = |p: [i32; 2]| goal.met(p) && held(cells, trip, p) == Held::Free;
+        match search(trip, LEG_NODES, extra, |p| goal.left(p), end) {
+            Some((path, true)) => return Some(path.into()),
+            Some((path, false)) => nearer = Some(path),
+            None => {}
+        }
+    }
+    if way.route.is_empty() {
+        return nearer.map(VecDeque::from);
+    }
+    // On its way and nobody in it: the way itself.
+    let own = |clear: bool| {
+        let mut out = VecDeque::new();
+        let from = at(way.route[along.min(last)]);
+        if chebyshev(from, here) > 1 {
+            return None;
+        }
+        for &p in &way.route[along.min(last)..(along + AHEAD).min(last + 1)] {
+            match held(cells, trip, at(p)) {
+                _ if at(p) == here => {}
+                Held::Free => out.push_back(p),
+                Held::Moving if !clear && !(moving && out.is_empty()) => out.push_back(p),
+                _ if clear => return None,
+                _ => break,
+            }
+        }
+        (!out.is_empty()).then_some(out)
+    };
+    if way.offset == [0, 0]
+        && let Some(path) = own(true)
+    {
+        return Some(path);
+    }
+    // Toward a cell of the way ahead, each unit of a group beside it as it
+    // stood in the group, where the ground lets it.
+    for ahead in [AHEAD, AHEAD / 2] {
+        let w = at(way.route[(along + ahead).min(last)]);
+        let [dx, dy] = way.offset;
+        let mut tried = None;
+        for d in [[dx, dy], [dx / 2, dy / 2], [0, 0]] {
+            let to = [w[0] + d[0], w[1] + d[1]];
+            if tried == Some(to) || (d != [0, 0] && !trip.straight(w, to)) {
+                continue;
+            }
+            if to != here && held(cells, trip, to) == Held::Standing {
+                continue;
+            }
+            tried = Some(to);
+            let end = |p: [i32; 2]| p == to;
+            match search(trip, LEG_NODES, extra, |p| octile(p, to), end) {
+                Some((path, true)) if !path.is_empty() => return Some(path.into()),
+                Some((path, false))
+                    if nearer.as_ref().is_none_or(Vec::is_empty) && path.len() >= 2 =>
+                {
+                    nearer = Some(path);
+                }
+                _ => {}
+            }
+        }
+    }
+    // A way too winding to be found again in a few cells is kept to.
+    own(false).or_else(|| nearer.filter(|p| !p.is_empty()).map(VecDeque::from))
+}
+
+/// Moves the unit's mark on its way to the cell nearest to it, a stretch
+/// ahead at the most, and tells how far the end is.
+fn follow(way: &mut Way, here: [i32; 2], goal: &Goal) -> u32 {
+    if way.route.is_empty() {
+        return goal.left(here) / 16;
+    }
+    let from = way.along as usize;
+    let to = (from + AHEAD + AHEAD / 2).min(way.route.len() - 1);
+    let seen = |p: [u16; 2]| {
+        let p = at(p);
+        square(p, here).min(square([p[0] + way.offset[0], p[1] + way.offset[1]], here))
+    };
+    let best = (from.min(to)..=to)
+        .min_by_key(|&k| (seen(way.route[k]), Reverse(k)))
+        .unwrap_or(to);
+    way.along = best as u32;
+    let end = way.route.len() - 1 - best;
+    end as u32 + chebyshev(at(way.route[best]), here) as u32
+}
+
+/// One run of the Move op at time `t`.
+pub(super) fn op(
+    sim: &mut Simulation,
+    m: &mut MissionWorld,
+    lib: &ObjectLibrary,
+    i: usize,
+    t: u64,
+) -> Op {
+    let here = [m.objects[i].x, m.objects[i].y];
+    let Some(mv) = sim.gameplay.actors[i].movement.clone() else {
+        return Op::End(false);
+    };
+    let mut rect = mv.rect;
+    if let Some(j) = mv.target {
+        if !m.objects.get(j).is_some_and(alive) {
+            return Op::End(false);
+        }
+        rect = target_rect(sim, m, lib, j);
+    }
+    // One of a group already on the point still goes to its own place.
+    let mustering = !mv.way.ready && strolls(sim, i, &mv);
+    let alone = sim.gameplay.actors[i].group.is_none();
+    if arrived(here, rect, mv.range) && (alone || !mustering) {
+        return Op::End(!mv.way.short || mv.way.place.is_none());
+    }
+    if mv.way.place == Some(here) {
+        return Op::End(!mv.way.short);
+    }
+    let trip = Trip::new(sim, m, lib, i);
+    if rect != mv.rect || !mv.way.ready {
+        // What it follows moved: the way stays while it still leads there,
+        // and is found again when the end has gone astray.
+        let gone = chebyshev([rect[0], rect[1]], [mv.way.aim[0], mv.way.aim[1]]);
+        let left = mv.way.route.len() as i32 - mv.way.along as i32;
+        if let Some(mv) = sim.gameplay.actors[i].movement.as_mut() {
+            mv.rect = rect;
+        }
+        let again = !mv.way.ready || mv.way.short || gone > (left / 4).max(2);
+        if again {
+            if let Some(mv) = sim.gameplay.actors[i].movement.as_mut()
+                && mv.way.ready
+            {
+                mv.way.place = None;
+                mv.way.short = false;
+            }
+            if !set_out(sim, m, lib, i, &trip, false) {
+                return Op::End(false);
+            }
+        } else if left <= AHEAD as i32 {
+            sim.gameplay.actors[i].path.clear();
+        }
+        // Its own place may be where it stands.
+        let mv = sim.gameplay.actors[i].movement.clone().unwrap_or_default();
+        if mv.way.place == Some(here) || arrived(here, mv.rect, mv.range) {
+            return Op::End(!mv.way.short);
+        }
+    }
+    let strolls = strolls(sim, i, &mv);
+    let a = &mut sim.gameplay.actors[i];
+    while a.path.front() == Some(&here) {
+        a.path.pop_front();
+    }
+    let Some(mv) = a.movement.as_mut() else {
+        return Op::End(false);
+    };
+    let goal = Goal::of(mv);
+    let left = follow(&mut mv.way, trip.here, &goal);
+    if left < mv.way.best {
+        mv.way.best = left;
+        mv.way.best_ms = t;
+        mv.way.tries = 0;
+    } else if t >= mv.way.best_ms + STUCK_MS && mv.way.polls == 0 {
+        // Walking to and fro without getting nearer: round a crowd the
+        // place of a Move is as good as reached.
+        let p = goal.place.unwrap_or([goal.rect[0], goal.rect[1]]);
+        let close = chebyshev(p, trip.here) <= AHEAD as i32;
+        let tries = mv.way.tries;
+        if strolls && close {
+            if tries >= 2 || !settle(sim, i, &trip, p) {
+                return Op::End(true);
+            }
+            if let Some(mv) = sim.gameplay.actors[i].movement.as_mut() {
+                mv.way.tries = tries + 1;
+                mv.way.best_ms = t;
+            }
+        } else if !again(sim, m, lib, i, &trip, t) {
+            return Op::End(false);
+        }
+    }
+    let a = &mut sim.gameplay.actors[i];
+    let beside = |p: [u16; 2]| chebyshev(at(p), trip.here) == 1;
+    // The next stretch before this one ends, so that nobody stops to think.
+    let ending = a.path.len() <= AHEAD / 3 && a.path.back().is_none_or(|&p| !goal.met(at(p)));
+    let astray = a.path.front().is_some_and(|&p| !beside(p));
+    if ending || astray {
+        if let Some(path) = leg(sim, i, &trip, false) {
+            sim.gameplay.actors[i].path = path;
+        } else if astray {
+            sim.gameplay.actors[i].path.clear();
+        }
+    }
+    if let Some(next) = ahead(sim, m, lib, i) {
+        return go(sim, m, lib, i, next, t);
+    }
+    blocked(sim, m, lib, i, &trip, t)
+}
+/// The next cell, when the unit can take it now.
+fn ahead(sim: &Simulation, m: &MissionWorld, lib: &ObjectLibrary, i: usize) -> Option<[u16; 2]> {
+    let next = *sim.gameplay.actors[i].path.front()?;
+    let o = &m.objects[i];
+    (chebyshev(at(next), [o.x as i32, o.y as i32]) == 1
+        && enters(&sim.gameplay.pathing.cells, lib, o, next))
+    .then_some(next)
+}
+fn go(
+    sim: &mut Simulation,
+    m: &mut MissionWorld,
+    lib: &ObjectLibrary,
+    i: usize,
+    next: [u16; 2],
+    t: u64,
+) -> Op {
+    let a = &mut sim.gameplay.actors[i];
+    a.waiting_for = None;
+    if let Some(mv) = a.movement.as_mut() {
+        mv.waits = 0;
+        mv.way.polls = 0;
+    }
+    match step(sim, m, lib, i, next, t, false) {
+        Begin::Step(ms) => Op::Again(ms),
+        _ => Op::Again(POLL_MS),
+    }
+}
+
+/// The unit cannot take its next cell: it goes round who stands there at
+/// once, waits a little for who is passing, then goes round them too, then
+/// changes places or has the way cleared. Without getting nearer it looks
+/// for another whole way, and in the end gives up.
+fn blocked(
+    sim: &mut Simulation,
+    m: &mut MissionWorld,
+    lib: &ObjectLibrary,
+    i: usize,
+    trip: &Trip,
+    t: u64,
+) -> Op {
+    let to_point = (sim.gameplay.actors[i].movement.as_ref()).is_some_and(|mv| strolls(sim, i, mv));
+    let a = &mut sim.gameplay.actors[i];
+    let next = a.path.front().copied();
+    a.waiting_for = next;
+    let Some(mv) = a.movement.as_mut() else {
+        return Op::End(false);
+    };
+    mv.state = 2;
+    mv.waits = mv.waits.saturating_add(1);
+    mv.way.polls += 1;
+    let polls = mv.way.polls;
+    let goal = Goal::of(mv);
+    let best_ms = mv.way.best_ms;
+    let near = mv.way.route.len() <= mv.way.along as usize + AHEAD;
+    let cells = &sim.gameplay.pathing.cells;
+    let who = next.map(|p| held(cells, trip, at(p)));
+    let gate = next.is_some_and(|p| {
+        block(p, trip.size.map(|n| n as usize))
+            .any(|c| cells.inside(c) && cells.at(c) & GATEWAY != 0)
+    });
+    if gate && who != Some(Held::Standing) && polls < GATE_POLLS {
+        return Op::Again(POLL_MS);
+    }
+    // The place it goes to was taken meanwhile: the nearest one free.
+    if to_point && near && (polls == 1 || polls % HELD == 0) {
+        let p = goal.place.unwrap_or([goal.rect[0], goal.rect[1]]);
+        let crowded = polls >= 2 * HELD;
+        if chebyshev(p, trip.here) <= AHEAD as i32
+            && (crowded || held(cells, trip, p) == Held::Standing)
+        {
+            // None nearer than where it stands: it has arrived.
+            if !settle(sim, i, trip, p) {
+                return Op::End(true);
+            }
+        }
+    }
+    let round = match who {
+        Some(Held::Moving) => polls >= PATIENCE && polls % PATIENCE == 0,
+        _ => polls % 2 == 1,
+    };
+    if round {
+        let before = sim.gameplay.actors[i].path.len();
+        if let Some(path) = leg(sim, i, trip, true) {
+            // Not far out of the way for who will be gone in a moment.
+            let short = path.len() <= before + 6 || polls >= HELD || who != Some(Held::Moving);
+            // Nor back where it comes from, to and fro in a crowd.
+            let a = &sim.gameplay.actors[i];
+            let back = a.walk.as_ref().is_some_and(|w| path.front() == Some(&w.from));
+            // Unless who is in the way stays and the end is there.
+            let ends = path.back().is_some_and(|&p| goal.met(at(p)));
+            let sure = ends && who != Some(Held::Moving);
+            if short && (!back || sure || polls >= 3 * HELD) {
+                sim.gameplay.actors[i].path = path;
+                if let Some(next) = ahead(sim, m, lib, i) {
+                    return go(sim, m, lib, i, next, t);
+                }
+            }
+        }
+    }
+    if polls >= HELD {
+        if let Some(op) = change_places(sim, m, lib, i, trip, t) {
+            return op;
+        }
+        if polls % 5 == 0 {
+            make_room(sim, m, lib, i, trip, t);
+        }
+    }
+    if !to_point && near && polls >= CROWDED {
+        return Op::End(false);
+    }
+    if t >= best_ms + STUCK_MS && !again(sim, m, lib, i, trip, t) {
+        return Op::End(false);
+    }
+    Op::Again(POLL_MS)
+}
+
+/// The unit got no nearer for a while: another whole way, round who stands
+/// there too, or `false` after trying a few times.
+fn again(
+    sim: &mut Simulation,
+    m: &MissionWorld,
+    lib: &ObjectLibrary,
+    i: usize,
+    trip: &Trip,
+    t: u64,
+) -> bool {
+    let tries = (sim.gameplay.actors[i].movement.as_ref()).map_or(TRIES, |mv| mv.way.tries);
+    if tries + 1 >= TRIES || !set_out(sim, m, lib, i, trip, true) {
+        return false;
+    }
+    if let Some(mv) = sim.gameplay.actors[i].movement.as_mut() {
+        mv.way.tries = tries + 1;
+        mv.way.best_ms = t;
+    }
+    true
+}
+
+/// Two units held up by each other, each where the other wants to go: they
+/// change places, a step each.
+fn change_places(
+    sim: &mut Simulation,
+    m: &mut MissionWorld,
+    lib: &ObjectLibrary,
+    i: usize,
+    trip: &Trip,
+    t: u64,
+) -> Option<Op> {
+    let next = *sim.gameplay.actors[i].path.front()?;
+    if trip.size != [1, 1] || chebyshev(at(next), trip.here) != 1 || trip.label(at(next)) == 0 {
+        return None;
+    }
+    let k = occupant(sim, m, lib, trip.layer, next, i)?;
+    let (o, x) = (&m.objects[i], &m.objects[k]);
+    let b = &sim.gameplay.actors[k];
+    let theirs = *b.path.front()?;
+    let waits = b.movement.as_ref().is_some_and(|mv| {
+        mv.state == 2 && !mv.failed && mv.way.polls >= HELD / 2 && mv.due_ms <= t + POLL_MS
+    });
+    let q = at(next);
+    let mine = [q[0] - trip.here[0], q[1] - trip.here[1]];
+    let its = [theirs[0] as i32 - q[0], theirs[1] as i32 - q[1]];
+    if !waits
+        || movement::stepping(sim, k)
+        || b.frozen_until > sim.ticks
+        || footprint(lib, x) != [1, 1]
+        || !allied(m, o.owner, x.owner)
+        || !travels(sim, m, k)
+        || mine[0] * its[0] + mine[1] * its[1] >= 0
+        || !trip.inside(trip.here)
+        || trip.label(trip.here) == 0
+    {
+        return None;
+    }
+    let back = cell(trip.here);
+    let op = go(sim, m, lib, i, next, t);
+    let Op::Again(ms) = op else {
+        return Some(op);
+    };
+    if let Op::Again(theirs) = go(sim, m, lib, k, back, t)
+        && let Some(mv) = sim.gameplay.actors[k].movement.as_mut()
+    {
+        mv.due_ms = t + theirs;
+    }
+    sim.gameplay.actors[k].path.clear();
+    // The second to leave wiped the marks of the first to come.
+    let bits = OCCUPIED[trip.layer] | TRANSIT[trip.layer];
+    sim.gameplay.pathing.cells.set(at(next), bits, true);
+    Some(Op::Again(ms))
+}
+
+/// There is no way round an idle unit of the same kingdom: it takes a step
+/// aside, and so do those behind it as far as the first free cell. Who was
+/// told to hold its ground stays.
+fn make_room(
+    sim: &mut Simulation,
+    m: &mut MissionWorld,
+    lib: &ObjectLibrary,
+    i: usize,
+    trip: &Trip,
+    t: u64,
+) {
+    let Some(next) = sim.gameplay.actors[i].path.front().copied().or_else(|| {
+        // Without even a stretch: the next cell of the way.
+        let mv = sim.gameplay.actors[i].movement.as_ref()?;
+        let from = mv.way.along as usize;
+        (mv.way.route.iter().skip(from).copied()).find(|&p| chebyshev(at(p), trip.here) == 1)
+    }) else {
+        return;
+    };
+    if trip.size != [1, 1] || chebyshev(at(next), trip.here) != 1 {
+        return;
+    }
+    let owner = m.objects[i].owner;
+    let idle = |sim: &Simulation, k: usize| {
+        let (o, a) = (&m.objects[k], &sim.gameplay.actors[k]);
+        o.owner == owner
+            && crate::selection::unit(o)
+            && a.intent.is_none()
+            && a.movement.is_none()
+            && a.stance == 0
+            && a.appearing_until == 0
+            && a.frozen_until <= sim.ticks
+            && !has_effect(sim, k, effect::STONE)
+            && !movement::stepping(sim, k)
+            && footprint(lib, o) == [1, 1]
+            && travels(sim, m, k)
+    };
+    // Whose cells the way goes on over: the last to step on.
+    let route: Vec<[i32; 2]> = {
+        let a = &sim.gameplay.actors[i];
+        let way = a.movement.as_ref().map(|mv| &mv.way);
+        a.path
+            .iter()
+            .chain(way.into_iter().flat_map(|w| {
+                w.route.iter().skip(w.along as usize).take(AHEAD)
+            }))
+            .map(|&p| at(p))
+            .collect()
+    };
+    let mut line: Vec<([i32; 2], usize, usize)> = Vec::new();
+    let Some(first) = occupant(sim, m, lib, trip.layer, next, i).filter(|&k| idle(sim, k)) else {
+        return;
+    };
+    line.push((at(next), first, 0));
+    let mut free: Option<([i32; 2], usize)> = None;
+    let mut on_way: Option<([i32; 2], usize)> = None;
+    let mut n = 0;
+    while n < line.len() && n < 48 && free.is_none() {
+        let (p, ..) = line[n];
+        for d in AROUND {
+            let q = [p[0] + d[0], p[1] + d[1]];
+            if q == trip.here || trip.label(q) != trip.home || line.iter().any(|l| l.0 == q) {
+                continue;
+            }
+            match held(&sim.gameplay.pathing.cells, trip, q) {
+                Held::Free if route.contains(&q) => on_way = on_way.or(Some((q, n))),
+                Held::Free => {
+                    free = Some((q, n));
+                    break;
+                }
+                Held::Standing => {
+                    if let Some(k) = occupant(sim, m, lib, trip.layer, cell(q), i)
+                        && idle(sim, k)
+                    {
+                        line.push((q, k, n));
+                    }
+                }
+                Held::Moving => {}
+            }
+        }
+        n += 1;
+    }
+    let Some((mut to, mut n)) = free.or(on_way) else {
+        return;
+    };
+    loop {
+        let (p, k, before) = line[n];
+        step(sim, m, lib, k, cell(to), t, false);
+        sim.objects[k].order = OrderState::Moving;
+        if n == 0 {
+            break;
+        }
+        (to, n) = (p, before);
+    }
+}
+
+/// A cell beside `p`, or `p` itself, is on the unit's land.
+pub(super) fn beside(
+    sim: &mut Simulation,
+    m: &MissionWorld,
+    lib: &ObjectLibrary,
+    i: usize,
+    p: [u16; 2],
+) -> bool {
+    let trip = Trip::new(sim, m, lib, i);
+    trip.home != 0 && (0..=1).any(|r| ring(at(p), r).iter().any(|&q| trip.label(q) == trip.home))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_ring_has_each_cell_once() {
+        for r in 0..6 {
+            let cells: BTreeSet<_> = ring([10, 10], r).into_iter().collect();
+            assert_eq!(cells.len(), if r == 0 { 1 } else { 8 * r as usize });
+            assert!(cells.iter().all(|&p| chebyshev(p, [10, 10]) == r));
+        }
+    }
+}

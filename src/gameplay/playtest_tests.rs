@@ -755,3 +755,167 @@ fn mages_gather_the_mana_of_their_great_creatures() {
         }
     }
 }
+
+/// A mage of civilization `civ` with all it takes for `key`, and houses.
+fn summoner(
+    civ: u8,
+) -> (
+    Catalog,
+    ObjectLibrary,
+    MissionWorld,
+    MapGrid,
+    Simulation,
+    usize,
+) {
+    let (c, lib, mut m, g, mut sim) = setup(civ);
+    m.game_rules.no_fog = true;
+    for r in ["te_stonegolem", "te_jin", "te_dragon", "te_magiccarpet", "te_bat"] {
+        m.rules[0].initial_researches.push(r.into());
+    }
+    let mage = new_unit(&mut sim, &mut m, &lib, class::MAGE, 1, civ, [30, 30]).unwrap();
+    (c, lib, m, g, sim, mage)
+}
+const CREATURES: [(u8, &str, usize, u16, u32); 4] = [
+    (1, "spell_spawnstonegolem", 16, 600, 120),
+    (2, "spell_spawnjin", 30, 300, 80),
+    (2, "spell_spawncarpet", 22, 500, 80),
+    (3, "spell_spawndragon", 32, 800, 80),
+];
+
+#[test]
+#[ignore = "Requires the installed original game archives"]
+fn a_great_creature_costs_its_gold_and_mana_and_comes_once() {
+    for (civ, key, creature, mana, gold) in CREATURES {
+        let (c, lib, mut m, mut g, mut sim, mage) = summoner(civ);
+        sim.objects[mage].max_mana = mana;
+        sim.objects[mage].mana = mana - 2;
+        let had = m.kingdoms[0].resources;
+        let (pop, ..) = population_parts(&m, &lib, 1);
+        let order = request(key, vec![mage], [32, 32], None);
+        issue(&mut sim, &mut m, &g, &lib, &c, &order).unwrap();
+        // The order alone costs nothing; giving it again neither.
+        assert_eq!(m.kingdoms[0].resources, had);
+        issue(&mut sim, &mut m, &g, &lib, &c, &order).unwrap();
+        let of = |m: &MissionWorld| -> Vec<usize> {
+            (0..m.objects.len())
+                .filter(|&k| m.objects[k].class == creature)
+                .collect()
+        };
+        let mut born = None;
+        for _ in 0..400 {
+            ticks(&mut sim, &mut m, &mut g, &lib, &c, 1);
+            if born.is_none() && !of(&m).is_empty() {
+                born = Some(sim.ticks);
+                let k = of(&m)[0];
+                // It comes out under the original's `spawn`, a second long,
+                // and with the voice of `@summon_spell`.
+                assert_eq!(sim.gameplay.actors[k].action_image, "spawn", "{key}");
+                assert_eq!(sim.gameplay.actors[k].appearing_until, sim.ticks + 20);
+                assert_eq!(sim.objects[k].order, OrderState::Appearing);
+                assert!(sim.sounds.iter().any(|s| s.property.contains("summon")), "{key}");
+                assert!(sim.objects[mage].mana <= 1, "left without mana");
+            }
+        }
+        assert!(born.is_some(), "{key}");
+        let creatures = of(&m);
+        assert_eq!(creatures.len(), 1, "{key}: one and no more");
+        let x = &m.objects[creatures[0]];
+        assert_eq!((x.owner, alive(x)), (1, true));
+        assert!(m.commands_at(creatures[0]), "at the player's orders");
+        assert_eq!(had[0] - m.kingdoms[0].resources[0], gold, "{key}");
+        assert_eq!(had[1..], m.kingdoms[0].resources[1..]);
+        assert_eq!(population_parts(&m, &lib, 1).0, pop + 1);
+        assert!(sim.gameplay.actors[mage].intent.is_none());
+        // It obeys.
+        issue(
+            &mut sim,
+            &mut m,
+            &g,
+            &lib,
+            &c,
+            &request("move", creatures.clone(), [45, 45], None),
+        )
+        .unwrap();
+        ticks(&mut sim, &mut m, &mut g, &lib, &c, 600);
+        assert_eq!([m.objects[creatures[0]].x, m.objects[creatures[0]].y], [45, 45]);
+    }
+}
+
+#[test]
+#[ignore = "Requires the installed original game archives"]
+fn a_stopped_or_killed_mage_has_spent_nothing() {
+    for (civ, key, creature, mana, _) in CREATURES {
+        for dies in [false, true] {
+            // Stopped while it gathers, and in the middle of the casting.
+            for casting in [false, true] {
+                let (c, lib, mut m, mut g, mut sim, mage) = summoner(civ);
+                sim.objects[mage].max_mana = mana;
+                sim.objects[mage].mana = if casting { mana } else { mana / 2 };
+                let had = m.kingdoms[0].resources;
+                let order = request(key, vec![mage], [32, 32], None);
+                issue(&mut sim, &mut m, &g, &lib, &c, &order).unwrap();
+                ticks(&mut sim, &mut m, &mut g, &lib, &c, 4);
+                assert_eq!(gathering(&sim, mage), !casting);
+                assert_eq!(sim.objects[mage].order == OrderState::Casting, casting);
+                let mana = sim.objects[mage].mana;
+                if dies {
+                    m.objects[mage].health = 0;
+                    kill(&mut sim, &mut m, &g, &lib, mage);
+                } else {
+                    let stop = request("stop", vec![mage], [30, 30], None);
+                    issue(&mut sim, &mut m, &g, &lib, &c, &stop).unwrap();
+                    assert!(!gathering(&sim, mage));
+                }
+                ticks(&mut sim, &mut m, &mut g, &lib, &c, 400);
+                assert!(m.objects.iter().all(|o| o.class != creature), "{key}");
+                assert_eq!(m.kingdoms[0].resources, had, "{key}");
+                if !dies {
+                    assert!(sim.objects[mage].mana >= mana, "{key}");
+                }
+            }
+        }
+    }
+}
+
+#[test]
+#[ignore = "Requires the installed original game archives"]
+fn creatures_ask_for_gold_and_for_a_place_in_the_population() {
+    for (civ, key, creature, mana, gold) in CREATURES {
+        let (c, lib, mut m, mut g, mut sim, mage) = summoner(civ);
+        sim.objects[mage].max_mana = mana;
+        sim.objects[mage].mana = mana;
+        let order = request(key, vec![mage], [32, 32], None);
+        let count = |m: &MissionWorld| m.objects.iter().filter(|o| o.class == creature).count();
+        // Without the gold the order is refused, with the game's message.
+        m.kingdoms[0].resources[0] = gold - 1;
+        let e = issue(&mut sim, &mut m, &g, &lib, &c, &order).unwrap_err();
+        assert_eq!(e, c.notres[0]);
+        m.kingdoms[0].resources[0] = 1000;
+        // Nor with the population full.
+        let (pop, _, _) = population_parts(&m, &lib, 1);
+        m.population_limit.insert(1, pop as _);
+        let sum = housing_sum(&m, &lib, 1);
+        m.population_base.insert(1, sum as _);
+        assert!(issue(&mut sim, &mut m, &g, &lib, &c, &order).is_err());
+        // Filled up while the mage was at it: it waits, and calls it as soon
+        // as there is a place.
+        m.population_limit.remove(&1);
+        issue(&mut sim, &mut m, &g, &lib, &c, &order).unwrap();
+        m.population_limit.insert(1, pop as _);
+        ticks(&mut sim, &mut m, &mut g, &lib, &c, 200);
+        assert_eq!(count(&m), 0, "{key}");
+        assert_eq!(m.kingdoms[0].resources[0], 1000);
+        assert!(sim.gameplay.actors[mage].intent.is_some());
+        m.population_limit.remove(&1);
+        ticks(&mut sim, &mut m, &mut g, &lib, &c, 200);
+        assert_eq!(count(&m), 1, "{key}");
+        assert_eq!(m.kingdoms[0].resources[0], 1000 - gold);
+    }
+    // Bats: one for every 25 mana, as many as there are places for.
+    let (c, lib, mut m, mut g, mut sim, mage) = summoner(1);
+    sim.objects[mage].mana = 100;
+    let order = request("spell_spawnbat", vec![mage], [32, 32], None);
+    issue(&mut sim, &mut m, &g, &lib, &c, &order).unwrap();
+    ticks(&mut sim, &mut m, &mut g, &lib, &c, 100);
+    assert_eq!(m.objects.iter().filter(|o| o.class == 15).count(), 4);
+}

@@ -21,6 +21,8 @@ fn ticks(
 #[ignore = "Requires the installed original game archives"]
 fn units_come_out_after_666_ms_ticks_next_to_the_building() {
     let (c, lib, mut m, mut g, mut sim) = setup(1);
+    // The original's ticks for the peasant too, as before version 16.
+    sim.gameplay.rules = 15;
     sim.fog.explore_all();
     let time = c.stats(&m.objects[0], "peon", &[]).time_ms;
     // 0x41fc29 / 0x41f0bf: first tick 50 ms after the order, then 666 ms
@@ -1195,4 +1197,38 @@ fn kingdoms_sharing_their_resources_pay_for_each_other() {
     // A kingdom out of the game shares nothing.
     m.kingdoms[1].active = false;
     assert_eq!(stock(&m, 1), [0, 0, 0, 0]);
+}
+
+/// Daniel's times: a peasant takes 8 real seconds at normal speed, and a
+/// footman what it always took.
+#[test]
+#[ignore = "Requires the installed original game archives"]
+fn a_peasant_takes_eight_real_seconds_and_the_others_what_they_did() {
+    let real = |rules: u32, class: usize| {
+        let (c, lib, mut m, mut g, mut sim) = setup(1);
+        sim.gameplay.rules = rules;
+        let i = new_unit(&mut sim, &mut m, &lib, class::CASTLE, 1, 1, [30, 30]).unwrap();
+        let count = |m: &MissionWorld| m.objects.iter().filter(|o| o.class == class).count();
+        let before = count(&m);
+        let job = Job {
+            kind: JobKind::Train(class),
+            remaining: 0,
+            total: 0,
+            paid: [0; 4],
+            due_ms: None,
+            waiting: false,
+        };
+        sim.gameplay.actors[i].jobs.push_back(job);
+        m.population_limit.insert(1, 100);
+        let from = sim.played();
+        while count(&m) == before {
+            ticks(&mut sim, &mut m, &mut g, &lib, &c, 1);
+        }
+        (sim.played() - from).as_secs_f64()
+    };
+    let (new, old) = (real(RULES, class::PEON), real(15, class::PEON));
+    eprintln!("CAMPESINO {new} s, antes {old} s");
+    assert!((new - 8.).abs() < 0.2, "{new}");
+    assert!((old - 10.).abs() < 0.2, "{old}");
+    assert_eq!(real(RULES, class::FOOTMAN), real(15, class::FOOTMAN));
 }

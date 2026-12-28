@@ -22,6 +22,9 @@ pub struct Watch {
     pub stopped: bool,
     /// Where it is on its way to, in thousandths.
     pub seeking: Option<u16>,
+    /// The whole land shown as explored, and the fog of war over it.
+    pub explored: bool,
+    pub fog: bool,
 }
 
 const WIDTH: i32 = 280;
@@ -33,6 +36,79 @@ const EDGE: i32 = 5;
 const TIME: i32 = 26;
 const KEY: i32 = 30;
 const CLOCK: i32 = 116;
+
+/// The controls of a replay in the side panel, under the commands: a button
+/// for each player with the footman of their civilization and their colour,
+/// back, stop and forward, and two pairs of gems, green for yes and red for
+/// no: the whole land explored, and the fog.
+struct Side {
+    /// The first player's slot, its side, and the way to the next ones.
+    slot: Rect,
+    step: [i32; 2],
+    columns: i32,
+    time: Rect,
+    /// From the frame's corner to its buttons and from each to the next.
+    keys: [i32; 3],
+    explore: Rect,
+    fog: Rect,
+    gems: [i32; 3],
+}
+/// A button of the original's scroll bars.
+const GLYPH: i32 = 27;
+fn side(layout: Layout, w: &Watch) -> Option<Side> {
+    // The column of the command grid.
+    let x = layout.dialog().x;
+    let at = |x, y, w, h| Rect { x, y, w, h };
+    if w.live {
+        None
+    } else if layout.height >= 1000 {
+        Some(Side {
+            slot: at(x, 600, 54, 54),
+            step: [62, 57],
+            columns: 2,
+            time: at(x - 2, 847, 117, 40),
+            keys: [11, 7, 34],
+            explore: at(x + 16, 890, 74, 40),
+            fog: at(x + 16, 932, 74, 40),
+            gems: [11, 6, 30],
+        })
+    } else if layout.height >= 720 {
+        // Less room under the commands: the same, smaller and closer.
+        Some(Side {
+            slot: at(x, 562, 28, 28),
+            step: [29, 29],
+            columns: 4,
+            time: at(x - 1, 622, 117, 33),
+            keys: [11, 3, 34],
+            explore: at(x - 1, 657, 58, 33),
+            fog: at(x + 58, 657, 58, 33),
+            gems: [2, 3, 27],
+        })
+    } else {
+        None
+    }
+}
+impl Side {
+    fn player(&self, i: usize) -> Rect {
+        let i = i as i32;
+        Rect {
+            x: self.slot.x + i % self.columns * self.step[0],
+            y: self.slot.y + i / self.columns * self.step[1],
+            ..self.slot
+        }
+    }
+    fn key(&self, i: i32) -> Rect {
+        glyph(self.time, self.keys, i)
+    }
+}
+fn glyph(frame: Rect, [dx, dy, step]: [i32; 3], i: i32) -> Rect {
+    Rect {
+        x: frame.x + dx + i * step,
+        y: frame.y + dy,
+        w: GLYPH,
+        h: GLYPH,
+    }
+}
 
 /// The controls of the time: back, stop, forward, the line and the clock.
 fn time(layout: Layout) -> Rect {
@@ -61,7 +137,11 @@ fn key(layout: Layout, i: i32) -> Rect {
 /// The line of the time, where a click goes to that moment.
 pub fn track(layout: Layout) -> Rect {
     let t = time(layout);
-    let x = key(layout, 2).x + KEY + 8;
+    // Its buttons are in the side panel when they fit there.
+    let x = match side(layout, &Watch::default()) {
+        Some(_) => t.x + 8,
+        None => key(layout, 2).x + KEY + 8,
+    };
     Rect {
         x,
         y: t.y + 3,
@@ -142,8 +222,58 @@ pub(super) fn items(
         (2, "Avanti di 30 secondi (L)", HudAction::ReplaySkip(30)),
     ];
     if !w.live {
+        let side = side(layout, w);
         for (i, words, action) in keys {
-            out.push((key(layout, i), t(words).to_owned(), action, false));
+            let r = match &side {
+                Some(s) => s.key(i),
+                None => key(layout, i),
+            };
+            out.push((r, t(words).to_owned(), action, false));
+        }
+        if let Some(s) = &side {
+            out.extend(w.kingdoms.iter().take(8).enumerate().map(|(i, &k)| {
+                (
+                    s.player(i),
+                    say(
+                        "Guarda la partita con gli occhi di {}",
+                        &[&kingdom_label(mission, k)],
+                    ),
+                    HudAction::ViewAs(k),
+                    k == mission.player(),
+                )
+            }));
+            for (frame, i, words, action, on) in [
+                (
+                    s.explore,
+                    0,
+                    "Esplorazione: mostra tutto il territorio",
+                    HudAction::ReplayExplore(true),
+                    w.explored,
+                ),
+                (
+                    s.explore,
+                    1,
+                    "Esplorazione: solo quello che ha esplorato il giocatore",
+                    HudAction::ReplayExplore(false),
+                    !w.explored,
+                ),
+                (
+                    s.fog,
+                    0,
+                    "Nebbia di guerra: sì",
+                    HudAction::ReplayFog(true),
+                    w.fog,
+                ),
+                (
+                    s.fog,
+                    1,
+                    "Nebbia di guerra: no",
+                    HudAction::ReplayFog(false),
+                    !w.fog,
+                ),
+            ] {
+                out.push((glyph(frame, s.gems, i), t(words).to_owned(), action, on));
+            }
         }
         out.push((
             track(layout),
@@ -218,9 +348,18 @@ pub(super) fn draw(
         fill(b, l, [24, 20, 14, 255]);
         frame(b, l, [0x8a, 0x6a, 0x2a, 255]);
     }
+    let side = side(layout, w);
+    if let Some(s) = &side {
+        for r in [s.time, s.explore, s.fog] {
+            slot(b, classic, r);
+        }
+    }
     for (i, item) in buttons.iter().enumerate() {
         let lit = v.state.hover == Some(i);
         let r = item.rect;
+        if side.is_some() && side_button(b, classic, v, item, w.stopped, r) {
+            continue;
+        }
         match item.action {
             HudAction::ReplaySkip(_) | HudAction::ReplayStop => {
                 time_key(b, v, item, w.stopped, lit);
@@ -295,6 +434,155 @@ pub(super) fn draw(
             };
             fill(b, dot, [red, green, blue, 255]);
         }
+    }
+}
+/// The stone hollow of the command grid at the size of `r`: its edges as
+/// they are and its middle repeated back and forth.
+fn slot(b: &mut Bitmap, classic: &HudSkin, r: Rect) {
+    const SIDE: i32 = 54;
+    const EDGE: i32 = 8;
+    let from = |k: i32, len: i32| {
+        if k < EDGE.min(len / 2) {
+            k
+        } else if k >= len - EDGE.min(len / 2) {
+            SIDE - (len - k)
+        } else {
+            let middle = SIDE - 2 * EDGE;
+            let k = (k - EDGE).rem_euclid(2 * middle);
+            EDGE + if k < middle { k } else { 2 * middle - 1 - k }
+        }
+    };
+    for y in 0..r.h {
+        for x in 0..r.w {
+            // The first hollow of the grid in `SCREEN 800 LEFT`.
+            let (sx, sy) = (16 + from(x, r.w), 332 + from(y, r.h));
+            let (dx, dy) = (r.x + x, r.y + y);
+            if dx < 0 || dy < 0 || dx >= b.width as i32 || dy >= b.height as i32 {
+                continue;
+            }
+            let src = ((sy * classic.left.width as i32 + sx) * 4) as usize;
+            let dst = ((dy * b.width as i32 + dx) * 4) as usize;
+            b.rgba[dst..dst + 4].copy_from_slice(&classic.left.rgba[src..src + 4]);
+        }
+    }
+}
+/// The order whose picture stands for each civilization: the footman its
+/// barracks train (European, Arab, Asian, as `MissionWorld::civilization`).
+const FOOTMEN: [&str; 3] = ["e_footman", "r_footman", "a_rhonin"];
+
+/// A control of the side panel; false when `item` is not one.
+fn side_button(
+    b: &mut Bitmap,
+    classic: &HudSkin,
+    v: &HudView,
+    item: &HudButton,
+    stopped: bool,
+    r: Rect,
+) -> bool {
+    let down = v.state.press == Some(item.action);
+    let window = |key: &str| &classic.windows[key];
+    match item.action {
+        HudAction::ReplaySkip(n) => {
+            let art = window(if n < 0 { "time_left" } else { "time_right" });
+            blit(b, art, strip(art, 3, 1 + down as i32), r);
+        }
+        HudAction::ReplayStop => {
+            // The bars' thumb without its middle line: two bars.
+            let art = window("time_stop");
+            let from = strip(art, 2, (down || stopped) as i32);
+            blit(b, art, from, r);
+            let plain = Rect {
+                x: from.x + 10,
+                w: 2,
+                ..from
+            };
+            for x in [12, 14] {
+                blit(
+                    b,
+                    art,
+                    plain,
+                    Rect {
+                        x: r.x + x,
+                        w: 2,
+                        ..r
+                    },
+                );
+            }
+        }
+        HudAction::ReplayExplore(yes) | HudAction::ReplayFog(yes) => {
+            // Green and red, then the same two with the lit frame of the
+            // one in force.
+            let art = window("gems");
+            let from = column(art, 4, !yes as i32 + 2 * item.active as i32);
+            let from = Rect {
+                x: from.x + 2,
+                y: from.y + 2,
+                w: GLYPH,
+                h: GLYPH,
+            };
+            blit(b, art, from, r);
+        }
+        HudAction::ViewAs(k) if r.w == r.h => {
+            slot(b, classic, r);
+            let room = Rect {
+                x: r.x + 3 + down as i32,
+                y: r.y + 3 + down as i32,
+                w: r.w - 6,
+                h: r.h - 6,
+            };
+            let order = FOOTMEN[v.mission.civilization(k).min(2)];
+            if let Some(index) = (classic.orders.get(order, "img"))
+                .and_then(|i| i.trim().parse::<i32>().ok())
+            {
+                let icons = &classic.commands;
+                let icon = column(icons, icons.height as i32 / 48, index);
+                if room.w == icon.w {
+                    blit(b, icons, icon, room);
+                } else {
+                    let mut small = cut(icons, icon);
+                    // The green of what is clear would tint the edges.
+                    for px in small.rgba.chunks_exact_mut(4).filter(|px| px[3] == 0) {
+                        px.fill(0);
+                    }
+                    let small = small.resample(room.w as u32, room.h as u32);
+                    blit(b, &small, whole(&small), room);
+                }
+            }
+            if item.active {
+                let ring = &classic.frame1_pressed;
+                if room.w == ring.width as i32 {
+                    blit(b, ring, whole(ring), room);
+                } else {
+                    frame(b, room, [0xf0, 0, 0, 255]);
+                }
+            }
+            let side = if r.w > 40 { 12 } else { 8 };
+            let swatch = Rect {
+                x: r.x + 3,
+                y: r.y + 3,
+                w: side,
+                h: side,
+            };
+            if let Some(slot) = v.mission.color_slot(k) {
+                let [red, green, blue] = classic.player_colors[slot];
+                fill(b, swatch, [red, green, blue, 255]);
+            }
+            frame(b, swatch, [0, 0, 0, 255]);
+        }
+        _ => return false,
+    }
+    true
+}
+/// The part `r` of a sheet, by itself.
+fn cut(b: &Bitmap, r: Rect) -> Bitmap {
+    let row = |y: i32| ((y * b.width as i32 + r.x) * 4) as usize;
+    Bitmap {
+        width: r.w as u32,
+        height: r.h as u32,
+        rgba: (r.y..r.y + r.h)
+            .flat_map(|y| &b.rgba[row(y)..row(y) + r.w as usize * 4])
+            .copied()
+            .collect(),
     }
 }
 /// A button of the time, with its arrows or bars.
