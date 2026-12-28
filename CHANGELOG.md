@@ -5,6 +5,17 @@ más antiguo. La base es [ReTzar](https://github.com/ColCarlo/ReTzar), de
 ColCarlo, una recreación libre de *Tzar: El poder de la Corona*; aquí solo
 aparece lo que se ha añadido o cambiado sobre ella.
 
+## 28 de diciembre de 2026: ejércitos seleccionados sin tirones
+
+*La red no cambia: se puede jugar con quien tenga la versión anterior.*
+
+- Tener un gran ejército seleccionado (doble clic con ALT, un recuadro, un
+  grupo) ya casi no cuesta más que tener una sola unidad. Antes, el panel de
+  órdenes repasaba a todas las unidades por cada botón, dos veces en cada
+  imagen, y cada marca blanca eran ocho dibujos sueltos.
+- Se seleccionan las mismas unidades que antes, con los mismos botones y las
+  mismas marcas.
+
 ## 28 de diciembre de 2026: ventanas nuevas y mirada del espectador
 
 *La red no cambia: se puede jugar con quien tenga la versión anterior.*
