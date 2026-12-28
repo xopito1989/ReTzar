@@ -1632,6 +1632,8 @@ mod fog_tests;
 mod buttons;
 #[path = "gameplay_tests.rs"]
 mod player_gameplay;
+#[path = "army_tests.rs"]
+mod army;
 #[path = "session_tests.rs"]
 mod session_regressions;
 

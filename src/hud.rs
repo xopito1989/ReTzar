@@ -2272,7 +2272,10 @@ fn menu_commands(
     let book = spell_book(skin, state, mission, library);
     let reading = state.command_menu.as_deref() == Some(SPELL_BOOK);
     let mut menu_entries = if reading {
-        (book.iter().map(|(key, hotkey)| ((*key).to_owned(), hotkey.clone()))).collect()
+        (book
+            .iter()
+            .map(|(key, hotkey)| ((*key).to_owned(), hotkey.clone())))
+        .collect()
     } else {
         skin.menus.entries(menu).to_vec()
     };
@@ -2354,7 +2357,12 @@ fn menu_commands(
     }
     // The spells any of them read in a book.
     let learned: std::collections::BTreeSet<u8> = (mission.simulation.iter())
-        .flat_map(|sim| state.selected.iter().filter_map(|&i| sim.gameplay.actors.get(i)))
+        .flat_map(|sim| {
+            state
+                .selected
+                .iter()
+                .filter_map(|&i| sim.gameplay.actors.get(i))
+        })
         .flat_map(|a| a.spells.iter().copied())
         .collect();
     let mut result: Vec<Command> = menu_entries

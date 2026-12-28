@@ -3788,10 +3788,13 @@ fn brackets(bounds: &[[f32; 4]], line: f32) -> Mesh {
         indices.extend([0, 1, 2, 0, 2, 3].map(|k| first + k));
     }
     let count = positions.len();
-    Mesh::new(PrimitiveTopology::TriangleList, RenderAssetUsages::default())
-        .with_inserted_attribute(Mesh::ATTRIBUTE_POSITION, positions)
-        .with_inserted_attribute(Mesh::ATTRIBUTE_UV_0, vec![[0f32; 2]; count])
-        .with_inserted_indices(Indices::U32(indices))
+    Mesh::new(
+        PrimitiveTopology::TriangleList,
+        RenderAssetUsages::default(),
+    )
+    .with_inserted_attribute(Mesh::ATTRIBUTE_POSITION, positions)
+    .with_inserted_attribute(Mesh::ATTRIBUTE_UV_0, vec![[0f32; 2]; count])
+    .with_inserted_indices(Indices::U32(indices))
 }
 /// `line` is the width of the lines ([`MapView::line`]).
 pub(super) fn bracket_pieces(r: [f32; 4], line: f32) -> [[f32; 4]; 8] {
@@ -3845,6 +3848,7 @@ pub fn outline_corners(world: &mut World) -> Vec<Vec2> {
         .map(|p| Vec2::new(p[0], p[1]))
         .collect()
 }
+
 pub fn update_overlay(
     mut commands: Commands,
     mut overlay: ResMut<Overlay>,
@@ -4744,7 +4748,7 @@ mod selection_marks {
             };
             visuals.push(visual(k * 7 % 400, layer, k as f32));
         }
-        // 399 has only what the walk gives it, 5000 has no picture.
+        // 5000 has no picture.
         let army: Vec<usize> = (0..250).map(|k| k * 11 % 400).chain([5000]).collect();
         for selected in [&[][..], &[3], &[5000], &army] {
             let one_by_one: Vec<_> = (selected.iter())
