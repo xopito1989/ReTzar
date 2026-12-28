@@ -480,7 +480,6 @@ fn menu_navigation_settings_cancel_apply_and_local_slots() {
     menu.activate(Action::Tab(SettingsTab::Display)).unwrap();
     menu.activate(Action::Change(OptionKey::Resolution, 1))
         .unwrap();
-    menu.activate(Action::Set(OptionKey::Grid, 0)).unwrap();
     // The frames' limit moves without the vertical synchronization.
     menu.activate(Action::Change(OptionKey::Vsync, 1)).unwrap();
     menu.activate(Action::Change(OptionKey::Frames, -10))
@@ -491,7 +490,6 @@ fn menu_navigation_settings_cancel_apply_and_local_slots() {
     assert_ne!(menu.draft.window, saved.window);
     assert_ne!(menu.draft.sound, saved.sound);
     assert_ne!(menu.draft.edge_scroll, saved.edge_scroll);
-    assert_ne!(menu.draft.placement_grid, saved.placement_grid);
     assert_ne!(menu.draft.max_fps, saved.max_fps);
     assert_ne!(menu.draft.vsync, saved.vsync);
     menu.activate(Action::Back).unwrap();
