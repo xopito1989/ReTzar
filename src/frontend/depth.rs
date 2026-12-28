@@ -61,7 +61,10 @@ mod tests {
                 .resource_mut::<EntitiesNeedingSpecialization<SpriteMeshMaterial>>();
             std::mem::take(&mut queue.changed)
         };
-        assert!(step(None).is_empty(), "a new sprite is queued by the engine");
+        assert!(
+            step(None).is_empty(),
+            "a new sprite is queued by the engine"
+        );
         // Moving on the map keeps its place in the queue.
         assert!(step(Some(GlobalTransform::from_xyz(5., 2., 3.))).is_empty());
         assert_eq!(step(Some(GlobalTransform::from_xyz(5., 2., 2.5))), [e]);
