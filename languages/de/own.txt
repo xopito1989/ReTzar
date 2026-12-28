@@ -2672,3 +2672,75 @@ de: {} (Computer)
 
 it: {} punti
 de: {} Punkte
+
+it: Libro degli incantesimi
+de: Zauberbuch
+
+it: MVP: {}
+de: MVP: {}
+
+it: Le partite online non ammettono spettatori
+de: Online-Partien lassen keine Zuschauer zu
+
+it: Questa partita non ammette spettatori
+de: Diese Partie lässt keine Zuschauer zu
+
+it: Questa partita ha già tutti gli spettatori che ammette
+de: Diese Partie hat schon alle Zuschauer, die sie zulässt
+
+it: Questo computer non riesce a seguire la partita
+de: Dieser Computer kann der Partie nicht folgen
+
+it: OSSERVA
+de: ZUSCHAUEN
+
+it: NON OSSERVARE
+de: NICHT ZUSCHAUEN
+
+it: in corso, ammette spettatori
+de: läuft, Zuschauer möglich
+
+it: Si cercano partite nella rete locale…
+de: Suche nach Partien im lokalen Netz…
+
+it: Partita disponibile per giocare
+de: Partie zum Mitspielen
+
+it: Partita in corso: ammette spettatori
+de: Laufende Partie: Zuschauer möglich
+
+it: Partita in corso: non ammette spettatori
+de: Laufende Partie: keine Zuschauer
+
+it: Spettatori: {}
+de: Zuschauer: {}
+
+it: Trovata nella rete locale: {}
+de: Im lokalen Netz gefunden: {}
+
+it: Ammetti spettatori
+de: Zuschauer zulassen
+
+it: AMMETTI SPETTATORI. Verde: altri possono guardare la partita, anche già cominciata, senza parteciparvi. Rosso: solo chi gioca
+de: ZUSCHAUER ZULASSEN. Grün: andere dürfen die Partie ansehen, auch wenn sie schon läuft, ohne mitzuspielen. Rot: nur die Spieler
+
+it: Sei uno spettatore: scegli il giocatore di cui vedere risorse e diplomazia
+de: Du bist Zuschauer: Wähle den Spieler, dessen Rohstoffe und Diplomatie du sehen willst
+
+it: SPETTATORE: {}
+de: ZUSCHAUER: {}
+
+it: Entri come spettatore in «{}»…
+de: Du kommst als Zuschauer zu „{}“…
+
+it: Spettatore di «{}»: si aspetta che {} cominci la partita
+de: Zuschauer von „{}“: Es wird gewartet, bis {} die Partie beginnt
+
+it: Stai guardando la partita come spettatore
+de: Du siehst der Partie als Zuschauer zu
+
+it: Non guardi più la partita: {}
+de: Du siehst der Partie nicht mehr zu: {}
+
+it: Vince {}
+de: Es gewinnt {}

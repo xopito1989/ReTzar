@@ -5,6 +5,35 @@ más antiguo. La base es [ReTzar](https://github.com/ColCarlo/ReTzar), de
 ColCarlo, una recreación libre de *Tzar: El poder de la Corona*; aquí solo
 aparece lo que se ha añadido o cambiado sobre ella.
 
+## 28 de diciembre de 2026: segunda fase
+
+*Para jugar en red, todos los jugadores y el servidor necesitan esta versión.*
+
+**Hechizos**
+- Las unidades no mágicas que han aprendido hechizos tienen su **libro**: la
+  tecla **L** lo abre, y cada hechizo tiene dentro su propia tecla. La **Y** no
+  cambia, y los magos y sacerdotes siguen con sus menús de siempre.
+- Con **varios magos** seleccionados lanzan todos los que pueden: cada uno con
+  su maná, su alcance y sus conocimientos. Antes solo lanzaba el primero.
+
+**Taberna y castillos**
+- Con un préstamo pendiente, el botón pasa a ser **Devolver préstamo**, con lo
+  que se debe. No se puede pedir otro hasta pagarlo.
+- El número de unidades dentro de castillos y puestos de guardia lleva el
+  **icono original** (`INSIDE.BMP`), en el mapa y en el panel.
+
+**Estadísticas**
+- La corona del Tzar marca al **MVP**: el mejor en economía y guerra, que puede
+  no ser el ganador. Cómo se calcula está en `docs/estadisticas.md`.
+
+**Espectadores (solo TCP/IP)**
+- Se puede **observar** una partida, desde el principio o ya empezada, sin
+  ocupar un puesto. Caben 8, y el anfitrión puede no admitirlos.
+- El espectador ve el mapa entero y elige de qué jugador ver los recursos. No
+  puede dar órdenes, hablar ni parar la partida: el servidor lo descarta.
+- Las partidas de la **red local, Hamachi y Radmin VPN** salen solas en la
+  lista, sin escribir la dirección.
+
 ## 28 de diciembre de 2026: 34 correcciones
 
 *Para jugar en red, todos los jugadores y el servidor necesitan esta versión.*

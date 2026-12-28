@@ -95,6 +95,16 @@ Los controles del juego original siguen igual. Esta versión añade:
   2 puntos por segundo, o más con Concentración; al salir la criatura, su maná
   queda a 0. Con varios magos seleccionados, cada uno invoca la suya. Otra
   orden lo interrumpe.
+- **Libro de hechizos**: las unidades no mágicas que han aprendido hechizos lo
+  abren con **L**. Dentro, cada hechizo tiene su propia tecla, la que sale entre
+  paréntesis; los que no puedes pagar salen en gris con el maná que falta. Con
+  varias unidades salen los hechizos que alguna conoce y los lanzan las que
+  pueden. Los magos y los sacerdotes tienen sus menús de siempre. La L se puede
+  cambiar en Opciones, como las demás.
+- **Varios magos**: un hechizo lo lanzan todos los seleccionados que lo conocen,
+  tienen maná y llegan al objetivo. Los demás siguen con lo suyo.
+- **Préstamo de la taberna**: con uno pendiente, su botón pasa a ser **Devolver
+  préstamo**. Está en gris mientras no tengas bastante para pagarlo.
 - **Punteros de hechizos y libros**: una mano para los hechizos, otra con
   destellos para el desconcierto y llamas para la lluvia de fuego. Las
   pociones tienen el suyo.

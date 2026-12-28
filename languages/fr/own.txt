@@ -2672,3 +2672,75 @@ fr: {} (ordinateur)
 
 it: {} punti
 fr: {} points
+
+it: Libro degli incantesimi
+fr: Livre de sorts
+
+it: MVP: {}
+fr: MVP : {}
+
+it: Le partite online non ammettono spettatori
+fr: Les parties en ligne n'admettent pas de spectateurs
+
+it: Questa partita non ammette spettatori
+fr: Cette partie n'admet pas de spectateurs
+
+it: Questa partita ha già tutti gli spettatori che ammette
+fr: Cette partie a déjà tous les spectateurs qu'elle admet
+
+it: Questo computer non riesce a seguire la partita
+fr: Cet ordinateur n'arrive pas à suivre la partie
+
+it: OSSERVA
+fr: REGARDER
+
+it: NON OSSERVARE
+fr: NE PLUS REGARDER
+
+it: in corso, ammette spettatori
+fr: en cours, admet des spectateurs
+
+it: Si cercano partite nella rete locale…
+fr: Recherche de parties sur le réseau local…
+
+it: Partita disponibile per giocare
+fr: Partie ouverte aux joueurs
+
+it: Partita in corso: ammette spettatori
+fr: Partie en cours : admet des spectateurs
+
+it: Partita in corso: non ammette spettatori
+fr: Partie en cours : pas de spectateurs
+
+it: Spettatori: {}
+fr: Spectateurs : {}
+
+it: Trovata nella rete locale: {}
+fr: Trouvée sur le réseau local : {}
+
+it: Ammetti spettatori
+fr: Admettre des spectateurs
+
+it: AMMETTI SPETTATORI. Verde: altri possono guardare la partita, anche già cominciata, senza parteciparvi. Rosso: solo chi gioca
+fr: ADMETTRE DES SPECTATEURS. Vert : d'autres peuvent regarder la partie, même déjà commencée, sans y participer. Rouge : seulement les joueurs
+
+it: Sei uno spettatore: scegli il giocatore di cui vedere risorse e diplomazia
+fr: Vous êtes spectateur : choisissez le joueur dont vous voulez voir les ressources et la diplomatie
+
+it: SPETTATORE: {}
+fr: SPECTATEUR : {}
+
+it: Entri come spettatore in «{}»…
+fr: Entrée comme spectateur dans « {} »…
+
+it: Spettatore di «{}»: si aspetta che {} cominci la partita
+fr: Spectateur de « {} » : on attend que {} commence la partie
+
+it: Stai guardando la partita come spettatore
+fr: Vous regardez la partie comme spectateur
+
+it: Non guardi più la partita: {}
+fr: Vous ne regardez plus la partie : {}
+
+it: Vince {}
+fr: Victoire de {}

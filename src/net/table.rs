@@ -9,6 +9,8 @@
 //! they go on from it. Who comes back after losing the link gets the turns
 //! it missed; when they are no longer kept, or the program was closed, it
 //! gets another game's state too.
+//!
+//! Spectators only listen ([`watch`]).
 use super::{CHECK_EVERY, ChatTo, FromServer, Member, StatePart, TURN_MS, encode};
 use std::{
     collections::{BTreeMap, VecDeque},
@@ -39,6 +41,8 @@ const MEND_SPAN: Duration = Duration::from_secs(600);
 const TURN_ORDERS: usize = 4096;
 
 pub type Line = Arc<str>;
+
+mod watch;
 
 struct Player {
     name: String,
@@ -89,6 +93,7 @@ pub struct Table {
     /// The players were told that a game cannot be mended.
     told: bool,
     empty_since: Option<Instant>,
+    watchers: watch::Watchers,
     out: Vec<(u32, Line)>,
 }
 
@@ -143,6 +148,7 @@ impl Table {
             verdicts: BTreeMap::new(),
             told: false,
             empty_since: None,
+            watchers: Default::default(),
             out: Vec::new(),
         };
         if here {
@@ -181,12 +187,19 @@ impl Table {
             }
         }
     }
+    /// The same, to the spectators too.
+    fn tell_all(&mut self, m: &FromServer, but: Option<u32>, able: bool) {
+        self.tell(m, but, able);
+        let line: Line = encode(m).into();
+        self.out
+            .extend(self.watchers.ids().map(|id| (id, line.clone())));
+    }
 
     /// The player has the game open.
     pub fn loaded(&mut self, id: u32, now: Instant) {
         let running = self.running;
         let Some(p) = self.players.get_mut(&id) else {
-            return;
+            return self.watcher_loaded(id, now);
         };
         if p.loaded {
             return;
@@ -233,7 +246,7 @@ impl Table {
         };
         self.order.retain(|&o| o != id);
         self.forget_source(id);
-        self.tell(&FromServer::Gone { id, name: p.name }, None, false);
+        self.tell_all(&FromServer::Gone { id, name: p.name }, None, false);
         self.tick(now);
     }
     /// The link with a player broke.
@@ -262,7 +275,7 @@ impl Table {
         }
         let name = p.name.clone();
         self.forget_source(id);
-        self.tell(&FromServer::Away { name, wait }, None, true);
+        self.tell_all(&FromServer::Away { name, wait }, None, true);
         self.tick(now);
     }
     /// A player is back, with the turns before `next`; whether there was
@@ -313,7 +326,7 @@ impl Table {
             }
         }
         if returns {
-            self.tell(&FromServer::Back { name }, Some(id), true);
+            self.tell_all(&FromServer::Back { name }, Some(id), true);
         }
         self.tick(now);
         true
@@ -323,7 +336,7 @@ impl Table {
     pub fn check(&mut self, id: u32, turn: u64, hash: u64, now: Instant) {
         let next = self.next;
         let Some(p) = self.players.get_mut(&id) else {
-            return;
+            return self.watcher_check(id, turn, hash, now);
         };
         if turn > next || p.mending.is_some() || p.deaf || turn < p.judged_from {
             return;
@@ -338,6 +351,7 @@ impl Table {
         match self.verdicts.get(&turn) {
             Some(&right) => {
                 if right != hash {
+                    self.watchers.forget(id, true);
                     self.astray(id, turn, now);
                 }
             }
@@ -390,8 +404,10 @@ impl Table {
         self.checks.remove(&turn);
         self.verdicts.insert(turn, right);
         for id in astray {
+            self.watchers.forget(id, true);
             self.astray(id, turn, now);
         }
+        self.judge_watchers(turn, right, now);
     }
     /// The game of `id` went another way.
     fn astray(&mut self, id: u32, turn: u64, now: Instant) {
@@ -447,18 +463,7 @@ impl Table {
         if waiting.is_empty() {
             return;
         }
-        // The one that keeps up, needed mending least and answered last.
-        let source = self
-            .order
-            .iter()
-            .filter_map(|&id| {
-                let p = &self.players[&id];
-                let fit = p.able && p.loaded && p.away.is_none() && !p.stale && p.mending.is_none();
-                fit.then_some((p.behind, p.mended.len(), id))
-            })
-            .min_by_key(|&(behind, mended, _)| (behind, mended))
-            .map(|(_, _, id)| id);
-        let Some(source) = source else {
+        let Some(source) = self.sound() else {
             // Nobody has the game any longer, nor may bring it back.
             let hope = self
                 .players
@@ -486,6 +491,19 @@ impl Table {
             });
         }
     }
+    /// Whose state to ask for: the one that keeps up and needed mending
+    /// least.
+    fn sound(&self) -> Option<u32> {
+        self.order
+            .iter()
+            .filter_map(|&id| {
+                let p = &self.players[&id];
+                let fit = p.able && p.loaded && p.away.is_none() && !p.stale && p.mending.is_none();
+                fit.then_some((p.behind, p.mended.len(), id))
+            })
+            .min_by_key(|&(behind, mended, _)| (behind, mended))
+            .map(|(_, _, id)| id)
+    }
     /// The game cannot go on for `id`.
     fn end(&mut self, id: u32, reason: &str, now: Instant) {
         self.send(
@@ -498,6 +516,7 @@ impl Table {
     }
     /// Who waits for the state of `id` needs another's.
     fn forget_source(&mut self, id: u32) {
+        self.watchers.forget(id, false);
         for p in self.players.values_mut() {
             if let Some(m) = &mut p.mending
                 && m.asked.is_some_and(|(from, _, _)| from == id)
@@ -530,6 +549,7 @@ impl Table {
                 p.stale = false;
             }
         }
+        self.watchers_state(id, &part, &line, now);
     }
 
     /// Hand out the turns that are due.
@@ -548,7 +568,7 @@ impl Table {
             }
         }
         for name in late {
-            self.tell(&FromServer::Away { name, wait: 0 }, None, true);
+            self.tell_all(&FromServer::Away { name, wait: 0 }, None, true);
         }
         let here = self
             .players
@@ -569,8 +589,10 @@ impl Table {
             self.running = true;
             self.due = now;
             self.tell(&FromServer::Go, None, false);
+            self.tell_watchers_go();
         }
         self.mend(now);
+        self.show(now);
         if !here {
             // The game stands still until somebody comes back.
             self.due = now + Duration::from_millis(TURN_MS);
@@ -606,6 +628,8 @@ impl Table {
                     self.out.push((id, line.clone()));
                 }
             }
+            self.out
+                .extend(self.watchers.live().map(|id| (id, line.clone())));
             self.log_bytes += line.len();
             self.log.push_back(line);
             while self.log.len() > LOG_TURNS || self.log_bytes > LOG_BYTES {
@@ -786,6 +810,19 @@ mod tests {
             g.lost = false;
             assert!(self.table.back(id, next, self.now));
             self.deliver();
+        }
+        /// A spectator comes in.
+        fn watch(&mut self, id: u32) {
+            self.games.insert(id, Fake::new(id, true));
+            self.table.watch(id);
+            self.deliver();
+        }
+        /// How often the players were asked for their state.
+        fn asked(&self) -> usize {
+            self.games
+                .values()
+                .map(|g| g.count(|m| matches!(m, FromServer::StateWanted { .. })))
+                .sum()
         }
         /// All of them at the same turn with the same state.
         fn agree(&mut self, ids: &[u32]) {
@@ -1001,6 +1038,142 @@ mod tests {
         w.table.quit(1, w.now);
         w.games.get_mut(&1).unwrap().lost = true;
         w.agree(&[2]);
+    }
+
+    /// Spectators from the start and at any moment see the same game, and
+    /// the players' turns come when they would without them.
+    #[test]
+    fn spectators_see_the_same_game() {
+        let mut w = World::new(&[true; 2]);
+        let mut alone = World::new(&[true; 2]);
+        w.watch(10);
+        w.run(150);
+        // The first minutes need no state.
+        w.watch(11);
+        w.run(60);
+        assert_eq!(w.asked(), 0);
+        w.order(1, 5);
+        w.run(CATCH + 200);
+        w.watch(12);
+        w.run(3);
+        w.watch(13);
+        w.run(100);
+        w.watch(14);
+        // One state served the three.
+        assert_eq!(w.asked(), 1);
+        // The orders of a spectator are nobody's.
+        w.order(12, 77);
+        w.table.chat(13, "ciao", None, None);
+        w.agree(&[1, 2, 10, 11, 12, 13, 14]);
+        w.run(CATCH);
+        w.watch(15);
+        w.agree(&[1, 2, 15]);
+        assert_eq!(w.asked(), 2);
+        while alone.table.next < w.table.next {
+            alone.run(1);
+        }
+        assert_eq!(alone.now - alone.table.since, w.now - w.table.since);
+        for g in w.games.values() {
+            assert_eq!(g.count(|m| matches!(m, FromServer::Chat { .. })), 0);
+        }
+        assert_eq!(
+            w.games[&1].count(|m| matches!(
+                m,
+                FromServer::Resync { .. } | FromServer::Desync { .. } | FromServer::Away { .. }
+            )),
+            0
+        );
+    }
+    const CATCH: usize = 600;
+
+    /// One that opens the map slowly, hangs or goes away holds nobody up.
+    #[test]
+    fn nobody_waits_for_a_spectator() {
+        let mut w = World::new(&[true; 2]);
+        w.table.watch(10);
+        w.table.watch(11);
+        w.table.loaded(11, w.now);
+        w.table.out.retain(|m| m.0 < 10);
+        for _ in 0..500 {
+            w.now += Duration::from_millis(TURN_MS);
+            w.table.tick(w.now);
+            for (id, _) in w.table.take() {
+                assert!(id != 10);
+            }
+            for id in [1, 2] {
+                w.table.loaded(id, w.now);
+                w.table.check(id, w.table.next, 1, w.now);
+            }
+        }
+        assert!(w.table.next >= 498);
+        w.table.unwatch(10);
+        w.table.unwatch(11);
+        w.table.quit(1, w.now);
+        w.table.quit(2, w.now);
+        assert!(w.table.over(w.now));
+    }
+
+    /// A spectator's game that goes another way is mended without a word to
+    /// the players; it has no say in who of them is right.
+    #[test]
+    fn a_spectators_game_is_mended_alone() {
+        let mut w = World::new(&[true; 2]);
+        w.watch(10);
+        w.watch(11);
+        w.run(75);
+        for id in [10, 11] {
+            w.games.get_mut(&id).unwrap().state = 9;
+        }
+        w.agree(&[1, 2, 10, 11]);
+        for id in [1, 2] {
+            assert_eq!(w.games[&id].count(|m| matches!(m, FromServer::Resync { .. })), 0);
+        }
+        // Three spectators and a player do not outvote the host.
+        w.watch(12);
+        w.run(20);
+        for id in [2, 10, 11, 12] {
+            w.games.get_mut(&id).unwrap().state = 4;
+        }
+        w.agree(&[1, 2, 10, 11, 12]);
+        assert_eq!(w.games[&1].count(|m| matches!(m, FromServer::Resync { .. })), 0);
+        // One that cannot keep to the game is let go.
+        for _ in 0..=MENDS {
+            if w.table.watchers.ids().any(|id| id == 12) {
+                w.games.get_mut(&12).unwrap().state ^= 1;
+                w.run(60);
+            }
+        }
+        assert_eq!(w.games[&12].count(|m| matches!(m, FromServer::WatchEnd { .. })), 1);
+        w.agree(&[1, 2, 10, 11]);
+    }
+
+    /// The player asked for the state leaves or loses the link: another is.
+    #[test]
+    fn a_spectator_gets_the_state_of_who_is_left() {
+        for cut in [false, true] {
+            let mut w = World::new(&[true; 3]);
+            w.run(CATCH + 100);
+            for g in w.games.values_mut() {
+                g.mute = true;
+            }
+            w.watch(10);
+            w.run(5);
+            let asked = |g: &Fake| g.count(|m| matches!(m, FromServer::StateWanted { .. })) > 0;
+            let source = *w.games.iter().find(|(_, g)| asked(g)).unwrap().0;
+            for g in w.games.values_mut() {
+                g.mute = false;
+                g.wanted.clear();
+            }
+            if cut {
+                w.drop_link(source);
+                w.run(620);
+            } else {
+                w.table.quit(source, w.now);
+                w.games.get_mut(&source).unwrap().lost = true;
+            }
+            let other = 1 + source % 3;
+            w.agree(&[other, 10]);
+        }
     }
 
     /// Games that do not know of all this are treated as they always were.

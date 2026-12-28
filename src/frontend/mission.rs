@@ -1351,7 +1351,7 @@ pub fn mission_input(
         menu.dirty = true;
         return;
     }
-    if hit("freeze") {
+    if hit("freeze") && !ui.hud.spectator() {
         ui.freeze = true;
     }
     // While the game stands still nothing is ordered or prepared: what was
@@ -1368,10 +1368,14 @@ pub fn mission_input(
             ui.hud.close_dialog();
             dropped = true;
         }
-        if matches!(
-            ui.hud.panel,
-            Some(Panel::Diplomacy | Panel::Tribute | Panel::Cheats)
-        ) {
+        // A spectator may look at the attitudes, and change none.
+        let look = ui.hud.spectator() && ui.hud.panel == Some(Panel::Diplomacy);
+        if !look
+            && matches!(
+                ui.hud.panel,
+                Some(Panel::Diplomacy | Panel::Tribute | Panel::Cheats)
+            )
+        {
             ui.hud.set_panel(None);
             dropped = true;
         }
@@ -1418,7 +1422,7 @@ pub fn mission_input(
         return;
     }
     for (action, target) in [("diplomacy", Panel::Diplomacy), ("quests", Panel::Quests)] {
-        if gated_play(action) {
+        if gated_play(action) || ui.hud.spectator() && gated(action) {
             let panel = (ui.hud.panel != Some(target)).then_some(target);
             ui.hud.set_panel(panel);
             menu.dirty = true;
@@ -1442,7 +1446,8 @@ pub fn mission_input(
         menu.dirty = true;
         return;
     }
-    if ui.hud.panel.is_none() && !ctrl && gated("chat") {
+    let mute = ui.hud.spectator();
+    if ui.hud.panel.is_none() && !ctrl && !mute && gated("chat") {
         ui.hud.set_panel(Some(Panel::Chat(false)));
         menu.dirty = true;
         return;
@@ -1453,6 +1458,7 @@ pub fn mission_input(
         && ctrl
         && !alt
         && !story
+        && !mute
         && !ui.hud.editor.on
         && keys.any_just_pressed([KeyCode::Enter, KeyCode::NumpadEnter])
     {

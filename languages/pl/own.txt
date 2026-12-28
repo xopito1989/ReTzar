@@ -2672,3 +2672,75 @@ pl: {} (komputer)
 
 it: {} punti
 pl: {} pkt
+
+it: Libro degli incantesimi
+pl: Księga czarów
+
+it: MVP: {}
+pl: MVP: {}
+
+it: Le partite online non ammettono spettatori
+pl: Gry online nie przyjmują widzów
+
+it: Questa partita non ammette spettatori
+pl: Ta gra nie przyjmuje widzów
+
+it: Questa partita ha già tutti gli spettatori che ammette
+pl: Ta gra ma już wszystkich widzów, których przyjmuje
+
+it: Questo computer non riesce a seguire la partita
+pl: Ten komputer nie nadąża za grą
+
+it: OSSERVA
+pl: OGLĄDAJ
+
+it: NON OSSERVARE
+pl: NIE OGLĄDAJ
+
+it: in corso, ammette spettatori
+pl: trwa, przyjmuje widzów
+
+it: Si cercano partite nella rete locale…
+pl: Szukanie gier w sieci lokalnej…
+
+it: Partita disponibile per giocare
+pl: Gra dostępna dla graczy
+
+it: Partita in corso: ammette spettatori
+pl: Gra w toku: przyjmuje widzów
+
+it: Partita in corso: non ammette spettatori
+pl: Gra w toku: nie przyjmuje widzów
+
+it: Spettatori: {}
+pl: Widzowie: {}
+
+it: Trovata nella rete locale: {}
+pl: Znaleziona w sieci lokalnej: {}
+
+it: Ammetti spettatori
+pl: Przyjmuj widzów
+
+it: AMMETTI SPETTATORI. Verde: altri possono guardare la partita, anche già cominciata, senza parteciparvi. Rosso: solo chi gioca
+pl: PRZYJMUJ WIDZÓW. Zielony: inni mogą oglądać grę, nawet już rozpoczętą, bez udziału w niej. Czerwony: tylko gracze
+
+it: Sei uno spettatore: scegli il giocatore di cui vedere risorse e diplomazia
+pl: Jesteś widzem: wybierz gracza, którego zasoby i dyplomację chcesz widzieć
+
+it: SPETTATORE: {}
+pl: WIDZ: {}
+
+it: Entri come spettatore in «{}»…
+pl: Wchodzisz jako widz do „{}”…
+
+it: Spettatore di «{}»: si aspetta che {} cominci la partita
+pl: Widz gry „{}”: czekanie, aż {} rozpocznie grę
+
+it: Stai guardando la partita come spettatore
+pl: Oglądasz grę jako widz
+
+it: Non guardi più la partita: {}
+pl: Nie oglądasz już gry: {}
+
+it: Vince {}
+pl: Wygrywa {}

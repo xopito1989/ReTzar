@@ -171,6 +171,34 @@ fn every_mage_that_can_casts_and_the_others_do_not() {
 
 #[test]
 #[ignore = "Requires the installed original game archives"]
+fn several_mages_cast_the_spell_that_some_read_in_a_book() {
+    let panel = Panel::new();
+    let mut t = Table::new(1);
+    t.m.viewer = Some(1);
+    let [a, b, c] = [30, 31, 32].map(|x| t.put(class::MAGE, 1, 1, [x, 30]));
+    let key = "spell_lightning";
+    let list = panel.commands(&mut t, &chosen(&[a, b, c]));
+    let shown = |list: &[Command]| find(list, key).map(|k| k.unavailable.is_none());
+    assert_eq!(shown(&list), Some(false), "{:?}", list.iter().map(|c| &c.order).collect::<Vec<_>>());
+    learn(&mut t, a, key, 100);
+    learn(&mut t, b, key, 100);
+    t.sim.objects[c].mana = 100;
+    t.sim.objects[c].max_mana = 100;
+    let list = panel.commands(&mut t, &chosen(&[c, a, b]));
+    assert_eq!(shown(&list), Some(true));
+    let _ = t.order(&Request {
+        order: key.into(),
+        selected: vec![c, a, b],
+        cell: Some([32, 38]),
+        ..Default::default()
+    });
+    // The one that has neither the book nor the research does not cast.
+    let casting = [a, b, c].map(|i| matches!(t.intent(i), Some(Intent::Cast { .. })));
+    assert_eq!(casting, [true, true, false]);
+}
+
+#[test]
+#[ignore = "Requires the installed original game archives"]
 fn a_scripts_spell_is_still_cast_by_one() {
     let mut t = Table::new(1);
     let mages = [0, 1].map(|k| {

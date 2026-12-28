@@ -31,6 +31,8 @@ blake3 = "1"
 rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12"] }
 webpki-roots = "1"
 getrandom = "0.4"
+# The network cards, to look for games on each (net::discovery).
+if-addrs = "0.16"
 # The pictures of the portable copy's pack (BMP kept as PNG).
 png = "=0.18.1"
 # The recorded music (`audio/recorded.rs`), kept as Ogg Vorbis.

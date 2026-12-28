@@ -822,6 +822,8 @@ impl MenuSkin {
     fn network_page(&self, menu: &Menu, widgets: Vec<Widget>) -> Page {
         let mut p = Page::new("multijugador", widgets);
         p.head(r(710, 54, 720, 74), t("MULTIGIOCATORE"), 38., Centre);
+        // The information of the TCP/IP mode has more lines.
+        let near = menu.screen == Screen::Multiplayer;
         // The left side, and the two panels: the rows of each keep their
         // order and get the room there is.
         let place = |a: Rect| {
@@ -832,24 +834,28 @@ impl MenuSkin {
                 let y = if a.y < 70 { 164 } else { 222 + (a.y - 80) * 2 };
                 r(890, y, 950, 32)
             } else {
+                let step = if near { 22 } else { 26 };
                 let y = if a.y < 310 {
                     624
                 } else {
-                    676 + (a.y - 324) * 13 / 8
+                    672 + 4 * (!near) as i32 + (a.y - 324) * step / 16
                 };
-                r(890, y, 950, 28)
+                r(890, y, 950, step + 2)
             }
         };
         for w in &mut p.widgets {
             let at = place(w.rect);
             w.rect = match w.style {
+                Style::Button(_) if w.action == Action::Net(NetAction::Watch) => {
+                    r(1470, 972, 370, 60)
+                }
                 Style::Button(_) => r(130, at.y - 14, 500, 72),
                 Style::Field => r(130, at.y + 2, 640, 50),
                 Style::Name => r(130, at.y - 8, 640, 50),
                 _ => at,
             };
         }
-        let picked = menu.net.picked.and_then(|i| menu.net.rooms.get(i));
+        let picked = menu.net.picked_room();
         for text in menu.texts(&self.locale) {
             let a = place(text.rect);
             let c = ink(text.color);
@@ -866,7 +872,8 @@ impl MenuSkin {
                 } else {
                     a.w
                 };
-                p.label(Rect { w, ..a }, text.text, 24., c, Left);
+                let size = if near && a.y > 620 { 21. } else { 24. };
+                p.label(Rect { w, ..a }, text.text, size, c, Left);
             }
         }
         let map = match menu.screen {
@@ -876,6 +883,8 @@ impl MenuSkin {
         if let Some(map) = map {
             let a = if menu.screen == Screen::OnlineCreate {
                 r(1500, 236, 330, 330)
+            } else if menu.screen == Screen::Multiplayer {
+                r(1520, 688, 270, 270)
             } else {
                 r(1500, 690, 330, 330)
             };
@@ -1126,12 +1135,14 @@ impl MenuSkin {
             K::TowersPop,
             K::AiAssist,
             K::AiResign,
+            K::Spectators,
         ];
         if mission {
             rules.insert(0, K::Standard);
         }
+        let step = if rules.len() > 7 { 86 } else { 96 };
         for (i, k) in rules.into_iter().enumerate() {
-            p.place(r(1436, 232 + 96 * i as i32, 424, 70), is(k));
+            p.place(r(1436, 232 + step * i as i32, 424, 70), is(k));
         }
         p.strip = Some(r(480, 962, 1060, 90));
         p.place(r(116, 962, 340, 76), |a| *a == Action::Back);

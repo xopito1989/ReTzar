@@ -1260,13 +1260,39 @@ fn say_buttons(b: &Bubble) -> (Rect, Rect) {
 }
 impl HudState {
     /// The player gives no orders: the game stands still at a player's wish,
-    /// or this one is out of it. Who watches a replay only stops the clock.
+    /// or this one is out of it. Who watches a replay only stops the clock,
+    /// and a spectator never gives any.
     pub fn halted(&self) -> bool {
-        (self.paused.is_some() || self.out) && self.watch.is_none()
+        self.spectator() || (self.paused.is_some() || self.out) && self.watch.is_none()
+    }
+    /// The game is another's, seen as it is played.
+    pub fn spectator(&self) -> bool {
+        self.watch.as_ref().is_some_and(|w| w.live)
     }
     /// Whether a control does nothing because the game stands still. The
     /// game's menu and the chat are not part of the game and work.
     pub fn blocked(&self, action: HudAction) -> bool {
+        if self.spectator() {
+            // They look at everything, and say and do nothing.
+            return !matches!(
+                action,
+                HudAction::Pause
+                    | HudAction::Viewers
+                    | HudAction::ViewAs(_)
+                    | HudAction::Panel(Panel::Diplomacy | Panel::Quests)
+                    | HudAction::Close
+                    | HudAction::Scroll(_)
+                    | HudAction::Fit
+                    | HudAction::Help
+                    | HudAction::Holder
+                    | HudAction::InspectContent(_)
+                    | HudAction::BackMenu
+                    | HudAction::Page(_)
+                    | HudAction::SayEye(_)
+                    | HudAction::SayVoices
+                    | HudAction::Inert
+            );
+        }
         self.halted()
             && !matches!(
                 action,
@@ -1868,6 +1894,10 @@ pub fn commands(
     mission: &MissionWorld,
     library: &ObjectLibrary,
 ) -> Vec<Command> {
+    // A spectator sees whom they select, and has nothing to order them.
+    if state.spectator() {
+        return Vec::new();
+    }
     let mut list = menu_commands(skin, locale, state, mission, library);
     for c in &mut list {
         if let Some(key) = state.command_keys.get(&c.order) {
@@ -2390,13 +2420,13 @@ fn menu_commands(
             // «notech»: nothing a type depends on is asked (0x494c90).
             let free = mission.no_tech(owner);
             // A spell the unit read in a book asks for nothing else.
+            // Of several mages, those that read it cast it.
             let learned = reading
                 || state.command_menu.is_none()
-                    && state.selected.len() == 1
-                    && mission
-                    .simulation
-                    .as_ref()
-                    .is_some_and(|sim| crate::gameplay::learned_spell(sim, state.selected[0], key));
+                    && mission.simulation.as_ref().is_some_and(|sim| {
+                        (state.selected.iter())
+                            .any(|&i| crate::gameplay::learned_spell(sim, i, key))
+                    });
             let free = free || learned;
             let missing_research = tree
                 .and_then(|t| t.get("depend", &class))

@@ -83,6 +83,8 @@ struct Shared {
     next: AtomicU64,
     /// A game is being played over it: it is worth coming back.
     playing: AtomicBool,
+    /// It only sees a game, as a spectator: nobody keeps its place.
+    watching: AtomicBool,
     dropped: AtomicBool,
     heard: Mutex<Instant>,
 }
@@ -107,6 +109,7 @@ impl Link {
             inbox: Mutex::default(),
             status: Mutex::new(Status::Connecting),
             playing: AtomicBool::new(token.is_some()),
+            watching: AtomicBool::new(false),
             token: Mutex::new(token),
             next: AtomicU64::new(NO_TURN),
             dropped: AtomicBool::new(false),
@@ -122,6 +125,7 @@ impl Link {
         let s = &self.0;
         if matches!(message, ToServer::Quit | ToServer::Leave) {
             s.playing.store(false, Ordering::Relaxed);
+            s.watching.store(false, Ordering::Relaxed);
         }
         let line = encode(message);
         let out = hold(&s.out);
@@ -145,7 +149,9 @@ impl Link {
         status
     }
     fn ticket(&self, online: bool) -> Option<Ticket> {
-        self.0.playing.load(Ordering::Relaxed).then_some(())?;
+        let s = &self.0;
+        let kept = s.playing.load(Ordering::Relaxed) && !s.watching.load(Ordering::Relaxed);
+        kept.then_some(())?;
         Some(Ticket {
             online,
             address: self.0.dial.address.clone(),
@@ -193,7 +199,9 @@ impl Shared {
             let token = hold(&self.token).clone();
             let next = self.next.load(Ordering::Relaxed);
             let token = token.filter(|_| {
-                back && self.playing.load(Ordering::Relaxed) && since.elapsed() < RETURN_LIMIT
+                back && self.playing.load(Ordering::Relaxed)
+                    && !self.watching.load(Ordering::Relaxed)
+                    && since.elapsed() < RETURN_LIMIT
             });
             let Some(token) = token else {
                 *hold(&self.status) = Status::Closed { reason, reached };
@@ -264,6 +272,12 @@ impl Shared {
                 FromServer::Start { .. } => {
                     self.next.store(0, Ordering::Relaxed);
                     self.playing.store(true, Ordering::Relaxed);
+                }
+                FromServer::Watching { .. } => self.watching.store(true, Ordering::Relaxed),
+                FromServer::Room { .. } => self.watching.store(false, Ordering::Relaxed),
+                FromServer::WatchEnd { .. } => {
+                    self.watching.store(false, Ordering::Relaxed);
+                    self.playing.store(false, Ordering::Relaxed);
                 }
                 FromServer::Turn { n, .. } => self.next.store(n + 1, Ordering::Relaxed),
                 FromServer::Resync { turn } => self.next.store(*turn, Ordering::Relaxed),

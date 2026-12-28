@@ -2672,3 +2672,75 @@ es: {} (ordenador)
 
 it: {} punti
 es: {} puntos
+
+it: Libro degli incantesimi
+es: Libro de hechizos
+
+it: MVP: {}
+es: MVP: {}
+
+it: Le partite online non ammettono spettatori
+es: Las partidas online no admiten espectadores
+
+it: Questa partita non ammette spettatori
+es: Esta partida no admite espectadores
+
+it: Questa partita ha già tutti gli spettatori che ammette
+es: Esta partida ya tiene todos los espectadores que admite
+
+it: Questo computer non riesce a seguire la partita
+es: Este ordenador no consigue seguir la partida
+
+it: OSSERVA
+es: OBSERVAR
+
+it: NON OSSERVARE
+es: DEJAR DE OBSERVAR
+
+it: in corso, ammette spettatori
+es: en curso, admite espectadores
+
+it: Si cercano partite nella rete locale…
+es: Buscando partidas en la red local…
+
+it: Partita disponibile per giocare
+es: Partida disponible para jugar
+
+it: Partita in corso: ammette spettatori
+es: Partida en curso: admite espectadores
+
+it: Partita in corso: non ammette spettatori
+es: Partida en curso: no admite espectadores
+
+it: Spettatori: {}
+es: Espectadores: {}
+
+it: Trovata nella rete locale: {}
+es: Encontrada en la red local: {}
+
+it: Ammetti spettatori
+es: Admitir espectadores
+
+it: AMMETTI SPETTATORI. Verde: altri possono guardare la partita, anche già cominciata, senza parteciparvi. Rosso: solo chi gioca
+es: ADMITIR ESPECTADORES. Verde: otros pueden ver la partida, aunque ya haya empezado, sin participar en ella. Rojo: solo quienes juegan
+
+it: Sei uno spettatore: scegli il giocatore di cui vedere risorse e diplomazia
+es: Eres espectador: elige el jugador cuyos recursos y diplomacia quieres ver
+
+it: SPETTATORE: {}
+es: ESPECTADOR: {}
+
+it: Entri come spettatore in «{}»…
+es: Entrando como espectador en «{}»…
+
+it: Spettatore di «{}»: si aspetta che {} cominci la partita
+es: Espectador de «{}»: esperando a que {} empiece la partida
+
+it: Stai guardando la partita come spettatore
+es: Estás viendo la partida como espectador
+
+it: Non guardi più la partita: {}
+es: Ya no estás viendo la partida: {}
+
+it: Vince {}
+es: Gana {}

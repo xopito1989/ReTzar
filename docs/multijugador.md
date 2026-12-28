@@ -37,6 +37,8 @@ Dentro de la sala todo es igual en las dos maneras: está explicado
 1. Menú principal → **VARIOS JUGADORES** → **TCP/IP**.
 2. Escribe en **Servidor** la dirección del servidor (IP o nombre; el
    puerto por defecto es 47600, otro se escribe así: `mi.servidor.com:5000`).
+   Si estáis en la misma red local, Hamachi o Radmin VPN, no hace falta: las
+   partidas [salen solas en la lista](#partidas-de-la-red-local).
 3. **BUSCAR** muestra las salas. Elige una y pulsa **UNIRSE** (si tiene
    contraseña, escríbela antes en **Contraseña**).
 4. O pulsa **CREAR** para abrir tu propia sala. Con contraseña la sala es
@@ -62,6 +64,46 @@ El nombre admite cualquier carácter del código ASCII, también los de **Alt** 
 un número: con Alt izquierdo pulsado, escribe el código (Alt+155 es ø, Alt+174
 es «, Alt+0167 es §) y suelta Alt. Sirve en todas las casillas y en el chat, y
 también en Linux.
+
+### Partidas de la red local
+
+Mientras la lista está abierta, el juego busca cada pocos segundos los
+servidores de tu red local, de Hamachi y de Radmin VPN, y añade sus partidas.
+Al elegir una se ve la dirección en la que está; con **UNIRSE** u **OBSERVAR**
+te conectas a ella sin escribir nada. **BUSCAR** repite la búsqueda al momento.
+
+Solo se encuentran los servidores del puerto 47600. El cortafuegos de Windows
+tiene que dejar pasar a ReTzar en el ordenador del servidor, por TCP y por UDP.
+Si una partida no sale, escribe su IP en **Servidor**: para eso basta con TCP.
+
+### Ver una partida como espectador
+
+La lista dice de cada partida si está **disponible para jugar** o **en curso**, y
+si admite espectadores. Elige una y pulsa **OBSERVAR**, debajo de su
+información:
+
+- Si todavía no ha empezado, esperas ahí mismo y entras cuando empiece. No
+  ocupas ningún puesto.
+- Si ya está en marcha, recibes la partida como está en ese momento y la sigues
+  desde ahí.
+
+Ves el mapa entero, sin niebla. El botón **ESPECTADOR**, arriba, elige el
+jugador del que se ven los recursos, la población, los avisos y la diplomacia.
+Puedes seleccionar unidades y edificios para mirarlos.
+
+Un espectador solo mira. No puede dar órdenes, construir, escribir en el chat ni
+leerlo, mandar alertas, cambiar la diplomacia, parar la partida ni cambiar su
+velocidad. Tampoco sale en las estadísticas ni en la sala. No es solo cosa de
+los botones: el servidor descarta todo lo que mande quien entró a mirar. Y nadie
+le espera: si su ordenador va lento o se desconecta, los jugadores no lo notan.
+
+Para salir, abre el menú de la partida y sal de ella como de cualquier otra. Al
+terminar, ves quién ha ganado y las estadísticas. Si los jugadores se van o se
+corta la conexión, vuelves a la lista con un aviso y puedes entrar otra vez.
+
+Caben 8 espectadores por partida. El anfitrión puede no admitir ninguno con
+**Admitir espectadores**, en **DETALLES**. Con contraseña, al espectador también
+se le pide. Las partidas ONLINE no tienen espectadores.
 
 ## La sala
 
@@ -113,6 +155,8 @@ El anfitrión decide además:
   - **Asistente IA**: en verde se puede pedir ayuda al ordenador con las
     órdenes `AI` del chat.
   - **Rendición de la IA**: en verde, el ordenador se rinde cuando va perdiendo.
+  - **Admitir espectadores** (solo en TCP/IP): en rojo, nadie puede
+    [mirar la partida](#ver-una-partida-como-espectador).
 
 Abajo a la izquierda se explica la opción que señalas. La próxima sala que
 crees empieza con los últimos parámetros que aceptaste.

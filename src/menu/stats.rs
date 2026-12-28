@@ -303,8 +303,19 @@ impl MenuSkin {
                 write(&self.small, out, &row.name, name, color::CREAM, false);
                 if let Some(c) = crown {
                     let long = (self.small.measure(&row.name) as i32).min(name.w);
-                    let (w, h) = (c.width as i32, c.height as i32);
-                    blit(out, c, r(0, 0, w, h), r(name.x + long + 4, y - 2, w, h));
+                    let at = [name.x + long + 4, y - 2];
+                    super::pixels(out, r(at[0], at[1], c.width as i32, c.height as i32), {
+                        // Its soft edges are mixed with the page.
+                        let mut from = c.rgba.chunks(4);
+                        move |to| {
+                            let Some(from) = from.next() else { return };
+                            let k = u32::from(from[3]);
+                            for (to, &from) in to.iter_mut().zip(&from[..3]) {
+                                let mixed = u32::from(from) * k + u32::from(*to) * (255 - k);
+                                *to = (mixed / 255) as u8;
+                            }
+                        }
+                    });
                 }
             }
         }

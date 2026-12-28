@@ -1,12 +1,16 @@
 //! The bar of a replay (an addition of this version): a button at the top of
 //! the screen with the player the game is watched as, and the list of the
-//! players it opens.
+//! players it opens. A spectator of a network game has it too, without the
+//! controls of the time.
 use super::*;
 use crate::lang::{fill as say, t};
 
 /// The bar while a replay is watched.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Watch {
+    /// A game being played, seen as a spectator: nothing of it is theirs
+    /// to change ([`HudState::halted`]).
+    pub live: bool,
     /// The kingdoms that can be watched, in the order of the list.
     pub kingdoms: Vec<u8>,
     pub open: bool,
@@ -89,10 +93,15 @@ fn button(layout: Layout) -> Rect {
     }
     r
 }
-fn list(layout: Layout, rows: usize) -> Rect {
+fn list(layout: Layout, w: &Watch) -> Rect {
     let b = button(layout);
+    let rows = w.kingdoms.len();
     Rect {
-        y: time(layout).y + TIME + 2,
+        y: if w.live {
+            b.y + b.h + 2
+        } else {
+            time(layout).y + TIME + 2
+        },
         h: rows as i32 * ROW + 2 * EDGE,
         ..b
     }
@@ -114,11 +123,16 @@ pub(super) fn items(
     };
     let mut out = vec![(
         button(layout),
-        t("Guarda la partita con gli occhi di un altro giocatore").to_owned(),
+        t(if w.live {
+            "Sei uno spettatore: scegli il giocatore di cui vedere risorse e diplomazia"
+        } else {
+            "Guarda la partita con gli occhi di un altro giocatore"
+        })
+        .to_owned(),
         HudAction::Viewers,
         open,
     )];
-    for (i, words, action) in [
+    let keys = [
         (0, "Indietro di 30 secondi (J)", HudAction::ReplaySkip(-30)),
         (
             1,
@@ -126,17 +140,20 @@ pub(super) fn items(
             HudAction::ReplayStop,
         ),
         (2, "Avanti di 30 secondi (L)", HudAction::ReplaySkip(30)),
-    ] {
-        out.push((key(layout, i), t(words).to_owned(), action, false));
+    ];
+    if !w.live {
+        for (i, words, action) in keys {
+            out.push((key(layout, i), t(words).to_owned(), action, false));
+        }
+        out.push((
+            track(layout),
+            t("Un clic porta la replica a quel momento").to_owned(),
+            HudAction::ReplaySeek,
+            false,
+        ));
     }
-    out.push((
-        track(layout),
-        t("Un clic porta la replica a quel momento").to_owned(),
-        HudAction::ReplaySeek,
-        false,
-    ));
     if open {
-        let l = list(layout, w.kingdoms.len());
+        let l = list(layout, w);
         out.extend(w.kingdoms.iter().enumerate().map(|(i, &k)| {
             (
                 Rect {
@@ -160,8 +177,8 @@ pub(super) fn items(
 pub(super) fn covers(state: &HudState, p: [f32; 2], layout: Layout) -> bool {
     shown(state).is_some_and(|(w, open)| {
         button(layout).has(p[0], p[1])
-            || time(layout).has(p[0], p[1])
-            || open && list(layout, w.kingdoms.len()).has(p[0], p[1])
+            || !w.live && time(layout).has(p[0], p[1])
+            || open && list(layout, w).has(p[0], p[1])
     })
 }
 
@@ -177,25 +194,27 @@ pub(super) fn draw(
     };
     let layout = v.layout();
     let art = &classic.buttons["BTN MENU RIGHT"];
-    let bar = time(layout);
-    fill(b, bar, [24, 20, 14, 255]);
-    frame(b, bar, [0x8a, 0x6a, 0x2a, 255]);
-    let clock = Rect {
-        x: bar.x + bar.w - CLOCK + 4,
-        w: CLOCK - 8,
-        ..bar
-    };
-    let words = format!("{} / {}", w.clock, w.length);
-    text(
-        &skin.small,
-        b,
-        &fit(&skin.small, &words, clock.w),
-        clock,
-        TEXT,
-        true,
-    );
+    if !w.live {
+        let bar = time(layout);
+        fill(b, bar, [24, 20, 14, 255]);
+        frame(b, bar, [0x8a, 0x6a, 0x2a, 255]);
+        let clock = Rect {
+            x: bar.x + bar.w - CLOCK + 4,
+            w: CLOCK - 8,
+            ..bar
+        };
+        let words = format!("{} / {}", w.clock, w.length);
+        text(
+            &skin.small,
+            b,
+            &fit(&skin.small, &words, clock.w),
+            clock,
+            TEXT,
+            true,
+        );
+    }
     if open {
-        let l = list(layout, w.kingdoms.len());
+        let l = list(layout, w);
         fill(b, l, [24, 20, 14, 255]);
         frame(b, l, [0x8a, 0x6a, 0x2a, 255]);
     }
@@ -219,7 +238,12 @@ pub(super) fn draw(
                 plate(b, art, down as i32, r);
                 let owner = v.mission.player();
                 let name = kingdom_label(v.mission, owner);
-                (owner, say("SCEGLI GIOCATORE: {}", &[&name]), TEXT)
+                let words = if w.live {
+                    "SPETTATORE: {}"
+                } else {
+                    "SCEGLI GIOCATORE: {}"
+                };
+                (owner, say(words, &[&name]), TEXT)
             }
             HudAction::ViewAs(k) => {
                 if lit {
