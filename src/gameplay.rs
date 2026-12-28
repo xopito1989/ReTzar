@@ -47,6 +47,7 @@ pub struct Stats {
     pub time_ms: u64,
     pub range: u32,
 }
+#[derive(Clone)]
 pub struct Catalog {
     pub orders: Ini,
     menus: Ini,
@@ -378,6 +379,7 @@ impl Catalog {
         key: &str,
         o: &MapObject,
         m: &MissionWorld,
+        learned: bool,
     ) -> std::result::Result<(), String> {
         let Some(r) = m.rules.get(o.owner.wrapping_sub(1) as usize) else {
             return Err("Regno non valido".into());
@@ -410,7 +412,7 @@ impl Catalog {
                 .iter()
                 .any(|s| s.eq_ignore_ascii_case(dep.trim()))
         };
-        if free {
+        if free || learned {
             return Ok(());
         }
         // 0x496362: `[orders]` is one per order, the last tree loaded wins.
@@ -450,6 +452,14 @@ pub fn forbidden(r: &world::KingdomRules, name: &str) -> bool {
     ]
     .iter()
     .any(|list| list.iter().any(|s| s.eq_ignore_ascii_case(name)))
+}
+/// Whether unit `i` read the spell `key` in a book.
+pub fn learned_spell(sim: &Simulation, i: usize, key: &str) -> bool {
+    sim.gameplay.actors.get(i).is_some_and(|a| {
+        a.spells
+            .iter()
+            .any(|&s| world::spell_key(s).is_some_and(|k| k.eq_ignore_ascii_case(key)))
+    })
 }
 /// A research some building of the kingdom is running now (+0x2cc,
 /// 0x41fc75 to 0x41f396).
@@ -559,6 +569,9 @@ pub enum Intent {
     /// A prisoner of owner 9 waiting to be freed (program 0x3d, op 0x7e):
     /// the next check of its 3×3 in ms.
     Rescue(u64),
+    /// Of this version: a move given on a unit goes after it wherever it
+    /// walks, and stays beside it while it stands.
+    Follow(usize),
 }
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
 pub enum JobKind {
@@ -746,6 +759,10 @@ pub struct Actor {
     /// A ninja's attack ordered on a unit with 60 mana: its Attack op is
     /// Murder (0x4eb950) until it strikes or its mana falls (0x4eb9d0).
     pub murder_blow: bool,
+    /// The ninja's stab under way (`image_murder`).
+    pub stab: Option<Stab>,
+    /// A cowherd with nothing to do, near its work.
+    pub loiter: Option<Loiter>,
     /// The default program of a cow or a bear (vt+0x178): Cow Idle
     /// (0x42f450) or Bear Idle (0x42fea0).
     pub pasture: Option<Pasture>,
@@ -797,6 +814,27 @@ pub struct Actor {
 pub struct Rubble {
     pub due_ms: u64,
     pub lasting: bool,
+}
+/// The Murder op's picture: when it reaches its `actionrow` the blow lands,
+/// and it plays to its end.
+#[derive(Clone, Copy, Debug, Default, Serialize, Deserialize, PartialEq, Eq)]
+pub struct Stab {
+    pub target: usize,
+    pub lands_ms: u64,
+    pub ends_ms: u64,
+    pub landed: bool,
+}
+/// Mages train on the dummies with their own attack only.
+const NO_FLAMES_ON_DUMMIES: &str =
+    "Il raggio incendiario non serve ad allenarsi sui fantocci: usa il clic destro";
+/// Of this version: a cowherd without a cow to milk stands, takes a few
+/// steps and stands again, never far from where its work stopped.
+#[derive(Clone, Copy, Debug, Default, Serialize, Deserialize, PartialEq, Eq)]
+pub struct Loiter {
+    pub home: [u16; 2],
+    /// Where it is walking to, or none while it rests until `due`.
+    pub goal: Option<[u16; 2]>,
+    pub due: u64,
 }
 /// An animal's own program: Idle, Wander to a random cell, Move, round and
 /// round (see `pasture`).
@@ -1325,6 +1363,11 @@ fn event(
             });
         }
     }
+    // This version: a new field is entered in the list of events without a
+    // sound, as rows of them are laid one after another.
+    if kind == 2 && class == Some(class::FIELD) {
+        return;
+    }
     let (property, category, channel) = match kind {
         1 => ("@notify/attack.wav", category::UNIT_READY, Channel::Unit),
         2 => (
@@ -1410,7 +1453,8 @@ impl Runtime {
             | Intent::Sell(i)
             | Intent::Murder(i)
             | Intent::Impersonate(i)
-            | Intent::Reach(i) => *i < n,
+            | Intent::Reach(i)
+            | Intent::Follow(i) => *i < n,
             Intent::UseItem {
                 item,
                 target,
@@ -1884,6 +1928,7 @@ pub(super) fn lay_site(
     by: &MapObject,
     class: usize,
     p: [u16; 2],
+    way: u8,
 ) -> std::result::Result<usize, String> {
     let stats = c.stats(by, CLASSES[class], researches(m, by.owner));
     debit(c, m, by.owner, stats.cost)?;
@@ -1894,8 +1939,17 @@ pub(super) fn lay_site(
             return Err(e);
         }
     };
+    turn_gate(&mut m.objects[j], way);
     found_site(sim, m, lib, c, j);
     Ok(j)
+}
+/// A gate not yet built takes one of its four ways: across a wall that runs
+/// east and west (0, 1) or north and south (2, 3), the drawbridge falling on
+/// either side. The original builds them all with 0.
+fn turn_gate(o: &mut MapObject, way: u8) {
+    if matches!(o.class, class::GATE_WOOD | class::GATE_STONE) && o.data.len() > 56 {
+        o.data[56] = way & 3;
+    }
 }
 /// A new building `j` on the map (0x4fd4c0): a gate takes the place of the
 /// walls under it; a site to build, or a field born complete and ripe.
@@ -2202,6 +2256,7 @@ fn capturable(
     }
     let x = &m.objects[target];
     if allied(m, owner, x.owner)
+        && x.flags & FLAG_CONSTRUCTION == 0
         && (sim.objects[target].resistance as i32) < resistance_target(sim, m, lib, target)
     {
         return true;
@@ -2213,9 +2268,9 @@ fn capturable(
 }
 fn capture_target(m: &MissionWorld, lib: &ObjectLibrary, target: usize) -> bool {
     m.objects.get(target).is_some_and(|o| {
+        // This version: unfinished buildings may be taken too.
         alive(o)
             && o.building()
-            && o.flags & FLAG_CONSTRUCTION == 0
             && lib
                 .objects
                 .get(o.class_name())
@@ -2995,6 +3050,8 @@ fn set_order(
         halt(a);
         a.depositing = None;
         a.path_cooldown = 0;
+        a.stab = None;
+        a.loiter = None;
         a.capture_target = None;
         a.capture_cooldown = 0;
         a.work_target = None;
@@ -3385,7 +3442,7 @@ pub fn right_click(
     } else if o.class == class::PEON
         && (matches!(t.class, class::RES_GOLD | class::RES_STONE)
             || t.class == class::RESITEM
-            || (t.class == class::COW && !enemy(m, o.owner, t.owner)))
+            || (t.class == class::COW && own_cow(o, t)))
     {
         "harvest"
     } else if o.class == class::PEON && t.class == class::FIELD {
@@ -3649,8 +3706,11 @@ fn issue_as(
         selected.sort_by_key(|&i| sim.gameplay.actors[i].jobs.len());
     }
     let contextual = req.order == "context";
-    let full_action = if req.order == "cancel_job" {
-        "cancel_job".into()
+    let full_action = if matches!(
+        req.order.as_str(),
+        "cancel_job" | "cancel_unit" | "cancel_work"
+    ) {
+        req.order.clone()
     } else {
         c.action(&req.order)
     };
@@ -3681,21 +3741,33 @@ fn issue_as(
         if !script
             && !contextual
             && !host
-            && !matches!(req.order.as_str(), "cancel" | "cancel_job" | "die")
+            && !matches!(
+                req.order.as_str(),
+                "cancel" | "cancel_job" | "cancel_unit" | "cancel_work" | "die"
+            )
             && !(req.order.starts_with("hire:") && o.class == class::TAVERN)
             && !((req.order.starts_with("buy:") || req.order.starts_with("sell:"))
                 && o.class == class::MARKET)
             && !uncloaking
             && !c.permitted(&req.order, &o, lib)
-            && !sim.gameplay.actors[i].spells.iter().any(|&s| {
-                world::spell_key(s) == Some(c.action(&req.order).trim_start_matches("spell "))
-            })
+            && !learned_spell(sim, i, c.action(&req.order).trim_start_matches("spell "))
         {
             failure = Some("Questa unità non può eseguire l'ordine".into());
             continue;
         }
-        if !script && let Err(e) = c.available(&req.order, &o, m) {
+        // A spell read in a book is known: it asks for no research (0x4e3fb0
+        // adds it to the unit's own menu).
+        let learned = learned_spell(sim, i, c.action(&req.order).trim_start_matches("spell "));
+        if !script && let Err(e) = c.available(&req.order, &o, m, learned) {
             failure = Some(e);
+            continue;
+        }
+        // An unfinished tower neither shoots nor takes a target.
+        if o.building()
+            && o.flags & FLAG_CONSTRUCTION != 0
+            && (contextual && (39..=43).contains(&o.class) || action.starts_with("attack"))
+        {
+            failure = Some("La torre non è ancora finita".into());
             continue;
         }
         let actual = if contextual && o.building() && !(39..=43).contains(&o.class) {
@@ -3759,6 +3831,19 @@ fn issue_as(
                     }
                     if !mobile(&o) {
                         return Err("L'oggetto non può muoversi".into());
+                    }
+                    // This version: a click on a unit goes after it. A
+                    // script's order is the original's walk to a place.
+                    if let Some(j) = req.target.filter(|&j| {
+                        !script
+                            && j != i
+                            && !req.append
+                            && m.objects.get(j).is_some_and(mobile)
+                            && target_known(sim, m, o.owner, j)
+                    }) {
+                        set_order(sim, i, Intent::Follow(j), false)?;
+                        sim.gameplay.actors[i].move_mode = mode;
+                        return Ok(());
                     }
                     // Every unit gets the clicked point (0x4f3155); a group
                     // walks it in formation.
@@ -3850,12 +3935,13 @@ fn issue_as(
                     probe.variant = 0;
                     probe.flags = 0;
                     probe.data = vec![0; 77];
+                    turn_gate(&mut probe, req.option);
                     if !site_test(sim, m, g, lib, &probe)
-                        || (m.fog_bound(o.owner) && !explored(sim, lib, &probe))
+                        || (m.fog_bound(m.player()) && !explored(sim, lib, &probe))
                     {
                         return Err("Spazio non edificabile o occupato".into());
                     }
-                    let j = lay_site(sim, m, lib, c, &o, class, p)?;
+                    let j = lay_site(sim, m, lib, c, &o, class, p, req.option)?;
                     // The peasants dig a field at once (0x48f5f0, program 7).
                     let field = class == class::FIELD;
                     for &worker in &req.selected {
@@ -4006,16 +4092,35 @@ fn issue_as(
                     start_step(sim, i);
                     sim.gameplay.actors[i].production_blocked = None;
                 }
-                "cancel" | "cancel_job" => {
+                "cancel" | "cancel_job" | "cancel_unit" | "cancel_work" => {
                     // 0x4fa810: a wall segment hands the order to its row's
                     // leader.
                     let i = producer(sim, i);
                     let slot = if req.order == "cancel_job" {
                         req.target.unwrap_or(usize::MAX)
+                    } else if req.order == "cancel_unit" {
+                        // The latest unit of the class, looked up now: a
+                        // place in the queue read when the button was
+                        // pressed may be another's by the time of the order.
+                        sim.gameplay.actors[i]
+                            .jobs
+                            .iter()
+                            .rposition(
+                                |j| matches!(j.kind, JobKind::Train(k) if k == req.item as usize),
+                            )
+                            .ok_or("Nessuna attività da annullare")?
+                    } else if req.order == "cancel_work" {
+                        // The technology, upgrade or item under way.
+                        sim.gameplay.actors[i]
+                            .jobs
+                            .iter()
+                            .position(|j| !matches!(j.kind, JobKind::Train(_)))
+                            .ok_or("Nessuna attività da annullare")?
                     } else {
                         sim.gameplay.actors[i].jobs.len().saturating_sub(1)
                     };
-                    if sim.gameplay.actors[i].jobs.is_empty()
+                    if matches!(req.order.as_str(), "cancel" | "cancel_job")
+                        && sim.gameplay.actors[i].jobs.is_empty()
                         && let Some(x) = sim.gameplay.actors[i].exchange.take()
                     {
                         // 0x4d26d0: what was not delivered is refunded in
@@ -4181,7 +4286,7 @@ fn issue_as(
                         // Gather Resource Items (program 0x1e).
                         class::RESITEM => o.class == class::PEON,
                         // Tend Cows only milks the kingdom's own cows (0x4adf02).
-                        class::COW => o.class == class::PEON && !enemy(m, o.owner, t.owner),
+                        class::COW => o.class == class::PEON && own_cow(&o, t),
                         class::FISHPATCH => o.class == class::FISHING_BOAT,
                         _ => false,
                     };
@@ -4266,7 +4371,8 @@ fn issue_as(
                 }
                 "capture" => {
                     let j = target(req, m)?;
-                    // 0x435c30: any finished building that may be captured.
+                    // 0x435c30: any building that may be captured, a finished one
+                    // in the original.
                     if !capture_target(m, lib, j) || !mobile(&o) {
                         return Err("Bersaglio non catturabile".into());
                     }
@@ -4763,6 +4869,13 @@ fn issue_as(
                 a if a.starts_with("spell ") => {
                     let key = a.trim_start_matches("spell ");
                     let (_, cost) = spell_parameters(c, m, &o, key);
+                    if key == "spell_flamebolt"
+                        && (req.target).is_some_and(|j| {
+                            m.objects.get(j).is_some_and(|t| t.class == class::DUMMY)
+                        })
+                    {
+                        return Err(NO_FLAMES_ON_DUMMIES.into());
+                    }
                     // Of several healers those short of mana go too: the
                     // Heal program waits for it by itself.
                     let waits = key == "spell_heal" && selected.len() > 1;
@@ -5180,87 +5293,9 @@ fn harbor_cell(g: &MapGrid, blocked: &[bool], p: [i32; 2]) -> bool {
     let i = p[1] as usize * g.side + p[0] as usize;
     pathing::kind(g.cells[i]) >> 17 != 1 && !blocked[i]
 }
-/// The cells of `area` (x0, y0, x1, y1, the ends left out), row by row,
-/// that a building of `o`'s kind could not cover as far as the player
-/// knows: this version's placement grid. In view, the rule of its site
-/// test on the cells as they are, units included; in the fog, the same
-/// rule on the terrain and the standing objects the player sees or
-/// remembers. Unexplored cells, black under the fog, are never marked.
-pub fn refused_cells(
-    g: &MapGrid,
-    m: &MissionWorld,
-    lib: &ObjectLibrary,
-    o: &MapObject,
-    area: [i32; 4],
-) -> Vec<bool> {
-    let [x0, y0, x1, y1] = area;
-    let points = || (y0..y1).flat_map(move |y| (x0..x1).map(move |x| [x, y]));
-    let Some(sim) = m.simulation.as_ref() else {
-        return points().map(|_| false).collect();
-    };
-    let truth = movement::cells_now(sim, m, g, lib);
-    let fog = |p: [i32; 2]| match truth.inside(p) {
-        true => sim.fog.at(p[0] as usize, p[1] as usize),
-        false => (false, false),
-    };
-    let fogged = points().any(|p| fog(p) == (true, false));
-    let known = match fogged {
-        true => movement::known_standing(sim, m),
-        false => Vec::new(),
-    };
-    let known_cells = match fogged {
-        true => movement::cells_known(g, lib, &known),
-        false => Default::default(),
-    };
-    let gate = matches!(o.class, class::GATE_WOOD | class::GATE_STONE);
-    let harbor = o.class == class::HARBOR;
-    let [covered, covered_known] = if gate {
-        [
-            gate_cover(g.side, lib, m.objects.iter()),
-            gate_cover(g.side, lib, known.iter().map(|&(_, x)| x)),
-        ]
-    } else {
-        Default::default()
-    };
-    let [blocked, blocked_known] = if harbor {
-        [
-            occupied(g, m, lib, None, true),
-            occupied_by(g, m, lib, known.iter().copied(), None, true),
-        ]
-    } else {
-        Default::default()
-    };
-    let units: BTreeSet<[i32; 2]> = m
-        .objects
-        .iter()
-        .enumerate()
-        .filter(|&(k, x)| o.class == class::FIELD && land_unit(sim, lib, k, x))
-        .map(|(_, x)| [x.x as i32, x.y as i32])
-        .collect();
-    let seen_unit = |p: [i32; 2]| units.contains(&p);
-    let no_unit = |_: [i32; 2]| false;
-    points()
-        .map(|p| {
-            let (explored, view) = fog(p);
-            let (cells, cover, blocked, unit): (_, _, _, &dyn Fn([i32; 2]) -> bool) = if view {
-                (&truth, &covered, &blocked, &seen_unit)
-            } else {
-                (&known_cells, &covered_known, &blocked_known, &no_unit)
-            };
-            explored
-                && !if gate {
-                    gate_cell(cells, lib, cover, p)
-                } else if harbor {
-                    harbor_cell(g, blocked, p)
-                } else {
-                    site_cell(cells, lib, o, p, unit)
-                }
-        })
-        .collect()
-}
 pub fn can_place(g: &MapGrid, m: &MissionWorld, lib: &ObjectLibrary, o: &MapObject) -> bool {
     match m.simulation.as_ref() {
-        Some(s) => site_test(s, m, g, lib, o) && (!m.fog_bound(o.owner) || explored(s, lib, o)),
+        Some(s) => site_test(s, m, g, lib, o) && (!m.fog_bound(m.player()) || explored(s, lib, o)),
         None => placement(g, m, lib, o, None, true),
     }
 }
@@ -5497,6 +5532,29 @@ pub fn wall_row(
     }
     row
 }
+/// Of the units selected, those that place the building of `order`: the
+/// peasants (for a crusade the cathedrals) of the first one's kingdom, which
+/// may be an ally's who shares its units.
+pub fn builders(c: &Catalog, m: &MissionWorld, selected: &[usize], order: &str) -> Vec<usize> {
+    let class = if c.action(order).starts_with("build ") {
+        class::PEON
+    } else {
+        class::CATHEDRAL
+    };
+    let mut out: Vec<usize> = selected
+        .iter()
+        .copied()
+        .filter(|&i| m.commands_at(i) && m.objects[i].class == class && alive(&m.objects[i]))
+        .collect();
+    if let Some(owner) = out.first().map(|&i| m.objects[i].owner) {
+        out.retain(|&i| m.objects[i].owner == owner);
+    }
+    out
+}
+/// Whether `order` builds a gate, which Alt and Ctrl turn.
+pub fn gate_order(c: &Catalog, order: &str) -> bool {
+    matches!(c.class_name(order).as_str(), "gate_stone" | "gate_wood")
+}
 /// A wall segment, placed by dragging a row (0x4fb0be).
 pub fn wall_order(c: &Catalog, order: &str) -> bool {
     matches!(c.class_name(order).as_str(), "wall_stone" | "wall_wood")
@@ -5507,6 +5565,7 @@ pub fn building_at(
     worker: &MapObject,
     order: &str,
     pointer: [u16; 2],
+    way: u8,
 ) -> Option<MapObject> {
     let mut probe = worker.clone();
     probe.class = CLASSES.iter().position(|&s| s == c.class_name(order))?;
@@ -5514,6 +5573,7 @@ pub fn building_at(
     probe.variant = 0;
     probe.flags = 0;
     probe.data = vec![0; 77];
+    turn_gate(&mut probe, way);
     let base = lib.attributes.get(&probe);
     probe.health = base.health;
     probe.max_health = base.health;
@@ -5754,6 +5814,8 @@ fn finish(sim: &mut Simulation, i: usize) {
         a.move_mode = 0;
     }
     a.action_image.clear();
+    a.stab = None;
+    a.loiter = None;
     halt(a);
     a.depositing = None;
     a.search_at = None;
@@ -7739,15 +7801,19 @@ fn fly_flames(
             let from = Some(caster).filter(|&k| m.objects.get(k).is_some_and(alive));
             let owner = m.objects.get(caster).map_or(0, |o| o.owner);
             if p.entered < 3 {
-                let first = in_square(sim, m, lib, at, 0)
-                    .into_iter()
-                    .find(|&k| k != caster && !allied(m, owner, m.objects[k].owner));
+                let first = in_square(sim, m, lib, at, 0).into_iter().find(|&k| {
+                    k != caster
+                        && m.objects[k].class != class::DUMMY
+                        && !allied(m, owner, m.objects[k].owner)
+                });
                 if let Some(k) = first {
                     apply_damage(sim, m, g, lib, c, k, p.amount * 2, 3, from);
                 }
             } else {
                 for k in in_square(sim, m, lib, at, 1) {
-                    if k == caster || !alive(&m.objects[k]) {
+                    // A training dummy does not burn: nobody trains on it
+                    // with a spell.
+                    if k == caster || !alive(&m.objects[k]) || m.objects[k].class == class::DUMMY {
                         continue;
                     }
                     let inside = distance_to_area(
@@ -7981,6 +8047,11 @@ fn hostile(sim: &Simulation, m: &MissionWorld, k: usize, t: usize) -> bool {
 /// everyone (0x10); between players the mission's diplomacy, hostile when
 /// it says nothing.
 fn relation(m: &MissionWorld, a: u8, b: u8) -> u32 {
+    world::granted(raw_relation(m, a, b))
+}
+/// The relation as it is written, with what an enemy would share if it were
+/// not one: for who changes it.
+fn raw_relation(m: &MissionWorld, a: u8, b: u8) -> u32 {
     if a == b || a == 0 || b == 0 {
         0x47
     } else if b == 9 {
@@ -8105,7 +8176,7 @@ fn watch(
     // help (0x4e151c).
     let a = &sim.gameplay.actors[i];
     let advancing = match a.intent {
-        Some(Intent::Move(_)) => a.move_mode == 1,
+        Some(Intent::Move(_) | Intent::Follow(_)) => a.move_mode == 1,
         // The last step of Approach is a Move with argument 2 (0x42de9b).
         Some(Intent::Approach(ap)) => ap.step == 4,
         Some(Intent::Patrol(..) | Intent::Circuit(..)) => true,
@@ -8383,6 +8454,58 @@ fn animal(sim: &mut Simulation, m: &MissionWorld, g: &MapGrid, lib: &ObjectLibra
         graze(sim, m, g, lib, i, now);
     }
 }
+/// How far a cowherd without work goes from where it stopped, and how long
+/// it stands between two walks, in ms.
+const LOITER_REACH: i32 = 3;
+const LOITER_REST_MS: [i32; 2] = [4000, 11_000];
+/// A cowherd with no cow to milk and no meat to fetch (`Loiter`). The cells
+/// and the rests are drawn from the game's stream, the same on every
+/// computer; the order stays, so a cow or a ham takes it back to work.
+fn loiter(sim: &mut Simulation, m: &mut MissionWorld, g: &MapGrid, lib: &ObjectLibrary, i: usize) {
+    let here = [m.objects[i].x, m.objects[i].y];
+    let now = sim.ticks;
+    let mut l = match sim.gameplay.actors[i].loiter {
+        Some(l) => l,
+        None => {
+            halt(&mut sim.gameplay.actors[i]);
+            Loiter {
+                home: here,
+                goal: None,
+                due: now + rest_ticks(sim),
+            }
+        }
+    };
+    if let Some(goal) = l.goal {
+        if approach(sim, m, g, lib, i, goal, 0) || unreachable(sim, i) {
+            halt(&mut sim.gameplay.actors[i]);
+            l.goal = None;
+            l.due = now + rest_ticks(sim);
+            sim.objects[i].order = OrderState::Idle;
+        }
+    } else {
+        sim.objects[i].order = OrderState::Idle;
+        if now >= l.due {
+            let last = g.side as i32 - 1;
+            let [x, y] = l.home.map(|n| {
+                let n = n as i32;
+                sim.gameplay
+                    .game_rng
+                    .range((n - LOITER_REACH).max(0), (n + LOITER_REACH).min(last))
+                    as u16
+            });
+            if [x, y] != here && movement::can_step(sim, m, g, lib, i, [x, y]) {
+                l.goal = Some([x, y]);
+            } else {
+                l.due = now + 500 / TICK_MS;
+            }
+        }
+    }
+    sim.gameplay.actors[i].loiter = Some(l);
+}
+fn rest_ticks(sim: &mut Simulation) -> u64 {
+    let [least, most] = LOITER_REST_MS;
+    sim.gameplay.game_rng.range(least, most) as u64 / TICK_MS
+}
 /// The cow's Idle op (0x4ecb13): while cycles are left each tick draws
 /// R(0, 2); on 0 a standing cow lowers its head (cow_down forward, then
 /// cow_eat) and an eating one raises it (cow_down backwards, then
@@ -8592,6 +8715,68 @@ fn murder_image(lib: &ObjectLibrary, o: &MapObject) -> &'static str {
         "image_attack"
     }
 }
+/// The ninja starts the Murder op on `j`: it shows itself, and its picture
+/// plays from the first row; the blow lands at the `actionrow`.
+fn start_stab(sim: &mut Simulation, m: &MissionWorld, lib: &ObjectLibrary, i: usize, j: usize) {
+    let picture = murder_image(lib, &m.objects[i]);
+    let rect = movement::footprint_rect(lib, &m.objects[j]);
+    face(sim, m, lib, i, rect, Some(picture));
+    let (before, period) = animation_timing(lib, &m.objects[i], picture).unwrap_or((0, 0));
+    let now = sim.ticks * TICK_MS;
+    let a = &mut sim.gameplay.actors[i];
+    a.effect_until = 0;
+    a.action_image = picture.into();
+    a.action_elapsed_ms = 0;
+    a.stab = Some(Stab {
+        target: j,
+        lands_ms: now + before,
+        ends_ms: now + period,
+        landed: false,
+    });
+    sim.objects[i].order = OrderState::Attacking;
+}
+/// A tick of the stab under way: whether it goes on. As any blow
+/// (0x4dfab4), it is judged when it lands: a target that fell or went away
+/// meanwhile is spared, and the mana with it.
+fn stabbing(
+    sim: &mut Simulation,
+    m: &mut MissionWorld,
+    g: &MapGrid,
+    lib: &ObjectLibrary,
+    c: &Catalog,
+    i: usize,
+) -> bool {
+    let Some(mut stab) = sim.gameplay.actors[i].stab else {
+        return false;
+    };
+    let now = sim.ticks * TICK_MS;
+    sim.objects[i].order = OrderState::Attacking;
+    let a = &mut sim.gameplay.actors[i];
+    a.action_elapsed_ms = a.action_elapsed_ms.saturating_add(TICK_MS);
+    if !stab.landed && now >= stab.lands_ms {
+        let j = stab.target;
+        let range = combat::max_range(m, c, i);
+        stab.landed = true;
+        if standing(m, j)
+            && target_known(sim, m, side(sim, m, i), j)
+            && movement::in_range(sim, m, lib, i, j, range + 1)
+        {
+            murder(sim, m, g, lib, c, i, j);
+        } else {
+            stab.ends_ms = now;
+        }
+    }
+    let a = &mut sim.gameplay.actors[i];
+    if stab.landed && now >= stab.ends_ms {
+        a.stab = None;
+        a.action_image.clear();
+        a.last_hit_ms = 0;
+        sim.objects[i].order = OrderState::Idle;
+        return false;
+    }
+    a.stab = Some(stab);
+    true
+}
 /// The ninja's Murder op (0x5b, 0x4e076a): it shows itself, spends all its
 /// mana and strikes once with fifteen times its attack.
 fn murder(
@@ -8609,9 +8794,6 @@ fn murder(
         .map_or(sim.objects[i].attack, |s| s.attack);
     let a = &mut sim.gameplay.actors[i];
     a.effect_until = 0;
-    a.action_image = "image_attack".into();
-    a.action_elapsed_ms = 0;
-    sim.objects[i].order = OrderState::Attacking;
     sound(sim, i, "sound_attack", crate::audio::category::BLOW);
     let amount = (attack.min(0xffff) * 15).min(u16::MAX as u32) as u16;
     apply_damage(sim, m, g, lib, c, j, amount, 0, Some(i));
@@ -8694,7 +8876,7 @@ fn engage(
     let a = &mut sim.gameplay.actors[unit];
     give_way(a);
     let current = a.intent.take();
-    if human && !matches!(a.resume, Some(Intent::Move(_))) {
+    if human && !matches!(a.resume, Some(Intent::Move(_) | Intent::Follow(_))) {
         a.resume = current;
     }
     a.automatic = true;
@@ -8728,6 +8910,7 @@ fn retaliate(
         || sim.objects[unit].holder.is_some()
         || sim.gameplay.actors[unit].frozen_until > sim.ticks
         || sim.gameplay.actors[unit].stance == 2
+        || sim.gameplay.actors[unit].stab.is_some()
         || !combat::can_attack(sim, m, lib, c, unit, attacker, true)
     {
         return false;
@@ -8783,6 +8966,15 @@ fn retaliate(
         Some(Intent::Move(_)) if move_mode != 0 => {
             engage(sim, m, lib, c, unit, attacker);
             true
+        }
+        // Who stands beside the unit it follows defends itself, and goes
+        // on following afterwards.
+        Some(Intent::Follow(_)) => {
+            let ready = move_mode != 0 || sim.objects[unit].order == OrderState::Idle;
+            if ready {
+                engage(sim, m, lib, c, unit, attacker);
+            }
+            ready
         }
         Some(Intent::Approach(ap)) if ap.step == 4 => {
             engage(sim, m, lib, c, unit, attacker);
@@ -10130,6 +10322,11 @@ fn work(
     intent: Intent,
 ) {
     let o = m.objects[i].clone();
+    if o.building() && o.flags & FLAG_CONSTRUCTION != 0 {
+        // Nothing a building does begins before it is finished.
+        finish(sim, i);
+        return;
+    }
     match intent {
         Intent::Transport(t) => ai::transport::transport(sim, m, g, lib, i, *t),
         Intent::UseTransport(r) => ai::transport::ride(sim, m, g, lib, c, i, r),
@@ -10179,6 +10376,26 @@ fn work(
             }
             if approach(sim, m, g, lib, i, dest, 0) || unreachable(sim, i) {
                 finish(sim, i);
+            }
+        }
+        Intent::Follow(j) => {
+            // The target dead, gone into something or out of sight ends it.
+            if !standing(m, j) || !target_known(sim, m, side(sim, m, i), j) {
+                finish(sim, i);
+                return;
+            }
+            // The rect of the target is read again as it moves; a walk that
+            // fails is tried again after a second (`movement::walk`).
+            let beside = movement::in_range(sim, m, lib, i, j, 0);
+            if beside || approach_object(sim, m, g, lib, i, j, 0) {
+                if !sim.gameplay.actors[i].queued.is_empty() {
+                    finish(sim, i);
+                    return;
+                }
+                halt(&mut sim.gameplay.actors[i]);
+                sim.objects[i].order = OrderState::Idle;
+            } else if unreachable(sim, i) {
+                sim.objects[i].order = OrderState::Idle;
             }
         }
         Intent::Cast {
@@ -10394,6 +10611,12 @@ fn work(
             }
         }
         Intent::Murder(j) => {
+            if sim.gameplay.actors[i].stab.is_some() {
+                if !stabbing(sim, m, g, lib, c, i) {
+                    finish(sim, i);
+                }
+                return;
+            }
             // Op 0x5b (0x4e076a): within attack range, 60 mana, the target
             // seen: the ninja shows itself, spends all its mana and strikes
             // once with fifteen times its attack.
@@ -10409,15 +10632,12 @@ fn work(
                 return;
             }
             halt(&mut sim.gameplay.actors[i]);
-            let rect = movement::footprint_rect(lib, &m.objects[j]);
-            face(sim, m, lib, i, rect, Some(murder_image(lib, &o)));
             if sim.objects[i].mana < 60 {
                 tell(sim, m, o.owner, c.notmanna.clone());
                 finish(sim, i);
                 return;
             }
-            murder(sim, m, g, lib, c, i, j);
-            finish(sim, i);
+            start_stab(sim, m, lib, i, j);
         }
         Intent::Impersonate(j) => {
             // Op 0x60 (0x4e0511): next to a living, ordinary unit with 60
@@ -10430,7 +10650,13 @@ fn work(
                 finish(sim, i);
                 return;
             }
-            if !movement::in_range(sim, m, lib, i, j, 0) {
+            // One that walked a step away during the blow is still caught.
+            let reach = u32::from(sim.gameplay.actors[i].stab.is_some());
+            if !movement::in_range(sim, m, lib, i, j, reach) {
+                let a = &mut sim.gameplay.actors[i];
+                if a.stab.take().is_some() {
+                    a.action_image.clear();
+                }
                 if !approach_object(sim, m, g, lib, i, j, 0) && unreachable(sim, i) {
                     finish(sim, i);
                 }
@@ -10460,10 +10686,43 @@ fn work(
                 finish(sim, i);
                 return;
             }
-            if sim.gameplay.actors[i].spy_energy < 60 {
-                tell(sim, m, o.owner, c.notmanna.clone());
-                finish(sim, i);
-                return;
+            // In this version the spy strikes first, with its ordinary attack:
+            // it takes the unit's place when the picture ends.
+            let now = sim.ticks * TICK_MS;
+            match sim.gameplay.actors[i].stab.take() {
+                Some(stab) if stab.target == j => {
+                    if now < stab.ends_ms {
+                        let a = &mut sim.gameplay.actors[i];
+                        a.stab = Some(stab);
+                        a.action_elapsed_ms = a.action_elapsed_ms.saturating_add(TICK_MS);
+                        sim.objects[i].order = OrderState::Attacking;
+                        return;
+                    }
+                }
+                _ => {
+                    halt(&mut sim.gameplay.actors[i]);
+                    if sim.gameplay.actors[i].spy_energy < 60 {
+                        tell(sim, m, o.owner, c.notmanna.clone());
+                        finish(sim, i);
+                        return;
+                    }
+                    let picture = "image_attack";
+                    let rect = movement::footprint_rect(lib, &m.objects[j]);
+                    face(sim, m, lib, i, rect, Some(picture));
+                    let (_, period) =
+                        animation_timing(lib, &m.objects[i], picture).unwrap_or((0, 0));
+                    let a = &mut sim.gameplay.actors[i];
+                    a.action_image = picture.into();
+                    a.action_elapsed_ms = 0;
+                    a.stab = Some(Stab {
+                        target: j,
+                        lands_ms: now + period,
+                        ends_ms: now + period,
+                        landed: false,
+                    });
+                    sim.objects[i].order = OrderState::Attacking;
+                    return;
+                }
             }
             let s = &sim.objects[i];
             sim.gameplay.actors[j].mole = Some(Mole {
@@ -10631,7 +10890,7 @@ fn work(
             let milked_out = milking && sim.objects[j].mana == 0;
             // A boat goes on fishing until it holds 50 (HasFish, 0x4e92be).
             let full = cargo[2] >= 50 || !alive(&t);
-            let lost = !alive(&t) || (milking && enemy(m, o.owner, t.owner));
+            let lost = !alive(&t) || (milking && !own_cow(&o, &t));
             // In this version who milks stays a cowherd when the cow dies,
             // and a cow has one milker: who comes later goes to another. A cow
             // short of milk is only milked when the player chose it. Whoever
@@ -10711,6 +10970,7 @@ fn work(
                     let a = &mut sim.gameplay.actors[i];
                     a.queued.push_front(Intent::Harvest(j));
                     a.intent = Some(Intent::Harvest(k));
+                    a.loiter = None;
                     halt(a);
                     return;
                 }
@@ -10720,17 +10980,16 @@ fn work(
                     Some(k) => {
                         let a = &mut sim.gameplay.actors[i];
                         a.intent = Some(Intent::Harvest(k));
+                        a.loiter = None;
                         halt(a);
                     }
                     // Orders given with Shift follow a cow that died.
                     None if lost && !sim.gameplay.actors[i].queued.is_empty() => finish(sim, i),
-                    None => {
-                        halt(&mut sim.gameplay.actors[i]);
-                        sim.objects[i].order = OrderState::Idle;
-                    }
+                    None => loiter(sim, m, g, lib, i),
                 }
                 return;
             }
+            sim.gameplay.actors[i].loiter = None;
             // A fish patch is reached around its picture of one cell
             // (vt+0x134), not its 2×2.
             let size = if fishing { [1, 1] } else { footprint(lib, &t) };
@@ -10839,24 +11098,14 @@ fn work(
                 return;
             }
             if fishing {
-                // At most four fish a take, up to 50; the patch starts with
-                // the amount of its record (+0x38) and goes when emptied
-                // (0x451050).
-                let want = 4.min(50 - sim.gameplay.actors[i].cargo[2]);
-                let left = sim.gameplay.resources.entry(j).or_insert(t.dword(0x38));
-                let taken = want.min(*left);
-                *left -= taken;
-                let emptied = *left == 0;
+                // At most four fish a take, up to 50. In this version a
+                // patch never runs out, whatever its record holds (+0x38);
+                // the original's goes when emptied (0x451050).
                 let a = &mut sim.gameplay.actors[i];
-                a.cargo[2] += taken;
+                a.cargo[2] += 4.min(50 - a.cargo[2]);
                 a.cargo_source = class::FISHPATCH;
                 if a.cargo[2] >= 50 {
                     a.work_target = None;
-                }
-                if emptied {
-                    sim.gameplay.actors[i].work_target = None;
-                    sim.gameplay.resources.remove(&j);
-                    kill(sim, m, g, lib, j);
                 }
                 return;
             }
@@ -11324,6 +11573,14 @@ fn work(
             }
         }
         Intent::Attack(j) => {
+            if sim.gameplay.actors[i].stab.is_some() {
+                // The Attack op that follows starts its picture again
+                // (0x4e24bc): the murder stamps no blow time.
+                if !stabbing(sim, m, g, lib, c, i) && !standing(m, j) {
+                    next_target(sim, m, lib, c, i);
+                }
+                return;
+            }
             // Step 5 of the program: 500 ms after a failed approach the unit
             // looks for another target.
             if let Some(t) = sim.gameplay.actors[i].search_at {
@@ -11375,16 +11632,7 @@ fn work(
                     && sim.objects[i].mana >= 60
                     && crate::selection::unit(&m.objects[j])
                 {
-                    let rect = movement::footprint_rect(lib, &m.objects[j]);
-                    let picture = murder_image(lib, &m.objects[i]);
-                    face(sim, m, lib, i, rect, Some(picture));
-                    murder(sim, m, g, lib, c, i, j);
-                    // The Attack op that follows starts its picture again
-                    // (0x4e24bc): the murder stamps no blow time.
-                    sim.gameplay.actors[i].action_image.clear();
-                    if !standing(m, j) {
-                        next_target(sim, m, lib, c, i);
-                    }
+                    start_stab(sim, m, lib, i, j);
                     return;
                 }
                 let strike = attack(sim, m, g, lib, c, i, j);
@@ -12823,9 +13071,15 @@ fn cast(
             }
         }
         "spell_flamebolt" => {
-            // 0x473b44: a flame ball to the centre of the target's cell.
-            let j = target.ok_or("Seleziona un bersaglio per l'incantesimo")?;
-            let at = centre(lib, &m.objects[j]);
+            // 0x473b44: a flame ball to the centre of the target's cell; in
+            // this version to any cell too, burning what it crosses.
+            if target.is_some_and(|j| m.objects[j].class == class::DUMMY) {
+                return Err(NO_FLAMES_ON_DUMMIES.into());
+            }
+            let (j, at) = match target {
+                Some(j) => (j, centre(lib, &m.objects[j])),
+                None => (usize::MAX, p),
+            };
             launch(sim, m, lib, i, j, at, missile::FLAME, 700, 60);
         }
         "spell_whirlpool" => {
@@ -14157,6 +14411,10 @@ fn resource_item_entered(
         m.objects[j].flags = (m.objects[j].flags & !FLAG_HELD) | FLAG_INACTIVE;
     }
 }
+/// A peasant milks the cows of its own kingdom only, not those of an ally.
+fn own_cow(peasant: &MapObject, cow: &MapObject) -> bool {
+    cow.owner == peasant.owner
+}
 /// The nearest cow peasant `i` may milk besides `j`: full, of no enemy, not
 /// about to die, that no other peasant milks or goes to, and within reach.
 fn full_cow(
@@ -14181,7 +14439,7 @@ fn full_cow(
                 && x.class == class::COW
                 && !shunned(sim, i, k)
                 && alive(x)
-                && !enemy(m, o.owner, x.owner)
+                && own_cow(o, x)
                 && sim.objects[k].mana >= sim.objects[k].max_mana
                 && !sim.gameplay.actors[k].doomed
                 && !taken.contains(&k)
@@ -15149,6 +15407,9 @@ mod combat_tests;
 #[path = "gameplay/edition_tests.rs"]
 mod edition_tests;
 #[cfg(test)]
+#[path = "gameplay/fix_tests.rs"]
+mod fix_tests;
+#[cfg(test)]
 #[path = "gameplay/gate_tests.rs"]
 mod gate_tests;
 #[cfg(test)]
@@ -16106,11 +16367,19 @@ mod tests {
                 break;
             }
         }
-        // 4, 8, then the last 2 empty the patch, 1400 ms apart.
+        // Four at a time, 1400 ms apart, until the boat is full: in this
+        // version a patch, even one of 10, never runs out.
         let loads: Vec<u32> = takes.iter().map(|&(_, n)| n).collect();
-        assert_eq!(loads, vec![4, 8, 10]);
+        assert_eq!(
+            loads,
+            vec![4, 8, 12, 16, 20, 24, 28, 32, 36, 40, 44, 48, 50]
+        );
         assert!(takes.windows(2).all(|w| w[1].0 - w[0].0 == 28), "{takes:?}");
-        assert!(!alive(&m.objects[patch]));
+        assert!(alive(&m.objects[patch]));
+        assert_eq!(
+            sim.gameplay.resources.get(&patch).copied().unwrap_or(10),
+            10
+        );
         // The fishing boat draws one net, the first picked at random
         // (0x451090); none once it stops.
         assert_eq!(nets, vec![sim.gameplay.nets[&patch] as usize]);
@@ -16662,7 +16931,7 @@ mod tests {
             .find(|key| {
                 c.action(key).eq_ignore_ascii_case("technology")
                     && c.permitted(key, &m.objects[castle], &lib)
-                    && c.available(key, &m.objects[castle], &m).is_ok()
+                    && c.available(key, &m.objects[castle], &m, false).is_ok()
             })
             .map(str::to_owned);
         if let Some(key) = research {

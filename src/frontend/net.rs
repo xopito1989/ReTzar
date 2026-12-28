@@ -22,6 +22,7 @@ use super::{
 use bevy::prelude::*;
 use retzar::{
     gameplay,
+    history::Keeper,
     menu::{KeptTicket, NetRequest, Screen, Selection},
     net::{
         self, FromServer, GameStart, Order, StatePart, ToServer,
@@ -33,7 +34,7 @@ use retzar::{
 };
 use std::{
     collections::{BTreeMap, VecDeque},
-    path::Path,
+    path::{Path, PathBuf},
     sync::Arc,
     thread::JoinHandle,
     time::{Duration, Instant},
@@ -98,6 +99,8 @@ pub struct NetGame {
     kept: Option<Instant>,
     /// What the relay was last told for the ranking: how it stood, and when.
     told: Option<(Vec<(u8, Option<bool>)>, Instant)>,
+    /// The game in the history of this computer.
+    history: Keeper,
 }
 /// What a kingdom has explored and remembers.
 type Sight = (Fog, BTreeMap<usize, Memory>);
@@ -163,10 +166,23 @@ impl Net {
             self.send(&ToServer::Order { data });
         }
     }
+    /// Where the replay of the game being played goes, for the history.
+    pub fn replay_file(&self) -> Option<PathBuf> {
+        self.game.as_ref().map(|g| g.history.replay())
+    }
     pub fn chat(&self, text: &str, to: Option<net::ChatTo>) {
         self.send(&ToServer::Chat {
             text: text.into(),
             to,
+            place: None,
+        });
+    }
+    /// An alert for a cell of the map, to the allies.
+    fn alert(&self, place: [u16; 2], to: Option<net::ChatTo>) {
+        self.send(&ToServer::Chat {
+            text: "!".into(),
+            to,
+            place: Some(place),
         });
     }
 }
@@ -542,7 +558,20 @@ fn messages(world: &mut World, net: &mut Net) {
                     g.received += 1;
                 }
             }
-            FromServer::Chat { from, text, side } => {
+            FromServer::Chat {
+                from,
+                place: Some(cell),
+                ..
+            } => {
+                if net.game.is_some() {
+                    super::alert::show(world, cell);
+                    let line = retzar::lang::fill("{} segnala un punto della mappa", &[&from]);
+                    post(world, net, None, line);
+                }
+            }
+            FromServer::Chat {
+                from, text, side, ..
+            } => {
                 // Who reads it sees whom it was written to.
                 let from = match side.map(side_words) {
                     Some([to, _]) => format!("{from} ({})", retzar::lang::t(to)),
@@ -1021,6 +1050,14 @@ fn begin(world: &mut World, net: &mut Net, game: serde_json::Value, seats: Vec<n
         sight,
         kept: None,
         told: None,
+        history: Keeper::new(
+            &world.resource::<MenuState>().root,
+            net.online,
+            &start.title,
+            &start.selection,
+            kingdom,
+            net.returned,
+        ),
         kingdom,
         seats,
         speed: start.speed,
@@ -1082,6 +1119,17 @@ fn report(net: &mut Net, scene: Option<&Scene>, last: bool) {
     let (Some(link), Some(g), Some(scene)) = (net.link.clone(), net.game.as_mut(), scene) else {
         return;
     };
+    if let Some(sim) = scene.mission.simulation.as_ref()
+        && g.ready
+        && !g.left
+        && g.applied > 0
+    {
+        if last {
+            g.history.look(sim, &scene.mission);
+        } else {
+            g.history.update(sim, &scene.mission);
+        }
+    }
     // A game that waits for another's state may see something else.
     if !online || !g.ready || g.left || g.applied == 0 || g.hold.is_some() {
         return;
@@ -1453,6 +1501,24 @@ pub fn chat_to(
         .map(|(id, _, _)| *id)
         .collect();
     Some(net::ChatTo { side, players })
+}
+
+/// The local player's alert, for the allies of its own diplomacy; it comes
+/// back to the player itself too.
+pub fn send_alert(world: &World, cell: [u16; 2]) {
+    let net = world.resource::<Net>();
+    let to = (net.game.as_ref())
+        .zip(world.resource::<Loaded>().scene.as_ref())
+        .and_then(|(g, s)| {
+            let allies = retzar::hud::ChatState {
+                to: retzar::hud::Recipients::Allies,
+                ..Default::default()
+            };
+            chat_to(&allies, &s.mission.diplomacy, g.kingdom, &g.seats)
+        });
+    if to.is_some() {
+        net.alert(cell, to);
+    }
 }
 
 /// The local player's orders of this frame, for the server: the commands,

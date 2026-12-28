@@ -99,9 +99,6 @@ fr: Pointeur
 it: Testi sulla mappa
 fr: Textes sur la carte
 
-it: Griglia di piazzamento
-fr: Grille de placement
-
 it: Colori a 24 bit
 fr: Couleurs 24 bits
 
@@ -278,9 +275,6 @@ fr: Le pointeur dessiné par le jeu ou celui de Windows, avec la même image.
 
 it: Come si leggono messaggi e consigli sulla mappa: con l'ombra originale, un contorno nero o un fondo scuro.
 fr: La lisibilité des messages et des aides sur la carte : avec l'ombre d'origine, un contour noir ou une bande sombre.
-
-it: Una griglia con le caselle libere e occupate mentre piazzi un edificio, e quanto si vede.
-fr: Une grille des cases libres et bloquées pendant que vous placez un bâtiment, et son intensité.
 
 it: Sfumature lisce di notte, nelle ombre e nella nebbia, senza i 5 bit per colore dell'originale.
 fr: Des dégradés doux la nuit, dans les ombres et le brouillard, sans les 5 bits par couleur de l'original.
@@ -1992,8 +1986,8 @@ fr: Fin de la reprise
 it: in pausa
 fr: en pause
 
-it: Replica {} / {} · {} · + e -: velocità · V: tutta la mappa
-fr: Reprise {} / {} · {} · + et - : vitesse · V : toute la carte
+it: Replica {} / {} · {} · + e -: velocità · J, L: 30 secondi indietro o avanti · K: pausa · V: tutta la mappa
+fr: Reprise {} / {} · {} · + et - : vitesse · J, L : 30 secondes en arrière ou en avant · K : pause · V : toute la carte
 
 it: SCEGLI GIOCATORE: {}
 fr: CHOISIR UN JOUEUR : {}
@@ -2588,3 +2582,93 @@ fr: Dans les parties à un joueur, l'ordinateur observe votre façon de jouer et
 
 it: Il rivale ha studiato le tue partite: {}
 fr: Le rival a étudié vos parties : {}
+
+it: La torre non è ancora finita
+fr: La tour n'est pas encore terminée
+
+it: Il raggio incendiario non serve ad allenarsi sui fantocci: usa il clic destro
+fr: Le rayon incendiaire ne sert pas à s'entraîner sur les mannequins : utilisez le clic droit
+
+it: {} segnala un punto della mappa
+fr: {} signale un point de la carte
+
+it: Non c'è ancora la replica di una partita
+fr: Il n'y a pas encore de rediffusion d'une partie
+
+it: Indietro di 30 secondi (J)
+fr: Reculer de 30 secondes (J)
+
+it: Ferma e fai proseguire la replica (K)
+fr: Mettre en pause et reprendre la rediffusion (K)
+
+it: Avanti di 30 secondi (L)
+fr: Avancer de 30 secondes (L)
+
+it: Un clic porta la replica a quel momento
+fr: Un clic amène la rediffusion à ce moment
+
+it: Salto nella replica… {} %
+fr: Saut dans la rediffusion… {} %
+
+it: La replica non ha ancora un momento a cui tornare
+fr: La rediffusion n'a pas encore de moment où revenir
+
+it: Il caricamento si è interrotto
+fr: Le chargement a été interrompu
+
+it: STORICO
+fr: HISTORIQUE
+
+it: STORICO DELLE PARTITE
+fr: HISTORIQUE DES PARTIES
+
+it: GUARDA LA REPLICA
+fr: VOIR LA REDIFFUSION
+
+it: Finita
+fr: Terminée
+
+it: Interrotta
+fr: Interrompue
+
+it: Qui restano le partite contro altre persone, online e TCP/IP
+fr: Ici restent les parties contre d'autres personnes, en ligne et TCP/IP
+
+it: Data
+fr: Date
+
+it: Modo
+fr: Mode
+
+it: Giocatori
+fr: Joueurs
+
+it: Durata
+fr: Durée
+
+it: Risultato
+fr: Résultat
+
+it: Online
+fr: En ligne
+
+it: Partita finita
+fr: Partie terminée
+
+it: Partita interrotta prima della fine
+fr: Partie interrompue avant la fin
+
+it: con replica
+fr: avec rediffusion
+
+it: senza replica
+fr: sans rediffusion
+
+it: {} (tu)
+fr: {} (vous)
+
+it: {} (computer)
+fr: {} (ordinateur)
+
+it: {} punti
+fr: {} points

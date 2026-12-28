@@ -34,7 +34,8 @@ Los controles del juego original siguen igual. Esta versión añade:
   que tenga 50 de leche. Con el clic derecho en una vaca se la ordeña aunque
   tenga menos; al terminar, el campesino sigue con las que estén llenas. Si la
   vaca muere, primero recogen todos los jamones, poniéndose encima de cada uno, y
-  luego van a otra vaca; si no hay ninguna, esperan. Con leche en las manos
+  luego van a otra vaca; si no hay ninguna, dan paseos cortos por allí, con
+  descansos, hasta que haya una. Solo ordeñan vacas de su reino. Con leche en las manos
   nunca esperan: antes la llevan a la granja.
   Una vaca suprimida mientras la ordeñan muere cuando el campesino termina.
 - **Trabajo automático**: los campesinos que terminan un almacén, una serrería
@@ -52,6 +53,25 @@ Los controles del juego original siguen igual. Esta versión añade:
   ratón o con su tecla, tiene el borde rojo mientras se mantiene.
 - **Chat**: con los botones de su ventana se escribe a todos, solo a los aliados,
   solo a los enemigos o a los jugadores que se marquen. Nadie más lo recibe.
+- **Alerta en el mapa** (Ctrl + Enter): señala a tus aliados, con un sonido, el
+  punto del mapa donde está el ratón. Se ve en el mapa y en el minimapa.
+- **Seguir a una unidad**: con varias unidades seleccionadas, el clic derecho en
+  otra hace que la sigan mientras se mueve, hasta que muere o dejan de verla.
+- **Vista de las banderas de vida** (Ctrl + Alt + Ñ): deja puestas o quita las de
+  aliados y enemigos. Con Mayúsculas además, se ve solo el nivel de las
+  unidades.
+- **Selección por tipo**: el doble clic coge también las unidades equivalentes de
+  las otras dos civilizaciones, si son de tu reino. Ctrl + doble clic en un
+  campesino selecciona a los que hacen el mismo trabajo.
+- **Tab**: con varios tipos seleccionados, la unidad cuyos botones se ven tiene un
+  marco verde.
+- **Puertas**: antes de colocarlas, Ctrl las gira y Alt invierte el lado al que se
+  abren.
+- **Guarnición**: sobre los castillos y puestos de guardia se ve cuántas unidades
+  tienes dentro.
+- **Torres**: no atacan hasta estar terminadas.
+- **Rayo Incendiario**: se puede lanzar a cualquier punto del mapa a su alcance,
+  también sin una unidad. No sirve para entrenar con los muñecos.
 - **Cruzada**: el botón de la catedral enseña cuántos cruzados vendrían. El
   estandarte se pone a dos casillas de ella como mucho; más lejos sale en rojo.
   Al convocarla aparece su estandarte. Con un clic en él se ve

@@ -230,7 +230,7 @@ fn player_gameplay_original_maps_allow_building_placement_and_barracks_productio
                         return None;
                     }
                     let p = [x as u16, y as u16];
-                    let probe = retzar::gameplay::building_at(&s.library, c, o, "e_barrack", p)?;
+                    let probe = retzar::gameplay::building_at(&s.library, c, o, "e_barrack", p, 0)?;
                     retzar::gameplay::can_place(&s.grid, &s.mission, &s.library, &probe)
                         .then_some(p)
                 })
@@ -259,50 +259,8 @@ fn player_gameplay_original_maps_allow_building_placement_and_barracks_productio
             Vec2::new(point[0] as f32 * 32. + 4., -(point[1] as f32) * 32. - 4.);
         let sf = surface(&app, window);
         move_to(&mut app, window, sf.physical / sf.dpi / 2.);
-        // The placement grid this version adds goes with its setting and
-        // leaves unmarked the cells of a site the barracks can take, while
-        // it marks others on screen.
-        let shown = |app: &App| {
-            let preview = app.world().resource::<placement::Placement>();
-            preview.grid_shown().is_some()
-        };
-        app.world_mut()
-            .resource_mut::<MenuState>()
-            .settings
-            .placement_grid = false;
-        app.update();
-        assert!(!shown(&app));
-        app.world_mut()
-            .resource_mut::<MenuState>()
-            .settings
-            .placement_grid = true;
         app.update();
         assert!(app.world().resource::<placement::Placement>().valid);
-        {
-            let w = app.world();
-            let s = w.resource::<Loaded>().scene.as_ref().unwrap();
-            let preview = w.resource::<placement::Placement>();
-            let ([x0, y0, x1, y1], refused) = preview.grid_shown().unwrap();
-            let probe = retzar::gameplay::building_at(
-                &s.library,
-                &w.resource::<Game>().gameplay,
-                &s.mission.objects[worker],
-                "e_barrack",
-                point,
-            )
-            .unwrap();
-            assert_eq!(preview.cell, Some([probe.x, probe.y]));
-            let [fw, fh] = s.library.cell_footprint(&probe);
-            for y in probe.y as usize..probe.y as usize + fh {
-                for x in probe.x as usize..probe.x as usize + fw {
-                    let (column, row) = (x as i32 - x0, y as i32 - y0);
-                    assert!(column >= 0 && x < x1 as usize && row >= 0 && y < y1 as usize);
-                    let at = (row * (x1 - x0) + column) as usize;
-                    assert!(!refused[at], "civ {civ}: {x},{y} marked");
-                }
-            }
-            assert!(refused.iter().any(|&r| r), "civ {civ}: nothing marked");
-        }
         press(&mut app, MouseButton::Left);
         app.update();
         release(&mut app, MouseButton::Left);
@@ -323,7 +281,6 @@ fn player_gameplay_original_maps_allow_building_placement_and_barracks_productio
         release(&mut app, MouseButton::Right);
         app.update();
         assert!(app.world().resource::<MissionUi>().target_order.is_none());
-        assert!(!shown(&app));
         app.world_mut()
             .resource_mut::<Time>()
             .advance_by(Duration::from_secs(120));

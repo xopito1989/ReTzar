@@ -874,6 +874,7 @@ impl Player {
             &by,
             kind as usize,
             [p[0] as u16, p[1] as u16],
+            0,
         )
         .ok()?;
         // The site's cells are taken at once (0x4fd4c0), for what the player

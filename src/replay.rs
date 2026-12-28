@@ -23,6 +23,7 @@ use std::{
     collections::BTreeMap,
     io::{Read, Write},
     path::{Path, PathBuf},
+    sync::Arc,
     time::Duration,
 };
 
@@ -168,6 +169,8 @@ pub struct Recorder {
     /// The simulation ended the game.
     ended: bool,
     written: Option<u64>,
+    /// A second file of its own, which no later game writes over.
+    pub kept_at: Option<PathBuf>,
 }
 impl Recorder {
     pub fn new(root: &Path, recording: Recording) -> Self {
@@ -177,6 +180,7 @@ impl Recorder {
             aux: NativeRng(0x5eed),
             ended: false,
             written: None,
+            kept_at: None,
         }
     }
     /// Between the interface's stream of sounds and pictures and the
@@ -218,7 +222,11 @@ impl Recorder {
         if self.written == Some(ticks) {
             return Ok(());
         }
-        write(&path(&self.root, LAST)?, &self.recording)?;
+        let bytes = encode(&self.recording)?;
+        crate::write_atomic(&path(&self.root, LAST)?, &bytes)?;
+        if let Some(own) = &self.kept_at {
+            crate::write_atomic(own, &bytes)?;
+        }
         self.written = Some(ticks);
         Ok(())
     }
@@ -306,26 +314,158 @@ impl Sights {
     }
 }
 
+/// The whole game at a step of a replay, to come back to: running the
+/// recorded orders again from here gives the same game.
+struct Moment {
+    sim: Simulation,
+    mission: MissionWorld,
+    grid: MapGrid,
+    sights: Sights,
+    event: usize,
+    check: usize,
+    strayed: bool,
+}
+/// The game of a replay at some step, apart from the one on the screen.
+pub struct Position {
+    pub sim: Simulation,
+    pub mission: MissionWorld,
+    pub grid: MapGrid,
+}
+/// The first moments are kept this many steps apart (a minute of the game);
+/// with more than [`MOMENTS`] every other one goes and the step doubles.
+const MOMENT_EVERY: u64 = 1200;
+const MOMENTS: usize = 24;
+
 /// A replay being watched.
+#[derive(Clone)]
 pub struct Playback {
-    pub recording: Recording,
+    pub recording: Arc<Recording>,
     pub sights: Sights,
     event: usize,
     check: usize,
     pub finished: bool,
     strayed: bool,
+    /// By step, the start of the game first.
+    moments: Vec<Arc<Moment>>,
+    every: u64,
 }
 impl Playback {
     /// `sim` and `m` are the game of the recording, just opened.
     pub fn new(recording: Recording, sim: &mut Simulation, m: &mut MissionWorld) -> Self {
         Self {
-            recording,
+            recording: Arc::new(recording),
             sights: Sights::new(sim, m),
             event: 0,
             check: 0,
             finished: false,
             strayed: false,
+            moments: Vec::new(),
+            every: MOMENT_EVERY,
         }
+    }
+    /// Keep the game as it stands, before the orders of its step, if the
+    /// last one kept is far enough behind.
+    fn remember(&mut self, sim: &Simulation, m: &MissionWorld, g: &MapGrid) {
+        let due = (self.moments.last()).is_none_or(|last| sim.ticks >= last.sim.ticks + self.every);
+        if !due {
+            return;
+        }
+        if self.moments.len() >= MOMENTS {
+            let mut k = 0;
+            self.moments.retain(|_| {
+                k += 1;
+                k % 2 == 1
+            });
+            self.every *= 2;
+        }
+        self.moments.push(Arc::new(Moment {
+            sim: sim.clone(),
+            mission: m.clone(),
+            grid: g.clone(),
+            sights: self.sights.clone(),
+            event: self.event,
+            check: self.check,
+            strayed: self.strayed,
+        }));
+    }
+    /// Go to the last moment kept at or before step `tick`. None before the
+    /// replay has run at all.
+    pub fn back_to(&mut self, tick: u64) -> Option<Position> {
+        let moment = (self.moments.iter().rev())
+            .find(|m| m.sim.ticks <= tick)?
+            .clone();
+        self.sights = moment.sights.clone();
+        self.event = moment.event;
+        self.check = moment.check;
+        self.strayed = moment.strayed;
+        self.finished = false;
+        Some(Position {
+            sim: moment.sim.clone(),
+            mission: moment.mission.clone(),
+            grid: moment.grid.clone(),
+        })
+    }
+    /// Go on from the game given, which the replay runs, rather than from a
+    /// moment kept.
+    pub fn position(sim: &Simulation, m: &MissionWorld, g: &MapGrid) -> Position {
+        Position {
+            sim: sim.clone(),
+            mission: m.clone(),
+            grid: g.clone(),
+        }
+    }
+    /// The last moment kept at or before step `tick`.
+    pub fn kept_before(&self, tick: u64) -> Option<u64> {
+        let ticks = self.moments.iter().rev().map(|m| m.sim.ticks);
+        ticks.into_iter().find(|&t| t <= tick)
+    }
+    /// The step of the replay `share` of the way through.
+    pub fn tick_at(&self, share: f64) -> u64 {
+        (self.recording.meta.ticks as f64 * share.clamp(0., 1.)).round() as u64
+    }
+    /// How many steps `time` of the clock the players read takes, on
+    /// average.
+    pub fn ticks_of(&self, time: Duration) -> u64 {
+        let meta = &self.recording.meta;
+        let whole = (meta.played_ms).unwrap_or(meta.ticks * gameplay::step_real_ns(10) / 1_000_000);
+        (time.as_millis() as u64 * meta.ticks) / whole.max(1)
+    }
+    /// Run the recorded orders up to step `tick`, for no longer than `limit`
+    /// of real time: whether it got there.
+    #[allow(clippy::too_many_arguments)]
+    pub fn run_to(
+        &mut self,
+        tick: u64,
+        position: &mut Position,
+        lib: &ObjectLibrary,
+        c: &Catalog,
+        weather: bool,
+        limit: Duration,
+    ) -> bool {
+        let started = std::time::Instant::now();
+        let step = Duration::from_nanos(gameplay::TURN_NS);
+        while position.sim.ticks < tick && !self.finished {
+            if started.elapsed() > limit {
+                return false;
+            }
+            self.advance(
+                &mut position.sim,
+                &mut position.mission,
+                &mut position.grid,
+                lib,
+                c,
+                step,
+                weather,
+                Duration::MAX,
+            );
+            // Nobody hears nor reads what goes by.
+            let sim = &mut position.sim;
+            sim.sounds.clear();
+            sim.gameplay.notices.clear();
+            sim.gameplay.others_notices.clear();
+            sim.gameplay.script.outbox.0.clear();
+        }
+        true
     }
     /// The events of the current step.
     fn events(
@@ -379,6 +519,7 @@ impl Playback {
             gameplay::TURN_NS * gameplay::TURN_NS / gameplay::turn_share(speed) / 2,
         );
         while !self.finished {
+            self.remember(sim, m, g);
             self.events(sim, m, g, lib, c);
             if sim.ticks >= self.recording.meta.ticks {
                 self.finished = true;
@@ -444,20 +585,49 @@ pub fn file_name(name: &str) -> String {
     }
 }
 
-/// Keep the last game's replay under `name`; the name it got comes back.
-/// `tzar` is the last game's, so another of that name is numbered.
+/// The name proposed for the last game's replay: its map and the day it was
+/// played, numbered if there is one already.
+pub fn proposed_name(root: &Path) -> String {
+    let last = path(root, LAST).ok();
+    let title = (last.as_ref())
+        .and_then(|p| std::fs::File::open(p).ok())
+        .and_then(|mut f| read_meta(&mut f).ok())
+        .map_or_else(String::new, |m| m.title);
+    let when = last
+        .and_then(|p| std::fs::metadata(p).ok()?.modified().ok())
+        .unwrap_or_else(std::time::SystemTime::now);
+    let when = crate::history::Moment::local(when).file_words();
+    // Room for the day after a long title.
+    let title: String = file_name(&title).chars().take(30).collect();
+    free_name(root, &file_name(format!("{} {when}", title.trim()).trim()))
+}
+/// `name`, or the first of its numbers no replay has.
+fn free_name(root: &Path, name: &str) -> String {
+    let taken = |n: &str| path(root, n).is_ok_and(|p| p.exists());
+    if !name.eq_ignore_ascii_case(LAST) && !taken(name) {
+        return name.to_owned();
+    }
+    let short: String = name.chars().take(56).collect();
+    (2..)
+        .map(|n| format!("{} {n}", short.trim()))
+        .find(|n| !taken(n))
+        .unwrap_or_default()
+}
+
+/// Keep the last game's replay under `name`, or under the one proposed when
+/// it is empty; the name it got comes back. No replay is ever written over:
+/// one whose name is taken is numbered.
 pub fn keep(root: &Path, name: &str) -> Result<String> {
     let mut name = file_name(name);
     if name.is_empty() {
-        return Err("Scrivi un nome per la replica".into());
+        name = proposed_name(root);
     }
-    if name.eq_ignore_ascii_case(LAST) {
-        name = (2..)
-            .map(|n| format!("{LAST} {n}"))
-            .find(|n| path(root, n).is_ok_and(|p| !p.exists()))
-            .unwrap_or_default();
+    let name = free_name(root, &name);
+    let last = path(root, LAST)?;
+    if !last.exists() {
+        return Err("Non c'è ancora la replica di una partita".into());
     }
-    let bytes = std::fs::read(path(root, LAST)?)?;
+    let bytes = std::fs::read(last)?;
     crate::write_atomic(&path(root, &name)?, &bytes)?;
     Ok(name)
 }
@@ -536,8 +706,10 @@ pub fn write(path: &Path, r: &Recording) -> Result<()> {
     crate::write_atomic(path, &encode(r)?)
 }
 pub fn read(root: &Path, name: &str) -> Result<Recording> {
-    let path = path(root, name)?;
-    if std::fs::metadata(&path)?.len() > MAX_FILE {
+    read_file(&path(root, name)?)
+}
+pub fn read_file(path: &Path) -> Result<Recording> {
+    if std::fs::metadata(path)?.len() > MAX_FILE {
         return Err("Replica danneggiata".into());
     }
     decode(&std::fs::read(path)?)

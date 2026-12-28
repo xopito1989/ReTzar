@@ -1047,6 +1047,9 @@ impl MissionWorld {
                 k.ai_script = c.ai.clone();
             }
         }
+        if !setup.kingdoms.is_empty() {
+            self.part_colours(&setup.kingdoms);
+        }
         if self.diplomacy.len() != 64 {
             self.diplomacy = vec![0x10; 64];
         }
@@ -1059,6 +1062,34 @@ impl MissionWorld {
         for a in 0..8 {
             for b in (0..8).filter(|&b| b != a && team[a] != 0 && team[a] == team[b]) {
                 self.diplomacy[a * 8 + b] = 0x41;
+            }
+        }
+    }
+    /// No two kingdoms of a game set up on a screen share a colour: the
+    /// rows of the screen keep theirs, and a kingdom of the map that has one
+    /// of those takes the first left free.
+    fn part_colours(&mut self, rows: &[KingdomChoice]) {
+        let chosen = |i: usize| {
+            rows.iter()
+                .any(|c| c.record == i && (1..=8).contains(&c.color))
+        };
+        let mut order: Vec<usize> = (0..self.kingdoms.len())
+            .filter(|&i| self.kingdoms[i].active)
+            .collect();
+        order.sort_by_key(|&i| !chosen(i));
+        let mut taken = [false; 9];
+        let mut twice = Vec::new();
+        for i in order {
+            let color = self.kingdoms[i].color as usize;
+            if (1..=8).contains(&color) && !std::mem::replace(&mut taken[color], true) {
+                continue;
+            }
+            twice.push(i);
+        }
+        for i in twice {
+            if let Some(free) = (1..=8).find(|&c| !taken[c]) {
+                taken[free] = true;
+                self.kingdoms[i].color = free as u8;
             }
         }
     }
@@ -1193,7 +1224,7 @@ impl MissionWorld {
                 && self
                     .diplomacy
                     .get((owner as usize - 1) * 8 + player as usize - 1)
-                    .is_some_and(|d| d & mask != 0))
+                    .is_some_and(|&d| crate::world::granted(d) & mask != 0))
     }
     /// Owner number of the human player: the first active kingdom the
     /// computer does not play (the Gengis Khan campaign starts as kingdom 2).
@@ -1670,6 +1701,8 @@ pub struct ObjectLibrary {
     /// The count of the second `[treename]` entry (0x5cfc4a): a gate may
     /// stand on those trees too (0x456c7e).
     pub shrubs: u8,
+    /// Where the pictures of the biome's trees are drawn, for the pointer.
+    pub trees: TreeShapes,
     /// Cell masks of the pictures with a footprint, by image section.
     pub masks: BTreeMap<String, Vec<u8>>,
     /// The cells of a building picture whose `object` gives none on a side,
@@ -1827,6 +1860,7 @@ impl ObjectLibrary {
             locale,
             objects,
             trunks,
+            trees: TreeShapes::load(a, biome).unwrap_or_default(),
             shrubs,
             masks,
             frames,
@@ -2775,13 +2809,12 @@ impl Builder<'_> {
         // colour, placed by its `object` offset from the body's corner.
         // Walls carry it on their towers only (wall mask below 16).
         // A site carries its picture's own flag (`<picture>_c`, vt+0x2c8).
-        let overlay = if site {
-            format!("{section}_c")
-        } else {
-            let Some(overlay) = lib.property(o, "image_c") else {
-                return Ok(());
-            };
-            overlay.to_owned()
+        // The data forget the key for the Arab castle, two blacksmiths and
+        // the markets, whose flags are there: they keep the painted colour
+        // of their picture otherwise, whoever owns them.
+        let overlay = match lib.property(o, "image_c") {
+            Some(overlay) if !site => overlay.to_owned(),
+            _ => format!("{section}_c"),
         };
         if lib.images.get(&overlay, "image").is_none() || (wall && (o.word(56) >= 16 || row != 0)) {
             return Ok(());
@@ -3206,6 +3239,16 @@ pub fn depth(footprint: [f32; 4], side: usize) -> f32 {
     10. + row * 100. + (1. - column) * 50. / side.max(1) as f32
 }
 
+/// What a relation word lets the other kingdom do: an enemy (0x10) never
+/// shares its resources (2) nor its units (4).
+pub fn granted(relation: u32) -> u32 {
+    if relation & 0x10 != 0 {
+        relation & !6
+    } else {
+        relation
+    }
+}
+
 /// The biome's tree atlases: 31 columns of tree images and of their shadows,
 /// with their anchors.
 struct TreeAtlas {
@@ -3286,6 +3329,41 @@ impl TreeAtlas {
             .shadows
             .crop((value as u32 - 1) * sw, 0, sw, self.shadows.height)?;
         Ok([image, shadow])
+    }
+}
+/// The pixels the trees of a biome cover, one bit each.
+#[derive(Clone, Debug, Default)]
+pub struct TreeShapes {
+    /// The size of one picture, and the offset of its cell's corner in it.
+    pub size: [i32; 2],
+    pub anchor: [i32; 2],
+    /// Row by row, the 31 pictures side by side.
+    bits: Vec<u64>,
+}
+impl TreeShapes {
+    fn load(a: &GameAssets, biome: &str) -> Result<Self> {
+        let atlas = TreeAtlas::load(a, biome)?;
+        let mut bits = vec![0; atlas.tree.rgba.len().div_ceil(4 * 64)];
+        for (i, pixel) in atlas.tree.rgba.chunks_exact(4).enumerate() {
+            if pixel[3] != 0 {
+                bits[i / 64] |= 1 << (i % 64);
+            }
+        }
+        Ok(Self {
+            size: [atlas.tree.width as i32 / 31, atlas.tree.height as i32],
+            anchor: atlas.anchor.map(|n| n as i32),
+            bits,
+        })
+    }
+    /// Whether the picture of the tree image `value` (1-based) covers `at`,
+    /// from its top left corner.
+    pub fn opaque(&self, value: usize, at: [i32; 2]) -> bool {
+        let [w, h] = self.size;
+        if !(1..=31).contains(&value) || !(0..w).contains(&at[0]) || !(0..h).contains(&at[1]) {
+            return false;
+        }
+        let i = (at[1] * w * 31 + (value as i32 - 1) * w + at[0]) as usize;
+        self.bits[i / 64] >> (i % 64) & 1 != 0
     }
 }
 /// The tree and the shadow of one tree image (1-based, as the cells hold it),

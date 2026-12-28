@@ -42,7 +42,6 @@ pub const ENGLISH: &[(&str, &str)] = &[
     ("Pannello dei comandi", "Command panel"),
     ("Puntatore", "Pointer"),
     ("Testi sulla mappa", "Texts on the map"),
-    ("Griglia di piazzamento", "Placement grid"),
     ("Colori a 24 bit", "24-bit colors"),
     ("Pixel della mappa", "Map pixels"),
     ("Effetto monitor CRT", "CRT monitor effect"),
@@ -204,10 +203,6 @@ pub const ENGLISH: &[(&str, &str)] = &[
     (
         "Come si leggono messaggi e consigli sulla mappa: con l'ombra originale, un contorno nero o un fondo scuro.",
         "How messages and hints read on the map: with the original shadow, a black outline or a dark band.",
-    ),
-    (
-        "Una griglia con le caselle libere e occupate mentre piazzi un edificio, e quanto si vede.",
-        "A grid of the free and blocked cells while you place a building, and how strong it is.",
     ),
     (
         "Sfumature lisce di notte, nelle ombre e nella nebbia, senza i 5 bit per colore dell'originale.",
@@ -1409,8 +1404,8 @@ pub const ENGLISH: &[(&str, &str)] = &[
     ("Fine della replica", "End of the replay"),
     ("in pausa", "paused"),
     (
-        "Replica {} / {} · {} · + e -: velocità · V: tutta la mappa",
-        "Replay {} / {} · {} · + and -: speed · V: whole map",
+        "Replica {} / {} · {} · + e -: velocità · J, L: 30 secondi indietro o avanti · K: pausa · V: tutta la mappa",
+        "Replay {} / {} · {} · + and -: speed · J, L: 30 seconds back or forward · K: pause · V: whole map",
     ),
     ("SCEGLI GIOCATORE: {}", "SELECT PLAYER: {}"),
     (
@@ -1917,6 +1912,64 @@ pub const ENGLISH: &[(&str, &str)] = &[
         "Il rivale ha studiato le tue partite: {}",
         "The rival has studied your games: {}",
     ),
+    // Jumps in a replay, the history of the network games, the alert.
+    (
+        "La torre non è ancora finita",
+        "The tower is not finished yet",
+    ),
+    (
+        "Il raggio incendiario non serve ad allenarsi sui fantocci: usa il clic destro",
+        "The fire ray is no use for training on dummies: right-click them",
+    ),
+    (
+        "{} segnala un punto della mappa",
+        "{} marks a spot on the map",
+    ),
+    (
+        "Non c'è ancora la replica di una partita",
+        "There is no replay of a game yet",
+    ),
+    ("Indietro di 30 secondi (J)", "Back 30 seconds (J)"),
+    (
+        "Ferma e fai proseguire la replica (K)",
+        "Pause and resume the replay (K)",
+    ),
+    ("Avanti di 30 secondi (L)", "Forward 30 seconds (L)"),
+    (
+        "Un clic porta la replica a quel momento",
+        "A click takes the replay to that moment",
+    ),
+    ("Salto nella replica… {} %", "Jumping in the replay… {} %"),
+    (
+        "La replica non ha ancora un momento a cui tornare",
+        "The replay has no moment to go back to yet",
+    ),
+    ("Il caricamento si è interrotto", "Loading was interrupted"),
+    ("STORICO", "HISTORY"),
+    ("STORICO DELLE PARTITE", "GAME HISTORY"),
+    ("GUARDA LA REPLICA", "WATCH THE REPLAY"),
+    ("Finita", "Finished"),
+    ("Interrotta", "Interrupted"),
+    (
+        "Qui restano le partite contro altre persone, online e TCP/IP",
+        "The games against other people stay here, online and TCP/IP",
+    ),
+    ("Data", "Date"),
+    ("Modo", "Mode"),
+    ("Giocatori", "Players"),
+    ("Durata", "Length"),
+    ("Risultato", "Result"),
+    ("Online", "Online"),
+    ("Partita finita", "Finished game"),
+    (
+        "Partita interrotta prima della fine",
+        "Game interrupted before its end",
+    ),
+    ("con replica", "with a replay"),
+    ("senza replica", "without a replay"),
+    ("{} (tu)", "{} (you)"),
+    ("{} (computer)", "{} (computer)"),
+    ("{} punti", "{} points"),
 ];
 
 /// The catalog of ReTzar's own texts in a language translated by this

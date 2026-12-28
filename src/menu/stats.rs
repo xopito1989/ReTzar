@@ -56,7 +56,7 @@ const ROWS: i32 = 54;
 const STEP: i32 = 21;
 
 /// Game time as minutes and seconds, with the hours of a long game.
-fn clock(ms: u64) -> String {
+pub(super) fn clock(ms: u64) -> String {
     let s = ms / 1000;
     let (h, m, s) = (s / 3600, s / 60 % 60, s % 60);
     if h > 0 {
@@ -99,6 +99,9 @@ fn table(report: &Report, columns: &[Column], x: i32, y: i32, out: &mut Vec<Text
 impl Menu {
     /// What was played: the map's name, or a random map.
     fn stats_map(&self) -> String {
+        if let Some(title) = self.history_map() {
+            return title;
+        }
         match &self.selection {
             Some(Selection::Random { side, .. }) => fill("Mappa casuale {}×{}", &[side, side]),
             Some(s) => self

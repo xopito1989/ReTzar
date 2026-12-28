@@ -15,7 +15,9 @@ guarda si ha durado al menos un minuto de juego.
 - En la ventana de victoria o derrota, **GUARDAR REPETICIÓN**.
 - O más tarde, en **Cargar partida → Demos**, **GUARDAR ÚLTIMA**.
 
-Escribe un nombre y se copia a `Demos/<nombre>.wdm`. Esos archivos se pueden
+Sale ya un nombre propuesto, que puedes cambiar, y se copia a
+`Demos/<nombre>.wdm`. Si ya hay otra con ese nombre, la nueva se guarda con un
+número detrás: ninguna se sobrescribe. Esos archivos se pueden
 pasar a otra persona: basta con que los ponga en su carpeta `Demos`. Si la
 partida se jugó en un mapa propio, también necesita ese mapa.
 
@@ -26,6 +28,11 @@ elige una y pulsa **Cargar**.
 
 - **+** y **-** (también los del teclado numérico) cambian la velocidad:
   pausa, ×0,5, ×1, ×2, ×4 y ×8.
+- La **barra de arriba** enseña por dónde va la partida y su duración. Un clic en
+  ella lleva a ese momento, hacia delante o hacia atrás.
+- **J** y **L**, o los botones de la barra, saltan 30 segundos atrás o adelante;
+  **K** la detiene y la hace seguir. En un salto largo se ve el porcentaje que
+  falta; mientras tanto la partida espera.
 - **V** muestra todo el mapa, o solo lo que ve el jugador elegido.
 - La cámara es tuya; las órdenes no hacen nada.
 - «Reiniciar», en el menú de la partida, la empieza de nuevo.
@@ -45,7 +52,9 @@ sigue siendo la de quien grabó la partida.
 
 - La repetición no es un vídeo: guarda las órdenes y vuelve a jugar la
   partida con ellas. Por eso ocupa unos pocos KB y por eso hace falta la
-  misma versión de ReTzar con la que se grabó. Si algo no coincide, el juego
+  misma versión de ReTzar con la que se grabó. Para volver atrás parte de un
+  momento anterior que tiene en memoria y repite las órdenes hasta el punto
+  elegido. Si algo no coincide, el juego
   avisa.
 - Una partida guardada y cargada sigue con su repetición desde el principio.
   Las guardadas con versiones anteriores a esta no la tienen, y al cargarlas

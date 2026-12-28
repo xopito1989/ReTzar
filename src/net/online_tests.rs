@@ -436,6 +436,7 @@ fn a_game_goes_through_the_relay_and_survives_its_cuts() {
             side,
             players: vec![id],
         }),
+        place: Some([7, 9]),
     };
     let ana = a.me;
     b.link
@@ -447,7 +448,7 @@ fn a_game_goes_through_the_relay_and_survives_its_cuts() {
     });
     let secret = |p: &Player| {
         p.heard(|m| {
-            matches!(m, FromServer::Chat { text, side: Some(ChatSide::Allies), .. }
+            matches!(m, FromServer::Chat { text, side: Some(ChatSide::Allies), place: Some([7, 9]), .. }
                 if text == "solo Ana")
         })
     };

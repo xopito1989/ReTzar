@@ -19,6 +19,7 @@ use std::{
 
 pub mod definitive;
 mod flags;
+mod history;
 mod network;
 mod online;
 mod ranking;
@@ -70,11 +71,6 @@ pub struct Settings {
     /// 0: panel on the right, 1: panel on the left.
     pub layout: usize,
     pub edge_scroll: bool,
-    /// Faint cell edges while a building is being placed, an addition of
-    /// this version.
-    pub placement_grid: bool,
-    /// How strong the grid is: an index of [`GRID_STRENGTHS`].
-    pub grid_strength: usize,
     /// How the texts over the map (messages, hints, F4) are drawn: an index
     /// of [`MAP_TEXTS`]. 0 is the original's shadow at +1, +1; the outline
     /// and the dark band are additions of this version, for light ground
@@ -168,8 +164,6 @@ pub const FPS_RANGE: (u32, u32) = (10, 999);
 pub const MIN_WINDOW: [u32; 2] = [800, 600];
 pub use settings::{fps_slider, slider_fps};
 pub const UI_MODES: [&str; 2] = ["pixel nitidi", "adatta allo schermo"];
-/// The strengths of the placement grid, from faint to marked.
-pub const GRID_STRENGTHS: [&str; 3] = ["leggera", "media", "marcata"];
 /// The ways of drawing the texts over the map (`Settings::map_text`).
 pub const MAP_TEXTS: [&str; 3] = ["originali", "contorno", "fondo scuro"];
 /// The scalings of the map's pixels (`Settings::pixel_filter`).
@@ -253,8 +247,6 @@ impl Default for Settings {
             system_cursor: true,
             layout: 0,
             edge_scroll: true,
-            placement_grid: true,
-            grid_strength: 0,
             map_text: 0,
             true_color: false,
             pixel_filter: 0,
@@ -338,7 +330,6 @@ impl Settings {
         self.map_text %= MAP_TEXTS.len();
         self.pixel_filter %= PIXEL_FILTERS.len();
         self.layout %= 2;
-        self.grid_strength %= GRID_STRENGTHS.len();
         if let Some(i) = self.frame_limit.take() {
             self.max_fps = FRAME_LIMITS[i % FRAME_LIMITS.len()];
         }
@@ -410,6 +401,8 @@ pub enum Screen {
     /// (`ranking.rs`).
     Ranking,
     Player,
+    /// The games against other people played here (`history.rs`).
+    History,
     /// The room of a network game (`S_MULTIPLAYER`).
     Lobby,
     /// The settings of the room's game, for its host (`D_MAPSETTINGS`).
@@ -429,7 +422,7 @@ pub enum Screen {
     Stats,
 }
 impl Screen {
-    pub const ALL: [Screen; 24] = [
+    pub const ALL: [Screen; 25] = [
         Self::Main,
         Self::Single,
         Self::Campaign,
@@ -445,6 +438,7 @@ impl Screen {
         Self::OnlineCreate,
         Self::Ranking,
         Self::Player,
+        Self::History,
         Self::Lobby,
         Self::Credits,
         Self::Help,
@@ -481,8 +475,6 @@ pub enum OptionKey {
     Resolution,
     Fullscreen,
     Edge,
-    /// The placement grid: off, or one of [`GRID_STRENGTHS`].
-    Grid,
     MapText,
     TrueColor,
     PixelFilter,
@@ -1083,6 +1075,8 @@ pub enum Effect {
     Restore(SavedSession),
     /// Watch the replay of this name.
     Replay(String),
+    /// Watch the replay of this file.
+    ReplayFile(PathBuf),
     /// Write the open game into `file` (a new one when `None`) under `name`.
     Save {
         file: Option<String>,
@@ -1226,6 +1220,7 @@ pub struct Menu {
     /// What each kingdom did in the game that ended; `None` where the end
     /// window offers no statistics (the campaigns).
     pub stats: Option<crate::gameplay::tally::Report>,
+    pub history: history::HistoryMenu,
     /// Colours and teams of the game being played, chosen on the setup
     /// screen; `None` keeps the scenario's own.
     pub setup: Option<GameSetup>,
@@ -1452,6 +1447,7 @@ impl Menu {
             looking_on: false,
             ending_text: String::new(),
             stats: None,
+            history: Default::default(),
             setup: None,
             setup_rows: Vec::new(),
             setup_options: GameRules::default(),
@@ -1821,6 +1817,7 @@ impl Menu {
         self.screen.is_settings() && self.return_options == Screen::Pause
     }
     pub fn open(&mut self, screen: Screen) {
+        self.history.stats = false;
         self.editing_name = false;
         self.editing_fps = None;
         self.dropdown = None;
@@ -2038,6 +2035,12 @@ impl Menu {
                 self.selection = Some(selection.clone());
                 Effect::Load(selection)
             }
+            Action::Net(NetAction::GameReplay) => {
+                match self.history.games.get(self.history.picked) {
+                    Some(g) if self.history.replay => Effect::ReplayFile(g.replay(&self.root)),
+                    _ => Effect::None,
+                }
+            }
             Action::Net(a) => {
                 self.net_action(a)?;
                 Effect::None
@@ -2090,7 +2093,12 @@ impl Menu {
                         Screen::Pause
                     }
                     Screen::Load => self.return_load,
+                    Screen::Stats if self.history.stats => {
+                        self.leave_history_stats();
+                        return Ok(Effect::None);
+                    }
                     Screen::Stats => Screen::End,
+                    Screen::History => Screen::Connection,
                     Screen::Setup => Screen::Missions,
                     _ => Screen::Single,
                 };
@@ -2173,18 +2181,6 @@ impl Menu {
                     OptionKey::MenuStyle => s.original_menus = !s.original_menus,
                     OptionKey::Fullscreen => s.fullscreen = !s.fullscreen,
                     OptionKey::Edge => s.edge_scroll = !s.edge_scroll,
-                    OptionKey::Grid => {
-                        let mut at = if s.placement_grid {
-                            s.grid_strength + 1
-                        } else {
-                            0
-                        };
-                        cycle(&mut at, GRID_STRENGTHS.len() + 1);
-                        s.placement_grid = at > 0;
-                        if at > 0 {
-                            s.grid_strength = at - 1;
-                        }
-                    }
                     OptionKey::MapText => cycle(&mut s.map_text, MAP_TEXTS.len()),
                     OptionKey::TrueColor => s.true_color = !s.true_color,
                     OptionKey::PixelFilter => cycle(&mut s.pixel_filter, PIXEL_FILTERS.len()),
@@ -2442,7 +2438,7 @@ impl Menu {
                 let from = (self.screen, self.return_load);
                 self.open(Screen::Save);
                 self.keeping = Some(from);
-                self.save_name.clear();
+                self.save_name = crate::replay::proposed_name(&self.root);
                 Effect::None
             }
             Action::SaveSlot if self.keeping.is_some() => {
@@ -3813,6 +3809,7 @@ impl Menu {
                 self.online_widgets(screen, locale, &mut c)
             }
             Screen::Ranking | Screen::Player => self.ranking_widgets(screen, locale, &mut c),
+            Screen::History => self.history_widgets(locale, &mut c),
             Screen::Multiplayer | Screen::Lobby | Screen::RoomSetup => {
                 self.net_widgets(screen, locale, &mut c)
             }
@@ -4078,6 +4075,7 @@ impl Menu {
                 self.online_texts(locale, &mut out)
             }
             Screen::Ranking | Screen::Player => self.ranking_texts(locale, &mut out),
+            Screen::History => self.history_texts(locale, &mut out),
             Screen::Multiplayer | Screen::Lobby | Screen::RoomSetup => {
                 self.net_texts(locale, &mut out)
             }
@@ -4679,6 +4677,7 @@ impl MenuSkin {
             }
         }
         bars.extend(menu.ranking_bar());
+        bars.extend(menu.history_bar());
         self.room_bars(menu, &mut bars);
         bars
     }
@@ -4779,6 +4778,7 @@ impl MenuSkin {
         }
         self.stats_backdrop(&mut out, menu);
         self.ranking_page(&mut out, menu);
+        menu.history_backdrop(&mut out);
         for t in menu.texts(&self.locale) {
             if menu.screen == Screen::Main {
                 // The version, right-aligned with the original's black shadow.
@@ -6014,8 +6014,13 @@ mod tests {
                 match menu.activate(w.action.clone()) {
                     // A refusal tells why; any other effect leaves the menu.
                     Err(_)
-                    | Ok(Effect::Exit | Effect::Load(_) | Effect::Restore(_) | Effect::Replay(_)) =>
-                        {}
+                    | Ok(
+                        Effect::Exit
+                        | Effect::Load(_)
+                        | Effect::Restore(_)
+                        | Effect::Replay(_)
+                        | Effect::ReplayFile(_),
+                    ) => {}
                     Ok(
                         Effect::Save { .. }
                         | Effect::Resume

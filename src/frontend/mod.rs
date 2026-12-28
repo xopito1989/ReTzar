@@ -1,5 +1,6 @@
 //! Bevy front end. The menu, the mission view and the presentation are
 //! separate systems ordered in one chain; game data lives in resources.
+mod alert;
 mod cover;
 mod crt;
 mod editor;
@@ -563,6 +564,7 @@ impl Plugin for FrontendPlugin {
             .init_resource::<mission::HeldView>()
             .init_resource::<MapView>()
             .init_resource::<Overlay>()
+            .init_resource::<alert::Alerts>()
             .init_resource::<MinimapState>()
             .init_resource::<Presented>()
             .init_resource::<hd_text::HdText>()
@@ -630,7 +632,11 @@ impl Plugin for FrontendPlugin {
                         .chain()
                         .run_if(in_state(Mode::Mission))
                         .run_if(movie::inactive),
-                    (mission::update_overlay, mission::update_minimap),
+                    (
+                        mission::update_overlay,
+                        mission::update_minimap,
+                        alert::update,
+                    ),
                     (
                         present,
                         filters::update,

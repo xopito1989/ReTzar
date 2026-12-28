@@ -35,7 +35,7 @@ use std::{io::BufRead, time::Duration};
 
 /// Changes whenever the messages or the simulation change in a way that
 /// makes two versions unable to play together.
-pub const PROTOCOL: u32 = 13;
+pub const PROTOCOL: u32 = 14;
 /// The server's port when the address names none.
 pub const DEFAULT_PORT: u16 = 47_600;
 /// Real time between two turns.
@@ -139,6 +139,9 @@ pub enum ToServer {
         /// everybody.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         to: Option<ChatTo>,
+        /// The line is an alert for this cell of the map.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        place: Option<[u16; 2]>,
     },
     /// How a game that counts for the ranking goes (relay).
     Report(ranking::Report),
@@ -193,6 +196,8 @@ pub enum FromServer {
         /// Whom it was written to, when not to everybody.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         side: Option<ChatSide>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        place: Option<[u16; 2]>,
     },
     /// A player left the game being played.
     Gone {

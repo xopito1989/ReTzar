@@ -768,6 +768,14 @@ impl Simulation {
             } else if live && entry.seen && entry.snapshot.is_none() {
                 entry.snapshot = Some(o.clone());
             }
+            // Its banner is always its kingdom's: a building taken out of
+            // sight does not keep the colour of who lost it.
+            if live
+                && let Some(s) = &mut entry.snapshot
+                && s.class == o.class
+            {
+                s.owner = o.owner;
+            }
             if !entry.seen && entry.snapshot.is_none() && !live {
                 self.memory.remove(&i);
             }
@@ -780,7 +788,9 @@ impl Simulation {
         let shared = |owner: u8| vision_shared(d, owner, player);
         let mut out = Vec::new();
         for (o, state) in mission.objects.iter().zip(&self.objects) {
+            // A building sees nothing before it is finished.
             if o.flags & (FLAG_INACTIVE | 4) != 0
+                || (o.building() && o.flags & crate::world::FLAG_CONSTRUCTION != 0)
                 || state.holder.is_some()
                 || !lends_sight(o, player, &shared)
             {

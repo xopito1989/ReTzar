@@ -102,9 +102,6 @@ zh: 指针
 it: Testi sulla mappa
 zh: 地图文字
 
-it: Griglia di piazzamento
-zh: 放置网格
-
 it: Colori a 24 bit
 zh: 24 位色
 
@@ -281,9 +278,6 @@ zh: 使用游戏绘制的指针，或同样图案的 Windows 指针。
 
 it: Come si leggono messaggi e consigli sulla mappa: con l'ombra originale, un contorno nero o un fondo scuro.
 zh: 地图上的消息与提示如何显示：原版阴影、黑色描边或深色底。
-
-it: Una griglia con le caselle libere e occupate mentre piazzi un edificio, e quanto si vede.
-zh: 放置建筑时显示空闲与占用格子的网格，以及它的可见强度。
 
 it: Sfumature lisce di notte, nelle ombre e nella nebbia, senza i 5 bit per colore dell'originale.
 zh: 夜间、阴影与迷雾的平滑过渡，不再有原版的每色 5 位限制。
@@ -1320,8 +1314,8 @@ zh: 录像结束
 it: in pausa
 zh: 已暂停
 
-it: Replica {} / {} · {} · + e -: velocità · V: tutta la mappa
-zh: 录像 {} / {} · {} · + 和 -：速度 · V：全图
+it: Replica {} / {} · {} · + e -: velocità · J, L: 30 secondi indietro o avanti · K: pausa · V: tutta la mappa
+zh: 录像 {} / {} · {} · + 和 -：速度 · J、L：后退或前进 30 秒 · K：暂停 · V：全图
 
 it: SCEGLI GIOCATORE: {}
 zh: 选择玩家：{}
@@ -1919,3 +1913,93 @@ zh: 在单人游戏中，电脑会观察你的玩法并模仿你，在之后的�
 
 it: Il rivale ha studiato le tue partite: {}
 zh: 对手研究过你的对局数：{}
+
+it: La torre non è ancora finita
+zh: 塔楼尚未完工
+
+it: Il raggio incendiario non serve ad allenarsi sui fantocci: usa il clic destro
+zh: 火焰射线不能用来在假人上训练：请使用右键
+
+it: {} segnala un punto della mappa
+zh: {} 标出了地图上的一个位置
+
+it: Non c'è ancora la replica di una partita
+zh: 还没有任何对局的回放
+
+it: Indietro di 30 secondi (J)
+zh: 后退 30 秒 (J)
+
+it: Ferma e fai proseguire la replica (K)
+zh: 暂停和继续回放 (K)
+
+it: Avanti di 30 secondi (L)
+zh: 前进 30 秒 (L)
+
+it: Un clic porta la replica a quel momento
+zh: 点击可将回放跳转到该时刻
+
+it: Salto nella replica… {} %
+zh: 正在跳转回放… {} %
+
+it: La replica non ha ancora un momento a cui tornare
+zh: 回放还没有可返回的时刻
+
+it: Il caricamento si è interrotto
+zh: 加载已中断
+
+it: STORICO
+zh: 历史记录
+
+it: STORICO DELLE PARTITE
+zh: 对局历史
+
+it: GUARDA LA REPLICA
+zh: 观看回放
+
+it: Finita
+zh: 已结束
+
+it: Interrotta
+zh: 已中断
+
+it: Qui restano le partite contro altre persone, online e TCP/IP
+zh: 这里保存与其他人的对局，包括在线和 TCP/IP
+
+it: Data
+zh: 日期
+
+it: Modo
+zh: 模式
+
+it: Giocatori
+zh: 玩家
+
+it: Durata
+zh: 时长
+
+it: Risultato
+zh: 结果
+
+it: Online
+zh: 在线
+
+it: Partita finita
+zh: 对局已结束
+
+it: Partita interrotta prima della fine
+zh: 对局在结束前中断
+
+it: con replica
+zh: 有回放
+
+it: senza replica
+zh: 无回放
+
+it: {} (tu)
+zh: {}（你）
+
+it: {} (computer)
+zh: {}（电脑）
+
+it: {} punti
+zh: {} 分

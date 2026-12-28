@@ -1393,8 +1393,8 @@ pub(crate) fn merge_relation(m: &mut MissionWorld, a: u8, b: u8, new: u32) {
     let ab = (a as usize - 1) * 8 + b as usize - 1;
     let ba = (b as usize - 1) * 8 + a as usize - 1;
     let mut forward = new;
-    let mut back = relation(m, b, a);
-    if forward == back && forward == relation(m, a, b) {
+    let mut back = raw_relation(m, b, a);
+    if forward == back && forward == raw_relation(m, a, b) {
         return;
     }
     let wants = forward | back;

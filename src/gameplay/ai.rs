@@ -316,7 +316,9 @@ pub fn controls(sim: &Simulation, owner: u8) -> bool {
 /// that `a` shares with it and it does not with `a`, by its own message
 /// (0x490b90) merged as any other (0x467ef0).
 pub(crate) fn reciprocate(sim: &Simulation, m: &mut MissionWorld, a: u8, b: u8) {
-    if !controls(sim, b) || relation(m, a, b) & 0x40 == 0 {
+    // This version asks for an alliance on both sides: the choice of `a`
+    // alone made an enemy hand over its units.
+    if !controls(sim, b) || relation(m, a, b) & 0x40 == 0 || relation(m, b, a) & 0x40 == 0 {
         return;
     }
     let (ab, ba) = (relation(m, a, b), relation(m, b, a));
@@ -517,7 +519,7 @@ pub fn program(sim: &Simulation, m: &MissionWorld, i: usize) -> Program {
         };
     };
     let kind = match intent {
-        Intent::Move(_) => match a.move_mode {
+        Intent::Move(_) | Intent::Follow(_) => match a.move_mode {
             1 => MOVE_ADVANCE,
             2 => MOVE_SNEAK,
             _ => MOVE,

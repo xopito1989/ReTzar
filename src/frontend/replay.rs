@@ -3,21 +3,30 @@
 //! pace of who watches it and with the fog of the player they choose, or
 //! none.
 use super::{
-    Game, MapView, MenuState, input,
-    mission::MissionUi,
+    Game, MapView, MenuState, Mode, input,
+    mission::{MissionUi, Travel},
     net::{Stash, part, swap},
-    scene::{Loaded, Scene},
+    scene::{Loaded, PreparedScene, Scene},
     view::{Surface, hud_layout},
 };
 use bevy::{prelude::*, window::PrimaryWindow};
 use retzar::{
     hud::{Panel, Watch},
     lang::{fill, t},
-    replay::{Event, Meta, Playback, Recorder, Recording, clock},
+    net::state::GameState,
+    replay::{Event, Meta, Playback, Position, Recorder, Recording, clock},
     simulation::{Fog, NativeRng, Simulation, SpeedKey},
-    world::{GameSetup, MissionWorld},
+    world::{GameSetup, MissionWorld, ObjectLibrary},
 };
-use std::{collections::BTreeMap, time::Duration};
+use std::{
+    collections::BTreeMap,
+    sync::{
+        Arc,
+        atomic::{AtomicBool, AtomicU64, Ordering},
+    },
+    thread::JoinHandle,
+    time::Duration,
+};
 
 /// The paces of a replay, in times the game's, and the one it starts at.
 const PACES: [f64; 6] = [0., 0.5, 1., 2., 4., 8.];
@@ -56,6 +65,9 @@ pub struct Watching {
     /// place shown.
     turned: bool,
     revision: u64,
+    /// The pace it goes on at after a stop.
+    resume: usize,
+    seek: Option<Seek>,
 }
 
 pub fn watching(world: &World) -> bool {
@@ -105,6 +117,7 @@ pub fn record(world: &mut World, scene: &mut Scene, origin: Origin) {
         ),
     };
     let mut recorder = Recorder::new(&menu.root, recording);
+    recorder.kept_at = world.resource::<super::net::Net>().replay_file();
     if !scene.mission.network {
         if let Some(aux) = origin.aux {
             sim.gameplay.aux_rng = aux;
@@ -146,7 +159,7 @@ pub fn watch(world: &mut World, scene: &mut Scene, recording: Recording) {
     let stash = part(&mut sim, &mut scene.mission, Some(recorder));
     world.resource_mut::<MissionUi>().hud.watch = Some(Watch {
         kingdoms,
-        open: false,
+        ..Default::default()
     });
     scene.mission.simulation = Some(sim);
     scene.watching = Some(Watching {
@@ -159,7 +172,194 @@ pub fn watch(world: &mut World, scene: &mut Scene, recording: Recording) {
         redraw: false,
         turned: false,
         revision: 0,
+        resume: NORMAL,
+        seek: None,
     });
+}
+
+/// A jump in time on its way: the game runs apart, from the last moment kept
+/// before the place asked for, while the one on the screen waits.
+struct Seek {
+    /// Where it goes, and where it is.
+    to: u64,
+    at: Arc<AtomicU64>,
+    /// Another place was asked for meanwhile.
+    stop: Arc<AtomicBool>,
+    handle: Option<JoinHandle<retzar::Result<Option<Arrival>>>>,
+}
+impl Drop for Seek {
+    fn drop(&mut self) {
+        self.stop.store(true, Ordering::Relaxed);
+    }
+}
+type Arrival = (PreparedScene, Playback);
+
+impl Seek {
+    /// `sim` and `scene` as the replay has them, the simulation's own sight
+    /// in place and nobody's eyes on them.
+    fn new(
+        to: u64,
+        playback: &Playback,
+        sim: &Simulation,
+        scene: &Scene,
+        game: &Game,
+        weather: bool,
+    ) -> Self {
+        let mut playback = playback.clone();
+        // From here when it is on the way and nothing nearer was kept.
+        let here = (sim.ticks <= to && playback.kept_before(to).is_none_or(|t| t <= sim.ticks))
+            .then(|| Playback::position(sim, &scene.mission, &scene.grid));
+        let at = Arc::new(AtomicU64::new(sim.ticks));
+        let stop = Arc::new(AtomicBool::new(false));
+        let (reached, given_up) = (at.clone(), stop.clone());
+        let (assets, catalog) = (game.assets.clone(), game.gameplay.clone());
+        let biome = scene.biome.clone();
+        let rules = scene.mission.game_rules.edition;
+        let handle = std::thread::Builder::new()
+            .name("Salto nella replica".into())
+            .spawn(move || {
+                let edition = assets.of_edition(rules)?;
+                let library = ObjectLibrary::load(&edition, &biome)?;
+                let mut position = match here {
+                    Some(p) => p,
+                    None => playback
+                        .back_to(to)
+                        .ok_or("La replica non ha ancora un momento a cui tornare")?,
+                };
+                let slice = Duration::from_millis(50);
+                while !playback.run_to(to, &mut position, &library, &catalog, weather, slice) {
+                    if given_up.load(Ordering::Relaxed) {
+                        return Ok(None);
+                    }
+                    reached.store(position.sim.ticks, Ordering::Relaxed);
+                }
+                reached.store(position.sim.ticks, Ordering::Relaxed);
+                let Position { sim, mission, grid } = position;
+                let state = GameState::take(sim.ticks, grid, &biome, mission, sim, None, false);
+                Ok(Some((
+                    super::scene::prepare_state(&assets, state)?,
+                    playback,
+                )))
+            })
+            .ok();
+        Self {
+            to,
+            at,
+            stop,
+            handle,
+        }
+    }
+}
+
+/// The jump is done: its game takes the place of the one on the screen,
+/// which keeps the view, the pace and whose eyes it is watched with.
+fn arrive(world: &mut World) {
+    if world.contains_resource::<super::menu_ui::LoadJob>() {
+        return;
+    }
+    let mut loaded = world.resource_mut::<Loaded>();
+    let Some(scene) = loaded.scene.as_mut() else {
+        return;
+    };
+    let done = (scene.watching.as_mut()).and_then(|w| {
+        w.seek
+            .take_if(|s| s.handle.as_ref().is_none_or(|h| h.is_finished()))
+    });
+    let Some(mut seek) = done else {
+        return;
+    };
+    let (mut prepared, playback) = match seek.handle.take().map(JoinHandle::join) {
+        Some(Ok(Ok(Some(arrival)))) => arrival,
+        Some(Ok(Ok(None))) => return,
+        e => {
+            let why = match e {
+                Some(Ok(Err(e))) => e.to_string(),
+                _ => t("Il caricamento si è interrotto").to_owned(),
+            };
+            error!("Salto nella replica: {why}");
+            let mut menu = world.resource_mut::<MenuState>();
+            menu.notice = retzar::lang::tr(&why).into_owned();
+            menu.dirty = true;
+            return;
+        }
+    };
+    let Some(old) = scene.watching.take() else {
+        return;
+    };
+    prepared.title = std::mem::take(&mut scene.title);
+    prepared.description = std::mem::take(&mut scene.description);
+    prepared.source_entries = std::mem::take(&mut scene.source_entries);
+    prepared.portraits = std::mem::take(&mut scene.portraits);
+    prepared.selection = scene.selection.clone();
+    prepared.scenario_id = scene.scenario_id.take();
+    let viewer = scene.mission.viewer;
+    if let Some(r) = &mut prepared.restored {
+        r.visual_time = scene.visual_time;
+    }
+    // The first pictures of the scene draw from the simulation's stream,
+    // which only the replay may do.
+    let aux = (prepared.mission.simulation.as_ref()).map(|s| s.gameplay.aux_rng);
+    let mut ui = std::mem::take(&mut *world.resource_mut::<MissionUi>());
+    let view = *world.resource::<MapView>();
+    let bars = world.resource::<super::mission::Overlay>().bars_kept();
+    let mode = world.resource::<State<Mode>>().get().clone();
+    let (over, setup) = {
+        let menu = world.resource::<MenuState>();
+        (menu.over, menu.setup.clone())
+    };
+    super::menu_ui::install_prepared(world, prepared, None);
+    world.insert_resource(view);
+    world
+        .resource_mut::<super::mission::Overlay>()
+        .keep_bars(bars);
+    if mode == Mode::Menu {
+        world.resource_mut::<NextState<Mode>>().set(Mode::Menu);
+    }
+    let mut loaded = world.resource_mut::<Loaded>();
+    let Some(scene) = loaded.scene.as_mut() else {
+        return;
+    };
+    let Some(mut sim) = scene.mission.simulation.take() else {
+        return;
+    };
+    if let Some(aux) = aux {
+        sim.gameplay.aux_rng = aux;
+    }
+    // Only what is there at that moment stays selected.
+    let m = &scene.mission;
+    let there = |i: usize| m.objects.get(i).is_some_and(|o| o.selectable());
+    ui.hud.selected.retain(|&i| there(i));
+    ui.hud.selection_changed();
+    ui.paged = ui.hud.selected.clone();
+    ui.hud.tree = None;
+    for g in &mut ui.groups {
+        g.retain(|&i| there(i));
+    }
+    if matches!(
+        ui.hud.panel,
+        Some(Panel::Story | Panel::Narration | Panel::Say)
+    ) {
+        ui.hud.set_panel(None);
+    }
+    ui.ended = false;
+    let stash = part(&mut sim, &mut scene.mission, viewer);
+    scene.mission.simulation = Some(sim);
+    scene.watching = Some(Watching {
+        playback,
+        stash: Some(stash),
+        redraw: true,
+        turned: false,
+        revision: old.revision + 1,
+        seek: None,
+        homes: old.homes.clone(),
+        ..old
+    });
+    world.insert_resource(ui);
+    let mut menu = world.resource_mut::<MenuState>();
+    menu.over = over && mode == Mode::Menu;
+    menu.setup = setup;
+    menu.watching = true;
+    menu.dirty = true;
 }
 
 /// The keys of a replay: those of the game's speed, or + and −, change its
@@ -174,6 +374,17 @@ pub fn keys(world: &mut World, speed: Option<SpeedKey>) {
     let faster = matches!(speed, Some(SpeedKey::Faster | SpeedKey::Turbo)) || pressed("char:+");
     let slower = matches!(speed, Some(SpeedKey::Slower)) || pressed("char:-");
     let reveal = free && keys.just_pressed(KeyCode::KeyV);
+    let travel = [
+        (KeyCode::KeyJ, Travel::Skip(-30)),
+        (KeyCode::KeyL, Travel::Skip(30)),
+        (KeyCode::KeyK, Travel::Stop),
+    ]
+    .into_iter()
+    .find(|(key, _)| free && keys.just_pressed(*key))
+    .map(|(_, travel)| travel);
+    if travel.is_some() {
+        world.resource_mut::<MissionUi>().replay = travel;
+    }
     let mut loaded = world.resource_mut::<Loaded>();
     let Some((w, m)) = loaded
         .scene
@@ -186,6 +397,9 @@ pub fn keys(world: &mut World, speed: Option<SpeedKey>) {
         w.pace = (w.pace + 1).min(PACES.len() - 1);
     } else if slower {
         w.pace = w.pace.saturating_sub(1);
+    }
+    if w.pace != 0 {
+        w.resume = w.pace;
     }
     if reveal {
         w.whole = !w.whole;
@@ -269,6 +483,9 @@ fn turn(world: &mut World) {
 
 /// Run the replay for `dt` of real time.
 pub fn step(world: &mut World, dt: Duration, focused: bool, weather: bool) {
+    arrive(world);
+    let travel = world.resource_mut::<MissionUi>().replay.take();
+    let mut bar = None;
     // The windows of the scripts are part of the replay; the others stop it,
     // as they do a game.
     let hud = &world.resource::<MissionUi>().hud;
@@ -293,7 +510,32 @@ pub fn step(world: &mut World, dt: Duration, focused: bool, weather: bool) {
             swap(&mut sim, &mut stash);
             let viewer = scene.mission.viewer.take();
             let (before, modal) = (sim.ticks, sim.gameplay.script.modal);
-            let dt = if runs {
+            let to = match travel {
+                Some(Travel::Stop) => {
+                    w.pace = if w.pace == 0 { w.resume.max(1) } else { 0 };
+                    None
+                }
+                Some(Travel::To(share)) => Some(w.playback.tick_at(share.into())),
+                Some(Travel::Skip(seconds)) => {
+                    // From where it is going, when it is on its way.
+                    let from = w.seek.as_ref().map_or(sim.ticks, |s| s.to);
+                    let by = w
+                        .playback
+                        .ticks_of(Duration::from_secs(seconds.unsigned_abs().into()));
+                    Some(if seconds < 0 {
+                        from.saturating_sub(by)
+                    } else {
+                        (from + by).min(w.playback.recording.meta.ticks)
+                    })
+                }
+                None => None,
+            };
+            if let Some(to) = to {
+                // The one before, if any, gives up.
+                w.seek = None;
+                w.seek = Some(Seek::new(to, &w.playback, &sim, scene, &game, weather));
+            }
+            let dt = if runs && w.seek.is_none() {
                 retzar::gameplay::game_clock(dt.min(Duration::from_millis(100)))
                     .mul_f64(PACES[w.pace])
             } else {
@@ -343,9 +585,25 @@ pub fn step(world: &mut World, dt: Duration, focused: bool, weather: bool) {
                 0. => t("in pausa").to_owned(),
                 p => format!("×{p}"),
             };
-            status = Some(fill(
-                "Replica {} / {} · {} · + e -: velocità · V: tutta la mappa",
-                &[&clock(sim.played()), &w.playback.recording.meta.length(), &pace],
+            let whole = w.playback.recording.meta.ticks.max(1);
+            let part = |tick: u64| (tick.min(whole) * 1000 / whole) as u16;
+            let length = w.playback.recording.meta.length();
+            status = Some(match &w.seek {
+                Some(s) => {
+                    let (from, at) = (s.at.load(Ordering::Relaxed), s.to.max(1));
+                    fill("Salto nella replica… {} %", &[&(from.min(at) * 100 / at)])
+                }
+                None => fill(
+                    "Replica {} / {} · {} · + e -: velocità · J, L: 30 secondi indietro o avanti · K: pausa · V: tutta la mappa",
+                    &[&clock(sim.played()), &length, &pace],
+                ),
+            });
+            bar = Some((
+                part(sim.ticks),
+                clock(sim.played()),
+                length,
+                w.pace == 0,
+                w.seek.as_ref().map(|s| part(s.to)),
             ));
             w.stash = Some(stash);
             scene.mission.simulation = Some(sim);
@@ -370,6 +628,19 @@ pub fn step(world: &mut World, dt: Duration, focused: bool, weather: bool) {
     if let Some(text) = status {
         dirty |= ui.status.as_ref().is_none_or(|s| s.0 != text);
         ui.status = Some((text, now + 5.));
+    }
+    if let (Some((at, clock, length, stopped, seeking)), Some(w)) = (bar, &mut ui.hud.watch) {
+        let now = Watch {
+            kingdoms: std::mem::take(&mut w.kingdoms),
+            open: w.open,
+            at,
+            clock,
+            length,
+            stopped,
+            seeking,
+        };
+        dirty |= (w.at, &w.clock, w.stopped, w.seeking) != (at, &now.clock, stopped, seeking);
+        *w = now;
     }
     if dirty {
         world.resource_mut::<MenuState>().dirty = true;

@@ -78,6 +78,8 @@ impl Menu {
                     Action::Net(NetAction::Return),
                     net.kept_ticket.is_some(),
                 );
+                let history = Action::Net(NetAction::History);
+                button(c, 232, t("STORICO").into(), history, true);
                 button(c, FRAMES[3], back(), Action::Back, true);
             }
             Screen::Online => {

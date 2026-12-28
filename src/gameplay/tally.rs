@@ -30,7 +30,7 @@ pub struct Tally {
 }
 
 /// A kingdom's row of the statistics.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct TallyRow {
     pub player: u8,
     pub name: String,
@@ -45,7 +45,7 @@ pub struct TallyRow {
     pub tally: Tally,
 }
 /// The statistics of a game.
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Report {
     /// Game time in milliseconds.
     pub time_ms: u64,

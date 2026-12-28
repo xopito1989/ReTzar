@@ -76,7 +76,7 @@ struct Mark {
 /// which show over the black of the unexplored map too: they have a layer
 /// and a camera of their own (`MarkCamera`).
 const OVER_OBJECTS: f32 = 421.;
-const OVER_FOG: f32 = 455.;
+pub const OVER_FOG: f32 = 455.;
 pub const LAYER: usize = 8;
 
 fn flag(
@@ -275,7 +275,7 @@ pub fn update(world: &mut World) {
             }
             state.rally = std::mem::take(&mut rally);
             // In this version a chosen tree has the mark of what is selected,
-            // round its cell and the two its crown covers.
+            // round the cell its trunk stands on.
             if let Some((cell, _)) = ui.hud.tree {
                 let line = window
                     .as_ref()
@@ -283,7 +283,7 @@ pub fn update(world: &mut World) {
                 let side = scene.grid.side;
                 let (x, y) = ((cell % side) as f32 * 32., (cell / side) as f32 * 32.);
                 let [red, g, b] = scene.selection_color;
-                for r in super::mission::bracket_pieces([x - 8., -y - 32., 48., 80.], line) {
+                for r in super::mission::bracket_pieces([x, -y - 32., 32., 32.], line) {
                     marks.push(Mark {
                         image: None,
                         size: Vec2::new(r[2], r[3]),
@@ -381,7 +381,9 @@ pub fn update(world: &mut World) {
                                     "attack_ground" => "cs_attackset",
                                     "move" | "move_advance" | "move_sneak" | "unload" => "cs_move",
                                     "harvest" | "chop" | "fishing" => "cs_harvest",
-                                    "repair" | "capture" | "build" => "cs_repair",
+                                    "repair" | "build" => "cs_repair",
+                                    // As the right click shows it.
+                                    "capture" => "cs_magicharm",
                                     "guard" => "cs_guard",
                                     // 0x43a8c1: the table loads no
                                     // `cs_patrol`; ids 4 and 6 are both
@@ -438,6 +440,16 @@ pub fn update(world: &mut World) {
                             let keys = world.resource::<ButtonInput<KeyCode>>();
                             let alt =
                                 keys.pressed(KeyCode::AltLeft) || keys.pressed(KeyCode::AltRight);
+                            let at = (hovered.is_none())
+                                .then(|| {
+                                    retzar::selection::pointed_tree(
+                                        &scene.library,
+                                        &scene.grid,
+                                        [p.x, p.y],
+                                    )
+                                })
+                                .flatten()
+                                .unwrap_or([x as u16, y as u16]);
                             let action = retzar::gameplay::right_click(
                                 sim,
                                 &scene.mission,
@@ -446,7 +458,7 @@ pub fn update(world: &mut World) {
                                 &world.resource::<Game>().gameplay,
                                 i,
                                 hovered,
-                                Some([x as u16, y as u16]),
+                                Some(at),
                             );
                             state.cursor = retzar::gameplay::click_cursor(
                                 &scene.mission,

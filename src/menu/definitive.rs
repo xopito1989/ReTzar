@@ -480,7 +480,9 @@ impl MenuSkin {
             Screen::Connection | Screen::Multiplayer | Screen::Online | Screen::OnlineCreate => {
                 self.network_page(menu, widgets)
             }
-            Screen::Ranking | Screen::Player => self.ranking_page_hd(menu, widgets),
+            Screen::Ranking | Screen::Player | Screen::History => {
+                self.ranking_page_hd(menu, widgets)
+            }
             Screen::Save => self.saves_page(menu, widgets),
             Screen::Load if menu.over_map() => self.saves_page(menu, widgets),
             Screen::Load => self.load_page(menu, widgets),
@@ -889,6 +891,9 @@ impl MenuSkin {
         for w in &mut p.widgets {
             w.rect = match (&w.style, &w.action) {
                 (Style::Button(_), Action::Back) => r(1428, 996, 360, 70),
+                (Style::Button(_), Action::Net(super::NetAction::GameReplay)) => {
+                    r(612, 996, 440, 70)
+                }
                 (Style::Button(_), _) => r(232, 996, 360, 70),
                 (Style::Tab, _) => {
                     let a = carried(w.rect, from, to);
@@ -897,7 +902,7 @@ impl MenuSkin {
                 _ => carried(w.rect, from, to),
             };
         }
-        if let Some(bar) = menu.ranking_bar() {
+        if let Some(bar) = menu.ranking_bar().or_else(|| menu.history_bar()) {
             let a = carried(bar.track, from, to);
             let track = r(a.x + a.w - BAR, a.y, BAR, a.h);
             p.bar(bar.target, track, bar.total, bar.visible, bar.offset);
@@ -1859,6 +1864,8 @@ pub(super) mod tests {
             menu.open(screen);
             check(&skin, &menu);
         }
+        menu.open_history();
+        check(&skin, &menu);
         for tab in SettingsTab::ALL {
             menu.open(Screen::Options);
             menu.activate(Action::Tab(tab)).unwrap();

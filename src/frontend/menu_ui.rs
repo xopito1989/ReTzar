@@ -20,6 +20,7 @@ use bevy::{
 use retzar::{
     Result,
     menu::{Action, Effect, ScrollTarget, Selection},
+    replay::Recording,
 };
 use std::{thread::JoinHandle, time::Instant};
 
@@ -633,7 +634,7 @@ fn start_restore(world: &mut World, saved: retzar::menu::SavedSession) -> Result
 }
 
 /// Open the game of a replay again, to watch it.
-pub fn start_replay(world: &mut World, recording: retzar::replay::Recording) -> Result<()> {
+pub fn start_replay(world: &mut World, recording: Recording) -> Result<()> {
     if world.contains_resource::<LoadJob>() {
         return Ok(());
     }
@@ -1094,6 +1095,10 @@ fn action(world: &mut World, a: Action) -> Result<()> {
             let recording = retzar::replay::read(&world.resource::<MenuState>().root, &name)?;
             start_replay(world, recording)?;
         }
+        Effect::ReplayFile(path) => {
+            let recording = retzar::replay::read_file(&path)?;
+            start_replay(world, recording)?;
+        }
         Effect::Resume => {
             if world.resource::<Loaded>().scene.is_some() {
                 world.resource_mut::<NextState<Mode>>().set(Mode::Mission);
@@ -1116,7 +1121,7 @@ fn action(world: &mut World, a: Action) -> Result<()> {
                 .resource::<Loaded>()
                 .scene
                 .as_ref()
-                .and_then(|s| Some(s.watching.as_ref()?.playback.recording.clone()));
+                .and_then(|s| Some(Recording::clone(&s.watching.as_ref()?.playback.recording)));
             if let Some(r) = replay {
                 return start_replay(world, r);
             }

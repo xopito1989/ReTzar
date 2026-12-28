@@ -993,6 +993,15 @@ pub fn update(world: &mut World) {
     let mut requests = std::mem::take(&mut world.resource_mut::<MissionUi>().requests);
     let mut said = std::mem::take(&mut world.resource_mut::<MissionUi>().said);
     let resign = std::mem::take(&mut world.resource_mut::<MissionUi>().resign) && !watching;
+    if let Some(cell) = world.resource_mut::<MissionUi>().alert.take()
+        && !watching
+    {
+        if network {
+            super::net::send_alert(world, cell);
+        } else {
+            super::alert::show(world, cell);
+        }
+    }
     // Nobody orders anything while the game stands still. The chat goes on,
     // without its commands for the computer players.
     let halted = world.resource::<MissionUi>().hud.halted();

@@ -790,14 +790,20 @@ impl State {
                 self.play(id, |t| t.check(id, turn, hash, Instant::now()))
             }
             ToServer::State(part) => self.play(id, |t| t.state(id, part, Instant::now())),
-            ToServer::Chat { text, to } => {
+            ToServer::Chat { text, to, place } => {
                 let Some(room) = self.clients[&id].room else {
                     return;
                 };
                 if let Some(text) = super::clean_chat(&text) {
                     let from = self.name(id);
                     let side = to.as_ref().map(|t| t.side);
-                    let line: Arc<str> = encode(&FromServer::Chat { from, text, side }).into();
+                    let line: Arc<str> = encode(&FromServer::Chat {
+                        from,
+                        text,
+                        side,
+                        place,
+                    })
+                    .into();
                     for &other in self.rooms.get(&room).iter().flat_map(|r| &r.members) {
                         if super::ChatTo::reaches(to.as_ref(), id, other) {
                             self.send_line(other, line.clone());
@@ -1167,15 +1173,18 @@ mod tests {
                     side: super::super::ChatSide::Enemies,
                     players,
                 }),
+                place: Some([4, 5]),
             });
         }
         for (c, first) in [(&a, "para Ana"), (&b, "para nadie")] {
-            let FromServer::Chat { text, .. } =
+            let FromServer::Chat { text, place, .. } =
                 wait_for(c, |m| matches!(m, FromServer::Chat { .. }))
             else {
                 unreachable!()
             };
             assert_eq!(text, first);
+            // The spot of the map it points at comes along.
+            assert_eq!(place, Some([4, 5]));
         }
         a.send(&ToServer::Check { turn: 1, hash: 5 });
         b.send(&ToServer::Check { turn: 1, hash: 6 });

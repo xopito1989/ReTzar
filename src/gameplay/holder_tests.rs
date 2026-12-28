@@ -257,13 +257,26 @@ fn the_ninja_kills_with_one_blow_of_fifteen() {
     let defence = sim.effective_attributes(foe, &m).unwrap().defence;
     let murder = request("murder", vec![ninja], [31, 30], Some(foe));
     sim.gameplay.actors[ninja].intent = Some(Intent::Murder(foe));
-    ticks(&mut sim, &mut m, &mut g, &lib, &c, 2);
+    // Its picture plays from the start, and the blow lands with it.
+    ticks(&mut sim, &mut m, &mut g, &lib, &c, 1);
+    let picture = murder_image(&lib, &m.objects[ninja]);
+    assert_eq!(sim.gameplay.actors[ninja].action_image, picture);
+    let (lead, period) = animation_timing(&lib, &m.objects[ninja], picture).unwrap();
+    assert!(0 < lead && lead < period);
+    let left = lead.div_ceil(TICK_MS) + 1;
+    ticks(&mut sim, &mut m, &mut g, &lib, &c, left / 2);
+    assert_eq!(m.objects[foe].health, 5000);
+    assert_eq!(sim.gameplay.actors[ninja].action_image, picture);
+    ticks(&mut sim, &mut m, &mut g, &lib, &c, left - left / 2);
     // Op 0x5b: attack × 15 through the armour, all the mana spent.
     assert_eq!(
         5000 - m.objects[foe].health,
         physical_damage((attack * 15) as u16, defence, 0)
     );
     assert_eq!(sim.objects[ninja].mana, 0);
+    let struck = m.objects[foe].health;
+    ticks(&mut sim, &mut m, &mut g, &lib, &c, period.div_ceil(TICK_MS));
+    assert!(m.objects[foe].health >= struck - attack as u16);
     // The program ends; the default program then strikes the foe in reach.
     assert_ne!(sim.gameplay.actors[ninja].intent, Some(Intent::Murder(foe)));
     // Without 60 mana: nothing, and the original message.
@@ -299,7 +312,14 @@ fn a_ninja_with_60_mana_murders_what_it_is_ordered_to_attack() {
         &request("context", vec![ninja], [31, 30], Some(foe)),
     )
     .unwrap();
-    ticks(&mut sim, &mut m, &mut g, &lib, &c, 1);
+    let (lead, period) = animation_timing(
+        &lib,
+        &m.objects[ninja],
+        murder_image(&lib, &m.objects[ninja]),
+    )
+    .unwrap();
+    let left = lead.div_ceil(TICK_MS) + 1;
+    ticks(&mut sim, &mut m, &mut g, &lib, &c, left);
     assert_eq!(
         5000 - m.objects[foe].health,
         physical_damage((attack * 15) as u16, defence, 0)
@@ -312,7 +332,8 @@ fn a_ninja_with_60_mana_murders_what_it_is_ordered_to_attack() {
     let after = m.objects[foe].health;
     ticks(&mut sim, &mut m, &mut g, &lib, &c, 1);
     assert_eq!(m.objects[foe].health, after);
-    ticks(&mut sim, &mut m, &mut g, &lib, &c, 100);
+    let rest = (period - lead).div_ceil(TICK_MS);
+    ticks(&mut sim, &mut m, &mut g, &lib, &c, 100 + rest);
     assert!(m.objects[foe].health < after);
     assert!(after - m.objects[foe].health < physical_damage((attack * 15) as u16, defence, 0));
 }
@@ -335,7 +356,15 @@ fn spies_hide_in_a_unit_and_come_out_again() {
         &request("impersonate", vec![spy], [31, 30], Some(host)),
     )
     .unwrap();
+    // It strikes with its ordinary attack first, which harms nobody.
+    let whole = m.objects[host].health;
     ticks(&mut sim, &mut m, &mut g, &lib, &c, 2);
+    assert!(alive(&m.objects[spy]));
+    assert_eq!(sim.gameplay.actors[spy].action_image, "image_attack");
+    let (_, period) = animation_timing(&lib, &m.objects[spy], "image_attack").unwrap();
+    assert!(period > 0);
+    ticks(&mut sim, &mut m, &mut g, &lib, &c, period.div_ceil(TICK_MS));
+    assert_eq!(m.objects[host].health, whole);
     // 0x4e4510: the spy is gone, the footman stays the enemy's but the
     // spy's kingdom commands it.
     assert!(!alive(&m.objects[spy]));
@@ -353,7 +382,8 @@ fn spies_hide_in_a_unit_and_come_out_again() {
     assert_eq!(m.objects[other].mole, 0);
     sim.gameplay.actors[host].mole.as_mut().unwrap().energy = 60;
     issue(&mut sim, &mut m, &g, &lib, &c, &jump).unwrap();
-    ticks(&mut sim, &mut m, &mut g, &lib, &c, 2);
+    // It had stepped aside to fight the spy, and walks up again.
+    ticks(&mut sim, &mut m, &mut g, &lib, &c, 38);
     assert_eq!((m.objects[host].mole, m.objects[other].mole), (0, 1));
     assert!(alive(&m.objects[host]) && !m.commands(&m.objects[host]));
     let host = other;

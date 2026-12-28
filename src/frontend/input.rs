@@ -139,14 +139,27 @@ pub fn logical_navigation(
 /// as `char:x` follow the keyboard layout, as the original's virtual keys.
 #[derive(Resource, Default)]
 pub struct TypedKeys {
-    held: std::collections::HashMap<KeyCode, String>,
+    held: std::collections::HashMap<KeyCode, Vec<String>>,
     pressed: std::collections::HashSet<String>,
+    /// What each physical key types by itself, as seen so far: with Ctrl,
+    /// Alt or Shift down the system reports another character, or none.
+    alone: std::collections::HashMap<KeyCode, String>,
+    modifiers: std::collections::HashSet<KeyCode>,
+}
+/// The characters of the two keys where the layouts put the original's
+/// VK_OEM_3 and VK_OEM_5, before the player has typed them.
+fn usual(key: KeyCode) -> &'static [&'static str] {
+    match key {
+        KeyCode::Semicolon => &["ñ", "ö", "ò", "ø", "æ", "ç"],
+        KeyCode::Backquote => &["`", "º", "\\", "^", "²"],
+        _ => &[],
+    }
 }
 impl TypedKeys {
     /// A character key held down, for the tests.
     #[cfg(test)]
     pub fn hold(&mut self, key: KeyCode, text: &str) {
-        self.held.insert(key, text.into());
+        self.held.insert(key, vec![text.into()]);
     }
     /// The character key let go, for the tests.
     #[cfg(test)]
@@ -156,16 +169,49 @@ impl TypedKeys {
     /// The window lost the keyboard: nobody tells which keys come up.
     pub fn clear(&mut self) {
         self.held.clear();
+        self.modifiers.clear();
     }
     fn record(&mut self, event: &KeyboardInput) {
+        use KeyCode::{AltLeft, AltRight, ControlLeft, ControlRight, ShiftLeft, ShiftRight};
+        if matches!(
+            event.key_code,
+            ControlLeft | ControlRight | AltLeft | AltRight | ShiftLeft | ShiftRight
+        ) {
+            match event.state {
+                ButtonState::Pressed => self.modifiers.insert(event.key_code),
+                ButtonState::Released => self.modifiers.remove(&event.key_code),
+            };
+            return;
+        }
         match event.state {
             ButtonState::Pressed => {
+                let mut texts = Vec::new();
                 if let Key::Character(c) = &event.logical_key {
-                    let c = c.to_lowercase();
-                    if !event.repeat {
-                        self.pressed.insert(c.clone());
+                    texts.push(c.to_lowercase());
+                }
+                if self.modifiers.is_empty() {
+                    if let Some(c) = texts.first() {
+                        self.alone.insert(event.key_code, c.clone());
                     }
-                    self.held.insert(event.key_code, c);
+                } else if let Some(c) = self.alone.get(&event.key_code) {
+                    texts.push(c.clone());
+                } else {
+                    texts.extend(usual(event.key_code).iter().map(|c| c.to_string()));
+                }
+                // A key held repeats: with another modifier it is still the
+                // same key.
+                if event.repeat
+                    && let Some(before) = self.held.get(&event.key_code)
+                {
+                    texts.extend(before.iter().cloned());
+                    texts.sort();
+                    texts.dedup();
+                }
+                if !texts.is_empty() {
+                    if !event.repeat {
+                        self.pressed.extend(texts.iter().cloned());
+                    }
+                    self.held.insert(event.key_code, texts);
                 }
             }
             ButtonState::Released => {
@@ -431,7 +477,7 @@ pub fn key_name(event: &KeyboardInput) -> Option<String> {
 /// Whether the key bound to `name` is held.
 pub fn held(keys: &ButtonInput<KeyCode>, typed: &TypedKeys, name: &str) -> bool {
     match name.strip_prefix("char:") {
-        Some(c) => typed.held.values().any(|v| v == c),
+        Some(c) => typed.held.values().flatten().any(|v| v == c),
         None => key_codes().get(name).is_some_and(|&k| keys.pressed(k)),
     }
 }

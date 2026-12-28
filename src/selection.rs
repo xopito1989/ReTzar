@@ -139,8 +139,7 @@ pub fn click(
         return Some(Pick::Object(i));
     }
     // In this version a tree is taken by its crown too, as by a right click.
-    crate::gameplay::clicked_tree(grid, lib, [cx as u16, cy as u16])
-        .map(|[x, y]| Pick::Tree(y as usize * grid.side + x as usize))
+    pointed_tree(lib, grid, p).map(|[x, y]| Pick::Tree(y as usize * grid.side + x as usize))
 }
 /// The object at the world point `p` as the original finds it for a click
 /// and for the target of a right click or an order (0x4e4280 and 0x4533b0
@@ -212,6 +211,38 @@ pub fn pointed(
             && (oy..oy + h).contains(&uy)
             && !lib.free_drawn_cell(o, ux - ox, uy - oy)
     })
+}
+/// The cell of the tree at the world point `p`: of the pictures drawn there
+/// the one in front, by its own pixels. Where none is, the tree whose crown
+/// covers the point's cell, as the original (0x504151).
+pub fn pointed_tree(lib: &ObjectLibrary, grid: &MapGrid, p: [f32; 2]) -> Option<[u16; 2]> {
+    let [px, py] = [p[0].floor() as i32, (-p[1]).floor() as i32];
+    let side = grid.side as i32;
+    let [cx, cy] = [px.div_euclid(32), py.div_euclid(32)];
+    if !(0..side).contains(&cx) || !(0..side).contains(&cy) {
+        return None;
+    }
+    let trees = &lib.trees;
+    let [ax, ay] = trees.anchor;
+    let [w, h] = trees.size;
+    // The cells whose picture may reach the point, the nearest rows first.
+    let columns = (px + ax - w + 1).div_euclid(32)..=(px + ax).div_euclid(32);
+    let rows = (py + ay - h + 1).div_euclid(32)..=(py + ay).div_euclid(32);
+    for y in rows.rev() {
+        let hit = columns
+            .clone()
+            .filter(|&x| (0..side).contains(&x) && (0..side).contains(&y))
+            .filter(|&x| crate::gameplay::tree_at(grid, lib, [x as u16, y as u16]))
+            .filter(|&x| {
+                let value = (grid.cells[(y * side + x) as usize] >> 11) as usize & 31;
+                trees.opaque(value, [px - (x * 32 - ax), py - (y * 32 - ay)])
+            })
+            .min_by_key(|&x| (px - (x * 32 + 16)).abs());
+        if let Some(x) = hit {
+            return Some([x as u16, y as u16]);
+        }
+    }
+    crate::gameplay::clicked_tree(grid, lib, [cx as u16, cy as u16])
 }
 /// The wood a chosen tree shows (0x437bc0): ten for each load left, of 100.
 pub fn tree_wood(sim: &crate::simulation::Simulation, cell: usize) -> u32 {
