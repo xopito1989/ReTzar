@@ -11,14 +11,17 @@ use super::{
     },
 };
 use bevy::{
-    camera::visibility::RenderLayers,
+    asset::RenderAssetUsages,
+    camera::visibility::{NoFrustumCulling, RenderLayers},
     image::ImageSampler,
     input::{
         ButtonState,
         keyboard::{Key, KeyboardInput},
         mouse::{AccumulatedMouseScroll, MouseScrollUnit},
     },
+    mesh::{Indices, PrimitiveTopology},
     prelude::*,
+    sprite_render::AlphaMode2d,
     window::PrimaryWindow,
     window::{CursorGrabMode, CursorOptions},
 };
@@ -1590,14 +1593,16 @@ pub fn mission_input(
             menu.dirty = true;
         }
     }
+    // The commands of the selection, once for their keys and their buttons:
+    // whatever a key changes below ends the frame's input.
+    let commands = hud::commands(
+        &game.classic,
+        &game.skin.locale,
+        &ui.hud,
+        &scene.mission,
+        &scene.library,
+    );
     if ui.hud.panel.is_none() && !ctrl && !alt {
-        let commands = hud::commands(
-            &game.classic,
-            &game.skin.locale,
-            &ui.hud,
-            &scene.mission,
-            &scene.library,
-        );
         let pressed = |hotkey: &str| {
             let key = retzar::keys::command_key(hotkey);
             !key.is_empty()
@@ -1655,13 +1660,14 @@ pub fn mission_input(
         height,
         left,
     };
-    let widgets = hud::widgets(
+    let widgets = hud::widgets_with(
         &game.classic,
         &game.skin.locale,
         &ui.hud,
         layout,
         &scene.mission,
         &scene.library,
+        &commands,
     );
     let hover = point.and_then(|p| hud::under(&widgets, &ui.hud, layout, [p.x, p.y]));
     if hover != ui.hud.hover {
@@ -3613,19 +3619,21 @@ impl HealthKey {
     }
 }
 
+/// How high the selection marks are, over every object of the map.
+const OUTLINES: f32 = 420.;
 /// Selection marks, health bars and the rubber band, drawn like the
 /// original: white corner brackets around each selected object, and health
 /// bars only while the health key is held. Rebuilt only when something they
 /// show changes.
 #[derive(Resource, Default)]
 pub struct Overlay {
-    outlines: Vec<Entity>,
+    /// The brackets of the whole selection, one mesh however many they are.
+    outlines: Option<(Entity, Handle<Mesh>)>,
     outline_bounds: Vec<[f32; 4]>,
     /// The width of their lines ([`MapView::line`]).
     line: f32,
     bars: Vec<Entity>,
     band: Vec<Entity>,
-    selection: Vec<usize>,
     generation: u32,
     /// Health bars: 0 hidden, 1 own kingdom, 2 every kingdom; and the view
     /// they were built for.
@@ -3678,9 +3686,9 @@ impl Overlay {
     }
     pub fn clear(&mut self, commands: &mut Commands) {
         for e in self
-            .outlines
+            .bars
             .drain(..)
-            .chain(self.bars.drain(..))
+            .chain(self.outlines.take().map(|(e, _)| e))
             .chain(self.band.drain(..))
             .chain(self.digits.drain(..))
             .chain(self.active.drain(..))
@@ -3691,7 +3699,6 @@ impl Overlay {
         self.digit_marks.clear();
         self.active_mark = None;
         self.inside_marks.clear();
-        self.selection.clear();
         self.outline_bounds.clear();
         self.generation = u32::MAX;
         self.health = 0;
@@ -3713,20 +3720,83 @@ fn bar(commands: &mut Commands, out: &mut Vec<Entity>, r: [f32; 4], color: Color
     );
 }
 
-/// The original selection mark: six-pixel corner brackets, one pixel thick
-/// (map pixels), around the object's selection box. `r` is left, bottom,
-/// width, height in world units.
-fn brackets(
-    commands: &mut Commands,
-    out: &mut Vec<Entity>,
-    r: [f32; 4],
-    line: f32,
-    color: Color,
-    z: f32,
-) {
-    for piece in bracket_pieces(r, line) {
-        bar(commands, out, piece, color, z);
+/// The picture of the first body of each object of `selected`, all found in
+/// one walk of the scene: `None` for one without a picture now. Worked out
+/// again every frame from what is on the map, so nothing goes stale when a
+/// unit moves, dies or changes hands.
+fn body_bounds(
+    visuals: &[retzar::world::ObjectVisual],
+    selected: &[usize],
+) -> Vec<Option<[f32; 4]>> {
+    const NOT: u32 = u32::MAX;
+    let mut out = vec![None; selected.len()];
+    let Some(&last) = selected.iter().max() else {
+        return out;
+    };
+    // The place in the selection of each object, by its number.
+    let mut place = vec![NOT; last + 1];
+    for (k, &i) in selected.iter().enumerate() {
+        place[i] = k as u32;
     }
+    let mut left = selected.len();
+    for v in visuals {
+        if v.layer == Layer::Body
+            && let Some(&k) = place.get(v.object)
+            && k != NOT
+            && let found @ None = &mut out[k as usize]
+        {
+            *found = Some(v.bounds);
+            left -= 1;
+            if left == 0 {
+                break;
+            }
+        }
+    }
+    out
+}
+/// The number of the group of each object of `selected`, the first that
+/// holds it.
+fn group_numbers(groups: &[Vec<usize>; 9], selected: &[usize]) -> Vec<Option<u8>> {
+    let last = selected.iter().max().map_or(0, |&i| i + 1);
+    let mut number = vec![None; last];
+    for (n, group) in groups.iter().enumerate().rev() {
+        for &i in group {
+            if let Some(slot) = number.get_mut(i) {
+                *slot = Some(n as u8 + 1);
+            }
+        }
+    }
+    selected.iter().map(|&i| number[i]).collect()
+}
+
+/// The original selection marks: six-pixel corner brackets, one pixel thick
+/// (map pixels), around each object's selection box, left, bottom, width and
+/// height in world units. One mesh for all: an army of 250 would be 2000
+/// sprites, each laid out, culled and sorted by the engine at every frame.
+fn brackets(bounds: &[[f32; 4]], line: f32) -> Mesh {
+    let mut positions = Vec::with_capacity(bounds.len() * 32);
+    let mut indices = Vec::with_capacity(bounds.len() * 48);
+    for [l, b, w, h] in bounds.iter().flat_map(|&r| bracket_pieces(r, line)) {
+        if w <= 0. || h <= 0. {
+            continue;
+        }
+        let first = positions.len() as u32;
+        positions.extend([
+            [l, b, 0.],
+            [l + w, b, 0.],
+            [l + w, b + h, 0.],
+            [l, b + h, 0.],
+        ]);
+        indices.extend([0, 1, 2, 0, 2, 3].map(|k| first + k));
+    }
+    let count = positions.len();
+    Mesh::new(
+        PrimitiveTopology::TriangleList,
+        RenderAssetUsages::default(),
+    )
+    .with_inserted_attribute(Mesh::ATTRIBUTE_POSITION, positions)
+    .with_inserted_attribute(Mesh::ATTRIBUTE_UV_0, vec![[0f32; 2]; count])
+    .with_inserted_indices(Indices::U32(indices))
 }
 /// `line` is the width of the lines ([`MapView::line`]).
 pub(super) fn bracket_pieces(r: [f32; 4], line: f32) -> [[f32; 4]; 8] {
@@ -3767,6 +3837,20 @@ fn frame_lines(
     }
 }
 
+/// The corners of the selection marks drawn now, four for each line.
+#[cfg(test)]
+pub fn outline_corners(world: &mut World) -> Vec<Vec2> {
+    let mut query = world.query::<(&Mesh2d, &Transform)>();
+    let meshes = world.resource::<Assets<Mesh>>();
+    (query.iter(world))
+        .filter(|(_, t)| t.translation.z == OUTLINES)
+        .filter_map(|(m, _)| meshes.get(&m.0)?.attribute(Mesh::ATTRIBUTE_POSITION))
+        .filter_map(|a| a.as_float3())
+        .flatten()
+        .map(|p| Vec2::new(p[0], p[1]))
+        .collect()
+}
+
 pub fn update_overlay(
     mut commands: Commands,
     mut overlay: ResMut<Overlay>,
@@ -3776,10 +3860,12 @@ pub fn update_overlay(
     (keys, typed, menu): (Res<ButtonInput<KeyCode>>, Res<TypedKeys>, Res<MenuState>),
     mode: Res<State<Mode>>,
     window: Single<&Window, With<PrimaryWindow>>,
-    mut geometry: Query<(&mut Sprite, &mut Transform)>,
-    (game, mut images, mut digits): (
+    mut places: Query<&mut Transform>,
+    (game, mut images, mut meshes, mut materials, mut digits): (
         Res<Game>,
         ResMut<Assets<Image>>,
+        ResMut<Assets<Mesh>>,
+        ResMut<Assets<ColorMaterial>>,
         Local<Vec<(Handle<Image>, usize, usize)>>,
     ),
 ) {
@@ -3789,65 +3875,52 @@ pub fn update_overlay(
     };
     let surface = Surface::of(&window);
     let line = view.line(surface);
-    let selected_bounds = ui
-        .hud
-        .selected
-        .iter()
-        .filter_map(|&index| {
-            scene
-                .visuals
-                .iter()
-                .find(|v| v.layer == Layer::Body && v.object == index)
-                .map(|v| v.bounds)
-        })
-        .collect::<Vec<_>>();
-    if overlay.selection != ui.hud.selected
-        || overlay.generation != loaded.generation
-        || overlay.outline_bounds.len() != selected_bounds.len()
-    {
-        for e in overlay.outlines.drain(..) {
+    let bodies = body_bounds(&scene.visuals, &ui.hud.selected);
+    let bounds: Vec<[f32; 4]> = bodies.iter().copied().flatten().collect();
+    if overlay.generation != loaded.generation {
+        // Another mission, with its own colour of the marks.
+        if let Some((e, _)) = overlay.outlines.take() {
             commands.entity(e).despawn();
         }
-        let mut out = Vec::new();
-        for &index in &ui.hud.selected {
-            if let Some(v) = scene
-                .visuals
-                .iter()
-                .find(|v| v.layer == Layer::Body && v.object == index)
-            {
-                let [r, g, b] = scene.selection_color;
-                brackets(
-                    &mut commands,
-                    &mut out,
-                    v.bounds,
-                    line,
-                    Color::srgb_u8(r, g, b),
-                    420.,
-                );
-            }
-        }
-        overlay.outlines = out;
-        overlay.line = line;
-        overlay.selection = ui.hud.selected.clone();
-        overlay.outline_bounds = selected_bounds.clone();
+        overlay.outline_bounds.clear();
         overlay.generation = loaded.generation;
         // The bars follow the objects of the new mission.
         overlay.health_view = [u64::MAX; 9];
-    } else if overlay.outline_bounds != selected_bounds || overlay.line != line {
-        // Reuse the eight line entities instead of spawning new ones on every
-        // moving frame. Bounds include the sprite's interpolated position.
-        for (&entity, r) in overlay.outlines.iter().zip(
-            selected_bounds
-                .iter()
-                .flat_map(|&r| bracket_pieces(r, line)),
-        ) {
-            if let Ok((mut sprite, mut transform)) = geometry.get_mut(entity) {
-                sprite.custom_size = Some(Vec2::new(r[2], r[3]));
-                transform.translation.x = r[0] + r[2] / 2.;
-                transform.translation.y = r[1] + r[3] / 2.;
+    }
+    if overlay.outline_bounds != bounds || overlay.line != line {
+        if bounds.is_empty() {
+            if let Some((e, _)) = overlay.outlines.take() {
+                commands.entity(e).despawn();
+            }
+        } else {
+            let mesh = brackets(&bounds, line);
+            let kept = (overlay.outlines.as_ref()).filter(|(_, h)| meshes.contains(h));
+            if let Some(mut kept) = kept.and_then(|(_, h)| meshes.get_mut(h)) {
+                *kept = mesh;
+            } else {
+                let [r, g, b] = scene.selection_color;
+                let mesh = meshes.add(mesh);
+                let e = commands
+                    .spawn((
+                        Mesh2d(mesh.clone()),
+                        MeshMaterial2d(materials.add(ColorMaterial {
+                            color: Color::srgb_u8(r, g, b),
+                            // In the same pass as the sprites, by its height.
+                            alpha_mode: AlphaMode2d::Blend,
+                            ..default()
+                        })),
+                        Transform::from_xyz(0., 0., OUTLINES),
+                        // It reaches as far as the army does.
+                        NoFrustumCulling,
+                        RenderLayers::layer(1),
+                    ))
+                    .id();
+                if let Some((old, _)) = overlay.outlines.replace((e, mesh)) {
+                    commands.entity(old).despawn();
+                }
             }
         }
-        overlay.outline_bounds = selected_bounds;
+        overlay.outline_bounds = bounds;
         overlay.line = line;
     }
 
@@ -3879,38 +3952,48 @@ pub fn update_overlay(
     // 0x4f24c5: a selected object of a numbered group shows the number in
     // `small.fnt`, its top-left corner 8 pixels left of and above the bottom
     // left corner of the selection box.
-    let marks: Vec<(u8, [f32; 4])> = ui
-        .hud
-        .selected
-        .iter()
-        .filter_map(|&index| {
-            let group = ui.groups.iter().position(|g| g.contains(&index))?;
-            let v = scene
-                .visuals
-                .iter()
-                .find(|v| v.layer == Layer::Body && v.object == index)?;
-            Some((group as u8 + 1, v.bounds))
-        })
-        .collect();
+    let marks: Vec<(u8, [f32; 4])> = if ui.groups.iter().all(Vec::is_empty) {
+        Vec::new()
+    } else {
+        (group_numbers(&ui.groups, &ui.hud.selected).into_iter())
+            .zip(&bodies)
+            .filter_map(|(n, body)| Some((n?, (*body)?)))
+            .collect()
+    };
     if marks != overlay.digit_marks {
-        for e in overlay.digits.drain(..) {
-            commands.entity(e).despawn();
-        }
-        let [r, g, b] = scene.selection_color;
-        for &(n, [l, bottom, _, _]) in &marks {
-            if let Some((image, w, h)) = digits.get(n as usize) {
-                let (w, h) = (*w as f32, *h as f32);
-                let mut sprite = Sprite::from_image(image.clone());
-                sprite.color = Color::srgb_u8(r, g, b);
-                overlay.digits.push(
-                    commands
-                        .spawn((
-                            sprite,
-                            Transform::from_xyz(l - 8. + w / 2., bottom + 8. - h / 2., 421.),
-                            RenderLayers::layer(1),
-                        ))
-                        .id(),
-                );
+        let place = |[l, bottom, _, _]: [f32; 4], w: usize, h: usize| {
+            Vec3::new(l - 8. + w as f32 / 2., bottom + 8. - h as f32 / 2., 421.)
+        };
+        // The same numbers elsewhere: they only follow their units.
+        if overlay.digits.len() == marks.len()
+            && (marks.iter().map(|m| m.0)).eq(overlay.digit_marks.iter().map(|m| m.0))
+        {
+            for (&entity, &(n, r)) in overlay.digits.iter().zip(&marks) {
+                if let (Ok(mut at), Some((_, w, h))) =
+                    (places.get_mut(entity), digits.get(n as usize))
+                {
+                    at.set_if_neq(Transform::from_translation(place(r, *w, *h)));
+                }
+            }
+        } else {
+            for e in overlay.digits.drain(..) {
+                commands.entity(e).despawn();
+            }
+            let [r, g, b] = scene.selection_color;
+            for &(n, bounds) in &marks {
+                if let Some((image, w, h)) = digits.get(n as usize) {
+                    let mut sprite = Sprite::from_image(image.clone());
+                    sprite.color = Color::srgb_u8(r, g, b);
+                    overlay.digits.push(
+                        commands
+                            .spawn((
+                                sprite,
+                                Transform::from_translation(place(bounds, *w, *h)),
+                                RenderLayers::layer(1),
+                            ))
+                            .id(),
+                    );
+                }
             }
         }
         overlay.digit_marks = marks;
@@ -3918,11 +4001,11 @@ pub fn update_overlay(
 
     // The unit Tab chose among several, in a green square.
     let active = (ui.hud.selected.len() > 1)
-        .then(|| ui.hud.inspected.filter(|i| ui.hud.selected.contains(i)))
+        .then_some(ui.hud.inspected)
         .flatten()
         .and_then(|i| {
-            let v = (scene.visuals.iter()).find(|v| v.layer == Layer::Body && v.object == i)?;
-            Some((i, v.bounds, line))
+            let k = ui.hud.selected.iter().position(|&v| v == i)?;
+            Some((i, bodies[k]?, line))
         });
     if active != overlay.active_mark {
         for e in overlay.active.drain(..) {
@@ -4277,6 +4360,7 @@ pub fn minimap_image(
     selected: &[usize],
     size: u32,
 ) -> Bitmap {
+    let selected: std::collections::HashSet<usize> = selected.iter().copied().collect();
     let mut terrain = scene.cells.clone();
     if let Some(sim) = &scene.mission.simulation {
         for y in 0..scene.side {
@@ -4641,5 +4725,74 @@ pub fn release_view(held: Res<HeldView>, mut view: ResMut<MapView>) {
     {
         view.center = center;
         view.scale = scale;
+    }
+}
+
+#[cfg(test)]
+mod selection_marks {
+    use super::*;
+    use retzar::world::ObjectVisual;
+
+    fn visual(object: usize, layer: Layer, at: f32) -> ObjectVisual {
+        ObjectVisual {
+            image: 0,
+            object,
+            top_left: [at, 0.],
+            bounds: [at, 0., 32., 32.],
+            footprint: [at, 0., 32., 32.],
+            ground: false,
+            animation: None,
+            phase_ms: 0,
+            start_row: 0,
+            layer,
+            tree: false,
+        }
+    }
+
+    /// One walk finds what looking for each object from the start found.
+    #[test]
+    fn one_walk_finds_the_first_body_of_each_object() {
+        let mut visuals = vec![visual(usize::MAX, Layer::Body, -1.)];
+        for k in 0..900usize {
+            let layer = if k % 4 == 0 {
+                Layer::Shadow
+            } else {
+                Layer::Body
+            };
+            visuals.push(visual(k * 7 % 400, layer, k as f32));
+        }
+        // 5000 has no picture.
+        let army: Vec<usize> = (0..250).map(|k| k * 11 % 400).chain([5000]).collect();
+        for selected in [&[][..], &[3], &[5000], &army] {
+            let one_by_one: Vec<_> = (selected.iter())
+                .map(|&i| {
+                    (visuals.iter())
+                        .find(|v| v.layer == Layer::Body && v.object == i)
+                        .map(|v| v.bounds)
+                })
+                .collect();
+            assert_eq!(body_bounds(&visuals, selected), one_by_one);
+        }
+    }
+
+    #[test]
+    fn a_unit_shows_the_first_group_that_holds_it() {
+        let mut groups = [const { Vec::new() }; 9];
+        groups[1] = vec![4, 9, 5000];
+        groups[6] = vec![4, 2];
+        let selected = [2, 4, 7, 9];
+        assert_eq!(
+            group_numbers(&groups, &selected),
+            [Some(7), Some(2), None, Some(2)]
+        );
+        assert!(group_numbers(&groups, &[]).is_empty());
+    }
+
+    #[test]
+    fn the_marks_of_an_army_are_one_mesh() {
+        let army: Vec<[f32; 4]> = (0..250).map(|k| [k as f32 * 40., 0., 32., 48.]).collect();
+        let mesh = brackets(&army, 1.);
+        assert_eq!(mesh.count_vertices(), 250 * 8 * 4);
+        assert_eq!(mesh.indices().map(|i| i.len()), Some(250 * 8 * 6));
     }
 }

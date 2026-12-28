@@ -42,6 +42,17 @@ las que se jugaron.*
 - Los **vaqueros** sin leche que ordeñar esperan junto a la última vaca que
   ordeñaron, o junto a la que se les mandó, y la siguen si se mueve.
 
+## 28 de diciembre de 2026: ejércitos seleccionados sin tirones
+
+*La red no cambia: se puede jugar con quien tenga la versión anterior.*
+
+- Tener un gran ejército seleccionado (doble clic con ALT, un recuadro, un
+  grupo) ya casi no cuesta más que tener una sola unidad. Antes, el panel de
+  órdenes repasaba a todas las unidades por cada botón, dos veces en cada
+  imagen, y cada marca blanca eran ocho dibujos sueltos.
+- Se seleccionan las mismas unidades que antes, con los mismos botones y las
+  mismas marcas.
+
 ## 28 de diciembre de 2026: ventanas nuevas y mirada del espectador
 
 *La red no cambia: se puede jugar con quien tenga la versión anterior.*

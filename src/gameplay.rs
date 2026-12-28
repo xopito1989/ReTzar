@@ -2680,12 +2680,12 @@ pub fn ship_upgrade_available(sim: &Simulation, i: usize, key: &str) -> bool {
             .is_some_and(|n| n == ship_level(sim, i) + 1 && n <= 6)
     })
 }
-pub fn object_menu(
+pub fn object_menu<'a>(
     sim: Option<&Simulation>,
-    lib: &ObjectLibrary,
+    lib: &'a ObjectLibrary,
     o: &MapObject,
     i: usize,
-) -> Option<String> {
+) -> Option<std::borrow::Cow<'a, str>> {
     // 0x463d70: an item has its menu only inside a holder (0x400000).
     // Nor have resources on the ground, which are only shown.
     if (o.item() && o.flags & FLAG_HELD == 0) || o.class == class::RESITEM {
@@ -2696,11 +2696,11 @@ pub fn object_menu(
     // 0x4db708 refreshes the tower's button: fire at will while it holds.
     let holding = sim.is_some_and(|s| s.gameplay.actors.get(i).is_some_and(|a| a.hold_fire));
     Some(if menu == "e_galleon" && level > 1 {
-        format!("e_galleon{level}")
+        format!("e_galleon{level}").into()
     } else if menu == "tower_stone2" && holding {
         "tower_stone3".into()
     } else {
-        menu.to_owned()
+        menu.into()
     })
 }
 fn enemy(m: &MissionWorld, a: u8, b: u8) -> bool {

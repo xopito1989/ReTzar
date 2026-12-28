@@ -440,15 +440,7 @@ fn player_gameplay_right_click_and_training_work_in_the_frontend_for_all_civiliz
         app.update();
         release(&mut app, MouseButton::Right);
         app.update();
-        let outline_entities = {
-            let mut query = app.world_mut().query::<(Entity, &Transform)>();
-            query
-                .iter(app.world())
-                .filter(|(_, t)| t.translation.z == 420.)
-                .map(|(e, _)| e)
-                .collect::<Vec<_>>()
-        };
-        assert_eq!(outline_entities.len(), 8);
+        assert_eq!(mission::outline_corners(app.world_mut()).len(), 8 * 4);
         assert!(
             !app.world()
                 .resource::<MenuState>()
@@ -459,6 +451,7 @@ fn player_gameplay_right_click_and_training_work_in_the_frontend_for_all_civiliz
             .resource_mut::<Time>()
             .advance_by(Duration::from_secs(5));
         app.update();
+        let outline = mission::outline_corners(app.world_mut());
         {
             let s = app.world().resource::<Loaded>().scene.as_ref().unwrap();
             assert_eq!(s.mission.objects[worker].civilization, civ);
@@ -476,17 +469,7 @@ fn player_gameplay_right_click_and_training_work_in_the_frontend_for_all_civiliz
                 .find(|v| v.object == worker && v.layer == retzar::world::Layer::Body)
                 .unwrap();
             assert_eq!(v.footprint[0], s.mission.objects[worker].x as f32 * 32.);
-            let center = outline_entities
-                .iter()
-                .map(|&e| {
-                    app.world()
-                        .get::<Transform>(e)
-                        .unwrap()
-                        .translation
-                        .truncate()
-                })
-                .sum::<Vec2>()
-                / 8.;
+            let center = outline.iter().sum::<Vec2>() / outline.len() as f32;
             assert!(
                 (center
                     - Vec2::new(

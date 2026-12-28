@@ -1583,6 +1583,15 @@ pub struct QueuedProduction {
     pub progress: Option<u32>,
 }
 
+/// Whose queue a selected object shows: only a wall segment has another's,
+/// its row leader's (0x4fa640). A unit is in no row, and a whole army is not
+/// looked for in every one.
+fn queue_of(sim: &crate::simulation::Simulation, mission: &MissionWorld, i: usize) -> usize {
+    match mission.objects.get(i) {
+        Some(o) if crate::selection::unit(o) => i,
+        _ => crate::gameplay::producer(sim, i),
+    }
+}
 /// Preserve the order and owner of each job, also for building groups.
 pub fn production_queue(
     skin: &HudSkin,
@@ -1735,7 +1744,7 @@ fn queued_count(state: &HudState, mission: &MissionWorld, skin: &HudSkin, order:
     state
         .selected
         .iter()
-        .filter_map(|&i| sim.gameplay.actors.get(crate::gameplay::producer(sim, i)))
+        .filter_map(|&i| sim.gameplay.actors.get(queue_of(sim, mission, i)))
         .map(|a| {
             a.jobs
                 .iter()
@@ -1882,7 +1891,7 @@ pub fn works(state: &HudState, mission: &MissionWorld) -> Vec<(usize, usize)> {
         if !mission.commands_at(i) {
             continue;
         }
-        let i = crate::gameplay::producer(sim, i);
+        let i = queue_of(sim, mission, i);
         if out.iter().any(|&(j, _)| j == i) {
             continue;
         }
@@ -1994,15 +2003,23 @@ pub fn spell_book(
     let Some(sim) = mission.simulation.as_ref() else {
         return Vec::new();
     };
-    let plain = |i: usize| {
-        mission.objects.get(i).is_some_and(|o| {
-            mission.commands_at(i)
-                && crate::selection::unit(o)
-                && crate::gameplay::object_menu(Some(sim), library, o, i).is_some_and(|menu| {
-                    !(skin.menus.entries(&menu).iter())
-                        .any(|(key, _)| key.to_ascii_lowercase().starts_with("spell_"))
-                })
-        })
+    // An army has a few menus among hundreds of units: each is read once.
+    let mut read: Vec<std::borrow::Cow<str>> = Vec::new();
+    let mut plain = |i: usize| {
+        let Some(menu) = (mission.objects.get(i))
+            .filter(|o| mission.commands_at(i) && crate::selection::unit(o))
+            .and_then(|o| crate::gameplay::object_menu(Some(sim), library, o, i))
+        else {
+            return false;
+        };
+        if read.contains(&menu) {
+            return true;
+        }
+        let casts = (skin.menus.entries(&menu).iter()).any(|(key, _)| {
+            (key.get(..6)).is_some_and(|start| start.eq_ignore_ascii_case("spell_"))
+        });
+        read.push(menu);
+        !casts
     };
     if !state.selected.iter().all(|&i| plain(i)) {
         return Vec::new();
@@ -2096,12 +2113,12 @@ fn menu_commands(
     // takes it off the map and gives back what is due.
     let object_menu = |o: &MapObject, i: usize| {
         if o.building() && o.flags & crate::world::FLAG_CONSTRUCTION != 0 {
-            return Some("menu_destroy".to_owned());
+            return Some(std::borrow::Cow::Borrowed("menu_destroy"));
         }
         crate::gameplay::object_menu(mission.simulation.as_ref(), library, o, i)
     };
     let menu = match state.selected.first().map(|&i| &mission.objects[i]) {
-        None => Some("ownership".to_owned()),
+        None => Some("ownership".into()),
         // 0x506c30: the objects the player commands, a unit hiding the
         // player's spy included (vt+0xbc).
         Some(o) if mission.commands_at(state.selected[0]) => {
@@ -2266,7 +2283,10 @@ fn menu_commands(
     let book = spell_book(skin, state, mission, library);
     let reading = state.command_menu.as_deref() == Some(SPELL_BOOK);
     let mut menu_entries = if reading {
-        (book.iter().map(|(key, hotkey)| ((*key).to_owned(), hotkey.clone()))).collect()
+        (book
+            .iter()
+            .map(|(key, hotkey)| ((*key).to_owned(), hotkey.clone())))
+        .collect()
     } else {
         skin.menus.entries(menu).to_vec()
     };
@@ -2329,6 +2349,33 @@ fn menu_commands(
     } else {
         0
     };
+    // The other units of a group: whether the player commands them all, and
+    // their menus, each once however many units share it.
+    let mut others: Option<Vec<std::borrow::Cow<str>>> = Some(Vec::new());
+    if state.command_menu.is_none() {
+        for &i in state.selected.iter().skip(1) {
+            let menu = (mission.objects.get(i))
+                .filter(|_| mission.commands_at(i))
+                .and_then(|o| object_menu(o, i));
+            let (Some(menus), Some(menu)) = (&mut others, menu) else {
+                others = None;
+                break;
+            };
+            if !menus.contains(&menu) {
+                menus.push(menu);
+            }
+        }
+    }
+    // The spells any of them read in a book.
+    let learned: std::collections::BTreeSet<u8> = (mission.simulation.iter())
+        .flat_map(|sim| {
+            state
+                .selected
+                .iter()
+                .filter_map(|&i| sim.gameplay.actors.get(i))
+        })
+        .flat_map(|a| a.spells.iter().copied())
+        .collect();
     let mut result: Vec<Command> = menu_entries
         .iter()
         .filter(|(key, _)| !key.eq_ignore_ascii_case("default"))
@@ -2353,25 +2400,18 @@ fn menu_commands(
             state.command_menu.is_some()
                 || state.selected.len() <= 1
                 || (!key.eq_ignore_ascii_case("trade")
-                    && state.selected.iter().skip(1).all(|&i| {
-                        let Some(o) = mission.objects.get(i) else {
-                            return false;
-                        };
-                        mission.commands_at(i)
-                            && object_menu(o, i).is_some_and(|menu| {
-                                skin.menus
-                                    .entries(&menu)
-                                    .iter()
-                                    .any(|(other, _)| key.eq_ignore_ascii_case(other))
-                            })
+                    && others.as_ref().is_some_and(|menus| {
+                        menus.iter().all(|menu| {
+                            (skin.menus.entries(menu).iter())
+                                .any(|(other, _)| key.eq_ignore_ascii_case(other))
+                        })
                     }))
         })
         .filter(|(key, _)| {
             if let Some(sim) = mission.simulation.as_ref() {
-                if !state
-                    .selected
-                    .iter()
-                    .all(|&i| crate::gameplay::ship_upgrade_available(sim, i, key))
+                if key.starts_with("to_ship_level")
+                    && !(state.selected.iter())
+                        .all(|&i| crate::gameplay::ship_upgrade_available(sim, i, key))
                 {
                     return false;
                 }
@@ -2463,10 +2503,9 @@ fn menu_commands(
             // Of several mages, those that read it cast it.
             let learned = reading
                 || state.command_menu.is_none()
-                    && mission.simulation.as_ref().is_some_and(|sim| {
-                        (state.selected.iter())
-                            .any(|&i| crate::gameplay::learned_spell(sim, i, key))
-                    });
+                    && (learned.iter())
+                        .filter_map(|&s| crate::world::spell_key(s))
+                        .any(|k| k.eq_ignore_ascii_case(key));
             let free = free || learned;
             let missing_research = tree
                 .and_then(|t| t.get("depend", &class))
@@ -2888,6 +2927,20 @@ pub fn widgets(
     mission: &MissionWorld,
     library: &ObjectLibrary,
 ) -> Vec<HudButton> {
+    let list = commands(skin, locale, state, mission, library);
+    widgets_with(skin, locale, state, layout, mission, library, &list)
+}
+/// [`widgets`] for who already has the [`commands`] of this same state: they
+/// ask about every unit selected, and once is enough.
+pub fn widgets_with(
+    skin: &HudSkin,
+    locale: &Ini,
+    state: &HudState,
+    layout: Layout,
+    mission: &MissionWorld,
+    library: &ObjectLibrary,
+    list: &[Command],
+) -> Vec<HudButton> {
     let mut out = Vec::new();
     let mut add = |rect, label: String, action, active| {
         out.push(HudButton {
@@ -2985,7 +3038,6 @@ pub fn widgets(
             }
         }
     }
-    let list = commands(skin, locale, state, mission, library);
     if holder_enabled(state, mission) {
         add(
             layout.arrows()[1],
@@ -4327,7 +4379,10 @@ pub fn render(skin: &MenuSkin, classic: &HudSkin, base: Bitmap, v: HudView<'_>) 
         },
         layout.clock(),
     );
-    let buttons = widgets(classic, locale, v.state, layout, v.mission, v.library);
+    let list = commands(classic, locale, v.state, v.mission, v.library);
+    let buttons = widgets_with(
+        classic, locale, v.state, layout, v.mission, v.library, &list,
+    );
     let side = if v.left { "LEFT" } else { "RIGHT" };
     for (i, name) in ["MENU", "DIPLOMACY", "CHAT"].iter().enumerate() {
         let button = &buttons[i];
@@ -4357,7 +4412,6 @@ pub fn render(skin: &MenuSkin, classic: &HudSkin, base: Bitmap, v: HudView<'_>) 
 
     // Command grid and page buttons.
     let halted = v.state.halted();
-    let list = commands(classic, locale, v.state, v.mission, v.library);
     let page_count = page_count(v.state, v.mission, list.len());
     let [previous, holder, next] = layout.arrows();
     let page = v.state.page.min(page_count - 1);
