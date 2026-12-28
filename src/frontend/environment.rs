@@ -272,27 +272,27 @@ pub fn update(
             }
             env.diplomacy = d.to_vec();
         }
+        // What the fog covers, at every frame: between two looks of the fog
+        // units walk, fall and change their pictures, and a new picture is
+        // born in view.
+        let mut last = (usize::MAX, true);
+        for (v, &entity) in scene.visuals.iter().zip(&scene.visual_entities) {
+            if v.object >= scene.mission.objects.len() {
+                continue;
+            }
+            if last.0 != v.object {
+                last = (v.object, sim.shown(&scene.mission, v.object));
+            }
+            if let Ok((_, _, mut visible)) = sprites.get_mut(entity) {
+                visible.set_if_neq(if last.1 {
+                    Visibility::Inherited
+                } else {
+                    Visibility::Hidden
+                });
+            }
+        }
         if env.revision != sim.fog.revision {
             env.revision = sim.fog.revision;
-            for (v, &entity) in scene.visuals.iter().zip(&scene.visual_entities) {
-                if let Some(o) = scene.mission.objects.get(v.object)
-                    && let Ok((_, _, mut visible)) = sprites.get_mut(entity)
-                {
-                    // Others' buildings show only once seen, as remembered
-                    // while the fog covers them (0x4204b0).
-                    let rubble = o.class == retzar::world::class::DEBRIS;
-                    *visible = if !(o.selectable() || rubble)
-                        || sim.visible(o)
-                        || (!retzar::selection::unit(o)
-                            && sim.known(o)
-                            && sim.appearance(v.object, o).is_some())
-                    {
-                        Visibility::Inherited
-                    } else {
-                        Visibility::Hidden
-                    };
-                }
-            }
             let n = ui.hud.selected.len();
             ui.hud
                 .selected

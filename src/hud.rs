@@ -125,7 +125,7 @@ const DIALOG_ART: [&str; 24] = [
     "D_BUILD/CANCEL",
 ];
 /// Window pieces under `IMAGES\SCREENS`.
-const WINDOW_ART: [(&str, &str); 52] = [
+const WINDOW_ART: [(&str, &str); 56] = [
     ("quests", "D_QUESTS/BACK"),
     ("quests_button", "D_QUESTS/BTN"),
     ("message", "D_MESSAGE/BACK"),
@@ -138,6 +138,10 @@ const WINDOW_ART: [(&str, &str); 52] = [
     ("enemies", "D_DIPLOMACY/ENEMIES"),
     ("race", "D_DIPLOMACY/RACE"),
     ("sh_vision", "D_DIPLOMACY/SH_VISION"),
+    ("time_left", "COMMON/BTN LEFT"),
+    ("time_right", "COMMON/BTN RIGHT"),
+    ("time_stop", "COMMON/THUMB HORZ"),
+    ("gems", "COMMON/CHK EX"),
     ("sh_res", "D_DIPLOMACY/SH_RES"),
     ("cmd_units", "D_DIPLOMACY/CMD_UNITS"),
     ("tribute", "D_ADVANCED/BACK"),
@@ -950,6 +954,10 @@ pub enum HudAction {
     ReplayStop,
     /// To the moment of the replay under the pointer.
     ReplaySeek,
+    /// The whole land known in a replay, or only what its player explored.
+    ReplayExplore(bool),
+    /// The fog of war over what its player does not see, or none.
+    ReplayFog(bool),
     Pause,
     Panel(Panel),
     Close,

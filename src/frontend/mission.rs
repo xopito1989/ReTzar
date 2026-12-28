@@ -43,6 +43,10 @@ pub enum Travel {
     Stop,
     /// To this part of the whole.
     To(f32),
+    /// The whole land explored, or what the player explored.
+    Explore(bool),
+    /// The fog of war, or none.
+    Fog(bool),
 }
 
 /// Interface state of an open mission.
@@ -2741,6 +2745,8 @@ pub fn mission_input(
                 }
                 HudAction::ReplaySkip(n) => ui.replay = Some(Travel::Skip(n)),
                 HudAction::ReplayStop => ui.replay = Some(Travel::Stop),
+                HudAction::ReplayExplore(on) => ui.replay = Some(Travel::Explore(on)),
+                HudAction::ReplayFog(on) => ui.replay = Some(Travel::Fog(on)),
                 HudAction::ReplaySeek => {
                     if let Some(p) = point {
                         let track = hud::replay_track(layout);
@@ -4053,7 +4059,9 @@ pub fn update_overlay(
                     || o.health == 0
                     || o.flags & (FLAG_DYING | FLAG_INACTIVE) != 0
                     || (health == 1 && o.owner != player)
-                    || sim.is_some_and(|s| !s.visible(o))
+                    || sim.is_some_and(|s| {
+                        !s.visible(o) || !s.shown(&scene.mission, v.object)
+                    })
                 {
                     continue;
                 }

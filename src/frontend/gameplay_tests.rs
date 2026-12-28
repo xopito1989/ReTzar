@@ -614,6 +614,9 @@ fn effects_draw_missiles_and_one_shot_animations_where_the_original_does() {
             .simulation
             .as_mut()
             .unwrap();
+        // Only what is in view is drawn.
+        sim.fog.explore_all();
+        sim.fog.visible.fill(true);
         // A crater kept for 10 s, under every object (priority 1).
         sim.flashes.push(retzar::gameplay::Flash {
             image: "expl_small_hole",

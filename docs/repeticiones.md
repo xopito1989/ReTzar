@@ -30,23 +30,35 @@ elige una y pulsa **Cargar**.
   pausa, ×0,5, ×1, ×2, ×4 y ×8.
 - La **barra de arriba** enseña por dónde va la partida y su duración. Un clic en
   ella lleva a ese momento, hacia delante o hacia atrás.
-- **J** y **L**, o los botones de la barra, saltan 30 segundos atrás o adelante;
+- **J** y **L**, o los botones ◀ y ▶ del panel lateral, saltan 30 segundos atrás o adelante;
   **K** la detiene y la hace seguir. En un salto largo se ve el porcentaje que
   falta; mientras tanto la partida espera.
-- **V** muestra todo el mapa, o solo lo que ve el jugador elegido.
+- Debajo de los jugadores del panel hay dos parejas de gemas, verde para sí y
+  roja para no. La primera es **explorar**: todo el territorio a la vista, o
+  solo el que ha explorado el jugador elegido. La segunda es la **niebla**:
+  puesta, como en la partida, o quitada de lo explorado. Un recuadro marca la
+  que está en uso. No cambian nada de la partida grabada.
+- **V** pone las dos a la vez para ver todo el mapa, y otra vez **V** vuelve a
+  lo que ve el jugador elegido.
 - La cámara es tuya; las órdenes no hacen nada.
 - «Reiniciar», en el menú de la partida, la empieza de nuevo.
 
 ## Elegir el punto de vista
 
 Arriba hay un botón, **SELECCIONAR JUGADOR**, con el jugador cuya vista estás
-viendo. Púlsalo y elige otro, también los del ordenador. Cambia todo lo que
+viendo. Púlsalo y elige otro, también los del ordenador. En el panel lateral,
+debajo de las órdenes, hay además un botón para cada jugador, con el soldado
+de su civilización y el cuadro de su color; el elegido lleva el borde rojo.
+Cambia todo lo que
 ves: sus recursos y población, la zona que ha explorado hasta ese momento, su
 niebla y los edificios enemigos que recuerda.
 
 Si el jugador elegido tiene a alguien cerca de lo que hay en pantalla, la
 cámara se queda ahí; si no, va a su base. La ventana de victoria o derrota
 sigue siendo la de quien grabó la partida.
+
+En ventanas de menos de 720 puntos de alto no hay sitio bajo las órdenes: se
+usan el botón y la barra de arriba.
 
 ## Lo que conviene saber
 

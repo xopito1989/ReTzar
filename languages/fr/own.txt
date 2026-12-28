@@ -2604,6 +2604,18 @@ fr: Mettre en pause et reprendre la rediffusion (K)
 it: Avanti di 30 secondi (L)
 fr: Avancer de 30 secondes (L)
 
+it: Esplorazione: mostra tutto il territorio
+fr: Exploré : montrer tout le territoire
+
+it: Esplorazione: solo quello che ha esplorato il giocatore
+fr: Exploré : seulement ce que le joueur a exploré
+
+it: Nebbia di guerra: sì
+fr: Brouillard de guerre : oui
+
+it: Nebbia di guerra: no
+fr: Brouillard de guerre : non
+
 it: Un clic porta la replica a quel momento
 fr: Un clic amène la rediffusion à ce moment
 

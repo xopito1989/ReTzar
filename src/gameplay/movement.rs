@@ -58,6 +58,9 @@ pub struct Movement {
     /// The program ran the op during this tick (see [`settle`]).
     #[serde(skip)]
     pub ran: bool,
+    /// The way there of [`travel`].
+    #[serde(default)]
+    pub way: travel::Way,
 }
 
 /// Units given one order together (0x4518f0, +0xe6), and the paths found
@@ -81,6 +84,17 @@ pub struct GroupPath {
     pub path: Vec<[u16; 2]>,
     #[serde(default)]
     pub taken: Vec<([i32; 2], usize)>,
+    /// Of [`travel`]: the kind of unit (layer and size) and the step it was
+    /// made at, each member's own place at the end, and the routes its
+    /// members have not set out on yet.
+    #[serde(default)]
+    pub kind: [u8; 3],
+    #[serde(default)]
+    pub tick: u64,
+    #[serde(default)]
+    pub places: Vec<(usize, [u16; 2])>,
+    #[serde(default)]
+    pub routes: Vec<(usize, Vec<[u16; 2]>)>,
 }
 /// Chebyshev distance (0x454dc0).
 fn chebyshev(a: [i32; 2], b: [i32; 2]) -> i32 {
@@ -143,7 +157,9 @@ fn group_path(
     ];
     let group = sim.gameplay.groups.get(&id)?;
     let found = group.paths.iter().position(|p| {
-        (target.is_some() && p.target == target || p.rect == rect)
+        p.routes.is_empty()
+            && p.places.is_empty()
+            && (target.is_some() && p.target == target || p.rect == rect)
             && p.range == range
             && chebyshev(p.start, here) < 10
     });
@@ -175,7 +191,7 @@ fn group_path(
                 target,
                 range,
                 path: path.into(),
-                taken: Vec::new(),
+                ..GroupPath::default()
             };
             sim.gameplay.groups.get_mut(&id)?.paths.insert(0, entry);
             0
@@ -235,7 +251,7 @@ fn group_path(
     Some((path, None))
 }
 
-fn now(sim: &Simulation) -> u64 {
+pub(super) fn now(sim: &Simulation) -> u64 {
     sim.ticks * TICK_MS
 }
 fn at(p: [u16; 2]) -> [i32; 2] {
@@ -243,7 +259,7 @@ fn at(p: [u16; 2]) -> [i32; 2] {
 }
 
 /// The object stands on the map: alive, neither held nor dying, in no holder.
-fn on_map(sim: &Simulation, k: usize, o: &MapObject) -> bool {
+pub(super) fn on_map(sim: &Simulation, k: usize, o: &MapObject) -> bool {
     alive(o)
         && o.flags & (FLAG_HELD | FLAG_DYING) == 0
         && !sim.objects.get(k).is_some_and(|s| s.holder.is_some())
@@ -326,6 +342,14 @@ pub(crate) struct Fixed {
     marked: Vec<usize>,
     /// The cells being made again, while they are.
     dirty: Vec<bool>,
+    /// The lands of [`travel`], made when a way is looked for and dropped
+    /// when the ground changes: they follow from `cells` alone.
+    pub(super) lands: Vec<travel::Land>,
+}
+impl Fixed {
+    pub(super) fn cells(&self) -> &Cells {
+        &self.cells
+    }
 }
 /// FxHash's mixing, a word at a time: fast enough for every tick.
 #[derive(Default)]
@@ -465,6 +489,7 @@ fn build_fixed(m: &MissionWorld, g: &MapGrid, lib: &ObjectLibrary, prints: Vec<u
         marks,
         doors,
         marked: Vec::new(),
+        lands: Vec::new(),
     }
 }
 /// The fixed cells made again where something changed: the objects whose
@@ -547,6 +572,7 @@ fn update_fixed(
         return dirty;
     }
     dirty.sort_unstable();
+    let before: Vec<u32> = dirty.iter().map(|&i| f.cells.word[i]).collect();
     for &i in &dirty {
         let t = g.cells[i];
         f.cells.word[i] = t as u32 | pathing::kind(t);
@@ -587,8 +613,13 @@ fn update_fixed(
     }
     f.doors.retain(|i, _| !f.dirty[*i]);
     open_doors(&f.cells, &mut f.doors, cleared);
-    for &i in &dirty {
+    let mut changed = false;
+    for (&i, old) in dirty.iter().zip(before) {
         f.dirty[i] = false;
+        changed |= f.cells.word[i] != old;
+    }
+    if changed {
+        f.lands.clear();
     }
     dirty
 }
@@ -1032,6 +1063,9 @@ pub(super) fn reachable(
     p: [u16; 2],
 ) -> bool {
     ensure(sim, m, g, lib);
+    if travel::travels(sim, m, i) {
+        return travel::beside(sim, m, lib, i, p);
+    }
     let rect = [p[0] as i32, p[1] as i32, p[0] as i32, p[1] as i32];
     request(sim, m, lib, i, rect, 0, false).is_some_and(|p| !p.is_empty())
 }
@@ -1051,7 +1085,7 @@ pub(super) fn land_near(
 /// vt+0x90 (0x4e53a0): the unit may step into the cell now; a unit of one
 /// cell by the cell (0x500bb0), a large one by its layer's large cost
 /// function with the cells it stands on left out.
-fn enters(cells: &Cells, lib: &ObjectLibrary, o: &MapObject, p: [u16; 2]) -> bool {
+pub(super) fn enters(cells: &Cells, lib: &ObjectLibrary, o: &MapObject, p: [u16; 2]) -> bool {
     let layer = lib.layer(o);
     match footprint(lib, o) {
         [1, 1] => cells.free(layer, at(p)),
@@ -1076,7 +1110,7 @@ pub(super) fn can_step(
 }
 /// The moving unit of `layer` standing on cell `p` (a large one on any of
 /// its cells, as the lists of the cells hold it, 0x44d5b0).
-fn occupant(
+pub(super) fn occupant(
     sim: &Simulation,
     m: &MissionWorld,
     lib: &ObjectLibrary,
@@ -1093,7 +1127,7 @@ fn occupant(
             && unit_block(lib, o).any(|c| c == at(p))
     })
 }
-fn clear_transit(sim: &mut Simulation, m: &MissionWorld, lib: &ObjectLibrary, i: usize) {
+pub(super) fn clear_transit(sim: &mut Simulation, m: &MissionWorld, lib: &ObjectLibrary, i: usize) {
     if std::mem::take(&mut sim.gameplay.actors[i].transit) {
         let o = &m.objects[i];
         let layer = lib.layer(o);
@@ -1103,7 +1137,7 @@ fn clear_transit(sim: &mut Simulation, m: &MissionWorld, lib: &ObjectLibrary, i:
     }
 }
 
-enum Begin {
+pub(super) enum Begin {
     Step(u64),
     Arrived,
     Failed,
@@ -1221,7 +1255,7 @@ fn begin(
 /// or for a ninja's jump in as many as the jump picture has rows, each
 /// covering what is left divided by the steps left (0x4ebaaa). The Move op
 /// waits 32 steps of the picture shown (0x4def20).
-fn step(
+pub(super) fn step(
     sim: &mut Simulation,
     m: &mut MissionWorld,
     lib: &ObjectLibrary,
@@ -1285,12 +1319,15 @@ fn step(
     Begin::Step(32 * step_ms as u64)
 }
 
-enum Op {
+pub(super) enum Op {
     Again(u64),
     End(bool),
 }
 /// One run of the Move op at time `t`.
 fn op(sim: &mut Simulation, m: &mut MissionWorld, lib: &ObjectLibrary, i: usize, t: u64) -> Op {
+    if travel::travels(sim, m, i) {
+        return travel::op(sim, m, lib, i, t);
+    }
     let here = [m.objects[i].x, m.objects[i].y];
     let layer = lib.layer(&m.objects[i]);
     let Some(mv) = sim.gameplay.actors[i].movement.clone() else {
@@ -1485,9 +1522,10 @@ pub(super) fn walk(
         if due > t {
             // A peasant held up by others for half a second stands, instead of
             // walking where it is.
-            let held = m.objects[i].class == class::PEON
+            let modern = travel::travels(sim, m, i);
+            let held = (modern || m.objects[i].class == class::PEON)
                 && (sim.gameplay.actors[i].movement.as_ref())
-                    .is_some_and(|mv| mv.state == 2 && mv.waits >= 2);
+                    .is_some_and(|mv| mv.state == 2 && mv.waits >= if modern { 8 } else { 2 });
             sim.objects[i].order = if held {
                 OrderState::Idle
             } else {

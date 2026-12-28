@@ -38,6 +38,8 @@ struct Running {
     column: usize,
     prio: u16,
     at: [i32; 2],
+    /// The point of the ground it belongs to, which the fog covers or not.
+    ground: [i32; 2],
 }
 #[derive(Resource, Default)]
 pub struct Effects {
@@ -328,6 +330,9 @@ pub fn update(world: &mut World) {
                             if sim.objects.get(h)?.holder.is_some() {
                                 return None;
                             }
+                            if !sim.shown(m, h) {
+                                return None;
+                            }
                             let b = &m.objects[h];
                             let [dx, dy] = retzar::gameplay::motion_offset(sim, m, h);
                             Some([
@@ -337,6 +342,20 @@ pub fn update(world: &mut World) {
                         })
                         .collect()
                 });
+        // A building burns, and a flag waves, only where the player sees it.
+        let seen: Vec<bool> = (scene.mission.simulation.as_ref()).map_or_else(Vec::new, |sim| {
+            (0..scene.mission.objects.len())
+                .map(|i| {
+                    let o = &scene.mission.objects[i];
+                    sim.gameplay
+                        .actors
+                        .get(i)
+                        .is_some_and(|a| a.fires.iter().any(Option::is_some))
+                        && sim.visible(o)
+                        && sim.shown(&scene.mission, i)
+                })
+                .collect()
+        });
         let Some(sim) = scene.mission.simulation.as_mut() else {
             return;
         };
@@ -354,6 +373,7 @@ pub fn update(world: &mut World) {
             .actors
             .iter()
             .enumerate()
+            .filter(|(i, _)| seen.get(*i) == Some(&true))
             .flat_map(|(i, a)| {
                 let centre = objects
                     .get(i)
@@ -379,6 +399,7 @@ pub fn update(world: &mut World) {
                 })
             })
             .collect();
+        let sim = &*sim;
         world.resource_scope(|world, game: Mut<Game>| {
             world.resource_scope(|world, mut effects: Mut<Effects>| {
                 if effects.generation != generation {
@@ -416,6 +437,7 @@ pub fn update(world: &mut World) {
                                  key: (&'static str, u8),
                                  at: [i32; 2],
                                  prio: u16,
+                                 ground: [i32; 2],
                                  run: (i64, u32, u8, u32, usize)| {
                                     let Some(p) =
                                         picture(effects, stores, &game, &scene.library, key)
@@ -456,6 +478,7 @@ pub fn update(world: &mut World) {
                                         column,
                                         prio,
                                         at,
+                                        ground,
                                     });
                                     spawned.push(entity);
                                 };
@@ -467,6 +490,7 @@ pub fn update(world: &mut World) {
                                     (f.image, f.glow),
                                     f.at,
                                     f.prio,
+                                    f.at,
                                     (
                                         now + f.delay_ms as i64,
                                         f.fps as u32,
@@ -530,7 +554,10 @@ pub fn update(world: &mut World) {
                                     ((a * s + b) * s + h0).trunc() as i32
                                 });
                                 let ball = [pos[0], pos[1] - height];
-                                if let Some(body) = l.body {
+                                // Over the ground it flies above, not where
+                                // the arc lifts it.
+                                let seen = sim.glimpsed(pos);
+                                if let Some(body) = l.body.filter(|_| seen) {
                                     let frame = match p.kind {
                                         missile::FIRE => (stepped / 30) as usize,
                                         // The flame bolt plays its 18 rows at 18 fps, then holds.
@@ -546,7 +573,7 @@ pub fn update(world: &mut World) {
                                         if l.arc.is_some() { 300 } else { 200 },
                                     ));
                                 }
-                                if let Some(shadow) = l.shadow {
+                                if let Some(shadow) = l.shadow.filter(|_| seen) {
                                     shown.push(((shadow, 0), row, pos, 200));
                                 }
                                 if let Some((trail, every, glow)) = l.trail {
@@ -567,6 +594,7 @@ pub fn update(world: &mut World) {
                                             (trail, glow),
                                             ball,
                                             200,
+                                            pos,
                                             (now, 0, 1, 0, column),
                                         );
                                     }
@@ -747,14 +775,16 @@ pub fn update(world: &mut World) {
                                 {
                                     m.0 = material.clone();
                                 }
+                                let seen = sim.glimpsed(r.ground);
                                 if let Some(mut v) = world.get_mut::<Visibility>(r.entity) {
-                                    *v = if elapsed < 0 {
+                                    v.set_if_neq(if elapsed < 0 || !seen {
                                         Visibility::Hidden
                                     } else {
                                         Visibility::Inherited
-                                    };
+                                    });
                                 }
                                 if elapsed >= 0
+                                    && seen
                                     && let Some(color) =
                                         lights::emissive(r.picture.0, !p.glow.is_empty())
                                 {

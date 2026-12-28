@@ -2604,6 +2604,18 @@ es: Detener y continuar la repetición (K)
 it: Avanti di 30 secondi (L)
 es: Adelante 30 segundos (L)
 
+it: Esplorazione: mostra tutto il territorio
+es: Explorar: sí, mostrar todo el territorio
+
+it: Esplorazione: solo quello che ha esplorato il giocatore
+es: Explorar: no, solo lo que ha explorado el jugador
+
+it: Nebbia di guerra: sì
+es: Niebla de guerra: sí
+
+it: Nebbia di guerra: no
+es: Niebla de guerra: no
+
 it: Un clic porta la replica a quel momento
 es: Un clic lleva la repetición a ese momento
 

@@ -9,6 +9,11 @@ use super::tests::request;
 use super::*;
 use std::collections::VecDeque;
 
+/// `RETZAR_MAP=256/4` plays one map alone.
+fn chosen(side: usize, seed: u64) -> bool {
+    std::env::var("RETZAR_MAP").map_or(true, |s| s == format!("{side}/{seed}"))
+}
+
 struct Map {
     c: Catalog,
     lib: ObjectLibrary,
@@ -18,10 +23,7 @@ struct Map {
 }
 
 fn open_random(side: usize, seed: u64) -> Map {
-    let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
-        .parent()
-        .unwrap();
-    let assets = crate::assets::GameAssets::open(root).unwrap();
+    let assets = crate::assets::GameAssets::open(crate::vfs::test_root()).unwrap();
     let selection = crate::menu::Selection::Random { side, seed };
     let opened = crate::game::open(&assets, &selection, None, None).unwrap();
     let lib = ObjectLibrary::load(&assets, &opened.biome).unwrap();
@@ -42,6 +44,9 @@ fn open_random(side: usize, seed: u64) -> Map {
         k.ai_mode = 0;
     }
     let mut sim = m.simulation.take().unwrap();
+    if let Some(n) = std::env::var("RETZAR_RULES").ok().and_then(|n| n.parse().ok()) {
+        sim.gameplay.rules = n;
+    }
     movement::refresh(&mut sim, &m, &opened.grid, &lib);
     Map {
         c: Catalog::load(&assets).unwrap(),
@@ -349,6 +354,9 @@ fn army(side: usize, seed: u64, count: usize) -> [Outcome; 2] {
 fn walkers_cross_random_maps_on_open_ground() {
     let mut failures = Vec::new();
     for (side, seed) in [(128, 1), (128, 2), (128, 3), (256, 4), (256, 5), (512, 6)] {
+        if !chosen(side, seed) {
+            continue;
+        }
         let out = walkers(side, seed, 40);
         eprintln!("VIANDANTI {side}/{seed}: {out:?}");
         if !out.off_ground.is_empty() || out.arrived < out.walkers {
@@ -363,6 +371,9 @@ fn walkers_cross_random_maps_on_open_ground() {
 fn an_army_marches_twice_across_random_maps() {
     let mut failures = Vec::new();
     for (side, seed) in [(128, 7), (256, 8), (256, 9)] {
+        if !chosen(side, seed) {
+            continue;
+        }
         for (k, out) in army(side, seed, 40).into_iter().enumerate() {
             eprintln!("ESERCITO {side}/{seed} marcia {}: {out:?}", k + 1);
             // Units of the array whose place is out of reach stop as near as

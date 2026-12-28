@@ -1626,6 +1626,8 @@ mod regressions;
 #[path = "environment_tests.rs"]
 mod stationary_environment;
 
+#[path = "fog_tests.rs"]
+mod fog_tests;
 #[path = "button_tests.rs"]
 mod buttons;
 #[path = "gameplay_tests.rs"]

@@ -2604,6 +2604,18 @@ pt: Parar e continuar a repetição (K)
 it: Avanti di 30 secondi (L)
 pt: Avançar 30 segundos (L)
 
+it: Esplorazione: mostra tutto il territorio
+pt: Explorado: mostrar todo o território
+
+it: Esplorazione: solo quello che ha esplorato il giocatore
+pt: Explorado: só o que o jogador explorou
+
+it: Nebbia di guerra: sì
+pt: Névoa de guerra: sim
+
+it: Nebbia di guerra: no
+pt: Névoa de guerra: não
+
 it: Un clic porta la replica a quel momento
 pt: Um clique leva a repetição a esse momento
 

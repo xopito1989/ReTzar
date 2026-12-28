@@ -376,6 +376,8 @@ fn a_replay_file_runs_as_recorded() {
         eprintln!("{tick}: {event:?}");
     }
     let mut v = open(&assets, &replay.meta);
+    // As the window does: an older recording runs by its rules.
+    v.sim.gameplay.rules = replay.meta.protocol.min(crate::gameplay::RULES);
     let mut playback = Playback::new(replay, &mut v.sim, &mut v.m);
     while !playback.finished {
         playback.advance(

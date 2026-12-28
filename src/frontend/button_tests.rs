@@ -65,7 +65,7 @@ fn observe(app: &App) -> String {
 }
 
 /// The buttons shown now.
-fn shown(app: &App, window: Entity) -> Vec<hud::HudButton> {
+pub(super) fn shown(app: &App, window: Entity) -> Vec<hud::HudButton> {
     let w = app.world();
     let menu = w.resource::<MenuState>();
     let scene = w.resource::<Loaded>().scene.as_ref().unwrap();

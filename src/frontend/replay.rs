@@ -57,8 +57,10 @@ pub struct Watching {
     pub recorder: u8,
     /// Where the kingdoms started, for those with nothing left.
     homes: BTreeMap<u8, [u16; 2]>,
-    /// The whole map shown.
-    whole: bool,
+    /// The whole land shown as explored, and the fog of war over it. They
+    /// are of who watches: nothing of the recorded game changes.
+    explored: bool,
+    fog: bool,
     /// What is drawn changed by who watches, not by the game.
     redraw: bool,
     /// The kingdom changed: the view goes to it if it does not see the
@@ -157,10 +159,13 @@ pub fn watch(world: &mut World, scene: &mut Scene, recording: Recording) {
         let line = fill("Replica registrata con ReTzar {}", &[&meta.version]);
         super::mission::post(&mut world.resource_mut::<MissionUi>(), line, now);
     }
+    // An older recording runs by the rules of its version.
+    sim.gameplay.rules = meta.protocol.min(retzar::gameplay::RULES);
     let playback = Playback::new(recording, &mut sim, &mut scene.mission);
     let stash = part(&mut sim, &mut scene.mission, Some(recorder));
     world.resource_mut::<MissionUi>().hud.watch = Some(Watch {
         kingdoms,
+        fog: true,
         ..Default::default()
     });
     scene.mission.simulation = Some(sim);
@@ -170,7 +175,8 @@ pub fn watch(world: &mut World, scene: &mut Scene, recording: Recording) {
         pace: NORMAL,
         recorder,
         homes,
-        whole: false,
+        explored: false,
+        fog: true,
         redraw: false,
         turned: false,
         revision: 0,
@@ -404,7 +410,9 @@ pub fn keys(world: &mut World, speed: Option<SpeedKey>) {
         w.resume = w.pace;
     }
     if reveal {
-        w.whole = !w.whole;
+        // The whole map, or back to the eyes of who is watched.
+        let whole = w.explored && !w.fog;
+        (w.explored, w.fog) = (!whole, whole);
         w.redraw = true;
     }
     if let Some(k) = chosen.filter(|&k| m.viewer != Some(k)) {
@@ -428,11 +436,14 @@ pub fn keys(world: &mut World, speed: Option<SpeedKey>) {
 /// The simulation's own sight is in place, and goes to `stash`.
 fn show(w: &mut Watching, sim: &mut Simulation, m: &MissionWorld, stash: &mut Stash) {
     let mut sight = w.playback.sights.of(sim, m.player());
-    if w.whole {
-        sight.memory.clear();
+    if w.explored {
         sight.fog.explore_all();
-        sight.fog.visible.fill(true);
-        sight.fog.visible_vertices.fill(true);
+    }
+    if !w.fog {
+        // All of what is explored is in view, as it is now.
+        sight.memory.clear();
+        sight.fog.visible.clone_from(&sight.fog.explored);
+        (sight.fog.visible_vertices).clone_from(&sight.fog.explored_vertices);
     }
     // Two fogs take turns on the screen: each drawing has its own number.
     w.revision += 1;
@@ -530,6 +541,16 @@ pub fn step(world: &mut World, dt: Duration, focused: bool, weather: bool) {
                         (from + by).min(w.playback.recording.meta.ticks)
                     })
                 }
+                Some(Travel::Explore(on)) => {
+                    w.explored = on;
+                    w.redraw = true;
+                    None
+                }
+                Some(Travel::Fog(on)) => {
+                    w.fog = on;
+                    w.redraw = true;
+                    None
+                }
                 None => None,
             };
             if let Some(to) = to {
@@ -606,6 +627,7 @@ pub fn step(world: &mut World, dt: Duration, focused: bool, weather: bool) {
                 length,
                 w.pace == 0,
                 w.seek.as_ref().map(|s| part(s.to)),
+                [w.explored, w.fog],
             ));
             w.stash = Some(stash);
             scene.mission.simulation = Some(sim);
@@ -631,7 +653,7 @@ pub fn step(world: &mut World, dt: Duration, focused: bool, weather: bool) {
         dirty |= ui.status.as_ref().is_none_or(|s| s.0 != text);
         ui.status = Some((text, now + 5.));
     }
-    if let (Some((at, clock, length, stopped, seeking)), Some(w)) = (bar, &mut ui.hud.watch) {
+    if let (Some((at, clock, length, stopped, seeking, [explored, fog])), Some(w)) = (bar, &mut ui.hud.watch) {
         let now = Watch {
             live: false,
             kingdoms: std::mem::take(&mut w.kingdoms),
@@ -641,8 +663,14 @@ pub fn step(world: &mut World, dt: Duration, focused: bool, weather: bool) {
             length,
             stopped,
             seeking,
+            explored,
+            fog,
         };
-        dirty |= (w.at, &w.clock, w.stopped, w.seeking) != (at, &now.clock, stopped, seeking);
+        // Only the kingdoms and the list are not made anew.
+        dirty |= Watch {
+            kingdoms: now.kingdoms.clone(),
+            ..w.clone()
+        } != now;
         *w = now;
     }
     if dirty {

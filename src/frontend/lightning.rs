@@ -241,9 +241,28 @@ pub fn update(world: &mut World) {
                 bolts.live[k].ticks = ticks;
                 place(world, &bolts.live[k], showing);
             }
+            // Either end in view shows it.
+            let seen = {
+                let l = &bolts.live[k];
+                let ends = [l.shape.centre.first(), l.shape.centre.last()];
+                world
+                    .resource::<Loaded>()
+                    .scene
+                    .as_ref()
+                    .and_then(|s| s.mission.simulation.as_ref())
+                    .is_none_or(|sim| ends.into_iter().flatten().any(|&p| sim.glimpsed(p)))
+            };
+            if let Some(mut v) = world.get_mut::<Visibility>(bolts.live[k].entity) {
+                v.set_if_neq(if seen {
+                    Visibility::Inherited
+                } else {
+                    Visibility::Hidden
+                });
+            }
             // The bolt's flash for the light map of the «GRAFICA» page.
             let e = bolts.live[k].entity;
-            if let (Some(t), Some(size)) = (
+            if seen
+                && let (Some(t), Some(size)) = (
                 world.get::<Transform>(e).map(|t| t.translation.truncate()),
                 world.get::<Sprite>(e).and_then(|s| s.custom_size),
             ) && let Some(mut sources) = world.get_resource_mut::<super::lights::LightSources>()

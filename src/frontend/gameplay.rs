@@ -200,7 +200,7 @@ fn signature(s: &Scene, i: usize) -> Signature {
         key.push_str(&format!(
             ":fish:{}:nets:{:?}",
             o.id,
-            retzar::gameplay::fishing_nets(Some(sim), i)
+            retzar::gameplay::fishing_nets(sim.visible(o).then_some(sim), i)
         ));
         moment = format!("{}:{}", o.x, o.y);
     }

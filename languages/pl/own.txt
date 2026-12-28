@@ -2604,6 +2604,18 @@ pl: Zatrzymaj i wznów powtórkę (K)
 it: Avanti di 30 secondi (L)
 pl: Do przodu o 30 sekund (L)
 
+it: Esplorazione: mostra tutto il territorio
+pl: Odkryte: pokaż cały teren
+
+it: Esplorazione: solo quello che ha esplorato il giocatore
+pl: Odkryte: tylko to, co odkrył gracz
+
+it: Nebbia di guerra: sì
+pl: Mgła wojny: tak
+
+it: Nebbia di guerra: no
+pl: Mgła wojny: nie
+
 it: Un clic porta la replica a quel momento
 pl: Kliknięcie przenosi powtórkę do tej chwili
 

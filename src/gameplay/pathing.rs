@@ -95,6 +95,20 @@ impl Cells {
     fn ground(&self, w: u32) -> bool {
         w & BRIDGE != 0 || (w & KIND == LAND && !self.tree(w))
     }
+    /// The terrain and what stands still leave the cell to units of `layer`
+    /// (0 air, 1 land, 2 water), one cell large or more, as their cost
+    /// functions see it.
+    pub fn open(&self, layer: usize, large: bool, p: [i32; 2]) -> bool {
+        if !self.inside(p) {
+            return false;
+        }
+        let w = self.at(p);
+        match layer {
+            0 => w & OCCUPIED[0] == 0,
+            2 => w & KIND == WATER && (large || w & 0xf800 == 0) && w & OCCUPIED[2] == 0,
+            _ => w & BLOCKED == 0 && self.ground(w) && w & OCCUPIED[1] == 0,
+        }
+    }
     /// 0x5072a0: an object of movement type `kind` (0 air, 1 land, 2 water)
     /// may be put on the cell: of that kind of terrain (air any), no standing
     /// tree, no static object, its layer not occupied. Items lying there
