@@ -203,11 +203,20 @@ fn buildings_give_sight_once_finished() {
     t.sim.fog.explored_vertices.fill(false);
     let house = t.put(class::HOUSE, 1, 1, [45, 45]);
     found_site(&mut t.sim, &mut t.m, &t.lib, &t.c, house);
+    // Until then only the cells it takes, for who made it.
+    t.sim.refresh_visibility(&t.m, None);
+    assert_eq!(t.sim.fog.at(45, 45), (true, true));
+    assert_eq!(t.sim.fog.at(43, 43), (false, false));
+    t.m.objects[house].owner = 2;
+    t.sim.fog.explored.fill(false);
+    t.sim.fog.explored_vertices.fill(false);
     t.sim.refresh_visibility(&t.m, None);
     assert_eq!(t.sim.fog.at(45, 45), (false, false));
+    t.m.objects[house].owner = 1;
     complete_site(&mut t.sim, &mut t.m, &t.lib, house);
     t.sim.refresh_visibility(&t.m, None);
     assert_eq!(t.sim.fog.at(45, 45), (true, true));
+    assert_eq!(t.sim.fog.at(43, 43), (true, true));
 }
 
 #[test]

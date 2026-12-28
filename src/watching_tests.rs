@@ -18,7 +18,14 @@ pub struct World {
 }
 /// A random game of `players`, the first of them a person.
 pub fn open(assets: &GameAssets, players: usize, setup: GameSetup) -> World {
-    let selection = Selection::Random { side: 128, seed: 7 };
+    open_on(assets, 128, 7, players, setup)
+}
+/// The same on the map of another seed.
+pub fn open_seed(assets: &GameAssets, seed: u64, players: usize) -> World {
+    open_on(assets, 128, seed, players, GameSetup::default())
+}
+fn open_on(assets: &GameAssets, side: usize, seed: u64, players: usize, setup: GameSetup) -> World {
+    let selection = Selection::Random { side, seed };
     let setup = GameSetup {
         players: Some(players),
         human: Some(0),
@@ -171,4 +178,37 @@ fn a_fallen_player_can_still_be_watched() {
     assert!(!drawn(&mut w, &eyes, k, LOOKS[2]).explored.contains(&true));
     assert!(!drawn(&mut w, &eyes, 8, LOOKS[0]).explored.contains(&true));
     assert!(!drawn(&mut w, &eyes, 8, LOOKS[3]).explored.contains(&false));
+}
+
+/// What following the sights of eight players costs a spectator, against
+/// the game itself: it must not fall behind.
+#[test]
+#[ignore = "Requires the game data (TZAR_DATA_ROOT: the installation or ReTzar.dat)"]
+fn eight_players_are_watched_without_falling_behind() {
+    let assets = GameAssets::open(crate::vfs::test_root()).unwrap();
+    let c = Catalog::load(&assets).unwrap();
+    let mut w = open_on(&assets, 256, 7, 8, GameSetup::default());
+    let mut eyes = Eyes::default();
+    eyes.join(&mut w.sim, &mut w.m);
+    let (mut game, mut looks, mut shows) = (Duration::ZERO, Duration::ZERO, Duration::ZERO);
+    let steps = 600;
+    for _ in 0..steps {
+        let t = std::time::Instant::now();
+        run(&mut w, &c);
+        game += t.elapsed();
+        let t = std::time::Instant::now();
+        eyes.look(&mut w.sim, &mut w.m);
+        looks += t.elapsed();
+        let t = std::time::Instant::now();
+        drawn(&mut w, &eyes, 1, LOOKS[0]);
+        shows += t.elapsed();
+    }
+    let ms = |d: Duration| d.as_secs_f64() * 1000. / steps as f64;
+    println!(
+        "per step of 50 ms: game {:.3} ms, looks {:.3} ms, show {:.3} ms",
+        ms(game),
+        ms(looks),
+        ms(shows)
+    );
+    assert!(ms(looks) < 25.);
 }

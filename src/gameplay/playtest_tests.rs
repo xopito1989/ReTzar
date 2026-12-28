@@ -22,8 +22,15 @@ fn explorers_end_up_seeing_the_whole_map() {
         let order = request("explore", vec![unit], [20, 20], None);
         issue(&mut sim, &mut m, &g, &lib, &c, &order).unwrap();
     }
-    ticks(&mut sim, &mut m, &mut g, &lib, &c, 100);
-    // They go to different places…
+    // Together to the point, and once there…
+    while [1, 2, 3]
+        .iter()
+        .any(|&i: &usize| sim.gameplay.actors[i].explore_target.is_none())
+        && sim.ticks < 2000
+    {
+        ticks(&mut sim, &mut m, &mut g, &lib, &c, 1);
+    }
+    // …they go to different places…
     let to: Vec<[u16; 2]> = [1, 2, 3]
         .iter()
         .map(|&i: &usize| sim.gameplay.actors[i].explore_target.unwrap())

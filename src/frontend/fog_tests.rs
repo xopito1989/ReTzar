@@ -6,7 +6,7 @@ use retzar::world::{FLAG_DYING, FLAG_INACTIVE, class};
 /// A frame at 60 a second.
 const FRAME: Duration = Duration::from_micros(16_667);
 
-fn game(root: &Path) -> App {
+pub(super) fn game(root: &Path) -> App {
     let (mut app, _) = headless(root, (1280, 720).into());
     app.insert_resource(mission::StoryOnOpen(false));
     app.world_mut().resource_mut::<MenuState>().setup = Some(retzar::world::GameSetup {
@@ -33,7 +33,7 @@ fn game(root: &Path) -> App {
     app
 }
 
-fn with<T>(
+pub(super) fn with<T>(
     app: &mut App,
     f: impl FnOnce(
         &mut retzar::simulation::Simulation,
@@ -53,7 +53,7 @@ fn with<T>(
     })
 }
 
-fn spawn(app: &mut App, near: [u16; 2], class: usize, owner: u8) -> usize {
+pub(super) fn spawn(app: &mut App, near: [u16; 2], class: usize, owner: u8) -> usize {
     with(app, |sim, scene, catalog, _| {
         for r in 0..14i32 {
             for (dx, dy) in (-r..=r).flat_map(|x| (-r..=r).map(move |y| (x, y))) {

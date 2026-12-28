@@ -498,6 +498,67 @@ pub(super) fn search(
     }
     best
 }
+/// How far a unit goes after the enemies of the kind it hunts, in cells.
+const HUNT_REACH: i32 = 30;
+/// The next enemy of a unit ordered to attack a kind with Alt (this
+/// version): the nearest of `attack_type` that its kingdom sees and it can
+/// get to, and with none left the nearest enemy unit of any kind. What the
+/// unit itself is plays no part in it; what it could not get to lately, for
+/// the crowd round it, waits.
+pub(super) fn quarry(
+    sim: &mut Simulation,
+    m: &MissionWorld,
+    g: &MapGrid,
+    lib: &ObjectLibrary,
+    c: &Catalog,
+    u: usize,
+) -> Option<usize> {
+    let kind = sim.gameplay.actors[u].attack_type?;
+    let o = &m.objects[u];
+    let own = cells(lib, o);
+    let area = [
+        own[0] - HUNT_REACH,
+        own[1] - HUNT_REACH,
+        own[2] + HUNT_REACH,
+        own[3] + HUNT_REACH,
+    ];
+    let mut found: Vec<(bool, i32, u16, usize)> = {
+        let sim = &*sim;
+        let a = &sim.gameplay.actors[u];
+        let hooks = Hooks::new(sim, m);
+        candidates(sim, m, lib, c, u, area)
+            .into_iter()
+            .filter(|&t| {
+                let x = &m.objects[t];
+                (x.class == kind || crate::selection::unit(x))
+                    && x.flags & FLAG_DYING == 0
+                    && x.class != class::BRIDGE
+                    && auto_hostile(sim, m, u, t)
+                    && can_attack(sim, m, lib, c, u, t, true)
+                    && !too_close(sim, m, lib, u, t)
+                    && !(a.out_of_reach.iter()).any(|&(k, until)| k == t && sim.ticks < until)
+            })
+            .map(|t| {
+                let x = &m.objects[t];
+                let r = cells(lib, x);
+                let d = [0, 1].map(|n| (r[n] - own[n + 2]).max(own[n] - r[n + 2]).max(0));
+                // Of two as near the one with fewer after it.
+                (
+                    x.class != kind,
+                    d[0] * d[0] + d[1] * d[1],
+                    hooks.counts().attackers[t] as u16,
+                    t,
+                )
+            })
+            .collect()
+    };
+    found.sort_unstable();
+    let range = max_range(m, c, u);
+    (found.into_iter().map(|f| f.3)).find(|&t| {
+        movement::in_range(sim, m, lib, u, t, range)
+            || movement::gets_to(sim, m, g, lib, u, t, range)
+    })
+}
 /// 0x44e690 round `area`: what `u` could look at there, in the order of the
 /// sector lists (on full parity the first one met wins).
 fn candidates(

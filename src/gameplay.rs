@@ -39,7 +39,7 @@ pub use movement::{
     motion_offset, walk_progress,
 };
 pub use scripting::{
-    END_DELAY_MS, Hero, ScriptState, Show, Trace, answer, close_window, heroes, network_outcome,
+    END_DELAY_MS, Hero, ScriptState, Show, Trace, answer, close_window, heroes, network_outcome, over,
     resign, resigned, restore_heroes,
 };
 #[derive(Clone, Debug, Default)]
@@ -672,6 +672,12 @@ pub struct Actor {
     pub move_mode: u8,
     /// "Attacca tipo" (Alt + right click): preferred class of the idle scan.
     pub attack_type: Option<usize>,
+    /// Alt and an attack: it goes on after every enemy of `attack_type`,
+    /// until another order.
+    pub hunting: bool,
+    /// What it could not get to while hunting, and until which tick it
+    /// leaves that alone.
+    pub out_of_reach: Vec<(usize, u64)>,
     /// Engagement started by the unit itself (idle scan or reaction), and the
     /// order it interrupted, resumed afterwards (0x413800).
     pub automatic: bool,
@@ -748,6 +754,12 @@ pub struct Actor {
     /// The Explore program's Move target: the cell op 0x41 found
     /// (0x4e29f5), none at first, when it is the program's point.
     pub explore_target: Option<[u16; 2]>,
+    /// The middle of the land it explores now: the point of the order once
+    /// it got there, then those of the next zones.
+    pub explore_centre: Option<[u16; 2]>,
+    /// Cells it walked to and could not see, and until which tick it leaves
+    /// them alone.
+    pub dead_ends: Vec<([u16; 2], u64)>,
     /// The Dig program of a computer's field (0x40f7b4 passes 1): after each
     /// delivery op 0x25 looks for a field again (step 7 of 0x42e600).
     pub dig_again: bool,
@@ -768,6 +780,8 @@ pub struct Actor {
     pub stab: Option<Stab>,
     /// A cowherd with nothing to do, near its work.
     pub loiter: Option<Loiter>,
+    /// The last cow it milked since its order: it stays by it.
+    pub last_cow: Option<usize>,
     /// The default program of a cow or a bear (vt+0x178): Cow Idle
     /// (0x42f450) or Bear Idle (0x42fea0).
     pub pasture: Option<Pasture>,
@@ -836,7 +850,12 @@ const NO_FLAMES_ON_DUMMIES: &str =
 /// steps and stands again, never far from where its work stopped.
 #[derive(Clone, Copy, Debug, Default, Serialize, Deserialize, PartialEq, Eq)]
 pub struct Loiter {
+    /// Its cow's cell, or where it was seen last.
     pub home: [u16; 2],
+    /// The cow could not be got to: until this tick it stays where it is.
+    pub kept_until: u64,
+    /// Cells drawn in a row where it cannot go.
+    pub tries: u8,
     /// Where it is walking to, or none while it rests until `due`.
     pub goal: Option<[u16; 2]>,
     pub due: u64,
@@ -988,7 +1007,7 @@ fn discord(sim: &mut Simulation, m: &mut MissionWorld, lib: &ObjectLibrary, j: u
 /// The rules of a new game, numbered as the protocol that brought them. A
 /// replay runs by those it was recorded with: what changes how units move or
 /// what a spell costs asks [`Runtime::modern`] first.
-pub const RULES: u32 = 16;
+pub const RULES: u32 = 17;
 #[derive(Clone, Debug, Default, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(default)]
 pub struct Runtime {
@@ -1424,6 +1443,12 @@ impl Runtime {
     pub fn modern(&self) -> bool {
         self.rules >= 16
     }
+    /// Sites that light their own cells, explorers that sweep the land round
+    /// their point, cowherds that stay by their cow, the hunt of «attack
+    /// type», and network games that stand still once decided.
+    pub fn refined(&self) -> bool {
+        self.rules >= 17
+    }
     /// What an old snapshot without gameplay reads.
     pub fn missing() -> Self {
         Self {
@@ -1523,6 +1548,9 @@ impl Runtime {
                     && a.work_target.is_none_or(|j| j < n)
                     && a.work_cell.is_none_or(cell)
                     && a.explore_target.is_none_or(cell)
+                    && a.explore_centre.is_none_or(cell)
+                    && a.dead_ends.iter().all(|&(p, _)| cell(p))
+                    && a.last_cow.is_none_or(|j| j < n)
                     && a.move_target.is_none_or(|(j, _)| j < n)
                     && a.action_point.is_none_or(cell)
                     && a.action_image.len() <= 64
@@ -2652,12 +2680,12 @@ pub fn ship_upgrade_available(sim: &Simulation, i: usize, key: &str) -> bool {
             .is_some_and(|n| n == ship_level(sim, i) + 1 && n <= 6)
     })
 }
-pub fn object_menu(
+pub fn object_menu<'a>(
     sim: Option<&Simulation>,
-    lib: &ObjectLibrary,
+    lib: &'a ObjectLibrary,
     o: &MapObject,
     i: usize,
-) -> Option<String> {
+) -> Option<std::borrow::Cow<'a, str>> {
     // 0x463d70: an item has its menu only inside a holder (0x400000).
     // Nor have resources on the ground, which are only shown.
     if (o.item() && o.flags & FLAG_HELD == 0) || o.class == class::RESITEM {
@@ -2668,11 +2696,11 @@ pub fn object_menu(
     // 0x4db708 refreshes the tower's button: fire at will while it holds.
     let holding = sim.is_some_and(|s| s.gameplay.actors.get(i).is_some_and(|a| a.hold_fire));
     Some(if menu == "e_galleon" && level > 1 {
-        format!("e_galleon{level}")
+        format!("e_galleon{level}").into()
     } else if menu == "tower_stone2" && holding {
         "tower_stone3".into()
     } else {
-        menu.to_owned()
+        menu.into()
     })
 }
 fn enemy(m: &MissionWorld, a: u8, b: u8) -> bool {
@@ -3102,6 +3130,11 @@ fn set_order(
         a.work_cooldown = 0;
         a.search_at = None;
         a.explore_target = None;
+        a.explore_centre = None;
+        a.dead_ends.clear();
+        a.hunting = false;
+        a.out_of_reach.clear();
+        a.last_cow = None;
         a.move_target = None;
         a.dig_again = false;
         a.chosen_cows.clear();
@@ -4308,6 +4341,22 @@ fn issue_as(
                     // Alt: "Attack type of objects" (program 0x38), from the
                     // right click as from the Attack command (0x435603).
                     sim.gameplay.actors[i].attack_type = req.alt.then_some(m.objects[j].class);
+                    // In this version the kind is all the order names: each
+                    // unit begins with the one nearest to it.
+                    if req.alt
+                        && !req.append
+                        && sim.gameplay.refined()
+                        && !ai_managed(sim, m, i)
+                        && auto_hostile(sim, m, i, j)
+                    {
+                        sim.gameplay.actors[i].hunting = true;
+                        // The one clicked may be farther than all it looks at.
+                        if let Some(t) = combat::quarry(sim, m, g, lib, c, i)
+                            .filter(|&t| m.objects[t].class == m.objects[j].class)
+                        {
+                            sim.gameplay.actors[i].intent = Some(Intent::Attack(t));
+                        }
+                    }
                 }
                 "harvest" | "dig" | "mine" | "fishing" => {
                     if req.target.is_none() && o.class == class::PEON {
@@ -5761,6 +5810,151 @@ fn explore_on(
         None => finish(sim, i),
     }
 }
+/// How far from its middle a zone of exploration goes, and the width of the
+/// rings it is swept by.
+const ZONE: i32 = 18;
+const RING: i32 = 6;
+/// How long an explorer leaves alone a cell it went to in vain.
+const DEAD_END_TICKS: u64 = 60_000 / TICK_MS;
+/// Where unit `i` goes to see more of the land (this version): of the cells
+/// it can walk to that its kingdom does not know, one of the zone round
+/// `centre`, ring by ring outwards and the nearest on foot in each, so that
+/// it goes round without crossing what it knows; with the zone done, the
+/// nearest on foot outside it, rather those by `point`, the place the player
+/// chose. The cell, and whether it is of the zone.
+///
+/// The cells where another explorer of the kingdom goes count as farther.
+fn frontier(
+    sim: &Simulation,
+    m: &MissionWorld,
+    g: &MapGrid,
+    lib: &ObjectLibrary,
+    i: usize,
+    centre: [u16; 2],
+    point: [u16; 2],
+) -> Option<([u16; 2], bool)> {
+    let o = &m.objects[i];
+    let layer = lib.layer(o);
+    let cells = movement::cells_now(sim, m, g, lib);
+    let fog = sim.explored_by(m, o.owner);
+    let apart =
+        |p: [i32; 2], q: [u16; 2]| (p[0] - q[0] as i32).abs().max((p[1] - q[1] as i32).abs());
+    // Rings, not squares.
+    let far = |p: [i32; 2], q: [u16; 2]| {
+        let (dx, dy) = (p[0] - q[0] as i32, p[1] - q[1] as i32);
+        (dx * dx + dy * dy).isqrt()
+    };
+    let others: Vec<[u16; 2]> = (0..m.objects.len())
+        .filter(|&k| k != i && m.objects[k].owner == o.owner && alive(&m.objects[k]))
+        .filter_map(|k| {
+            let a = &sim.gameplay.actors[k];
+            matches!(a.intent, Some(Intent::Explore(_)))
+                .then_some(a.explore_target)
+                .flatten()
+        })
+        .collect();
+    let dead_ends = &sim.gameplay.actors[i].dead_ends;
+    let side = g.side as i32;
+    let mut flood =
+        ai::build::Flood::new([o.x as i32, o.y as i32], [0, 0, side - 1, side - 1], g.side);
+    let mut inside: Option<([i32; 2], i32)> = None;
+    let mut outside: Option<([i32; 2], i32)> = None;
+    flood.run_levels(u32::MAX, |p, level, stop| {
+        if !cells.enterable(layer, p) {
+            return false;
+        }
+        // On foot alone it is farther than the best can be.
+        *stop = inside.is_some_and(|(_, b)| level > b);
+        if unknown_cell(fog, p) && !dead_ends.iter().any(|&(q, _)| apart(p, q) <= 1) {
+            let crowd = if others.iter().any(|&q| apart(p, q) < EXPLORERS_APART) {
+                2 * EXPLORERS_APART
+            } else {
+                0
+            };
+            let d = far(p, centre);
+            let (best, cost) = if d <= ZONE {
+                (&mut inside, level + d / RING * 2 * RING + crowd)
+            } else {
+                (&mut outside, level + far(p, point) / 2 + crowd)
+            };
+            if best.is_none_or(|(_, b)| cost < b) {
+                *best = Some((p, cost));
+            }
+        }
+        true
+    });
+    let cell = |p: [i32; 2]| [p[0] as u16, p[1] as u16];
+    inside
+        .map(|(p, _)| (cell(p), true))
+        .or_else(|| outside.map(|(p, _)| (cell(p), false)))
+}
+/// The Explore program of this version: the unit walks to the point of the
+/// order, whatever is known of it, and explores the land round it; then the
+/// nearest zone with something left to see, and so on until nothing it can
+/// get to is unknown.
+fn explore(
+    sim: &mut Simulation,
+    m: &mut MissionWorld,
+    g: &MapGrid,
+    lib: &ObjectLibrary,
+    i: usize,
+    point: [u16; 2],
+) {
+    let now = sim.ticks;
+    let owner = m.objects[i].owner;
+    let here = [m.objects[i].x, m.objects[i].y];
+    let Some(centre) = sim.gameplay.actors[i].explore_centre else {
+        // On the way to the point. Where there is no way, the land it can
+        // see from where it ends up is explored.
+        let there = approach(sim, m, g, lib, i, point, 0);
+        if there || unreachable(sim, i) {
+            let near = point[0].abs_diff(here[0]).max(point[1].abs_diff(here[1])) as i32 <= ZONE;
+            let a = &mut sim.gameplay.actors[i];
+            a.explore_centre = Some(if near { point } else { here });
+            halt(a);
+        }
+        return;
+    };
+    let a = &mut sim.gameplay.actors[i];
+    a.dead_ends.retain(|&(_, until)| until > now);
+    if let Some(target) = a.explore_target {
+        // What came into sight on the way is explored.
+        if unknown_cell(sim.explored_by(m, owner), target.map(i32::from)) {
+            // The fog follows some steps later: one look more once there.
+            if let Some(due) = sim.gameplay.actors[i].search_at {
+                if now < due {
+                    return;
+                }
+            } else {
+                let there = approach(sim, m, g, lib, i, target, 0);
+                if !there && !unreachable(sim, i) {
+                    return;
+                }
+                if there {
+                    sim.gameplay.actors[i].search_at = Some(now + SIGHT_EVERY + 1);
+                    return;
+                }
+            }
+            // It cannot be got to, or not seen from beside it.
+            let a = &mut sim.gameplay.actors[i];
+            a.dead_ends.push((target, now + DEAD_END_TICKS));
+        }
+        let a = &mut sim.gameplay.actors[i];
+        a.explore_target = None;
+        a.search_at = None;
+    }
+    match frontier(sim, m, g, lib, i, centre, point) {
+        Some((p, zone)) => {
+            let a = &mut sim.gameplay.actors[i];
+            a.explore_target = Some(p);
+            if !zone {
+                a.explore_centre = Some(p);
+            }
+            halt(a);
+        }
+        None => finish(sim, i),
+    }
+}
 /// Walk onto a cell, or within `range` of it (a Move to the point's rect).
 fn approach(
     sim: &mut Simulation,
@@ -5867,6 +6061,10 @@ fn finish(sim: &mut Simulation, i: usize) {
     a.depositing = None;
     a.search_at = None;
     a.explore_target = None;
+    a.explore_centre = None;
+    a.dead_ends.clear();
+    a.hunting = false;
+    a.out_of_reach.clear();
     a.move_target = None;
     sim.objects[i].order = OrderState::Idle;
 }
@@ -7951,13 +8149,18 @@ fn find_target(
 /// for the next one (Find enemy, op 0x23 with vt+0x2d0) and attacks it at
 /// priority 3000; with nobody around the program ends. An order queued
 /// with Shift comes first.
-fn next_target(sim: &mut Simulation, m: &MissionWorld, lib: &ObjectLibrary, c: &Catalog, i: usize) {
+fn next_target(sim: &mut Simulation, m: &MissionWorld, g: &MapGrid, lib: &ObjectLibrary, c: &Catalog, i: usize) {
     let a = &mut sim.gameplay.actors[i];
     a.action_image.clear();
     a.search_at = None;
     // Find enemy (op 0x23, vt+0x2d0) is a step of the Attack program
     // (0x42df96): an order queued with Shift waits until it finds nobody.
-    match find_target(sim, m, lib, c, i) {
+    let next = if sim.gameplay.actors[i].hunting {
+        combat::quarry(sim, m, g, lib, c, i).or_else(|| find_target(sim, m, lib, c, i))
+    } else {
+        find_target(sim, m, lib, c, i)
+    };
+    match next {
         Some(t) => {
             // 0x4e0ee2: a computer player's unit takes its own program.
             let intent = program_against(sim, m, lib, c, i, t);
@@ -8059,10 +8262,13 @@ fn train_on(sim: &mut Simulation, i: usize, k: usize) {
     a.automatic = false;
     halt(a);
 }
+/// How long a hunting unit leaves alone an enemy it could not get to.
+const OUT_OF_REACH_TICKS: u64 = 5_000 / TICK_MS;
 /// What follows a run of the Attack op.
 fn struck(
     sim: &mut Simulation,
     m: &MissionWorld,
+    g: &MapGrid,
     lib: &ObjectLibrary,
     c: &Catalog,
     i: usize,
@@ -8071,7 +8277,7 @@ fn struck(
     match strike {
         Strike::On => {}
         Strike::Away => sim.gameplay.actors[i].action_image.clear(),
-        Strike::Over => next_target(sim, m, lib, c, i),
+        Strike::Over => next_target(sim, m, g, lib, c, i),
     }
 }
 /// The kingdom whose relations a unit follows: hypnosis lends the caster's.
@@ -8505,25 +8711,88 @@ fn animal(sim: &mut Simulation, m: &MissionWorld, g: &MapGrid, lib: &ObjectLibra
 /// it stands between two walks, in ms.
 const LOITER_REACH: i32 = 3;
 const LOITER_REST_MS: [i32; 2] = [4000, 11_000];
-/// A cowherd with no cow to milk and no meat to fetch (`Loiter`). The cells
+/// Closed cells drawn round its cow before a cowherd gives it up for a while.
+const LOITER_TRIES: u8 = 12;
+/// How long a cowherd that could not get to its cow stays where it is.
+const KEPT_TICKS: u64 = 10_000 / TICK_MS;
+/// The cow a cowherd stays by: the last one it milked, and until it milks
+/// one the cow `sent` it goes to. None when neither is its kingdom's any
+/// more.
+fn own_reference(sim: &Simulation, m: &MissionWorld, i: usize, sent: usize) -> Option<usize> {
+    [sim.gameplay.actors[i].last_cow, Some(sent)]
+        .into_iter()
+        .flatten()
+        .find(|&k| {
+            m.objects.get(k).is_some_and(|x| {
+                x.class == class::COW
+                    && alive(x)
+                    && x.flags & FLAG_DYING == 0
+                    && own_cow(&m.objects[i], x)
+            }) && sim.objects[k].holder.is_none()
+        })
+}
+/// A cowherd with no cow to milk and no meat to fetch (`Loiter`): near its
+/// cow, wherever that goes, or where its cow was when it is gone. The cells
 /// and the rests are drawn from the game's stream, the same on every
 /// computer; the order stays, so a cow or a ham takes it back to work.
-fn loiter(sim: &mut Simulation, m: &mut MissionWorld, g: &MapGrid, lib: &ObjectLibrary, i: usize) {
+fn loiter(
+    sim: &mut Simulation,
+    m: &mut MissionWorld,
+    g: &MapGrid,
+    lib: &ObjectLibrary,
+    i: usize,
+    sent: usize,
+) {
     let here = [m.objects[i].x, m.objects[i].y];
     let now = sim.ticks;
+    let refined = sim.gameplay.refined();
+    let cow = own_reference(sim, m, i, sent).filter(|_| refined);
     let mut l = match sim.gameplay.actors[i].loiter {
         Some(l) => l,
         None => {
             halt(&mut sim.gameplay.actors[i]);
+            // A cow that died before it could be told apart from the others
+            // still lies where it was.
+            let left = (m.objects.get(sent))
+                .filter(|x| !alive(x) || own_cow(&m.objects[i], x))
+                .map(|x| [x.x, x.y]);
             Loiter {
-                home: here,
+                home: left.filter(|_| refined).unwrap_or(here),
                 goal: None,
+                kept_until: 0,
+                tries: 0,
                 due: now + rest_ticks(sim),
             }
         }
     };
+    if refined {
+        if now >= l.kept_until
+            && let Some(k) = cow
+        {
+            l.home = [m.objects[k].x, m.objects[k].y];
+        }
+        // Left behind, or come from the farm: it goes there at once.
+        let far = |p: [u16; 2]| {
+            p[0].abs_diff(l.home[0]).max(p[1].abs_diff(l.home[1])) as i32 > LOITER_REACH + 1
+        };
+        match l.goal {
+            None if far(here) && l.tries == 0 => l.due = l.due.min(now),
+            Some(p) if far(p) => {
+                halt(&mut sim.gameplay.actors[i]);
+                l.goal = None;
+                l.due = now;
+            }
+            _ => {}
+        }
+    }
     if let Some(goal) = l.goal {
-        if approach(sim, m, g, lib, i, goal, 0) || unreachable(sim, i) {
+        let there = approach(sim, m, g, lib, i, goal, 0);
+        if there || unreachable(sim, i) {
+            if refined && !there {
+                // No way to the cow for now: it waits where it stands.
+                l.home = here;
+                l.kept_until = now + KEPT_TICKS;
+            }
             halt(&mut sim.gameplay.actors[i]);
             l.goal = None;
             l.due = now + rest_ticks(sim);
@@ -8540,10 +8809,21 @@ fn loiter(sim: &mut Simulation, m: &mut MissionWorld, g: &MapGrid, lib: &ObjectL
                     .range((n - LOITER_REACH).max(0), (n + LOITER_REACH).min(last))
                     as u16
             });
-            if [x, y] != here && movement::can_step(sim, m, g, lib, i, [x, y]) {
+            if [x, y] != here
+                && movement::can_step(sim, m, g, lib, i, [x, y])
+                && (!refined || movement::reachable(sim, m, g, lib, i, [x, y]))
+            {
                 l.goal = Some([x, y]);
+                l.tries = 0;
             } else {
                 l.due = now + 500 / TICK_MS;
+                l.tries = l.tries.saturating_add(1);
+                if refined && l.tries >= LOITER_TRIES {
+                    // The cow is shut in: it does not stand in its way.
+                    l.home = here;
+                    l.kept_until = now + KEPT_TICKS;
+                    l.tries = 0;
+                }
             }
         }
     }
@@ -10673,6 +10953,9 @@ fn work(
         // a Delay of 2 s and op 0x41 from where the unit stands. A cell that
         // came into sight on the way is explored: the unit goes on to the
         // next without walking up to it.
+        Intent::Explore(point) if sim.gameplay.refined() => {
+            explore(sim, m, g, lib, i, point);
+        }
         Intent::Explore(point) => {
             if let Some(due) = sim.gameplay.actors[i].search_at {
                 if sim.ticks >= due {
@@ -11071,7 +11354,7 @@ fn work(
                     }
                     // Orders given with Shift follow a cow that died.
                     None if lost && !sim.gameplay.actors[i].queued.is_empty() => finish(sim, i),
-                    None => loiter(sim, m, g, lib, i),
+                    None => loiter(sim, m, g, lib, i, j),
                 }
                 return;
             }
@@ -11200,6 +11483,7 @@ fn work(
                 // until the cow is empty; there is no load limit.
                 let quantity = sim.objects[j].mana.min(3);
                 sim.objects[j].mana -= quantity;
+                sim.gameplay.actors[i].last_cow = Some(j);
                 sim.gameplay.actors[i].cargo[2] += quantity as u32;
                 sim.gameplay.actors[i].cargo_source = class::COW;
                 return;
@@ -11663,7 +11947,7 @@ fn work(
                 // The Attack op that follows starts its picture again
                 // (0x4e24bc): the murder stamps no blow time.
                 if !stabbing(sim, m, g, lib, c, i) && !standing(m, j) {
-                    next_target(sim, m, lib, c, i);
+                    next_target(sim, m, g, lib, c, i);
                 }
                 return;
             }
@@ -11674,7 +11958,7 @@ fn work(
                     return;
                 }
                 sim.gameplay.actors[i].search_at = None;
-                next_target(sim, m, lib, c, i);
+                next_target(sim, m, g, lib, c, i);
                 return;
             }
             // A unit's own engagement keeps the relations of its filter; an
@@ -11687,7 +11971,7 @@ fn work(
                 i != j
             };
             if !standing(m, j) || !target_known(sim, m, side(sim, m, i), j) || !against {
-                next_target(sim, m, lib, c, i);
+                next_target(sim, m, g, lib, c, i);
                 return;
             }
             // A blow under way is judged when it lands (0x4dfab4).
@@ -11696,7 +11980,7 @@ fn work(
                 .starts_with("image_attack")
             {
                 let strike = attack(sim, m, g, lib, c, i, j);
-                struck(sim, m, lib, c, i, strike);
+                struck(sim, m, g, lib, c, i, strike);
                 return;
             }
             // Op 0x87 (vt+0x21c) and the start of op 13 (0x4e25a0): a target
@@ -11705,7 +11989,7 @@ fn work(
             if !combat::can_attack(sim, m, lib, c, i, j, true)
                 || combat::too_close(sim, m, lib, i, j)
             {
-                next_target(sim, m, lib, c, i);
+                next_target(sim, m, g, lib, c, i);
                 return;
             }
             let range = combat::max_range(m, c, i);
@@ -11722,14 +12006,14 @@ fn work(
                     return;
                 }
                 let strike = attack(sim, m, g, lib, c, i, j);
-                struck(sim, m, lib, c, i, strike);
+                struck(sim, m, g, lib, c, i, strike);
                 return;
             }
             // Out of reach: the blow animation restarts once in range again.
             sim.gameplay.actors[i].action_image.clear();
             // Step 12 (Can I move): a unit keeping its place looks elsewhere.
             if !combat::free(sim, m, i) {
-                next_target(sim, m, lib, c, i);
+                next_target(sim, m, g, lib, c, i);
                 return;
             }
             // Twice a second: no room left round a training dummy.
@@ -11742,7 +12026,13 @@ fn work(
                 return;
             }
             if !approach_object(sim, m, g, lib, i, j, range) && unreachable(sim, i) {
-                sim.gameplay.actors[i].search_at = Some(sim.ticks + 500 / TICK_MS);
+                let now = sim.ticks;
+                let a = &mut sim.gameplay.actors[i];
+                a.search_at = Some(now + 500 / TICK_MS);
+                if a.hunting {
+                    a.out_of_reach.retain(|&(k, until)| k != j && until > now);
+                    a.out_of_reach.push((j, now + OUT_OF_REACH_TICKS));
+                }
             }
         }
         Intent::Rescue(due) => {
@@ -13873,7 +14163,8 @@ pub fn advance_with_diplomacy(
         // A story, a message or a conversation stops the game on the step
         // it opens (0x43ed40 from 0x47d9b5, 0x4c3538, 0x4be68c): the rest
         // of the time does not run, until the interface closes it.
-        if sim.gameplay.script.modal {
+        // The end stops it for good, on the same step everywhere.
+        if sim.gameplay.script.modal || (sim.gameplay.refined() && over(sim, m)) {
             sim.elapsed = Duration::from_millis(sim.ticks * TICK_MS);
             break;
         }
@@ -15610,6 +15901,9 @@ mod playtest_tests;
 #[cfg(test)]
 #[path = "gameplay/production_tests.rs"]
 mod production_tests;
+#[cfg(test)]
+#[path = "gameplay/refined_tests.rs"]
+mod refined_tests;
 #[cfg(test)]
 #[path = "gameplay/room_rules_tests.rs"]
 mod room_rules_tests;
@@ -17993,7 +18287,10 @@ mod tests {
             side: 64,
             cells: vec![0x90; 4096],
         };
-        let sim = Simulation::new(&m, &lib, 64, "grass");
+        let mut sim = Simulation::new(&m, &lib, 64, "grass");
+        // The enemy has nothing here: with it lost the game would be over,
+        // and stand still.
+        sim.gameplay.script.kingdoms[2].cannot_lose = true;
         (c, lib, m, g, sim)
     }
     /// Exactly `n` ticks of 50 ms.

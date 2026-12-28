@@ -5,6 +5,54 @@ más antiguo. La base es [ReTzar](https://github.com/ColCarlo/ReTzar), de
 ColCarlo, una recreación libre de *Tzar: El poder de la Corona*; aquí solo
 aparece lo que se ha añadido o cambiado sobre ella.
 
+## 28 de diciembre de 2026: minimapa, ataque por tipo, obras, final y campesinos
+
+*Para jugar en red, todos los jugadores y el servidor necesitan esta versión.
+Las repeticiones y las partidas guardadas anteriores siguen con las reglas con
+las que se jugaron.*
+
+**Minimapa**
+- Ya no se para cuando se ve el mapa entero: con las unidades quietas o en
+  marcha se pone al día varias veces por segundo, y al cambiar de jugador,
+  de niebla o de exploración.
+- Las minas se ven algo más grandes, con borde negro: las de oro en dorado
+  vivo y las de piedra en gris claro.
+
+**Selección**
+- **Ctrl + clic** en un campesino selecciona a los de la pantalla que hacen su
+  mismo trabajo. Los vaqueros ya no se mezclan con los que recogen comida.
+
+**Ataque**
+- **Alt + clic derecho** en un enemigo: cada unidad va a por el más cercano de
+  ese tipo, sea cual sea la unidad que ataca, y sigue con los demás. Si uno no
+  se puede alcanzar busca otro, y cuando no queda ninguno ataca a la unidad
+  enemiga más cercana.
+
+**Edificios en construcción**
+- Los propios dan visión de las casillas que ocupan, ni una más, y se pueden
+  seleccionar con un clic aunque no haya nadie al lado.
+
+**Final de la partida**
+- Al ganar o perder, el juego se queda quieto aunque se oculte la ventana. Si
+  los demás siguen jugando en red, la partida continúa para todos.
+
+**Campesinos**
+- Los que **exploran** van al punto señalado y recorren lo que hay alrededor,
+  de cerca a lejos. Después pasan a la zona sin explorar más cercana.
+- Los **vaqueros** sin leche que ordeñar esperan junto a la última vaca que
+  ordeñaron, o junto a la que se les mandó, y la siguen si se mueve.
+
+## 28 de diciembre de 2026: ejércitos seleccionados sin tirones
+
+*La red no cambia: se puede jugar con quien tenga la versión anterior.*
+
+- Tener un gran ejército seleccionado (doble clic con ALT, un recuadro, un
+  grupo) ya casi no cuesta más que tener una sola unidad. Antes, el panel de
+  órdenes repasaba a todas las unidades por cada botón, dos veces en cada
+  imagen, y cada marca blanca eran ocho dibujos sueltos.
+- Se seleccionan las mismas unidades que antes, con los mismos botones y las
+  mismas marcas.
+
 ## 28 de diciembre de 2026: ventanas nuevas y mirada del espectador
 
 *La red no cambia: se puede jugar con quien tenga la versión anterior.*

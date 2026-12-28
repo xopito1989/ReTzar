@@ -1053,6 +1053,21 @@ fn query(
         size: footprint(lib, o).map(|n| n as i32),
     }
 }
+/// Whether the land the unit stands on comes near enough to `target` for its
+/// `range`, whoever stands in the way now.
+pub(super) fn gets_to(
+    sim: &mut Simulation,
+    m: &MissionWorld,
+    g: &MapGrid,
+    lib: &ObjectLibrary,
+    i: usize,
+    target: usize,
+    range: u32,
+) -> bool {
+    ensure(sim, m, g, lib);
+    let rect = target_rect(sim, m, lib, target);
+    !travel::travels(sim, m, i) || travel::gets_to(sim, m, lib, i, rect, range)
+}
 /// A cell the unit could walk toward: a search finds a first step.
 pub(super) fn reachable(
     sim: &mut Simulation,
