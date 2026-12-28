@@ -29,6 +29,7 @@ pub mod cheats;
 mod combat;
 pub mod islands;
 mod movement;
+pub mod mvp;
 mod pathing;
 mod scripting;
 pub mod tally;
@@ -1112,6 +1113,13 @@ pub struct Treasury {
     /// The crusade under way: its anchor cell, crusaders still to come and
     /// the next arrival.
     pub crusade: Option<Crusade>,
+}
+impl Treasury {
+    /// What pays back the loan outstanding: the resource, and the amount
+    /// lent with 200 more (0x4d2d6a).
+    pub fn repayment(&self) -> Option<(usize, u32)> {
+        Some((self.loan? as usize, self.loan_amount + 200))
+    }
 }
 impl Default for Treasury {
     fn default() -> Self {
@@ -4646,9 +4654,9 @@ fn issue_as(
                     // 0x4d2d6a: the amount plus 200; the next loan grows by
                     // 200 a minute later.
                     let t = sim.gameplay.treasury.entry(o.owner).or_default().clone();
-                    let r = t.loan.ok_or("Nessun prestito da restituire")? as usize;
+                    let (r, due) = t.repayment().ok_or("Nessun prestito da restituire")?;
                     let mut amount = [0; 4];
-                    amount[r] = t.loan_amount + 200;
+                    amount[r] = due;
                     debit(c, m, o.owner, amount)?;
                     let now = sim.ticks;
                     let t = sim.gameplay.treasury.entry(o.owner).or_default();
@@ -4724,6 +4732,7 @@ fn issue_as(
                         else {
                             break;
                         };
+                        tally::trained(sim, o.owner, offer.class);
                         let unit = m.objects[j].clone();
                         if let Some(p) = free_near(g, m, lib, &unit, at, Some(j)) {
                             position(&mut m.objects[j], p);
@@ -4922,14 +4931,15 @@ fn issue_as(
             }
             Err(e) => failure = Some(e),
         }
-        // Placement and spells use one executor, rather than charging every
-        // selected worker, but every selected priest heals and blesses, and
-        // every selected mage calls its great creature (this version's);
-        // a research runs once, in the first of several selected buildings that
+        // Placement uses one executor, rather than charging every selected
+        // worker. A spell is cast by every selected unit that knows it and
+        // has its mana (this version's); a script's by one, but for those of
+        // the priests and the great creatures. A research runs once, in the first of several selected buildings that
         // takes it (a selection of buildings is this version's).
         if accepted > 0
             && (actual == "build"
-                || (actual.starts_with("spell ")
+                || (script
+                    && actual.starts_with("spell ")
                     && !matches!(actual, "spell spell_heal" | "spell spell_bless")
                     && !great_creature(actual.trim_start_matches("spell ")))
                 || actual == "technology")
@@ -10032,6 +10042,7 @@ fn complete(
             let p = exit.unwrap_or([o.x, o.y]);
             match new_unit(sim, m, lib, *class, o.owner, o.civilization, p) {
                 Ok(j) => {
+                    tally::trained(sim, o.owner, *class);
                     sim.gameplay.pathing.cells.set(
                         [p[0] as i32, p[1] as i32],
                         pathing::OCCUPIED[kind.min(2)],
@@ -10059,6 +10070,9 @@ fn complete(
         }
         JobKind::Research(name) => {
             event(sim, m, lib, 4, i, i);
+            if !(researches(m, o.owner).iter()).any(|r| r.eq_ignore_ascii_case(name)) {
+                tally::researched(sim, o.owner);
+            }
             finish_research(sim, m, lib, o.owner, name);
         }
         JobKind::Upgrade(name, class) => {
@@ -12059,6 +12073,24 @@ fn work(
 }
 /// Native 0x4721e0 range dispatch and 0x4723e0 mana dispatch. Summoning
 /// costs are supplied by the civilization's creature row, not a flat spell price.
+/// The mana of a price of the data files («100G50M»).
+pub fn mana_of_cost(raw: &str) -> u16 {
+    parse_cost(raw).1
+}
+/// Whether unit `i` has the mana a spell asks for before it is ordered;
+/// `summon` gives the mana a class of creature costs.
+pub fn enough_mana(
+    sim: &Simulation,
+    m: &MissionWorld,
+    i: usize,
+    key: &str,
+    summon: impl Fn(&str) -> u16,
+) -> bool {
+    let (Some(o), Some(own)) = (m.objects.get(i), sim.objects.get(i)) else {
+        return false;
+    };
+    great_creature(key) || own.mana >= spell_mana(m, o, key, |class| summon(CLASSES[class]))
+}
 fn spell_parameters(c: &Catalog, m: &MissionWorld, o: &MapObject, key: &str) -> (u32, u16) {
     let range = match key {
         "spell_firerain" => 14,
@@ -12078,8 +12110,15 @@ fn spell_parameters(c: &Catalog, m: &MissionWorld, o: &MapObject, key: &str) -> 
         "spell_raiseexp" => 1,
         _ => 8,
     };
-    let mana = summoned(key)
-        .map(|class| c.stats(o, CLASSES[class], &[]).mana_cost.max(1))
+    let mana = spell_mana(m, o, key, |class| {
+        c.stats(o, CLASSES[class], &[]).mana_cost
+    });
+    (range, mana)
+}
+/// The mana spell `key` costs unit `o`.
+fn spell_mana(m: &MissionWorld, o: &MapObject, key: &str, summon: impl Fn(usize) -> u16) -> u16 {
+    summoned(key)
+        .map(|class| summon(class).max(1))
         .unwrap_or_else(|| match key {
             "spell_firerain" => 100,
             // Of 1.13b, item 33.
@@ -12092,8 +12131,7 @@ fn spell_parameters(c: &Catalog, m: &MissionWorld, o: &MapObject, key: &str) -> 
             "spell_cloak" if o.class == 13 => 20,
             "spell_curse" if o.class == 31 => 0,
             _ => 50,
-        });
-    (range, mana)
+        })
 }
 /// What a blessing adds to the attack (0x4e5809), and in 1.13b (item 30).
 fn bless_bonus(m: &MissionWorld) -> u32 {
@@ -15446,6 +15484,9 @@ mod stats_tests;
 #[cfg(test)]
 #[path = "gameplay/systemic_tests.rs"]
 mod systemic_tests;
+#[cfg(test)]
+#[path = "gameplay/second_phase_tests.rs"]
+mod second_phase_tests;
 #[cfg(test)]
 #[path = "gameplay/tally_tests.rs"]
 mod tally_tests;

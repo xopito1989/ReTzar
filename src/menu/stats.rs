@@ -7,7 +7,10 @@ use super::{
 };
 use crate::{
     assets::Ini,
-    gameplay::tally::{Report, TallyRow},
+    gameplay::{
+        mvp::mvp,
+        tally::{Report, TallyRow},
+    },
     lang::{fill, t},
 };
 
@@ -127,6 +130,9 @@ impl Menu {
                 fill("Punti medi: {}", &[&number(total / players.max(1) as u64)]),
             ),
         ];
+        if let Some((best, _)) = mvp(report) {
+            facts.push(("tzar", fill("MVP: {}", &[&report.rows[best].name])));
+        }
         let map = self.stats_map();
         if !map.is_empty() {
             facts.insert(0, ("mapa", map));
@@ -265,6 +271,9 @@ impl MenuSkin {
             return;
         };
         let rows = report.rows.len() as i32;
+        // The crown of the Tzar, beside the best player's name alone.
+        let best = mvp(report).map(|(best, _)| best);
+        let crown = Bitmap::decode_picture(include_bytes!("../../assets/icons/tzar-18.png")).ok();
         for (y, x) in [(WAR_Y, WAR_X - 72), (ECONOMY_Y, ECONOMY_X)] {
             let area = Rect {
                 x: LEFT,
@@ -288,8 +297,15 @@ impl MenuSkin {
                     icon("COMMON/TEAMS", 5, row.team - 1, LEFT + 22);
                 }
                 // A long name is narrowed, never cut.
-                let name = r(LEFT + 40, y, x - LEFT - 44, 16);
+                let crown = crown.as_ref().filter(|_| best == Some(k));
+                let room = crown.map_or(0, |c| c.width as i32 + 4);
+                let name = r(LEFT + 40, y, x - LEFT - 44 - room, 16);
                 write(&self.small, out, &row.name, name, color::CREAM, false);
+                if let Some(c) = crown {
+                    let long = (self.small.measure(&row.name) as i32).min(name.w);
+                    let (w, h) = (c.width as i32, c.height as i32);
+                    blit(out, c, r(0, 0, w, h), r(name.x + long + 4, y - 2, w, h));
+                }
             }
         }
     }
