@@ -43,6 +43,7 @@ pub mod sprite;
 pub mod study;
 pub mod terrain;
 pub mod vfs;
+pub mod watching;
 pub mod world;
 
 pub type Result<T> = std::result::Result<T, Box<dyn std::error::Error + Send + Sync>>;

@@ -87,9 +87,28 @@ información:
 - Si ya está en marcha, recibes la partida como está en ese momento y la sigues
   desde ahí.
 
-Ves el mapa entero, sin niebla. El botón **ESPECTADOR**, arriba, elige el
-jugador del que se ven los recursos, la población, los avisos y la diplomacia.
-Puedes seleccionar unidades y edificios para mirarlos.
+El botón **ESPECTADOR**, arriba, elige el jugador del que se ven los recursos,
+la población, los avisos y la diplomacia. Puedes seleccionar unidades y edificios
+para mirarlos.
+
+En la misma lista, cada jugador tiene su color, su civilización y dos gemas, una
+para la **niebla** y otra para la **exploración**: verde, activada; roja,
+desactivada. Un clic la cambia. El panel lateral tiene las mismas del jugador que
+miras.
+
+| Niebla | Exploración | Qué se ve |
+| --- | --- | --- |
+| activada | activada | Lo que ve ahora y, bajo la niebla, lo que ha explorado: lo mismo que en su pantalla |
+| desactivada | activada | Todo lo que ha explorado, sin niebla |
+| activada | desactivada | Solo lo que ve ahora |
+| desactivada | desactivada | El mapa entero |
+
+Al entrar están las dos desactivadas. Lo que eliges para un jugador se queda
+mientras dure la partida, aunque mires a otros o ese jugador pierda o se vaya; el
+que ha perdido sale tachado. Solo cambia tu pantalla: no se envía nada y ningún
+jugador gana ni pierde visión.
+
+De los ordenadores solo se conoce la exploración desde que entras a mirar.
 
 Un espectador solo mira. No puede dar órdenes, construir, escribir en el chat ni
 leerlo, mandar alertas, cambiar la diplomacia, parar la partida ni cambiar su

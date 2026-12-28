@@ -2009,12 +2009,11 @@ pub const ENGLISH: &[(&str, &str)] = &[
         "AMMETTI SPETTATORI. Verde: altri possono guardare la partita, anche già cominciata, senza parteciparvi. Rosso: solo chi gioca",
         "ALLOW SPECTATORS. Green: others may watch the game, even once it has started, without taking part. Red: only the players",
     ),
-    (
-        "Sei uno spettatore: scegli il giocatore di cui vedere risorse e diplomazia",
-        "You are a spectator: choose the player whose resources and diplomacy to see",
-    ),
     ("SPETTATORE: {}", "SPECTATOR: {}"),
-    ("Entri come spettatore in «{}»…", "Entering “{}” as a spectator…"),
+    (
+        "Entri come spettatore in «{}»…",
+        "Entering “{}” as a spectator…",
+    ),
     (
         "Spettatore di «{}»: si aspetta che {} cominci la partita",
         "Spectator of “{}”: waiting for {} to start the game",
@@ -2025,6 +2024,32 @@ pub const ENGLISH: &[(&str, &str)] = &[
     ),
     ("Non guardi più la partita: {}", "You are no longer watching the game: {}"),
     ("Vince {}", "The winner is {}"),
+    (
+        "Sei uno spettatore: scegli il giocatore da guardare, e se vederlo con la sua nebbia e la sua esplorazione",
+        "You are a spectator: choose the player to watch, and whether with their fog and their exploration",
+    ),
+    ("Nebbia di guerra di {}: sì. {}", "Fog of war of {}: on. {}"),
+    (
+        "Nebbia di guerra di {}: no. {}",
+        "Fog of war of {}: off. {}",
+    ),
+    ("Esplorazione di {}: sì. {}", "Exploration of {}: on. {}"),
+    ("Esplorazione di {}: no. {}", "Exploration of {}: off. {}"),
+    (
+        "Si vede quello che vede adesso e, sotto la nebbia, quello che ha esplorato",
+        "You see what they see now and, under the fog, what they have explored",
+    ),
+    (
+        "Si vede senza nebbia tutto quello che ha esplorato",
+        "You see everything they have explored, without fog",
+    ),
+    (
+        "Si vede solo quello che vede adesso",
+        "You see only what they see now",
+    ),
+    ("Si vede tutta la mappa", "You see the whole map"),
+    ("NEBBIA", "FOG"),
+    ("ESPLORAZIONE", "EXPLORATION"),
 ];
 
 /// The catalog of ReTzar's own texts in a language translated by this

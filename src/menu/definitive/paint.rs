@@ -49,6 +49,8 @@ pub enum Type {
     Head,
     /// Lists, labels and texts.
     Body,
+    /// The letters of the windows of a game, those of the original's Arial.
+    Sans,
 }
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Ink {
@@ -57,6 +59,8 @@ pub enum Ink {
     /// The same under the pointer.
     Bright,
     Flat([u8; 3]),
+    /// From one colour above to another below.
+    Fade([u8; 3], [u8; 3]),
 }
 pub const TEXT: Ink = Ink::Flat([222, 196, 142]);
 pub const SOFT: Ink = Ink::Flat([184, 163, 122]);
@@ -81,18 +85,22 @@ pub enum Light {
 }
 
 /// The fonts of the program: Alegreya for the titles, Alegreya Sans for the
-/// rest, and DejaVu Sans for the characters neither has.
-fn fonts() -> &'static [FontRef<'static>; 3] {
-    static FONTS: OnceLock<[FontRef<'static>; 3]> = OnceLock::new();
+/// rest, Liberation Sans for the windows of a game, and DejaVu Sans for the
+/// characters none of them has.
+fn fonts() -> &'static [FontRef<'static>; 4] {
+    static FONTS: OnceLock<[FontRef<'static>; 4]> = OnceLock::new();
     FONTS.get_or_init(|| {
         [
             include_bytes!("../../../assets/fonts/Alegreya-Bold.ttf").as_slice(),
             include_bytes!("../../../assets/fonts/AlegreyaSans-Medium.ttf").as_slice(),
+            include_bytes!("../../../assets/fonts/ReTzarSans-Bold.ttf").as_slice(),
             include_bytes!("../../../assets/fonts/DejaVuSans-subset.ttf").as_slice(),
         ]
         .map(|b| FontRef::try_from_slice(b).expect("the program's own font"))
     })
 }
+/// The font for what the others lack.
+const SPARE: usize = 3;
 /// The font that has `c`, and its glyph there.
 fn glyph(face: Type, c: char) -> (usize, GlyphId) {
     let own = face as usize;
@@ -100,12 +108,12 @@ fn glyph(face: Type, c: char) -> (usize, GlyphId) {
     if id.0 != 0 || c == ' ' {
         return (own, id);
     }
-    (2, fonts()[2].glyph_id(c))
+    (SPARE, fonts()[SPARE].glyph_id(c))
 }
 /// The scale at which a font's em is `size` pixels.
 fn em(font: usize, size: f32) -> f32 {
     let f = &fonts()[font];
-    let size = if font == 2 { size * 0.86 } else { size };
+    let size = if font == SPARE { size * 0.86 } else { size };
     size * f.height_unscaled() / f.units_per_em().unwrap_or(1000.)
 }
 pub fn measure(face: Type, size: f32, text: &str) -> f32 {
@@ -370,6 +378,16 @@ impl<'a> Painter<'a> {
             origin: stage.origin(),
         }
     }
+    /// On a picture of its own, where a point of the drawing lies `f` times
+    /// as far from `origin`.
+    pub fn onto(out: Bitmap, f: f32, origin: [f32; 2], cache: &'a Cache) -> Self {
+        Self {
+            out,
+            cache,
+            f,
+            origin,
+        }
+    }
     /// A page over a game, clear where nothing is drawn.
     pub fn over(stage: Stage, cache: &'a Cache) -> Self {
         let (f, origin) = stage.over();
@@ -481,6 +499,15 @@ impl<'a> Painter<'a> {
         let scaled = self
             .cache
             .sprite(name, size, light, || resize(b, size[0], size[1]));
+        let [x, y, ..] = self.area(a);
+        self.draw(&scaled, x, y, 1.);
+    }
+    /// A picture over a place, read from its file only when it is new.
+    pub fn file(&mut self, name: &str, a: Rect, read: impl FnOnce() -> Bitmap) {
+        let size = self.size(a);
+        let scaled = self.cache.sprite(name, size, Light::Plain, || {
+            resize(&read(), size[0], size[1])
+        });
         let [x, y, ..] = self.area(a);
         self.draw(&scaled, x, y, 1.);
     }
@@ -650,6 +677,10 @@ impl<'a> Painter<'a> {
         for (x, s) in &shapes {
             self.shape(s, *x, y, 1., |dy| match ink {
                 Ink::Flat(c) => c,
+                Ink::Fade(a, b) => {
+                    let v = ((dy as f32 + top) / (top + foot)).clamp(0., 1.);
+                    [0, 1, 2].map(|i| (a[i] as f32 + (b[i] as f32 - a[i] as f32) * v) as u8)
+                }
                 gold => {
                     let v = ((dy as f32 + top) / (top + foot)).clamp(0., 1.);
                     let stops: [[f32; 3]; 3] = if gold == Ink::Bright {
@@ -730,7 +761,7 @@ mod tests {
     }
     #[test]
     fn every_language_of_these_menus_can_be_written() {
-        for face in [Type::Head, Type::Body] {
+        for face in [Type::Head, Type::Body, Type::Sans] {
             for c in "ÀÉÎÕÜßñçąćęłńóśźżŁÿ¿¡«»…–×·☺♥ABCxyz019".chars()
             {
                 assert_ne!(glyph(face, c).1.0, 0, "{c} {face:?}");

@@ -3,7 +3,10 @@
 //! players it opens. A spectator of a network game has it too, without the
 //! controls of the time.
 use super::*;
-use crate::lang::{fill as say, t};
+use crate::{
+    lang::{fill as say, t},
+    watching::Look,
+};
 
 /// The bar while a replay is watched.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -25,12 +28,55 @@ pub struct Watch {
     /// The whole land shown as explored, and the fog of war over it.
     pub explored: bool,
     pub fog: bool,
+    /// How a spectator sees each kingdom's game, once they chose.
+    pub looks: BTreeMap<u8, Look>,
+}
+impl Watch {
+    pub fn look(&self, kingdom: u8) -> Look {
+        self.looks.get(&kingdom).copied().unwrap_or_default()
+    }
+}
+/// What a spectator sees of a kingdom with `look`, in words.
+fn told(look: Look) -> &'static str {
+    t(match (look.fog, look.explored) {
+        (true, true) => {
+            "Si vede quello che vede adesso e, sotto la nebbia, quello che ha esplorato"
+        }
+        (false, true) => "Si vede senza nebbia tutto quello che ha esplorato",
+        (true, false) => "Si vede solo quello che vede adesso",
+        (false, false) => "Si vede tutta la mappa",
+    })
+}
+/// The hints of a spectator's gems, for a kingdom called `name`.
+fn fog_hint(name: &str, look: Look) -> String {
+    let words = if look.fog {
+        "Nebbia di guerra di {}: sì. {}"
+    } else {
+        "Nebbia di guerra di {}: no. {}"
+    };
+    say(words, &[&name, &told(look)])
+}
+fn explored_hint(name: &str, look: Look) -> String {
+    let words = if look.explored {
+        "Esplorazione di {}: sì. {}"
+    } else {
+        "Esplorazione di {}: no. {}"
+    };
+    say(words, &[&name, &told(look)])
 }
 
 const WIDTH: i32 = 280;
 const HEIGHT: i32 = 25;
 const ROW: i32 = 22;
 const EDGE: i32 = 5;
+/// The list of a spectator, with the two gems of each player: its width,
+/// its rows, the line of their names, and the middle of each column of gems
+/// from the right.
+const LIVE_WIDTH: i32 = 400;
+const LIVE_ROW: i32 = 32;
+const LIVE_HEAD: i32 = 20;
+const FOG_AT: i32 = 150;
+const EXPLORED_AT: i32 = 52;
 /// The controls of the time, under the button: their height, the width of
 /// each of the three buttons and that of the clock.
 const TIME: i32 = 26;
@@ -55,11 +101,28 @@ struct Side {
 }
 /// A button of the original's scroll bars.
 const GLYPH: i32 = 27;
-fn side(layout: Layout, w: &Watch) -> Option<Side> {
+fn side(layout: Layout, live: bool) -> Option<Side> {
     // The column of the command grid.
     let x = layout.dialog().x;
     let at = |x, y, w, h| Rect { x, y, w, h };
-    if w.live {
+    if live && layout.height >= 760 {
+        // Without the time there is room for the names over the gems.
+        let big = layout.height >= 1000;
+        let (y, slot, step, columns) = match big {
+            true => (846, at(x, 600, 54, 54), [62, 57], 2),
+            false => (636, at(x, 562, 28, 28), [29, 29], 4),
+        };
+        Some(Side {
+            slot,
+            step,
+            columns,
+            time: at(x, y, 0, 0),
+            keys: [0; 3],
+            fog: at(x + 20, y, 74, 33),
+            explore: at(x + 20, y + 49, 74, 33),
+            gems: [8, 3, 31],
+        })
+    } else if live {
         None
     } else if layout.height >= 1000 {
         Some(Side {
@@ -138,7 +201,7 @@ fn key(layout: Layout, i: i32) -> Rect {
 pub fn track(layout: Layout) -> Rect {
     let t = time(layout);
     // Its buttons are in the side panel when they fit there.
-    let x = match side(layout, &Watch::default()) {
+    let x = match side(layout, false) {
         Some(_) => t.x + 8,
         None => key(layout, 2).x + KEY + 8,
     };
@@ -176,15 +239,37 @@ fn button(layout: Layout) -> Rect {
 fn list(layout: Layout, w: &Watch) -> Rect {
     let b = button(layout);
     let rows = w.kingdoms.len();
+    if w.live {
+        let p = layout.play();
+        let x = b.x + (b.w - LIVE_WIDTH) / 2;
+        return Rect {
+            x: x.min(p.x + p.w - LIVE_WIDTH).max(p.x),
+            y: b.y + b.h + 2,
+            w: LIVE_WIDTH,
+            h: LIVE_HEAD + rows as i32 * LIVE_ROW + 2 * EDGE,
+        };
+    }
     Rect {
-        y: if w.live {
-            b.y + b.h + 2
-        } else {
-            time(layout).y + TIME + 2
-        },
+        y: time(layout).y + TIME + 2,
         h: rows as i32 * ROW + 2 * EDGE,
         ..b
     }
+}
+/// The row of a player in the list of a spectator, and its two gems.
+fn live_row(l: Rect, i: usize) -> [Rect; 3] {
+    let row = Rect {
+        x: l.x + EDGE,
+        y: l.y + EDGE + LIVE_HEAD + i as i32 * LIVE_ROW,
+        w: l.w - 2 * EDGE,
+        h: LIVE_ROW,
+    };
+    let gem = |from: i32| Rect {
+        x: l.x + l.w - from - GLYPH / 2,
+        y: row.y + (LIVE_ROW - GLYPH) / 2,
+        w: GLYPH,
+        h: GLYPH,
+    };
+    [row, gem(FOG_AT), gem(EXPLORED_AT)]
 }
 /// The bar, while nothing takes its place; the list hides under a window.
 fn shown(state: &HudState) -> Option<(&Watch, bool)> {
@@ -204,7 +289,7 @@ pub(super) fn items(
     let mut out = vec![(
         button(layout),
         t(if w.live {
-            "Sei uno spettatore: scegli il giocatore di cui vedere risorse e diplomazia"
+            "Sei uno spettatore: scegli il giocatore da guardare, e se vederlo con la sua nebbia e la sua esplorazione"
         } else {
             "Guarda la partita con gli occhi di un altro giocatore"
         })
@@ -222,7 +307,7 @@ pub(super) fn items(
         (2, "Avanti di 30 secondi (L)", HudAction::ReplaySkip(30)),
     ];
     if !w.live {
-        let side = side(layout, w);
+        let side = side(layout, false);
         for (i, words, action) in keys {
             let r = match &side {
                 Some(s) => s.key(i),
@@ -231,17 +316,7 @@ pub(super) fn items(
             out.push((r, t(words).to_owned(), action, false));
         }
         if let Some(s) = &side {
-            out.extend(w.kingdoms.iter().take(8).enumerate().map(|(i, &k)| {
-                (
-                    s.player(i),
-                    say(
-                        "Guarda la partita con gli occhi di {}",
-                        &[&kingdom_label(mission, k)],
-                    ),
-                    HudAction::ViewAs(k),
-                    k == mission.player(),
-                )
-            }));
+            out.extend(players(s, w, mission));
             for (frame, i, words, action, on) in [
                 (
                     s.explore,
@@ -282,7 +357,59 @@ pub(super) fn items(
             false,
         ));
     }
-    if open {
+    if w.live
+        && let Some(s) = &side(layout, true)
+    {
+        out.extend(players(s, w, mission));
+        // Of the player looked at.
+        let k = mission.player();
+        let (name, now) = (kingdom_label(mission, k), w.look(k));
+        for (i, on) in [(0, true), (1, false)] {
+            let look = Look { fog: on, ..now };
+            out.push((
+                glyph(s.fog, s.gems, i),
+                fog_hint(&name, look),
+                HudAction::WatchFog(k, on),
+                now.fog == on,
+            ));
+            let look = Look {
+                explored: on,
+                ..now
+            };
+            out.push((
+                glyph(s.explore, s.gems, i),
+                explored_hint(&name, look),
+                HudAction::WatchExplored(k, on),
+                now.explored == on,
+            ));
+        }
+    }
+    if open && w.live {
+        let l = list(layout, w);
+        for (i, &k) in w.kingdoms.iter().enumerate() {
+            let [row, fog, explored] = live_row(l, i);
+            let (name, look) = (kingdom_label(mission, k), w.look(k));
+            // The gems first: they lie on the row.
+            out.push((
+                fog,
+                fog_hint(&name, look),
+                HudAction::WatchFog(k, !look.fog),
+                look.fog,
+            ));
+            out.push((
+                explored,
+                explored_hint(&name, look),
+                HudAction::WatchExplored(k, !look.explored),
+                look.explored,
+            ));
+            out.push((
+                row,
+                say("Guarda la partita con gli occhi di {}", &[&name]),
+                HudAction::ViewAs(k),
+                k == mission.player(),
+            ));
+        }
+    } else if open {
         let l = list(layout, w);
         out.extend(w.kingdoms.iter().enumerate().map(|(i, &k)| {
             (
@@ -302,6 +429,22 @@ pub(super) fn items(
         }));
     }
     out
+}
+/// The players' buttons of the side panel.
+fn players(s: &Side, w: &Watch, mission: &MissionWorld) -> Vec<(Rect, String, HudAction, bool)> {
+    (w.kingdoms.iter().take(8).enumerate())
+        .map(|(i, &k)| {
+            (
+                s.player(i),
+                say(
+                    "Guarda la partita con gli occhi di {}",
+                    &[&kingdom_label(mission, k)],
+                ),
+                HudAction::ViewAs(k),
+                k == mission.player(),
+            )
+        })
+        .collect()
 }
 /// Whether the bar covers the map at `p`.
 pub(super) fn covers(state: &HudState, p: [f32; 2], layout: Layout) -> bool {
@@ -347,17 +490,68 @@ pub(super) fn draw(
         let l = list(layout, w);
         fill(b, l, [24, 20, 14, 255]);
         frame(b, l, [0x8a, 0x6a, 0x2a, 255]);
+        if w.live {
+            for (from, words) in [(FOG_AT, "NEBBIA"), (EXPLORED_AT, "ESPLORAZIONE")] {
+                let at = Rect {
+                    x: l.x + l.w - from - 49,
+                    y: l.y + EDGE,
+                    w: 98,
+                    h: LIVE_HEAD,
+                };
+                text(&skin.small, b, t(words), at, color::DARK_GOLD, true);
+            }
+        }
     }
-    let side = side(layout, w);
+    let side = side(layout, w.live);
     if let Some(s) = &side {
-        for r in [s.time, s.explore, s.fog] {
+        if w.live {
+            for (gems, words) in [(s.fog, "NEBBIA"), (s.explore, "ESPLORAZIONE")] {
+                let at = Rect {
+                    x: gems.x - 20,
+                    y: gems.y - 14,
+                    w: gems.w + 40,
+                    h: 13,
+                };
+                text(&skin.small, b, t(words), at, WHITE, true);
+            }
+        } else {
+            slot(b, classic, s.time);
+        }
+        for r in [s.explore, s.fog] {
             slot(b, classic, r);
+        }
+    }
+    // The rows of a spectator's list, under their gems.
+    if w.live && open {
+        for (i, item) in buttons.iter().enumerate() {
+            if let HudAction::ViewAs(k) = item.action
+                && item.rect.w != item.rect.h
+            {
+                live_player(skin, classic, b, v, item, k, v.state.hover == Some(i));
+            }
         }
     }
     for (i, item) in buttons.iter().enumerate() {
         let lit = v.state.hover == Some(i);
         let r = item.rect;
+        if let HudAction::WatchFog(_, yes) | HudAction::WatchExplored(_, yes) = item.action {
+            // On the list one gem is both, green for yes; in the side panel
+            // the lit one of the pair is the one in force.
+            let l = list(layout, w);
+            let (green, on) = match open && l.has(r.x as f32, r.y as f32) {
+                true => (item.active, true),
+                false => (yes, item.active),
+            };
+            gem(b, classic, green, on, r);
+            if !on {
+                shade(b, r, 140);
+            }
+            continue;
+        }
         if side.is_some() && side_button(b, classic, v, item, w.stopped, r) {
+            continue;
+        }
+        if w.live && matches!(item.action, HudAction::ViewAs(_)) {
             continue;
         }
         match item.action {
@@ -512,15 +706,7 @@ fn side_button(
         HudAction::ReplayExplore(yes) | HudAction::ReplayFog(yes) => {
             // Green and red, then the same two with the lit frame of the
             // one in force.
-            let art = window("gems");
-            let from = column(art, 4, !yes as i32 + 2 * item.active as i32);
-            let from = Rect {
-                x: from.x + 2,
-                y: from.y + 2,
-                w: GLYPH,
-                h: GLYPH,
-            };
-            blit(b, art, from, r);
+            gem(b, classic, yes, item.active, r);
         }
         HudAction::ViewAs(k) if r.w == r.h => {
             slot(b, classic, r);
@@ -572,6 +758,82 @@ fn side_button(
         _ => return false,
     }
     true
+}
+fn gem(b: &mut Bitmap, classic: &HudSkin, green: bool, lit: bool, r: Rect) {
+    let art = &classic.windows["gems"];
+    let from = column(art, 4, !green as i32 + 2 * lit as i32);
+    let from = Rect {
+        x: from.x + 2,
+        y: from.y + 2,
+        w: GLYPH,
+        h: GLYPH,
+    };
+    blit(b, art, from, r);
+}
+/// A player on the list of a spectator: colour, civilization and name. Who
+/// lost is struck through, as on the scoreboard.
+fn live_player(
+    skin: &MenuSkin,
+    classic: &HudSkin,
+    b: &mut Bitmap,
+    v: &HudView,
+    item: &HudButton,
+    k: u8,
+    lit: bool,
+) {
+    let r = item.rect;
+    if lit || item.active {
+        let shade = if lit {
+            [70, 54, 24, 255]
+        } else {
+            [48, 38, 20, 255]
+        };
+        fill(b, r, shade);
+    }
+    let swatch = Rect {
+        x: r.x + 8,
+        y: r.y + (r.h - 14) / 2,
+        w: 14,
+        h: 14,
+    };
+    if let Some(slot) = v.mission.color_slot(k) {
+        let [red, green, blue] = classic.player_colors[slot];
+        fill(b, swatch, [red, green, blue, 255]);
+    }
+    frame(b, swatch, [0, 0, 0, 255]);
+    let race = &classic.windows["race"];
+    let icon = Rect {
+        x: r.x + 30,
+        y: r.y + (r.h - 20) / 2,
+        w: 20,
+        h: 20,
+    };
+    blit(b, race, column(race, 3, kingdom_race(v.mission, k)), icon);
+    let room = Rect {
+        x: r.x + 58,
+        w: r.w - 58 - FOG_AT - GLYPH,
+        ..r
+    };
+    let lost = (v.mission.simulation.as_ref())
+        .and_then(|sim| sim.gameplay.script.kingdoms.get(k as usize))
+        .is_some_and(|s| s.defeated);
+    let tone = match (lost, item.active) {
+        (true, _) => TEXT_DIM,
+        (_, true) => WHITE,
+        _ => color::GOLD,
+    };
+    let words = fit(&skin.small, &kingdom_label(v.mission, k), room.w);
+    text(&skin.small, b, &words, room, tone, false);
+    if lost {
+        let [red, green, blue] = tone;
+        let line = Rect {
+            y: r.y + r.h / 2,
+            w: skin.small.measure(&words) as i32,
+            h: 1,
+            ..room
+        };
+        fill(b, line, [red, green, blue, 255]);
+    }
 }
 /// The part `r` of a sheet, by itself.
 fn cut(b: &Bitmap, r: Rect) -> Bitmap {

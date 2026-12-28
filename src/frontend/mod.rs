@@ -210,6 +210,8 @@ pub struct SoundPlayer {
 pub struct UiEntities {
     canvas: Entity,
     hud: Entity,
+    /// The windows of a game drawn in the screen's own pixels.
+    windows: Entity,
     minimap: Entity,
     viewport: [Entity; 4],
 }
@@ -236,6 +238,8 @@ struct Presented {
     menu_key: Option<(Vec2, bool, bool)>,
     hud_key: Option<(Vec2, bool)>,
     hud_background: Option<((i32, i32, bool), Bitmap)>,
+    /// A window is open on the pictures of the new menus.
+    windows: bool,
 }
 
 #[derive(Resource)]
@@ -411,6 +415,7 @@ pub fn run(locations: &Locations, launch: Launch) -> Result<()> {
     let classic = HudSkin::load(&assets)?;
     skin.definitive = definitive_menus(locations, &assets);
     menu.definitive = skin.definitive.is_some();
+    menu.windows = skin.definitive.as_ref().is_some_and(|hd| hd.has_windows());
     let mut window = Window {
         title: window_title(),
         #[cfg(all(unix, not(target_os = "macos")))]
@@ -729,6 +734,15 @@ fn setup(mut commands: Commands, mut images: ResMut<Assets<Image>>) {
             Transform::from_xyz(0., 0., 1.),
         ))
         .id();
+    // Over the texts of the interface, under those of the menus.
+    let windows = commands
+        .spawn((
+            Sprite::from_image(images.add(rgba_image(blank()))),
+            Visibility::Hidden,
+            RenderLayers::layer(2),
+            Transform::from_xyz(0., 0., 1.8),
+        ))
+        .id();
     let minimap = commands
         .spawn((
             Sprite::default(),
@@ -750,6 +764,7 @@ fn setup(mut commands: Commands, mut images: ResMut<Assets<Image>>) {
     commands.insert_resource(UiEntities {
         canvas,
         hud,
+        windows,
         minimap,
         viewport,
     });
@@ -1125,6 +1140,33 @@ fn present(
             if let Ok((_, _, mut sprite)) = items.get_mut(entities.hud) {
                 renew_image(&mut images, &mut sprite, ui_image(bitmap, layout.crisp));
             }
+            let layout_of = hud::Layout {
+                width: size.0,
+                height: size.1,
+                left,
+            };
+            let windows = game.skin.definitive.as_deref().and_then(|hd| {
+                hud::definitive::render(
+                    &game.skin,
+                    &game.classic,
+                    hd,
+                    &ui.hud,
+                    &s.mission,
+                    &s.library,
+                    layout_of,
+                    layout.factor,
+                )
+            });
+            presented.windows = windows.is_some();
+            if let Some((bitmap, corner)) = windows
+                && let Ok((_, mut t, mut sprite)) = items.get_mut(entities.windows)
+            {
+                let size = Vec2::new(bitmap.width as f32, bitmap.height as f32) / layout.factor;
+                renew_image(&mut images, &mut sprite, ui_image(bitmap, true));
+                sprite.custom_size = Some(size);
+                let at = layout.place(surface, Vec2::from(corner) / layout.factor, size);
+                t.set_if_neq(Transform::from_translation(at.extend(1.8)));
+            }
             presented.hud_key = key;
             menu.dirty = false;
         }
@@ -1134,6 +1176,9 @@ fn present(
             hd.hud.layout = Some(layout);
             hd.hud.z = 1.;
         }
+    }
+    if let Ok((mut v, ..)) = items.get_mut(entities.windows) {
+        v.set_if_neq(show(mission && presented.windows));
     }
 }
 

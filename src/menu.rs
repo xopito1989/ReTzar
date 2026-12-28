@@ -1241,6 +1241,8 @@ pub struct Menu {
     return_load: Screen,
     /// The pictures of the high-definition menus are there.
     pub definitive: bool,
+    /// And those of the windows of a game.
+    pub windows: bool,
     pub root: PathBuf,
     /// The installation.
     pub source: PathBuf,
@@ -1466,6 +1468,7 @@ impl Menu {
             tab: SettingsTab::default(),
             return_load: Screen::Single,
             definitive: false,
+            windows: false,
             editing: false,
             root: root.to_path_buf(),
             source: source.to_path_buf(),
@@ -3833,7 +3836,9 @@ impl Menu {
                 let (won, next) = self.ending.unwrap_or((false, false));
                 // 0x442861: a next map gives the buttons of a victory even
                 // to a defeat; without one «CONTINUA» is disabled (0x4428c8).
-                let second = if won || next {
+                // The design of the victory offers to load a game, where the
+                // original leaves «CONTINUA» off.
+                let second = if next || won && !self.shows_definitive() {
                     ("next", if next { Action::NextMap } else { Action::Inert })
                 } else {
                     ("load", Action::Open(Screen::Load))

@@ -31,8 +31,10 @@ use std::{
     },
 };
 
+mod dialogs;
 mod game;
-mod paint;
+pub mod paint;
+pub mod windows;
 use paint::{
     Align::{self, *},
     Cache, FAINT, GREEN, Ink, LIGHT, Light, Painter, RED, SOFT, TEXT,
@@ -88,6 +90,8 @@ pub struct Definitive {
     /// The large pictures as their files hold them: a dozen decoded would
     /// take a couple of hundred megabytes.
     backgrounds: BTreeMap<&'static str, Vec<u8>>,
+    /// Those of the windows of a game, when the folder has them.
+    windows: Option<windows::Art>,
     pictures: BTreeMap<&'static str, Bitmap>,
     cache: Cache,
     /// The last backgrounds shown, at the window's size.
@@ -132,6 +136,7 @@ impl Definitive {
         pictures.insert("panel", page.crop(x, y, w, h)?);
         Ok(Self {
             backgrounds,
+            windows: windows::Art::load(&folder.join("ventanas")).ok(),
             pictures,
             cache: Cache::default(),
             ground: Default::default(),
@@ -139,6 +144,11 @@ impl Definitive {
             shots: Default::default(),
             fresh: Default::default(),
         })
+    }
+    /// Whether the folder has the pictures of the windows of a game: one
+    /// from before them leaves the original windows.
+    pub fn has_windows(&self) -> bool {
+        self.windows.is_some()
     }
     /// Whether a picture asked for has arrived since the last call.
     pub fn fresh(&self) -> bool {
@@ -288,6 +298,8 @@ struct Page {
     over: Option<Rect>,
     /// A panel in front of the picture.
     panel: Option<Rect>,
+    /// The window that is a picture of its own, in the place of the panel.
+    window: Option<&'static str>,
     /// Where the notices are written, if not on the strip.
     notice: Rect,
     /// Where the words about the control under the pointer are written.
@@ -333,6 +345,7 @@ impl Page {
             marks: Vec::new(),
             over: None,
             panel: None,
+            window: None,
             notice: NOTICE,
             strip: None,
         }
@@ -483,6 +496,8 @@ impl MenuSkin {
             Screen::Ranking | Screen::Player | Screen::History => {
                 self.ranking_page_hd(menu, widgets)
             }
+            Screen::Resign | Screen::Surrender => self.question_page(menu, widgets),
+            Screen::End => self.end_page(menu, widgets),
             Screen::Save => self.saves_page(menu, widgets),
             Screen::Load if menu.over_map() => self.saves_page(menu, widgets),
             Screen::Load => self.load_page(menu, widgets),
@@ -528,6 +543,9 @@ impl MenuSkin {
     }
 
     fn main_page(&self, menu: &Menu, widgets: Vec<Widget>) -> Page {
+        if menu.screen == Screen::Quit && menu.windows {
+            return self.question_page(menu, widgets);
+        }
         let mut p = Page::new("principal", widgets);
         if menu.screen == Screen::Quit {
             let a = r(560, 420, 800, 380);
@@ -1320,7 +1338,7 @@ impl MenuSkin {
                 let shade = r(a.x - out, a.y - out, a.w + 2 * out, a.h + 2 * out + 4);
                 p.fill(shade, [0, 0, 0], alpha);
             }
-            p.panel("panel", &hd.pictures["panel"], a, EDGE);
+            hd.pane(&mut p, &page, a);
             self.draw_page(hd, &mut p, menu, &page, true);
             return p.out;
         }
@@ -1336,7 +1354,7 @@ impl MenuSkin {
         }
         if let Some(a) = page.panel {
             p.veil(0.55);
-            p.panel("panel", &hd.pictures["panel"], a, EDGE);
+            hd.pane(&mut p, &page, a);
         }
         self.draw_page(hd, &mut p, menu, &page, true);
         p.out
@@ -1520,6 +1538,7 @@ impl MenuSkin {
                 let c = if lit { Ink::Bright } else { SOFT };
                 p.text(Head, 22., &w.label, a, c, Right);
             }
+            Style::Button(kind) if dialogs::draw_button(hd, p, w, kind, light) => {}
             Style::Button(_) | Style::Strip(_) | Style::Plate => {
                 let (name, cap) = if a.h >= 74 && a.w > 400 {
                     ("boton_principal", 60)
@@ -1796,7 +1815,15 @@ impl MenuSkin {
 impl Menu {
     /// The page open over a game, with its title: its place when it opens.
     pub fn page_over_game(&self) -> Option<Rect> {
-        (self.over_map() && self.shows_definitive()).then(|| game::window(self.screen))
+        (self.over_map() && self.shows_definitive()).then(|| game::window(self))
+    }
+    /// Whether the windows of a game are those of the new pictures: they go
+    /// with the menus, by the same choice.
+    pub fn shows_windows(&self) -> bool {
+        self.definitive
+            && self.windows
+            && !self.current_settings().original_menus
+            && crate::lang::current() != Language::Chinese
     }
     /// Whether the screen open is one of the high-definition ones: those
     /// of the menus, and some of those that open over a game. The
@@ -1806,11 +1833,14 @@ impl Menu {
             && !self.current_settings().original_menus
             && (!self.over_map()
                 || self.in_game()
-                || matches!(self.screen, Screen::Stats | Screen::Save | Screen::Load))
-            && !matches!(
-                self.screen,
-                Screen::Pause | Screen::Help | Screen::Resign | Screen::Surrender | Screen::End
-            )
+                || matches!(self.screen, Screen::Stats | Screen::Save | Screen::Load)
+                || self.windows)
+            && !matches!(self.screen, Screen::Pause | Screen::Help)
+            && (self.windows
+                || !matches!(
+                    self.screen,
+                    Screen::Resign | Screen::Surrender | Screen::End
+                ))
             && crate::lang::current() != Language::Chinese
     }
 }

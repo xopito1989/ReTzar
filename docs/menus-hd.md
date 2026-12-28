@@ -12,8 +12,12 @@ originales.
 Opciones > Pantalla > Menús > Originales. El cambio se nota al momento y se puede
 deshacer igual, con «Definitive Edition».
 
-Las opciones, las estadísticas y las ventanas de guardar y cargar que se abren dentro de una partida siguen el
-mismo ajuste. El resto de la interfaz de la partida es siempre la original.
+Las opciones, las estadísticas y las ventanas de guardar y cargar que se abren
+dentro de una partida siguen el mismo ajuste. También las de **rendirse**,
+**salir**, **has ganado**, **has sido derrotado**, **diplomacia**, **tributos** y
+**mensaje**, que salen de la carpeta `Interfaz DE/ventanas`. Si falta esa
+carpeta, o en chino, esas ventanas son las originales. El resto de la interfaz de
+la partida es siempre la original.
 
 ## Pantalla completa y ventana
 
@@ -41,6 +45,7 @@ en las imágenes: los escribe el juego en el idioma elegido.
 | `opciones.jpg` | Opciones y créditos |
 | `carga1.jpg`, `carga2.jpg`, `carga3.jpg` | Pantallas de carga |
 | `mapa_aleatorio.jpg` | Dibujo de un mapa aleatorio |
+| `ventanas/` | Ventanas de la partida, con sus botones e iconos |
 
 ## El icono
 

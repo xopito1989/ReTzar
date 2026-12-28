@@ -88,8 +88,9 @@ const HEAD_H: i32 = 50;
 const GAP: i32 = 14;
 
 /// The window of a screen: its panel and the title that stands out above.
-pub(super) fn window(screen: Screen) -> Rect {
-    let a = match screen {
+pub(super) fn window(menu: &Menu) -> Rect {
+    let a = match menu.screen {
+        Screen::Resign | Screen::Surrender | Screen::End => return dialogs::window(menu).1,
         Screen::Stats => STATS,
         Screen::Save | Screen::Load => SAVES,
         _ => OPTIONS,
@@ -536,6 +537,52 @@ mod tests {
             }
             draw(&menu, format!("partida-stats-{n}.png"));
         }
+        // The windows that ask and the end, each a picture of its own.
+        menu.windows = true;
+        for screen in [Screen::Resign, Screen::Surrender] {
+            menu.open(Screen::Pause);
+            menu.open(screen);
+            super::super::tests::check(&skin, &menu);
+            draw(&menu, format!("ventana-{screen:?}.png"));
+            assert!(skin.drag_rect(&menu).is_some());
+        }
+        for (won, stats, replay, text, name) in [
+            (true, true, true, "", "ganado"),
+            (false, true, true, "", "derrotado"),
+            (true, false, false, "", "ganado-4"),
+            (
+                false,
+                false,
+                false,
+                "El reino ha caído. Vuelve a intentarlo.",
+                "derrotado-texto",
+            ),
+        ] {
+            menu.ending = Some((won, false));
+            menu.stats = stats.then(|| super::super::super::stats::tests::report(2));
+            menu.recorded = replay;
+            menu.ending_text = text.into();
+            menu.open(Screen::End);
+            super::super::tests::check(&skin, &menu);
+            // Both offer to load a game, as their pictures do.
+            let widgets = skin.widgets(&menu);
+            assert!(
+                widgets
+                    .iter()
+                    .any(|w| w.enabled && w.action == Action::Open(Screen::Load)),
+                "{name}"
+            );
+            draw(&menu, format!("ventana-{name}.png"));
+        }
+        menu.spectated = Some("Azul".into());
+        draw(&menu, "ventana-espectador.png".into());
+        menu.spectated = None;
+        menu.ending = None;
+        menu.ending_text = String::new();
+        menu.stats = Some(super::super::super::stats::tests::report(3));
+        // A folder of pictures from before them leaves the original's.
+        menu.windows = false;
+        assert!(!menu.shows_definitive());
         // From the menus, with no game under them, the same pages are as
         // large as the menus', where the pointer looks for their controls.
         menu.selection = None;

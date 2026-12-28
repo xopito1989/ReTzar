@@ -2736,9 +2736,6 @@ de: Zuschauer zulassen
 it: AMMETTI SPETTATORI. Verde: altri possono guardare la partita, anche già cominciata, senza parteciparvi. Rosso: solo chi gioca
 de: ZUSCHAUER ZULASSEN. Grün: andere dürfen die Partie ansehen, auch wenn sie schon läuft, ohne mitzuspielen. Rot: nur die Spieler
 
-it: Sei uno spettatore: scegli il giocatore di cui vedere risorse e diplomazia
-de: Du bist Zuschauer: Wähle den Spieler, dessen Rohstoffe und Diplomatie du sehen willst
-
 it: SPETTATORE: {}
 de: ZUSCHAUER: {}
 
@@ -2756,3 +2753,36 @@ de: Du siehst der Partie nicht mehr zu: {}
 
 it: Vince {}
 de: Es gewinnt {}
+
+it: Sei uno spettatore: scegli il giocatore da guardare, e se vederlo con la sua nebbia e la sua esplorazione
+de: Du bist Zuschauer: Wähle den Spieler, den du sehen willst, und ob mit seinem Nebel und seiner Erkundung
+
+it: Nebbia di guerra di {}: sì. {}
+de: Nebel des Krieges von {}: an. {}
+
+it: Nebbia di guerra di {}: no. {}
+de: Nebel des Krieges von {}: aus. {}
+
+it: Esplorazione di {}: sì. {}
+de: Erkundung von {}: an. {}
+
+it: Esplorazione di {}: no. {}
+de: Erkundung von {}: aus. {}
+
+it: Si vede quello che vede adesso e, sotto la nebbia, quello che ha esplorato
+de: Zu sehen ist, was er jetzt sieht, und unter dem Nebel, was er erkundet hat
+
+it: Si vede senza nebbia tutto quello che ha esplorato
+de: Zu sehen ist ohne Nebel alles, was er erkundet hat
+
+it: Si vede solo quello che vede adesso
+de: Zu sehen ist nur, was er jetzt sieht
+
+it: Si vede tutta la mappa
+de: Zu sehen ist die ganze Karte
+
+it: NEBBIA
+de: NEBEL
+
+it: ESPLORAZIONE
+de: ERKUNDUNG
