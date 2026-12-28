@@ -90,12 +90,23 @@ fn every_unit_hunts_the_kind_it_was_shown_and_then_whoever_is_nearest() {
         ["footman"; 4],
         ["knight"; 4],
         ["archer", "footman", "knight", "pikeman"],
-        ["mage", "priest", "crusader", "horse_archer"],
+        ["mage", "monk", "enichar", "horse_archer"],
     ] {
         let mut t = Table::new(1);
         let own: Vec<usize> = (0..4)
-            .map(|k| t.put(class_of(band[k]), 1, 1, [20, 22 + 6 * k as u16]))
+            .map(|k| {
+                // Each from a civilization that has it.
+                let civ = match band[k] {
+                    "monk" => 3,
+                    "enichar" | "horse_archer" => 2,
+                    _ => 1,
+                };
+                t.put(class_of(band[k]), 1, civ, [20, 22 + 6 * k as u16])
+            })
             .collect();
+        // A priest that shoots only strikes what leaves no body (0x4ea5a0),
+        // with Alt too: the others go without it.
+        let priest = t.put(class_of("priest"), 1, 1, [16, 30]);
         for &i in &own {
             t.m.objects[i].max_health = 9000;
             t.m.objects[i].health = 9000;
@@ -107,9 +118,9 @@ fn every_unit_hunts_the_kind_it_was_shown_and_then_whoever_is_nearest() {
             .map(|k| t.dummy("archer", [36, 22 + 6 * k], 60))
             .collect();
         let peon = t.dummy("peon", [44, 30], 40);
-        // Its kingdom lives on, or the game would end with them.
-        t.put(class::CASTLE, 2, 1, [58, 56]);
-        t.hunt(&own, archers[1]);
+        assert!(!combat::can_attack(&t.sim, &t.m, &t.lib, &t.c, priest, archers[1], true));
+        t.hunt(&[&own[..], &[priest]].concat(), archers[1]);
+        assert_eq!(t.prey(priest), None);
         // The one shown is only an example of what to go for.
         for (k, &i) in own.iter().enumerate() {
             assert_eq!(t.prey(i), Some(archers[k]), "{band:?} {k}");
@@ -136,17 +147,22 @@ fn every_unit_hunts_the_kind_it_was_shown_and_then_whoever_is_nearest() {
                 break;
             }
         }
-                assert!(turned, "{band:?}: the archers still stand");
+        assert!(turned, "{band:?}: the archers still stand");
         assert!(
             near.iter().chain([&peon]).all(|&j| !t.standing(j)),
             "{band:?}: somebody was left"
         );
-        // Nobody left: the order ends.
-        // but for the buildings in sight.
+        // Nobody left: a unit stops, or turns to a building in its sight as
+        // after any other attack.
         t.ticks(200);
         for &i in &own {
-            let building = (t.prey(i)).is_some_and(|j| t.m.objects[j].building());
-            assert!(building || t.intent(i).is_none(), "{band:?}");
+            let left = t.prey(i).map(|j| CLASSES[t.m.objects[j].class]);
+            let building = t.prey(i).is_some_and(|j| t.m.objects[j].building());
+            assert!(
+                building || t.intent(i).is_none(),
+                "{band:?}: {left:?} {:?}",
+                t.intent(i)
+            );
         }
     }
 }
