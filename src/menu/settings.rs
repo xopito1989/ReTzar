@@ -430,15 +430,6 @@ impl Menu {
                         s.map_text,
                     ),
                 ));
-                lines.push(row(
-                    "Griglia di piazzamento",
-                    "ST_GRID",
-                    Control::Choice(
-                        K::Grid,
-                        vec!["No", "Leggera", "Media", "Marcata"],
-                        self.option_value(K::Grid) as usize,
-                    ),
-                ));
             }
             SettingsTab::Graphics => {
                 lines.push(Line::Heading("IMMAGINE"));
@@ -907,7 +898,6 @@ impl Menu {
             OptionKey::SystemCursor => s.system_cursor as usize,
             OptionKey::MapText => s.map_text,
             OptionKey::PixelFilter => s.pixel_filter,
-            OptionKey::Grid if s.placement_grid => s.grid_strength + 1,
             _ => 0,
         }) as i16
     }
@@ -944,8 +934,6 @@ impl Menu {
                 s.layout = d.layout;
                 s.system_cursor = d.system_cursor;
                 s.map_text = d.map_text;
-                s.placement_grid = d.placement_grid;
-                s.grid_strength = d.grid_strength;
             }
             SettingsTab::Graphics => {
                 s.true_color = d.true_color;
@@ -1037,7 +1025,7 @@ pub fn slider_fps(value: u8) -> u32 {
 
 /// What each setting does, for the line under the frame, and whether it is
 /// an addition of this version.
-pub(super) const SETTINGS_HINTS: [(&str, &str, bool); 46] = [
+pub(super) const SETTINGS_HINTS: [(&str, &str, bool); 45] = [
     ("ST_TAB_AUDIO", "Volumi, voci e suoni del gioco.", false),
     (
         "ST_TAB_GAME",
@@ -1167,11 +1155,6 @@ pub(super) const SETTINGS_HINTS: [(&str, &str, bool); 46] = [
         true,
     ),
     (
-        "ST_GRID",
-        "Una griglia con le caselle libere e occupate mentre piazzi un edificio, e quanto si vede.",
-        true,
-    ),
-    (
         "ST_TRUE_COLOR",
         "Sfumature lisce di notte, nelle ombre e nella nebbia, senza i 5 bit per colore dell'originale.",
         true,
@@ -1183,7 +1166,7 @@ pub(super) const SETTINGS_HINTS: [(&str, &str, bool); 46] = [
     ),
     (
         "ST_MENUS",
-        "I menu ad alta definizione o quelli del gioco originale. In partita l'interfaccia non cambia.",
+        "I menu ad alta definizione o quelli del gioco originale. In partita cambiano solo le opzioni, i salvataggi e le statistiche.",
         true,
     ),
     ("ST_CRT", "Righe e curvatura di un vecchio monitor.", true),

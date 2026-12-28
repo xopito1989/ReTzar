@@ -554,7 +554,8 @@ fn some_classes_choose_their_own_targets() {
     assert!(combat::can_attack(
         &sim, &m, &lib, &c, priest, skeleton, false
     ));
-    // 0x4e43fb: its right click on a soldier is then a move.
+    // 0x4e43fb: its right click on a soldier is then a move, which in this
+    // version goes after it.
     issue(
         &mut sim,
         &mut m,
@@ -566,7 +567,7 @@ fn some_classes_choose_their_own_targets() {
     .unwrap();
     assert!(matches!(
         sim.gameplay.actors[priest].intent,
-        Some(Intent::Move(_))
+        Some(Intent::Follow(_))
     ));
     // 0x4ec6b0: a bat hits living objects, no building or golem.
     let own_bat = new_unit(&mut sim, &mut m, &lib, class_of("bat"), 1, 1, [32, 38]).unwrap();

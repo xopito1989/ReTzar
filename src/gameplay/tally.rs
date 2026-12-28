@@ -30,7 +30,7 @@ pub struct Tally {
 }
 
 /// A kingdom's row of the statistics.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct TallyRow {
     pub player: u8,
     pub name: String,
@@ -45,7 +45,7 @@ pub struct TallyRow {
     pub tally: Tally,
 }
 /// The statistics of a game.
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Report {
     /// Game time in milliseconds.
     pub time_ms: u64,
@@ -200,7 +200,7 @@ pub fn report(sim: &Simulation, m: &MissionWorld) -> Report {
     // Stable: the scores stay from the best within a team.
     rows.sort_by_key(|r| (r.won != Some(true), r.team == 0, r.team));
     Report {
-        time_ms: sim.ticks * TICK_MS,
+        time_ms: sim.played().as_millis() as u64,
         rows,
     }
 }
@@ -208,7 +208,7 @@ pub fn report(sim: &Simulation, m: &MissionWorld) -> Report {
 /// How the game stands for the ranking ([`crate::net::ranking`]).
 pub fn for_ranking(sim: &Simulation, m: &MissionWorld) -> crate::net::ranking::Report {
     crate::net::ranking::Report {
-        ms: sim.ticks * TICK_MS,
+        ms: sim.played().as_millis() as u64,
         cheats: m.cheats.used != 0,
         rows: ends(sim, m)
             .into_iter()

@@ -184,7 +184,7 @@ fn the_settings_change_the_window_at_once_and_cancel_brings_it_back() {
 }
 
 /// The game data of the tests: an installation, or a ReTzar.dat, mounted.
-fn source() -> PathBuf {
+pub(super) fn source() -> PathBuf {
     let named = std::env::var_os("TZAR_DATA_ROOT")
         .map(PathBuf::from)
         .unwrap_or_else(|| {

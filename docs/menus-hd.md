@@ -12,6 +12,9 @@ originales.
 Opciones > Pantalla > Menús > Originales. El cambio se nota al momento y se puede
 deshacer igual, con «Definitive Edition».
 
+Las opciones, las estadísticas y las ventanas de guardar y cargar que se abren dentro de una partida siguen el
+mismo ajuste. El resto de la interfaz de la partida es siempre la original.
+
 ## Pantalla completa y ventana
 
 Opciones > Pantalla > Pantalla completa. Los menús están dibujados para 1920 × 1080

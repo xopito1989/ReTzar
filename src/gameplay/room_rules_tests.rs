@@ -92,7 +92,7 @@ fn without_magic_nobody_builds_a_mage_tower() {
             .collect();
         assert!(!orders.is_empty());
         for order in orders {
-            let refused = c.available(&order, &m.objects[old], &m);
+            let refused = c.available(&order, &m.objects[old], &m, false);
             assert_eq!(refused, Err(no_magic()), "{civ}: {order}");
         }
         for class in [class::MAGETOWER, class::MAGE] {

@@ -71,6 +71,11 @@ pub enum NetAction {
     Ladder(Ladder),
     /// The page of this player of the ranking.
     Player(String),
+    /// The games played before, one of them, its statistics and its replay.
+    History,
+    PickGame(usize),
+    GameStats,
+    GameReplay,
 }
 
 /// What the player asked of the server, for the game to send.
@@ -330,6 +335,11 @@ impl Menu {
             }
             NetAction::Private => self.net.private = !self.net.private,
             NetAction::Ladder(ladder) => self.open_ranking(ladder),
+            NetAction::History => self.open_history(),
+            NetAction::PickGame(i) => self.pick_game(i),
+            NetAction::GameStats => self.history_stats(),
+            // It leaves the menus: `Menu::act` sees to it.
+            NetAction::GameReplay => {}
             NetAction::Player(player) => self.open_player(player),
             a => self.room_action(a)?,
         }

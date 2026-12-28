@@ -13,8 +13,8 @@ use crate::{
 
 /// A column of a table: its header, its value, and whether the highest one
 /// is worth showing (not so for the losses).
-type Column = (&'static str, fn(&TallyRow) -> u64, bool);
-const WAR: [Column; 7] = [
+pub(super) type Column = (&'static str, fn(&TallyRow) -> u64, bool);
+pub(super) const WAR: [Column; 7] = [
     ("Punti", |k| k.score, true),
     ("Danni inflitti", |k| k.tally.damage_dealt, true),
     ("Danni subiti", |k| k.tally.damage_taken, false),
@@ -27,7 +27,7 @@ const WAR: [Column; 7] = [
     ),
     ("Edifici persi", |k| k.tally.buildings_lost.into(), false),
 ];
-const ECONOMY: [Column; 9] = [
+pub(super) const ECONOMY: [Column; 9] = [
     (
         "Massimo di contadini",
         |k| k.tally.max_peasants.into(),
@@ -56,7 +56,7 @@ const ROWS: i32 = 54;
 const STEP: i32 = 21;
 
 /// Game time as minutes and seconds, with the hours of a long game.
-fn clock(ms: u64) -> String {
+pub(super) fn clock(ms: u64) -> String {
     let s = ms / 1000;
     let (h, m, s) = (s / 3600, s / 60 % 60, s % 60);
     if h > 0 {
@@ -99,6 +99,9 @@ fn table(report: &Report, columns: &[Column], x: i32, y: i32, out: &mut Vec<Text
 impl Menu {
     /// What was played: the map's name, or a random map.
     fn stats_map(&self) -> String {
+        if let Some(title) = self.history_map() {
+            return title;
+        }
         match &self.selection {
             Some(Selection::Random { side, .. }) => fill("Mappa casuale {}×{}", &[side, side]),
             Some(s) => self
@@ -106,6 +109,29 @@ impl Menu {
                 .map_or_else(String::new, |s| s.title.clone()),
             None => String::new(),
         }
+    }
+    /// The facts of the game, each with the icon the new page gives it.
+    pub(super) fn stats_facts(
+        &self,
+        report: &Report,
+        number: fn(u64) -> String,
+    ) -> Vec<(&'static str, String)> {
+        let players = report.rows.len();
+        let total: u64 = report.rows.iter().map(|k| k.score).sum();
+        let mut facts = vec![
+            ("reloj", fill("Durata: {}", &[&clock(report.time_ms)])),
+            ("jugadores", fill("Giocatori: {}", &[&players])),
+            ("estrella", fill("Punti totali: {}", &[&number(total)])),
+            (
+                "media",
+                fill("Punti medi: {}", &[&number(total / players.max(1) as u64)]),
+            ),
+        ];
+        let map = self.stats_map();
+        if !map.is_empty() {
+            facts.insert(0, ("mapa", map));
+        }
+        facts
     }
     pub(super) fn stats_widgets(&self, locale: &Ini, c: &mut Controls) {
         c.add(
@@ -135,18 +161,11 @@ impl Menu {
         let Some(report) = &self.stats else {
             return;
         };
-        let players = report.rows.len();
-        let total: u64 = report.rows.iter().map(|k| k.score).sum();
-        let mut facts = vec![
-            fill("Durata: {}", &[&clock(report.time_ms)]),
-            fill("Giocatori: {}", &[&players]),
-            fill("Punti totali: {}", &[&total]),
-            fill("Punti medi: {}", &[&(total / players.max(1) as u64)]),
-        ];
-        let map = self.stats_map();
-        if !map.is_empty() {
-            facts.insert(0, map);
-        }
+        let facts: Vec<_> = self
+            .stats_facts(report, |n| n.to_string())
+            .into_iter()
+            .map(|(_, t)| t)
+            .collect();
         line(
             r(LEFT, 50, RIGHT - LEFT, 16),
             facts.join("   ·   "),
@@ -215,6 +234,30 @@ impl MenuSkin {
             );
         }
     }
+    /// The game menu at `(x, y)` without the slot of the instructions, which
+    /// have no button in it: the marble above and below it, mirrored, meets
+    /// in its place.
+    pub(super) fn cover_instructions(&self, out: &mut Bitmap, (x, y): (i32, i32)) {
+        const SLOT: Rect = r(60, 44, 157, 31);
+        let art = &self.art["D_MENU"];
+        let back = |k: i32, rows: i32| {
+            let k = k % (2 * rows);
+            if k < rows { k } else { 2 * rows - 1 - k }
+        };
+        for dy in 0..SLOT.h {
+            let above = SLOT.y - 1 - back(dy, 15);
+            let below = SLOT.y + SLOT.h + back(SLOT.h - 1 - dy, 9);
+            for dx in 0..SLOT.w {
+                let from = |row: i32| ((row * art.width as i32 + SLOT.x + dx) * 4) as usize;
+                let (a, b) = (from(above), from(below));
+                let at = ((y + SLOT.y + dy) * out.width as i32 + x + SLOT.x + dx) * 4;
+                for c in 0..3 {
+                    let (a, b) = (art.rgba[a + c] as i32, art.rgba[b + c] as i32);
+                    out.rgba[at as usize + c] = ((a * (SLOT.h - dy) + b * dy) / SLOT.h) as u8;
+                }
+            }
+        }
+    }
     /// Under the texts: the two tables darkened on the marble, every other
     /// row a little more, and each kingdom's colour and team.
     pub(super) fn stats_backdrop(&self, out: &mut Bitmap, menu: &Menu) {
@@ -253,7 +296,7 @@ impl MenuSkin {
 }
 
 #[cfg(test)]
-mod tests {
+pub(super) mod tests {
     use super::*;
 
     #[test]
@@ -271,7 +314,7 @@ mod tests {
     }
 
     /// A game of `n` kingdoms that ended.
-    fn report(n: u8) -> Report {
+    pub fn report(n: u8) -> Report {
         Report {
             time_ms: 1_794_000,
             rows: (1..=n)

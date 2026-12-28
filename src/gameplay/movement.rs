@@ -791,36 +791,6 @@ fn with_movers(
     marked.dedup();
     (cells, marked)
 }
-/// The objects that stand still as the player sees them or keeps them in
-/// memory (`Simulation::appearance`), with their indices: what this
-/// version's placement grid may show out of view.
-pub(super) fn known_standing<'a>(
-    sim: &'a Simulation,
-    m: &'a MissionWorld,
-) -> Vec<(usize, &'a MapObject)> {
-    m.objects
-        .iter()
-        .enumerate()
-        .filter(|(_, o)| !mobile(o))
-        .filter_map(|(k, o)| {
-            let seen = sim.appearance(k, o)?;
-            (!std::ptr::eq(seen, o) || on_map(sim, k, o)).then_some((k, seen))
-        })
-        .collect()
-}
-/// The cells as the player knows them out of view: the terrain and the
-/// objects of `known_standing`, no movers.
-pub(super) fn cells_known(
-    g: &MapGrid,
-    lib: &ObjectLibrary,
-    known: &[(usize, &MapObject)],
-) -> Cells {
-    let mut cells = Cells::new(g, lib.trunks);
-    for (_, o) in known {
-        occupy(&mut cells, lib, o, &mut Vec::new());
-    }
-    cells
-}
 /// Rebuild the cells and the regions that changed, at the start of a tick:
 /// the fixed cells again only where what stands still or the terrain
 /// changed, then the movers' marks; the regions are looked at where a mover

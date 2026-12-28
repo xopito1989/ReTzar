@@ -8,10 +8,7 @@ use super::{
     view::{MapView, Surface, hud_layout},
 };
 use bevy::{camera::visibility::RenderLayers, prelude::*, window::PrimaryWindow};
-use retzar::{
-    gameplay, hud,
-    world::{FLAG_INACTIVE, class},
-};
+use retzar::{gameplay, hud, world::class};
 use std::collections::BTreeSet;
 
 #[derive(Resource, Default)]
@@ -19,14 +16,10 @@ pub struct Placement {
     pub valid: bool,
     pub cell: Option<[u16; 2]>,
     key: String,
-    parts: Vec<(Entity, Vec2, Vec2, bool)>,
+    parts: Vec<(Entity, Vec2, Vec2)>,
     images: Vec<Handle<Image>>,
     /// The cells of a wall row being dragged (0x4fb850).
     row: Vec<Entity>,
-    /// The placement grid of this version, and what its refused cells were
-    /// last found for: tick, map, cell area, building kind and owner.
-    grid: Grid,
-    refused: Option<(Marked, Vec<bool>)>,
     /// The cells of the whole view, while the cheat «grid» shows them.
     cells: Grid,
     /// The frames drawn since the building was chosen, for the journal.
@@ -38,7 +31,6 @@ pub fn site(s: &super::scene::Scene, selected: &[usize], probe: &retzar::world::
         && (probe.class != class::CRUSADEANCHOR
             || gameplay::crusade_reaches(&s.mission, &s.library, selected, probe))
 }
-type Marked = (u64, u32, grid::Area, usize, u8);
 impl Placement {
     /// The first frames of every building placed go in the journal.
     fn note(&self, what: &str) {
@@ -46,59 +38,16 @@ impl Placement {
             journal::note(&format!("placing: frame {}, {what}", self.frames));
         }
     }
-    /// The area the grid covers and its refused cells.
-    #[cfg(test)]
-    pub fn grid_shown(&self) -> Option<(grid::Area, &[bool])> {
-        self.grid.shown()
-    }
-    /// No building is being placed: the preview and the grid go.
+    /// No building is being placed: the preview goes.
     fn clear(&mut self, world: &mut World) {
         if self.frames > 0 {
             journal::note("placing: over");
         }
         self.frames = 0;
         self.clear_preview(world);
-        self.hide_grid(world);
-    }
-    fn hide_grid(&mut self, world: &mut World) {
-        self.grid.clear(world);
-        self.refused = None;
-    }
-    /// The cells of `area` that a building like `probe` could not cover, as
-    /// the player knows them; found again only when the game, the area or
-    /// the building changed.
-    fn refused(
-        &mut self,
-        s: &super::scene::Scene,
-        generation: u32,
-        probe: &retzar::world::MapObject,
-        area: grid::Area,
-        selected: &[usize],
-    ) -> Vec<bool> {
-        let ticks = s.mission.simulation.as_ref().map_or(0, |sim| sim.ticks);
-        let key = (ticks, generation, area, probe.class, probe.owner);
-        if let Some((k, cells)) = &self.refused
-            && *k == key
-        {
-            return cells.clone();
-        }
-        let mut cells = gameplay::refused_cells(&s.grid, &s.mission, &s.library, probe, area);
-        // A crusade's banner stays by its cathedral.
-        if probe.class == class::CRUSADEANCHOR {
-            let [x0, y0, x1, _] = area;
-            let mut at = probe.clone();
-            for (i, refused) in cells.iter_mut().enumerate() {
-                let i = i as i32;
-                at.x = (x0 + i % (x1 - x0)) as u16;
-                at.y = (y0 + i / (x1 - x0)) as u16;
-                *refused |= !gameplay::crusade_reaches(&s.mission, &s.library, selected, &at);
-            }
-        }
-        self.refused = Some((key, cells.clone()));
-        cells
     }
     fn clear_preview(&mut self, world: &mut World) {
-        for (e, _, _, _) in self.parts.drain(..) {
+        for (e, _, _) in self.parts.drain(..) {
             world.despawn(e);
         }
         for e in self.row.drain(..) {
@@ -114,6 +63,7 @@ pub fn update(world: &mut World) {
     let mut preview = world.remove_resource::<Placement>().unwrap_or_default();
     let order = world.resource::<MissionUi>().target_order.clone();
     let wall_from = world.resource::<MissionUi>().wall_from;
+    let gate_way = world.resource::<MissionUi>().gate_way;
     let alt = {
         let keys = world.resource::<ButtonInput<KeyCode>>();
         keys.pressed(KeyCode::AltLeft) || keys.pressed(KeyCode::AltRight)
@@ -174,8 +124,7 @@ pub fn update(world: &mut World) {
         .map(|n| n as i32);
         if cell_grid {
             let width = grid::line_width(magnification);
-            let strength = settings.grid_strength;
-            (preview.cells).show(world, area, width, strength, Vec::new());
+            (preview.cells).show(world, area, width);
         } else {
             preview.cells.clear(world);
         }
@@ -191,7 +140,6 @@ pub fn update(world: &mut World) {
             // The cheat panel's «spawn»: the object at the pointer, green
             // where its site test passes (vt+0x28c).
             if let Some((class, civ, owner)) = spawning {
-                preview.hide_grid(world);
                 let probe = pointer.filter(inside).and_then(|p| {
                     let cell = [(p.x / 32.) as u16, (-p.y / 32.) as u16];
                     gameplay::cheats::spawn_probe(&s.library, class, civ, owner, cell)
@@ -217,20 +165,8 @@ pub fn update(world: &mut World) {
                 preview.clear(world);
                 return;
             };
-            let builder = if game.gameplay.action(order).starts_with("build ") {
-                class::PEON
-            } else {
-                class::CATHEDRAL
-            };
-            let Some(worker) = selected
-                .iter()
-                .filter_map(|&i| s.mission.objects.get(i))
-                .find(|o| {
-                    o.owner == s.mission.player()
-                        && o.class == builder
-                        && o.flags & FLAG_INACTIVE == 0
-                })
-            else {
+            let builders = gameplay::builders(&game.gameplay, &s.mission, &selected, order);
+            let Some(worker) = builders.first().map(|&i| &s.mission.objects[i]) else {
                 preview.clear(world);
                 return;
             };
@@ -244,21 +180,8 @@ pub fn update(world: &mut World) {
                     && p.x < s.side as f32 * 32.
                     && -p.y < s.side as f32 * 32.
             });
-            if settings.placement_grid {
-                // Only the kind and owner of the building matter, not where.
-                if let Some(probe) =
-                    gameplay::building_at(&s.library, &game.gameplay, worker, order, [16, 16])
-                {
-                    let refused = preview.refused(s, loaded.generation, &probe, area, &selected);
-                    let width = grid::line_width(magnification);
-                    (preview.grid).show(world, area, width, settings.grid_strength, refused);
-                }
-            } else {
-                preview.hide_grid(world);
-            }
-            preview.note("grid ready");
             let Some(p) = on_map else {
-                for (e, _, _, _) in &preview.parts {
+                for (e, _, _) in &preview.parts {
                     if let Some(mut v) = world.get_mut::<Visibility>(*e) {
                         *v = Visibility::Hidden;
                     }
@@ -272,13 +195,14 @@ pub fn update(world: &mut World) {
                 worker,
                 order,
                 [(p.x / 32.) as u16, (-p.y / 32.) as u16],
+                gate_way,
             ) else {
                 preview.clear_preview(world);
                 return;
             };
             let valid = site(s, &selected, &probe);
             let key = format!(
-                "{}:{order}:{}:{}",
+                "{}:{order}:{}:{}:{gate_way}",
                 loaded.generation, worker.civilization, worker.owner
             );
             show_preview(&mut preview, world, s, &game, &probe, valid, key);
@@ -289,7 +213,7 @@ pub fn update(world: &mut World) {
                     s,
                     &game,
                     order,
-                    &selected,
+                    &builders,
                     from,
                     [probe.x, probe.y],
                     alt,
@@ -330,8 +254,8 @@ pub fn update(world: &mut World) {
     world.insert_resource(preview);
 }
 
-/// The object being placed at its place: its pictures and its cells, made
-/// again when `key` changes, green where it can stand and red elsewhere.
+/// The object being placed at its place: its pictures, made again when
+/// `key` changes, green where it can stand and red elsewhere.
 fn show_preview(
     preview: &mut Placement,
     world: &mut World,
@@ -378,41 +302,21 @@ fn show_preview(
                         RenderLayers::layer(1),
                     ))
                     .id();
-                preview
-                    .parts
-                    .push((e, Vec2::from_array(v.top_left), size, false));
-            }
-        }
-        let size = s.library.cell_footprint(probe);
-        for y in 0..size[1] {
-            for x in 0..size[0] {
-                let e = world
-                    .spawn((
-                        Sprite::from_color(Color::WHITE, Vec2::splat(30.)),
-                        Transform::from_xyz(0., 0., 404.),
-                        RenderLayers::layer(1),
-                    ))
-                    .id();
-                preview.parts.push((
-                    e,
-                    Vec2::new(x as f32 * 32., -(y as f32) * 32.),
-                    Vec2::splat(30.),
-                    true,
-                ));
+                preview.parts.push((e, Vec2::from_array(v.top_left), size));
             }
         }
         preview.key = key;
     }
-    for (e, at, size, tile) in &preview.parts {
+    for (e, at, size) in &preview.parts {
         if let Some(mut t) = world.get_mut::<Transform>(*e) {
             t.translation.x = probe.x as f32 * 32. + at.x + size.x / 2.;
             t.translation.y = -(probe.y as f32) * 32. + at.y - size.y / 2.;
         }
         if let Some(mut sprite) = world.get_mut::<Sprite>(*e) {
             sprite.color = if valid {
-                Color::srgba(0.3, 1., 0.3, if *tile { 0.25 } else { 0.6 })
+                Color::srgba(0.3, 1., 0.3, 0.6)
             } else {
-                Color::srgba(1., 0.2, 0.2, if *tile { 0.3 } else { 0.6 })
+                Color::srgba(1., 0.2, 0.2, 0.6)
             };
         }
         if let Some(mut v) = world.get_mut::<Visibility>(*e) {

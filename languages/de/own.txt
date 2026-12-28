@@ -99,9 +99,6 @@ de: Mauszeiger
 it: Testi sulla mappa
 de: Texte auf der Karte
 
-it: Griglia di piazzamento
-de: Platzierungsraster
-
 it: Colori a 24 bit
 de: 24-Bit-Farben
 
@@ -278,9 +275,6 @@ de: Der vom Spiel gezeichnete Mauszeiger oder der von Windows, mit demselben Bil
 
 it: Come si leggono messaggi e consigli sulla mappa: con l'ombra originale, un contorno nero o un fondo scuro.
 de: Wie Meldungen und Hinweise auf der Karte lesbar sind: mit dem ursprünglichen Schatten, einem schwarzen Umriss oder einem dunklen Band.
-
-it: Una griglia con le caselle libere e occupate mentre piazzi un edificio, e quanto si vede.
-de: Ein Raster der freien und belegten Felder beim Platzieren eines Gebäudes, und wie deutlich es ist.
 
 it: Sfumature lisce di notte, nelle ombre e nella nebbia, senza i 5 bit per colore dell'originale.
 de: Weiche Abstufungen bei Nacht, in Schatten und Nebel, ohne die 5 Bit pro Farbe des Originals.
@@ -1992,8 +1986,8 @@ de: Ende des Replays
 it: in pausa
 de: angehalten
 
-it: Replica {} / {} · {} · + e -: velocità · V: tutta la mappa
-de: Replay {} / {} · {} · + und -: Tempo · V: ganze Karte
+it: Replica {} / {} · {} · + e -: velocità · J, L: 30 secondi indietro o avanti · K: pausa · V: tutta la mappa
+de: Replay {} / {} · {} · + und -: Tempo · J, L: 30 Sekunden zurück oder vor · K: Pause · V: ganze Karte
 
 it: SCEGLI GIOCATORE: {}
 de: SPIELER WÄHLEN: {}
@@ -2442,8 +2436,8 @@ de: Hier gibt es nichts zu laden
 it: Menu
 de: Menüs
 
-it: I menu ad alta definizione o quelli del gioco originale. In partita l'interfaccia non cambia.
-de: Die Menüs in hoher Auflösung oder die des Originalspiels. Die Oberfläche im Spiel ändert sich nicht.
+it: I menu ad alta definizione o quelli del gioco originale. In partita cambiano solo le opzioni, i salvataggi e le statistiche.
+de: Die Menüs in hoher Auflösung oder die des Originalspiels. Im Spiel ändern sich nur die Optionen, die Spielstände und die Statistik.
 
 it: I contadini senza lavoro cercano da soli qualcosa da fare vicino al magazzino appena costruito.
 de: Bauern ohne Arbeit suchen sich selbst etwas in der Nähe des gerade gebauten Lagers.
@@ -2588,3 +2582,93 @@ de: In Einzelspielerpartien beobachtet der Computer, wie du spielst, und ahmt di
 
 it: Il rivale ha studiato le tue partite: {}
 de: Der Gegner hat deine Partien studiert: {}
+
+it: La torre non è ancora finita
+de: Der Turm ist noch nicht fertig
+
+it: Il raggio incendiario non serve ad allenarsi sui fantocci: usa il clic destro
+de: Der Feuerstrahl taugt nicht zum Üben an Puppen: Nimm den Rechtsklick
+
+it: {} segnala un punto della mappa
+de: {} markiert einen Punkt auf der Karte
+
+it: Non c'è ancora la replica di una partita
+de: Es gibt noch keine Aufzeichnung eines Spiels
+
+it: Indietro di 30 secondi (J)
+de: 30 Sekunden zurück (J)
+
+it: Ferma e fai proseguire la replica (K)
+de: Aufzeichnung anhalten und fortsetzen (K)
+
+it: Avanti di 30 secondi (L)
+de: 30 Sekunden vor (L)
+
+it: Un clic porta la replica a quel momento
+de: Ein Klick bringt die Aufzeichnung zu diesem Moment
+
+it: Salto nella replica… {} %
+de: Sprung in der Aufzeichnung… {} %
+
+it: La replica non ha ancora un momento a cui tornare
+de: Die Aufzeichnung hat noch keinen Moment, zu dem sie zurückkehren kann
+
+it: Il caricamento si è interrotto
+de: Das Laden wurde unterbrochen
+
+it: STORICO
+de: VERLAUF
+
+it: STORICO DELLE PARTITE
+de: SPIELVERLAUF
+
+it: GUARDA LA REPLICA
+de: AUFZEICHNUNG ANSEHEN
+
+it: Finita
+de: Beendet
+
+it: Interrotta
+de: Abgebrochen
+
+it: Qui restano le partite contro altre persone, online e TCP/IP
+de: Hier bleiben die Spiele gegen andere Menschen, online und TCP/IP
+
+it: Data
+de: Datum
+
+it: Modo
+de: Modus
+
+it: Giocatori
+de: Spieler
+
+it: Durata
+de: Dauer
+
+it: Risultato
+de: Ergebnis
+
+it: Online
+de: Online
+
+it: Partita finita
+de: Spiel beendet
+
+it: Partita interrotta prima della fine
+de: Spiel vor dem Ende abgebrochen
+
+it: con replica
+de: mit Aufzeichnung
+
+it: senza replica
+de: ohne Aufzeichnung
+
+it: {} (tu)
+de: {} (du)
+
+it: {} (computer)
+de: {} (Computer)
+
+it: {} punti
+de: {} Punkte

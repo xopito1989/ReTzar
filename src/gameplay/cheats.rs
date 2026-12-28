@@ -8,7 +8,7 @@ pub mod codes;
 
 use super::{
     Catalog, Request, Show, commanded_by, credit, housing_sum, movement, new_unit,
-    population_parts, relation, researches, scripting, set_control, site_test, still,
+    population_parts, raw_relation, researches, scripting, set_control, site_test, still,
     transfer_owner, vanish,
 };
 use crate::{
@@ -357,7 +357,7 @@ pub(super) fn apply(
             if from == to || !(1..=kingdoms).contains(&from) || !(1..=kingdoms).contains(&to) {
                 return Err("Regno non valido".into());
             }
-            let r = relation(m, from, to);
+            let r = raw_relation(m, from, to);
             let mask = 1u32 << (bit & 31);
             let new = if set { r | mask } else { r & !mask };
             scripting::merge_relation(m, from, to, new);

@@ -367,7 +367,10 @@ fn cowherds_fetch_the_meat_of_a_dead_cow_and_go_to_another() {
     let cow = new_unit(&mut sim, &mut m, &lib, class::COW, 1, 1, [40, 36]).unwrap();
     sim.objects[cow].mana = sim.objects[cow].max_mana;
     ticks(&mut sim, &mut m, &mut g, &lib, &c, 40);
-    assert_eq!(sim.gameplay.actors[man].intent, Some(Intent::Harvest(cow)));
+    // One of those waiting, and only one: they wandered about meanwhile, so
+    // which one is nearest is not known.
+    let takers = (sim.gameplay.actors.iter()).filter(|a| a.intent == Some(Intent::Harvest(cow)));
+    assert_eq!(takers.count(), 1);
 }
 
 #[test]

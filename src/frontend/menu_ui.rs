@@ -20,6 +20,7 @@ use bevy::{
 use retzar::{
     Result,
     menu::{Action, Effect, ScrollTarget, Selection},
+    replay::Recording,
 };
 use std::{thread::JoinHandle, time::Instant};
 
@@ -195,7 +196,9 @@ pub fn menu_input(
         pointer.dialog_grab = None;
         if !menu.help
             && let Some(p) = press_point
-            && !widgets.iter().any(|b| b.rect.has(p.x, p.y))
+            && !widgets
+                .iter()
+                .any(|b| b.action != Action::Inert && b.rect.has(p.x, p.y))
             && let Some(q) = frame.press.or(cursor).map(|c| base.point(surface, c))
             && let Some(d) = game.skin.drag_rect(&menu)
             && d.has(q.x, q.y)
@@ -258,7 +261,7 @@ pub fn menu_input(
         let q = base.point(surface, c);
         let screen = if menu.over_map() {
             let o = -base.origin / base.factor;
-            let size = hud_layout(surface, &menu.settings).size;
+            let size = (surface.physical / base.factor).ceil();
             retzar::menu::Rect {
                 x: o.x.round() as i32,
                 y: o.y.round() as i32,
@@ -631,7 +634,7 @@ fn start_restore(world: &mut World, saved: retzar::menu::SavedSession) -> Result
 }
 
 /// Open the game of a replay again, to watch it.
-pub fn start_replay(world: &mut World, recording: retzar::replay::Recording) -> Result<()> {
+pub fn start_replay(world: &mut World, recording: Recording) -> Result<()> {
     if world.contains_resource::<LoadJob>() {
         return Ok(());
     }
@@ -1092,6 +1095,10 @@ fn action(world: &mut World, a: Action) -> Result<()> {
             let recording = retzar::replay::read(&world.resource::<MenuState>().root, &name)?;
             start_replay(world, recording)?;
         }
+        Effect::ReplayFile(path) => {
+            let recording = retzar::replay::read_file(&path)?;
+            start_replay(world, recording)?;
+        }
         Effect::Resume => {
             if world.resource::<Loaded>().scene.is_some() {
                 world.resource_mut::<NextState<Mode>>().set(Mode::Mission);
@@ -1114,7 +1121,7 @@ fn action(world: &mut World, a: Action) -> Result<()> {
                 .resource::<Loaded>()
                 .scene
                 .as_ref()
-                .and_then(|s| Some(s.watching.as_ref()?.playback.recording.clone()));
+                .and_then(|s| Some(Recording::clone(&s.watching.as_ref()?.playback.recording)));
             if let Some(r) = replay {
                 return start_replay(world, r);
             }

@@ -431,6 +431,10 @@ impl NativeRng {
 pub struct Simulation {
     pub elapsed: Duration,
     pub ticks: u64,
+    /// Real time played, the pauses left out ([`Simulation::played`]).
+    /// Missing in the games of the versions before it.
+    #[serde(default)]
+    pub played_ns: Option<u64>,
     pub objects: Vec<ObjectState>,
     pub fog: Fog,
     pub weather: Weather,
@@ -535,6 +539,7 @@ impl Simulation {
         let mut out = Self {
             elapsed: Duration::ZERO,
             ticks: 0,
+            played_ns: Some(0),
             objects: m
                 .objects
                 .iter()
@@ -582,6 +587,15 @@ impl Simulation {
         }
         out.refresh_visibility(m, None);
         out
+    }
+    /// How long the game has been played by a clock on the wall, whatever its
+    /// speed: what the players read, and what their time limit counts. It
+    /// moves with the steps, so every computer of a network game has the same.
+    pub fn played(&self) -> Duration {
+        Duration::from_nanos(self.played_ns.unwrap_or_else(|| {
+            // A game of an older version: as if all of it at normal speed.
+            self.ticks * crate::gameplay::step_real_ns(normal_speed())
+        }))
     }
     /// Tzar's clock: 480 increments of 3 game minutes, every 3750 ms.
     /// A full day takes 1800 seconds; the first clock value is 10:00.
@@ -754,6 +768,14 @@ impl Simulation {
             } else if live && entry.seen && entry.snapshot.is_none() {
                 entry.snapshot = Some(o.clone());
             }
+            // Its banner is always its kingdom's: a building taken out of
+            // sight does not keep the colour of who lost it.
+            if live
+                && let Some(s) = &mut entry.snapshot
+                && s.class == o.class
+            {
+                s.owner = o.owner;
+            }
             if !entry.seen && entry.snapshot.is_none() && !live {
                 self.memory.remove(&i);
             }
@@ -766,7 +788,9 @@ impl Simulation {
         let shared = |owner: u8| vision_shared(d, owner, player);
         let mut out = Vec::new();
         for (o, state) in mission.objects.iter().zip(&self.objects) {
+            // A building sees nothing before it is finished.
             if o.flags & (FLAG_INACTIVE | 4) != 0
+                || (o.building() && o.flags & crate::world::FLAG_CONSTRUCTION != 0)
                 || state.holder.is_some()
                 || !lends_sight(o, player, &shared)
             {
@@ -1209,6 +1233,7 @@ mod tests {
         let mut sim = Simulation {
             elapsed: Duration::ZERO,
             ticks: 0,
+            played_ns: Some(0),
             objects: vec![],
             fog: Fog::new(1),
             weather: Weather::Clear,

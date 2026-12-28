@@ -181,3 +181,12 @@ archivo en su carpeta `Maps`; a quien le falte, el juego se lo dice.
   partida se pierde.
 - Con un `retzar-server` o un juego de antes de esta versión se puede jugar,
   pero sin volver a la partida ni corregirla.
+
+## Historial de partidas
+
+En la pantalla **Conexión**, **HISTORIAL** enseña las partidas jugadas contra
+otras personas, online y por TCP/IP: fecha, mapa, jugadores con su civilización,
+duración, resultado y estadísticas. Cada una guarda además su repetición, que se
+ve desde ahí. Una partida cortada, porque se cerró el juego o se perdió la
+conexión, queda como **interrumpida**. Están en la carpeta `Historial`, junto a
+`Demos`.

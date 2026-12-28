@@ -1,7 +1,9 @@
 //! Bevy front end. The menu, the mission view and the presentation are
 //! separate systems ordered in one chain; game data lives in resources.
+mod alert;
 mod cover;
 mod crt;
+mod depth;
 mod editor;
 mod editor_rules;
 mod effects;
@@ -69,7 +71,7 @@ use std::{
     sync::Arc,
     time::{Duration, Instant},
 };
-use view::{MapView, Surface, canvas_layout, hud_layout};
+use view::{MapView, Surface, canvas_base, canvas_layout, hud_layout};
 
 /// Whether the map or the menu has the input.
 #[derive(States, Default, Clone, Copy, PartialEq, Eq, Hash, Debug)]
@@ -473,6 +475,7 @@ pub fn run(locations: &Locations, launch: Launch) -> Result<()> {
         deadline: Instant::now(),
     })
     .add_plugins(FrontendPlugin)
+    .add_plugins(depth::plugin)
     .add_systems(Startup, journal::device)
     .add_systems(First, journal::beat)
     .add_systems(Last, pace_frame);
@@ -563,6 +566,7 @@ impl Plugin for FrontendPlugin {
             .init_resource::<mission::HeldView>()
             .init_resource::<MapView>()
             .init_resource::<Overlay>()
+            .init_resource::<alert::Alerts>()
             .init_resource::<MinimapState>()
             .init_resource::<Presented>()
             .init_resource::<hd_text::HdText>()
@@ -630,7 +634,11 @@ impl Plugin for FrontendPlugin {
                         .chain()
                         .run_if(in_state(Mode::Mission))
                         .run_if(movie::inactive),
-                    (mission::update_overlay, mission::update_minimap),
+                    (
+                        mission::update_overlay,
+                        mission::update_minimap,
+                        alert::update,
+                    ),
                     (
                         present,
                         filters::update,
@@ -1029,15 +1037,18 @@ fn present(
             if let Ok((_, _, mut sprite)) = items.get_mut(entities.canvas) {
                 renew_image(&mut images, &mut sprite, ui_image(bitmap, canvas.crisp));
                 // The high-definition picture is the whole window's, a pixel
-                // of it on each of the screen's.
-                sprite.custom_size = definitive.map(|_| surface.physical / canvas.factor);
+                // of it on each of the screen's; over a game the camera keeps
+                // the scale of its interface.
+                sprite.custom_size = definitive.map(|_| surface.physical / layout.factor);
             }
             presented.menu_key = canvas_key;
             menu.dirty = false;
         }
         if let Ok((_, mut t, _)) = items.get_mut(entities.canvas) {
             let at = if definitive.is_some() {
-                Vec2::ZERO
+                // The whole window, moved with a page the player dragged.
+                let by = canvas.origin - canvas_base(surface, &menu).origin;
+                Vec2::new(by.x, -by.y) / layout.factor
             } else {
                 canvas.place(surface, Vec2::ZERO, view::DESIGN)
             };

@@ -32,6 +32,15 @@ impl Stage {
             ((self.height as f32 - PAGE[1] as f32 * f) / 2.).round(),
         ]
     }
+    /// The same two for a page over a game, a smaller one. A small window
+    /// takes less from it: its texts have to be read.
+    pub fn over(self) -> (f32, [f32; 2]) {
+        let whole = self.factor();
+        let f = (whole * 0.8).max(whole.min(0.7));
+        let [w, h] = PAGE.map(|v| v as f32 * f);
+        let at = [self.width as f32 - w, self.height as f32 - h];
+        (f, at.map(|v| (v / 2.).round()))
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -262,6 +271,11 @@ pub fn cover(b: &Bitmap, width: u32, height: u32) -> Bitmap {
     resize(cut.as_ref().unwrap_or(b), width, height)
 }
 
+/// How much a point covers once `a` of 256 has been laid over it.
+fn covered(alpha: u8, a: u32) -> u8 {
+    255 - ((255 - alpha as u32) * (256 - a) >> 8) as u8
+}
+
 struct Shape {
     x: i32,
     y: i32,
@@ -356,6 +370,21 @@ impl<'a> Painter<'a> {
             origin: stage.origin(),
         }
     }
+    /// A page over a game, clear where nothing is drawn.
+    pub fn over(stage: Stage, cache: &'a Cache) -> Self {
+        let (f, origin) = stage.over();
+        let out = Bitmap {
+            width: stage.width,
+            height: stage.height,
+            rgba: vec![0; (stage.width * stage.height * 4) as usize],
+        };
+        Self {
+            out,
+            cache,
+            f,
+            origin,
+        }
+    }
     /// The pixels of a place of the page: left, top, right, bottom.
     fn area(&self, a: Rect) -> [i32; 4] {
         let x = |v: i32| (self.origin[0] + v as f32 * self.f).round() as i32;
@@ -376,6 +405,7 @@ impl<'a> Painter<'a> {
                 for k in 0..3 {
                     p[k] = ((p[k] as u32 * (256 - a) + c[k] as u32 * a) >> 8) as u8;
                 }
+                p[3] = covered(p[3], a);
             }
         }
     }
@@ -441,6 +471,7 @@ impl<'a> Painter<'a> {
                 for k in 0..3 {
                     d[k] = ((d[k] as u32 * (256 - a) + s[k] as u32 * a) >> 8) as u8;
                 }
+                d[3] = covered(d[3], a);
             }
         }
     }
@@ -655,6 +686,7 @@ impl<'a> Painter<'a> {
                 for (d, c) in self.out.rgba[at..at + 3].iter_mut().zip(c) {
                     *d = ((*d as u32 * (256 - a) + c as u32 * a) >> 8) as u8;
                 }
+                self.out.rgba[at + 3] = covered(self.out.rgba[at + 3], a);
             }
         }
     }

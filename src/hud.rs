@@ -31,7 +31,7 @@ pub mod props_panel;
 pub mod rules_panel;
 mod watch_bar;
 use cheat_panel::{CheatChoices, CheatControl};
-pub use watch_bar::Watch;
+pub use watch_bar::{Watch, track as replay_track};
 
 /// Base values of one unit or building class (`DATA\* UNITS.TXT`,
 /// `DATA\* BUILDINGS.TXT`).
@@ -940,6 +940,11 @@ pub enum HudAction {
     /// to watch the game as.
     Viewers,
     ViewAs(u8),
+    /// So many seconds of the replay forward, or back.
+    ReplaySkip(i32),
+    ReplayStop,
+    /// To the moment of the replay under the pointer.
+    ReplaySeek,
     Pause,
     Panel(Panel),
     Close,
@@ -1508,11 +1513,7 @@ pub fn production_queue(
     };
     let mut out = Vec::new();
     for &i in &state.selected {
-        let Some(o) = mission
-            .objects
-            .get(i)
-            .filter(|o| o.owner == mission.player())
-        else {
+        let Some(o) = mission.objects.get(i).filter(|o| mission.controls(o.owner)) else {
             continue;
         };
         // A wall segment shows its row leader's queue (0x4fa640).
@@ -1672,6 +1673,25 @@ pub fn profession(
     locale: &Ini,
     i: usize,
 ) -> Option<String> {
+    let key = work(mission, i)?;
+    // The Asian peasants trade.
+    if key == "trade" {
+        return Some(library.class_label(&MapObject {
+            class: 2,
+            ..mission.objects[i].clone()
+        }));
+    }
+    // The Spanish edition calls who works the fields «Granjero», farmer:
+    // here it is a gatherer, as with wild food.
+    if key == "dig" && crate::lang::texts() == crate::lang::Language::Spanish {
+        return Some("Recolector".into());
+    }
+    Some(locale.label("peons", key))
+}
+
+/// The key of `[peons]` for what a peasant does ([`profession`]), «trade»
+/// for a trader.
+pub fn work(mission: &MissionWorld, i: usize) -> Option<&'static str> {
     use crate::gameplay::Intent;
     let actor = mission.simulation.as_ref()?.gameplay.actors.get(i)?;
     let of_load = || match actor.cargo.iter().position(|&n| n > 0)? {
@@ -1708,21 +1728,30 @@ pub fn profession(
         Intent::Capture(_) => "capture",
         Intent::Attack(_) | Intent::AttackGround(_) | Intent::Reach(_) => "attack",
         Intent::Board(_) | Intent::UseTransport(_) => "Use transport",
-        // The Asian peasants trade.
-        Intent::Trade(_) => {
-            return Some(library.class_label(&MapObject {
-                class: 2,
-                ..mission.objects[i].clone()
-            }));
-        }
+        Intent::Trade(_) => "trade",
         _ => return None,
     };
-    // The Spanish edition calls who works the fields «Granjero», farmer:
-    // here it is a gatherer, as with wild food.
-    if key == "dig" && crate::lang::texts() == crate::lang::Language::Spanish {
-        return Some("Recolector".into());
-    }
-    Some(locale.label("peons", key))
+    Some(key)
+}
+
+/// What a peasant works for: the resource it gathers, whatever the source of
+/// the food, or its [`work`].
+pub fn task(mission: &MissionWorld, i: usize) -> Option<&'static str> {
+    use crate::gameplay::Intent;
+    let key = work(mission, i)?;
+    Some(match key {
+        "chop" => "wood",
+        "dig" | "tend cows" | "Gather Resource Items" => "food",
+        "mine" => {
+            let actor = mission.simulation.as_ref()?.gameplay.actors.get(i)?;
+            let stone = match actor.intent {
+                Some(Intent::Harvest(j)) => mission.objects.get(j)?.class == class::RES_STONE,
+                _ => actor.cargo[1] > 0,
+            };
+            if stone { "stone" } else { "gold" }
+        }
+        other => other,
+    })
 }
 
 /// The peasants of the player that wait for something to do, the cowherds
@@ -1904,6 +1933,16 @@ fn menu_commands(
         })
         .unwrap_or(1);
     let civ = civ_section(civ_code);
+    // The kingdom of the commands: that of the object selected, which may be
+    // an ally's who shares its units. Its researches, rules and buildings
+    // decide, as they do when the order runs.
+    let owner = state
+        .selected
+        .first()
+        .filter(|&&i| mission.commands_at(i))
+        .map(|&i| mission.objects[i].owner)
+        .filter(|&o| (1..=8).contains(&o))
+        .unwrap_or_else(|| mission.player());
     // An unfinished building has only the hand (`menu_destroy`), which
     // takes it off the map and gives back what is due.
     let object_menu = |o: &MapObject, i: usize| {
@@ -2148,7 +2187,7 @@ fn menu_commands(
                         let Some(o) = mission.objects.get(i) else {
                             return false;
                         };
-                        o.owner == mission.player()
+                        mission.commands_at(i)
                             && object_menu(o, i).is_some_and(|menu| {
                                 skin.menus
                                     .entries(&menu)
@@ -2167,10 +2206,7 @@ fn menu_commands(
                     return false;
                 }
             }
-            let Some(rules) = mission
-                .rules
-                .get(mission.player().saturating_sub(1) as usize)
-            else {
+            let Some(rules) = mission.rules.get(owner.saturating_sub(1) as usize) else {
                 return true;
             };
             let action = skin
@@ -2201,7 +2237,7 @@ fn menu_commands(
                 return false;
             }
             // «notech» does not ask the forbidden lists (0x494bbf).
-            let free = mission.no_tech(mission.player());
+            let free = mission.no_tech(owner);
             if action.starts_with("build ") || action.starts_with("create ") {
                 return free || !crate::gameplay::forbidden(rules, &class);
             }
@@ -2237,7 +2273,7 @@ fn menu_commands(
                 .map(|v| v.parse::<usize>().unwrap_or(0))?;
             let researches = mission
                 .rules
-                .get(mission.player().saturating_sub(1) as usize)
+                .get(owner.saturating_sub(1) as usize)
                 .map_or(&[][..], |r| r.initial_researches.as_slice());
             let class = skin
                 .orders
@@ -2252,7 +2288,15 @@ fn menu_commands(
                 .iter()
                 .find_map(|c| skin.tech_trees.get(*c)?.get("orders", key));
             // «notech»: nothing a type depends on is asked (0x494c90).
-            let free = mission.no_tech(mission.player());
+            let free = mission.no_tech(owner);
+            // A spell the unit read in a book asks for nothing else.
+            let learned = state.command_menu.is_none()
+                && state.selected.len() == 1
+                && mission
+                    .simulation
+                    .as_ref()
+                    .is_some_and(|sim| crate::gameplay::learned_spell(sim, state.selected[0], key));
+            let free = free || learned;
             let missing_research = tree
                 .and_then(|t| t.get("depend", &class))
                 .or(ordered)
@@ -2267,7 +2311,7 @@ fn menu_commands(
                 .filter(|_| !free)
                 .filter(|required| {
                     !mission.objects.iter().any(|o| {
-                        o.owner == mission.player()
+                        o.owner == owner
                             && o.flags
                                 & (crate::world::FLAG_INACTIVE
                                     | crate::world::FLAG_CONSTRUCTION
@@ -2288,7 +2332,7 @@ fn menu_commands(
                     if missing_research.is_some()
                         || missing_building.is_some()
                         || mission.simulation.as_ref().is_some_and(|sim| {
-                            crate::gameplay::researching(sim, mission, mission.player(), &class)
+                            crate::gameplay::researching(sim, mission, owner, &class)
                         })
                     {
                         return None;
@@ -2341,7 +2385,7 @@ fn menu_commands(
                     // One crusade at a time.
                     (action == "create crusadeanchor"
                         && mission.simulation.as_ref().is_some_and(|sim| {
-                            crate::gameplay::crusaders_ready(sim, mission.player()).is_none()
+                            crate::gameplay::crusaders_ready(sim, owner).is_none()
                         }))
                     .then(|| crate::lang::t("Una crociata è già in corso").into())
                 })
@@ -3948,10 +3992,13 @@ pub fn object_statistics(
             ));
         }
         if let Some(resource) = actor.cargo.iter().position(|&n| n > 0) {
-            rows.push((
-                ["resgold", "resstone", "resfood", "reswood"][resource],
-                actor.cargo[resource].to_string(),
-            ));
+            // Food shows what it is: milk, fish, or meat and crops.
+            let icon = match (resource, actor.cargo_source) {
+                (2, class::COW) => "resmilk",
+                (2, class::FISHPATCH) => "resfish",
+                _ => ["resgold", "resstone", "resfood", "reswood"][resource],
+            };
+            rows.push((icon, actor.cargo[resource].to_string()));
         } else if o.class_name() == "trader" || actor.route.is_some() {
             // The trade goods, at every moment: also while there are none.
             let (resource, cargo) = (actor.route.as_ref()).map_or((0, 0), |r| match r.cargo {
@@ -4277,7 +4324,7 @@ fn clock(skin: &MenuSkin, classic: &HudSkin, b: &mut Bitmap, v: &HudView, play: 
         let shadowed = |b: &mut Bitmap, s: &str, r: Rect| {
             map_text(&skin.small, b, s, r, v.selection, v.map_text)
         };
-        let seconds = sim.ticks * crate::gameplay::TICK_MS / 1000;
+        let seconds = sim.played().as_secs();
         shadowed(
             b,
             &format!(

@@ -17,6 +17,7 @@ pub mod font;
 pub mod game;
 pub mod gameplay;
 pub mod hd;
+pub mod history;
 pub mod hpfs;
 pub mod hud;
 pub mod keys;

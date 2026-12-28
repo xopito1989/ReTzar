@@ -99,9 +99,6 @@ es: Puntero
 it: Testi sulla mappa
 es: Textos en el mapa
 
-it: Griglia di piazzamento
-es: Cuadrícula de colocación
-
 it: Colori a 24 bit
 es: Colores de 24 bits
 
@@ -278,9 +275,6 @@ es: El puntero dibujado por el juego o el de Windows, con la misma imagen.
 
 it: Come si leggono messaggi e consigli sulla mappa: con l'ombra originale, un contorno nero o un fondo scuro.
 es: Cómo se leen los mensajes y las ayudas sobre el mapa: con la sombra original, un contorno negro o una franja oscura.
-
-it: Una griglia con le caselle libere e occupate mentre piazzi un edificio, e quanto si vede.
-es: Una cuadrícula de las casillas libres y ocupadas mientras colocas un edificio, y su intensidad.
 
 it: Sfumature lisce di notte, nelle ombre e nella nebbia, senza i 5 bit per colore dell'originale.
 es: Degradados suaves de noche, en sombras y niebla, sin los 5 bits por color del original.
@@ -1992,8 +1986,8 @@ es: Fin de la repetición
 it: in pausa
 es: en pausa
 
-it: Replica {} / {} · {} · + e -: velocità · V: tutta la mappa
-es: Repetición {} / {} · {} · + y -: velocidad · V: todo el mapa
+it: Replica {} / {} · {} · + e -: velocità · J, L: 30 secondi indietro o avanti · K: pausa · V: tutta la mappa
+es: Repetición {} / {} · {} · + y -: velocidad · J, L: 30 segundos atrás o adelante · K: pausa · V: todo el mapa
 
 it: SCEGLI GIOCATORE: {}
 es: SELECCIONAR JUGADOR: {}
@@ -2442,8 +2436,8 @@ es: No hay nada que cargar aquí
 it: Menu
 es: Menús
 
-it: I menu ad alta definizione o quelli del gioco originale. In partita l'interfaccia non cambia.
-es: Los menús en alta definición o los del juego original. La interfaz durante la partida no cambia.
+it: I menu ad alta definizione o quelli del gioco originale. In partita cambiano solo le opzioni, i salvataggi e le statistiche.
+es: Los menús en alta definición o los del juego original. Durante la partida solo cambian las opciones, guardar, cargar y las estadísticas.
 
 it: I contadini senza lavoro cercano da soli qualcosa da fare vicino al magazzino appena costruito.
 es: Los campesinos sin trabajo buscan solos algo que hacer cerca del almacén que acaban de construir.
@@ -2588,3 +2582,93 @@ es: En las partidas de un jugador, el ordenador observa cómo juegas y te imita,
 
 it: Il rivale ha studiato le tue partite: {}
 es: El rival ha estudiado tus partidas: {}
+
+it: La torre non è ancora finita
+es: La torre todavía no está terminada
+
+it: Il raggio incendiario non serve ad allenarsi sui fantocci: usa il clic destro
+es: El Rayo Incendiario no sirve para entrenar con los muñecos: usa el clic derecho
+
+it: {} segnala un punto della mappa
+es: {} señala un punto del mapa
+
+it: Non c'è ancora la replica di una partita
+es: Todavía no hay repetición de ninguna partida
+
+it: Indietro di 30 secondi (J)
+es: Atrás 30 segundos (J)
+
+it: Ferma e fai proseguire la replica (K)
+es: Detener y continuar la repetición (K)
+
+it: Avanti di 30 secondi (L)
+es: Adelante 30 segundos (L)
+
+it: Un clic porta la replica a quel momento
+es: Un clic lleva la repetición a ese momento
+
+it: Salto nella replica… {} %
+es: Saltando en la repetición… {} %
+
+it: La replica non ha ancora un momento a cui tornare
+es: La repetición todavía no tiene un momento al que volver
+
+it: Il caricamento si è interrotto
+es: La carga se ha interrumpido
+
+it: STORICO
+es: HISTORIAL
+
+it: STORICO DELLE PARTITE
+es: HISTORIAL DE PARTIDAS
+
+it: GUARDA LA REPLICA
+es: VER REPETICIÓN
+
+it: Finita
+es: Terminada
+
+it: Interrotta
+es: Interrumpida
+
+it: Qui restano le partite contro altre persone, online e TCP/IP
+es: Aquí quedan las partidas contra otras personas, online y TCP/IP
+
+it: Data
+es: Fecha
+
+it: Modo
+es: Modo
+
+it: Giocatori
+es: Jugadores
+
+it: Durata
+es: Duración
+
+it: Risultato
+es: Resultado
+
+it: Online
+es: Online
+
+it: Partita finita
+es: Partida terminada
+
+it: Partita interrotta prima della fine
+es: Partida interrumpida antes del final
+
+it: con replica
+es: con repetición
+
+it: senza replica
+es: sin repetición
+
+it: {} (tu)
+es: {} (tú)
+
+it: {} (computer)
+es: {} (ordenador)
+
+it: {} punti
+es: {} puntos

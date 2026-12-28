@@ -99,9 +99,6 @@ pl: Kursor
 it: Testi sulla mappa
 pl: Teksty na mapie
 
-it: Griglia di piazzamento
-pl: Siatka rozmieszczania
-
 it: Colori a 24 bit
 pl: Kolory 24-bitowe
 
@@ -278,9 +275,6 @@ pl: Kursor rysowany przez grę albo kursor systemu Windows, z tym samym obrazkie
 
 it: Come si leggono messaggi e consigli sulla mappa: con l'ombra originale, un contorno nero o un fondo scuro.
 pl: Jak czytelne są komunikaty i podpowiedzi na mapie: z oryginalnym cieniem, czarnym obrysem lub ciemnym pasem.
-
-it: Una griglia con le caselle libere e occupate mentre piazzi un edificio, e quanto si vede.
-pl: Siatka wolnych i zajętych pól podczas stawiania budynku oraz jej wyrazistość.
 
 it: Sfumature lisce di notte, nelle ombre e nella nebbia, senza i 5 bit per colore dell'originale.
 pl: Łagodne przejścia nocą, w cieniach i we mgle, bez 5 bitów na kolor z oryginału.
@@ -1992,8 +1986,8 @@ pl: Koniec powtórki
 it: in pausa
 pl: wstrzymana
 
-it: Replica {} / {} · {} · + e -: velocità · V: tutta la mappa
-pl: Powtórka {} / {} · {} · + i -: szybkość · V: cała mapa
+it: Replica {} / {} · {} · + e -: velocità · J, L: 30 secondi indietro o avanti · K: pausa · V: tutta la mappa
+pl: Powtórka {} / {} · {} · + i -: szybkość · J, L: 30 sekund wstecz lub naprzód · K: pauza · V: cała mapa
 
 it: SCEGLI GIOCATORE: {}
 pl: WYBIERZ GRACZA: {}
@@ -2442,8 +2436,8 @@ pl: Nie ma tu nic do wczytania
 it: Menu
 pl: Menu
 
-it: I menu ad alta definizione o quelli del gioco originale. In partita l'interfaccia non cambia.
-pl: Menu w wysokiej rozdzielczości albo z oryginalnej gry. Interfejs podczas gry się nie zmienia.
+it: I menu ad alta definizione o quelli del gioco originale. In partita cambiano solo le opzioni, i salvataggi e le statistiche.
+pl: Menu w wysokiej rozdzielczości albo z oryginalnej gry. Podczas gry zmieniają się tylko opcje, zapisy i statystyki.
 
 it: I contadini senza lavoro cercano da soli qualcosa da fare vicino al magazzino appena costruito.
 pl: Chłopi bez pracy sami szukają zajęcia w pobliżu właśnie zbudowanego magazynu.
@@ -2588,3 +2582,93 @@ pl: W grach dla jednego gracza komputer obserwuje, jak grasz, i naśladuje cię,
 
 it: Il rivale ha studiato le tue partite: {}
 pl: Rywal przestudiował twoje gry: {}
+
+it: La torre non è ancora finita
+pl: Wieża nie jest jeszcze ukończona
+
+it: Il raggio incendiario non serve ad allenarsi sui fantocci: usa il clic destro
+pl: Ognisty promień nie służy do ćwiczeń na manekinach: użyj prawego przycisku
+
+it: {} segnala un punto della mappa
+pl: {} wskazuje miejsce na mapie
+
+it: Non c'è ancora la replica di una partita
+pl: Nie ma jeszcze powtórki żadnej gry
+
+it: Indietro di 30 secondi (J)
+pl: Cofnij o 30 sekund (J)
+
+it: Ferma e fai proseguire la replica (K)
+pl: Zatrzymaj i wznów powtórkę (K)
+
+it: Avanti di 30 secondi (L)
+pl: Do przodu o 30 sekund (L)
+
+it: Un clic porta la replica a quel momento
+pl: Kliknięcie przenosi powtórkę do tej chwili
+
+it: Salto nella replica… {} %
+pl: Skok w powtórce… {} %
+
+it: La replica non ha ancora un momento a cui tornare
+pl: Powtórka nie ma jeszcze chwili, do której można wrócić
+
+it: Il caricamento si è interrotto
+pl: Wczytywanie zostało przerwane
+
+it: STORICO
+pl: HISTORIA
+
+it: STORICO DELLE PARTITE
+pl: HISTORIA GIER
+
+it: GUARDA LA REPLICA
+pl: OBEJRZYJ POWTÓRKĘ
+
+it: Finita
+pl: Zakończona
+
+it: Interrotta
+pl: Przerwana
+
+it: Qui restano le partite contro altre persone, online e TCP/IP
+pl: Tu zostają gry z innymi ludźmi, online i TCP/IP
+
+it: Data
+pl: Data
+
+it: Modo
+pl: Tryb
+
+it: Giocatori
+pl: Gracze
+
+it: Durata
+pl: Czas
+
+it: Risultato
+pl: Wynik
+
+it: Online
+pl: Online
+
+it: Partita finita
+pl: Gra zakończona
+
+it: Partita interrotta prima della fine
+pl: Gra przerwana przed końcem
+
+it: con replica
+pl: z powtórką
+
+it: senza replica
+pl: bez powtórki
+
+it: {} (tu)
+pl: {} (ty)
+
+it: {} (computer)
+pl: {} (komputer)
+
+it: {} punti
+pl: {} pkt

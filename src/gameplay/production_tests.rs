@@ -1068,79 +1068,6 @@ fn each_class_tests_its_own_site() {
 
 #[test]
 #[ignore = "Requires installed original archives"]
-fn the_placement_grid_refuses_the_cells_each_site_test_refuses() {
-    let (c, lib, mut m, mut g, mut sim) = setup(1);
-    sim.fog.explore_all();
-    sim.fog.visible.fill(true);
-    sim.fog.visible_vertices.fill(true);
-    // A lake, a standing tree, a footman and a row of walls beside the
-    // castle and the peons of `setup`.
-    for y in 30..40 {
-        for x in 40..50 {
-            g.cells[y * 64 + x] = 0;
-        }
-    }
-    let tree = [30, 20];
-    g.cells[tree[1] * 64 + tree[0]] = 0x90 | ((lib.trunks as u16 + 1) << 11);
-    let footman = new_unit(&mut sim, &mut m, &lib, class::FOOTMAN, 1, 1, [25, 20]).unwrap();
-    for x in 20..26 {
-        let k = new_unit(&mut sim, &mut m, &lib, class::WALL_WOOD, 1, 1, [x, 12]).unwrap();
-        m.objects[k].flags &= !FLAG_CONSTRUCTION;
-    }
-    let all = [0, 0, 64, 64];
-    let mw = with_sim(&m, &sim);
-    for order in ["house", "field", "bridge", "gate_wood", "harbor"] {
-        let probe = gameplay_probe(&lib, &c, &m.objects[1], order, [0, 0]);
-        let refused = refused_cells(&g, &mw, &lib, &probe, all);
-        for y in 0..60u16 {
-            for x in 0..60u16 {
-                let mut probe = probe.clone();
-                (probe.x, probe.y) = (x, y);
-                let [w, h] = footprint(&lib, &probe).map(|n| n as i32);
-                let mut site = vec![[x as i32, y as i32, x as i32 + w - 1, y as i32 + h - 1]];
-                if order == "gate_wood" {
-                    site.push(gate_passage(&probe));
-                }
-                let clear = site.iter().all(|r| {
-                    (r[1]..=r[3]).all(|y| {
-                        (r[0]..=r[2]).all(|x| {
-                            (0..64).contains(&x)
-                                && (0..64).contains(&y)
-                                && !refused[y as usize * 64 + x as usize]
-                        })
-                    })
-                });
-                let placed = can_place(&g, &mw, &lib, &probe);
-                // The harbour's border rule goes beyond single cells.
-                if order == "harbor" {
-                    assert!(!placed || clear, "{order} at {x},{y}");
-                } else {
-                    assert_eq!(placed, clear, "{order} at {x},{y}");
-                }
-            }
-        }
-    }
-    // Out of view the grid shows only what the player knows: their castle
-    // and walls, the tree and the lake, not where the footman stands now.
-    let house = gameplay_probe(&lib, &c, &m.objects[1], "house", [0, 0]);
-    let at = |p: [usize; 2]| p[1] * 64 + p[0];
-    let unit = [m.objects[footman].x as usize, m.objects[footman].y as usize];
-    assert!(refused_cells(&g, &mw, &lib, &house, all)[at(unit)]);
-    sim.fog.visible.fill(false);
-    sim.fog.visible_vertices.fill(false);
-    let fogged = refused_cells(&g, &with_sim(&m, &sim), &lib, &house, all);
-    assert!(!fogged[at(unit)]);
-    assert!(fogged[at([8, 8])] && fogged[at([20, 12])]);
-    assert!(fogged[at(tree)] && fogged[at([45, 35])]);
-    // Unexplored ground stays unmarked, black under the fog.
-    sim.fog.explored.fill(false);
-    sim.fog.explored_vertices.fill(false);
-    let dark = refused_cells(&g, &with_sim(&m, &sim), &lib, &house, all);
-    assert!(dark.iter().all(|&r| !r));
-}
-
-#[test]
-#[ignore = "Requires installed original archives"]
 fn a_building_site_holds_the_cells_of_the_finished_building() {
     let (_, lib, mut m, g, mut sim) = setup(1);
     // `e_castle.dat`: the top row is `.#####.`, the bottom one `..##.##`.
@@ -1170,7 +1097,7 @@ fn gameplay_probe(
     order: &str,
     at: [u16; 2],
 ) -> MapObject {
-    let mut probe = building_at(lib, c, worker, order, [100, 100]).unwrap();
+    let mut probe = building_at(lib, c, worker, order, [100, 100], 0).unwrap();
     probe.x = at[0];
     probe.y = at[1];
     probe

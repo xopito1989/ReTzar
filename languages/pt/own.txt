@@ -99,9 +99,6 @@ pt: Ponteiro
 it: Testi sulla mappa
 pt: Textos no mapa
 
-it: Griglia di piazzamento
-pt: Grelha de colocação
-
 it: Colori a 24 bit
 pt: Cores de 24 bits
 
@@ -278,9 +275,6 @@ pt: O ponteiro desenhado pelo jogo ou o do Windows, com o mesmo desenho.
 
 it: Come si leggono messaggi e consigli sulla mappa: con l'ombra originale, un contorno nero o un fondo scuro.
 pt: Como se leem as mensagens e as dicas no mapa: com a sombra original, um contorno preto ou uma faixa escura.
-
-it: Una griglia con le caselle libere e occupate mentre piazzi un edificio, e quanto si vede.
-pt: Uma grelha das casas livres e ocupadas enquanto colocas um edifício, e a sua intensidade.
 
 it: Sfumature lisce di notte, nelle ombre e nella nebbia, senza i 5 bit per colore dell'originale.
 pt: Degradês suaves de noite, nas sombras e na névoa, sem os 5 bits por cor do original.
@@ -1992,8 +1986,8 @@ pt: Fim da repetição
 it: in pausa
 pt: em pausa
 
-it: Replica {} / {} · {} · + e -: velocità · V: tutta la mappa
-pt: Repetição {} / {} · {} · + e -: velocidade · V: mapa inteiro
+it: Replica {} / {} · {} · + e -: velocità · J, L: 30 secondi indietro o avanti · K: pausa · V: tutta la mappa
+pt: Repetição {} / {} · {} · + e -: velocidade · J, L: 30 segundos para trás ou para a frente · K: pausa · V: mapa inteiro
 
 it: SCEGLI GIOCATORE: {}
 pt: ESCOLHER JOGADOR: {}
@@ -2442,8 +2436,8 @@ pt: Não há nada para carregar aqui
 it: Menu
 pt: Menus
 
-it: I menu ad alta definizione o quelli del gioco originale. In partita l'interfaccia non cambia.
-pt: Os menus em alta definição ou os do jogo original. A interface durante a partida não muda.
+it: I menu ad alta definizione o quelli del gioco originale. In partita cambiano solo le opzioni, i salvataggi e le statistiche.
+pt: Os menus em alta definição ou os do jogo original. Durante a partida só mudam as opções, os jogos guardados e as estatísticas.
 
 it: I contadini senza lavoro cercano da soli qualcosa da fare vicino al magazzino appena costruito.
 pt: Os camponeses sem trabalho procuram sozinhos o que fazer perto do armazém que acabaram de construir.
@@ -2588,3 +2582,93 @@ pt: Nos jogos de um jogador, o computador observa como joga e imita-o, também n
 
 it: Il rivale ha studiato le tue partite: {}
 pt: O rival estudou os seus jogos: {}
+
+it: La torre non è ancora finita
+pt: A torre ainda não está terminada
+
+it: Il raggio incendiario non serve ad allenarsi sui fantocci: usa il clic destro
+pt: O raio incendiário não serve para treinar nos bonecos: usa o clique direito
+
+it: {} segnala un punto della mappa
+pt: {} assinala um ponto do mapa
+
+it: Non c'è ancora la replica di una partita
+pt: Ainda não há repetição de nenhuma partida
+
+it: Indietro di 30 secondi (J)
+pt: Recuar 30 segundos (J)
+
+it: Ferma e fai proseguire la replica (K)
+pt: Parar e continuar a repetição (K)
+
+it: Avanti di 30 secondi (L)
+pt: Avançar 30 segundos (L)
+
+it: Un clic porta la replica a quel momento
+pt: Um clique leva a repetição a esse momento
+
+it: Salto nella replica… {} %
+pt: A saltar na repetição… {} %
+
+it: La replica non ha ancora un momento a cui tornare
+pt: A repetição ainda não tem um momento a que voltar
+
+it: Il caricamento si è interrotto
+pt: O carregamento foi interrompido
+
+it: STORICO
+pt: HISTÓRICO
+
+it: STORICO DELLE PARTITE
+pt: HISTÓRICO DE PARTIDAS
+
+it: GUARDA LA REPLICA
+pt: VER REPETIÇÃO
+
+it: Finita
+pt: Terminada
+
+it: Interrotta
+pt: Interrompida
+
+it: Qui restano le partite contro altre persone, online e TCP/IP
+pt: Aqui ficam as partidas contra outras pessoas, online e TCP/IP
+
+it: Data
+pt: Data
+
+it: Modo
+pt: Modo
+
+it: Giocatori
+pt: Jogadores
+
+it: Durata
+pt: Duração
+
+it: Risultato
+pt: Resultado
+
+it: Online
+pt: Online
+
+it: Partita finita
+pt: Partida terminada
+
+it: Partita interrotta prima della fine
+pt: Partida interrompida antes do fim
+
+it: con replica
+pt: com repetição
+
+it: senza replica
+pt: sem repetição
+
+it: {} (tu)
+pt: {} (tu)
+
+it: {} (computer)
+pt: {} (computador)
+
+it: {} punti
+pt: {} pontos

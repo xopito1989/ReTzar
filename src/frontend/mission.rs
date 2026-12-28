@@ -2,7 +2,7 @@
 use super::{
     Game, MenuState, Mode, PendingAction, UiEntities,
     input::{self, GROUP_KEYS, KeyboardChordFrame, PointerFrame, TypedKeys},
-    movie::{self, Movie},
+    movie::Movie,
     rgba_image,
     scene::Loaded,
     view::{
@@ -33,6 +33,17 @@ use retzar::{
     world::{FLAG_DYING, FLAG_INACTIVE, Layer, MissionWorld, class},
 };
 use std::time::Instant;
+
+/// The controls of a replay's time.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Travel {
+    /// So many seconds on, or back.
+    Skip(i32),
+    /// Stop it, or let it go on.
+    Stop,
+    /// To this part of the whole.
+    To(f32),
+}
 
 /// Interface state of an open mission.
 #[derive(Resource, Default)]
@@ -65,6 +76,10 @@ pub struct MissionUi {
     /// The left button gave an order on the minimap: held, it does not
     /// move the view.
     pub minimap_order: bool,
+    /// What was asked of the replay's time.
+    pub replay: Option<Travel>,
+    /// Ctrl + Enter: the cell to call the allies' attention to.
+    pub alert: Option<[u16; 2]>,
     pub hud_scroll_grab: Option<f32>,
     /// The conversation bubble held by the right button and where the
     /// pointer took it, from its corner (+0x206, +0x20a).
@@ -123,6 +138,9 @@ pub struct MissionUi {
     pub ended: bool,
     /// The cell a wall row is being dragged from (0x4fb0be).
     pub wall_from: Option<[u16; 2]>,
+    /// The way of the gate being placed (`gameplay::building_at`): Alt turns
+    /// its drawbridge to the other side, Ctrl lays it across the other way.
+    pub gate_way: u8,
     /// The scripts' hold on the view: LockView and ScrollView.
     pub view_lock: Option<ViewLock>,
     pub view_scroll: Option<ViewScroll>,
@@ -279,7 +297,7 @@ pub(super) fn wall_preview(
         .map(|p| {
             let ok = builder
                 .and_then(|w| {
-                    retzar::gameplay::building_at(&scene.library, &game.gameplay, w, order, p)
+                    retzar::gameplay::building_at(&scene.library, &game.gameplay, w, order, p, 0)
                 })
                 .is_some_and(|probe| {
                     retzar::gameplay::can_place(&scene.grid, &scene.mission, &scene.library, &probe)
@@ -699,10 +717,11 @@ fn run_command(
         // The hand of a building at work.
         hud::STOP_WORK => {
             let Some(s) = &loaded.scene else { return };
-            for (producer, slot) in hud::works(&ui.hud, &s.mission) {
-                let mut req = retzar::gameplay::Request::command("cancel_job", vec![producer]);
-                req.target = Some(slot);
-                ui.requests.push(req);
+            for (producer, _) in hud::works(&ui.hud, &s.mission) {
+                ui.requests.push(retzar::gameplay::Request::command(
+                    "cancel_work",
+                    vec![producer],
+                ));
             }
         }
         hud::SELECT_HEROES => {
@@ -811,6 +830,72 @@ fn delete_selection(ui: &mut MissionUi, scene: &super::scene::Scene, shift: bool
 
 /// Ctrl + letter: the next own building of the classes listed for that
 /// letter in `DATA\KEYS.INI` [Ctrl], in turn (0x4062f2 → 0x4061a0).
+/// The cell an alert is for: under the pointer, or in the middle of the view.
+fn alert_cell(
+    ui: &MissionUi,
+    window: &Window,
+    view: &MapView,
+    surface: Surface,
+    hud: &UiLayout,
+    settings: &Settings,
+    side: usize,
+) -> Option<[u16; 2]> {
+    let cell = |w: Vec2| {
+        let at = [(w.x / 32.).floor() as i64, (-w.y / 32.).floor() as i64];
+        (at.iter().all(|v| (0..side as i64).contains(v))).then(|| at.map(|v| v as u16))
+    };
+    let frame = ui.hud.frame();
+    let [width, height] = [hud.size.x as i32, hud.size.y as i32];
+    let left = settings.layout == 1;
+    window
+        .cursor_position()
+        .and_then(|c| {
+            let p = hud.point(surface, c);
+            let r = hud::map_rect(width, height, left, frame);
+            if frame.minimap() && r.has(p.x, p.y) {
+                let edge = side as f32 * 32.;
+                return cell(Vec2::new(
+                    (p.x - r.x as f32) / r.w as f32 * edge,
+                    -(p.y - r.y as f32) / r.h as f32 * edge,
+                ));
+            }
+            let (min, max) = play_area(surface, hud, settings, view.frame);
+            let over = c.x >= min.x && c.x < max.x && c.y >= min.y && c.y < max.y;
+            over.then(|| cell(view.world(surface, c))).flatten()
+        })
+        .or_else(|| cell(view.center))
+}
+
+/// The classes Ctrl and `letter` go through: the `original` ones, less those
+/// whose building key the player moved elsewhere, and those that were moved
+/// to this letter. So the key that builds a building also finds it, whether
+/// it is the original's or the player's.
+fn building_letters(
+    catalog: &retzar::gameplay::Catalog,
+    keys: &std::collections::BTreeMap<String, String>,
+    original: Vec<String>,
+    letter: char,
+) -> Vec<String> {
+    let here = retzar::keys::command_key(&letter.to_string());
+    let mut names = original;
+    let mut moved: Vec<(String, bool)> = Vec::new();
+    for (order, key) in keys {
+        let action = catalog.action(order);
+        let Some(class) = action.strip_prefix("build ") else {
+            continue;
+        };
+        let class = class.split_whitespace().next().unwrap_or("").to_owned();
+        moved.push((class, retzar::keys::command_key(key) == here));
+    }
+    names.retain(|n| moved.iter().all(|(class, _)| class != n));
+    for (class, _) in moved.into_iter().filter(|(_, on)| *on) {
+        if !names.contains(&class) {
+            names.push(class);
+        }
+    }
+    names
+}
+
 fn cycle_buildings(ui: &mut MissionUi, game: &Game, scene: &super::scene::Scene, letter: char) {
     // 0x453240 and 0x453340 do nothing while the view is locked
     // (0x589714).
@@ -821,13 +906,17 @@ fn cycle_buildings(ui: &mut MissionUi, game: &Game, scene: &super::scene::Scene,
         return;
     };
     let ini = retzar::assets::Ini::parse(&data);
-    let Some(classes) = ini.get("ctrl", &letter.to_string()) else {
-        return;
+    let own = |c: char| -> Vec<String> {
+        (ini.get("ctrl", &c.to_string()).unwrap_or(""))
+            .split(',')
+            .map(|s| s.trim().to_ascii_lowercase())
+            .filter(|s| !s.is_empty())
+            .collect()
     };
-    let names: Vec<String> = classes
-        .split(',')
-        .map(|s| s.trim().to_ascii_lowercase())
-        .collect();
+    let names = building_letters(&game.gameplay, &ui.hud.command_keys, own(letter), letter);
+    if names.is_empty() {
+        return;
+    }
     let mission = &scene.mission;
     let matches: Vec<usize> = mission
         .objects
@@ -1358,10 +1447,33 @@ pub fn mission_input(
         menu.dirty = true;
         return;
     }
+    // Ctrl + Enter, this version's: an alert for the allies where the pointer
+    // is, over the map or over the minimap, or else in the middle of the view.
+    if ui.hud.panel.is_none()
+        && ctrl
+        && !alt
+        && !story
+        && !ui.hud.editor.on
+        && keys.any_just_pressed([KeyCode::Enter, KeyCode::NumpadEnter])
+    {
+        ui.alert = alert_cell(&ui, &window, &view, surface, &hud, &settings, side);
+    }
     if hit("score") && !alt {
         // F4 (0x4f5bce): the scoreboard and the clock, the clock, nothing.
         ui.hud.score = (ui.hud.score + 1) % 3;
         menu.dirty = true;
+    }
+    // Alt and Ctrl turn the gate being placed, and the preview with it.
+    match &ui.target_order {
+        Some(order) if retzar::gameplay::gate_order(&game.gameplay, order) => {
+            if keys.any_just_pressed([KeyCode::AltLeft, KeyCode::AltRight]) {
+                ui.gate_way ^= 1;
+            }
+            if keys.any_just_pressed([KeyCode::ControlLeft, KeyCode::ControlRight]) {
+                ui.gate_way ^= 2;
+            }
+        }
+        _ => ui.gate_way = 0,
     }
     if hit("transparent_trees") {
         if ctrl {
@@ -1427,6 +1539,25 @@ pub fn mission_input(
                 menu.dirty = true;
             }
         }
+    }
+    // A click under way, or one that ended in this same frame, comes before
+    // the key pressed after it: the command goes to what was clicked.
+    if ui.hud.panel.is_none()
+        && ui.select_start.is_some()
+        && !ui.boxing
+        && ui.target_order.is_none()
+        && keys.get_just_pressed().any(|k| LETTERS.contains(k))
+        && let Some(p) = window.cursor_position()
+    {
+        finish_click(
+            &mut ui,
+            &mut menu,
+            scene,
+            &view,
+            (surface, &hud, &settings),
+            &keys,
+            p,
+        );
     }
     // Use the same menu and dispatch as the visible command buttons. Dialogs
     // and text entry own the keyboard; modified chords belong to other actions,
@@ -1672,15 +1803,20 @@ pub fn mission_input(
                 let mut cancelled = std::collections::BTreeMap::<usize, usize>::new();
                 for entry in queue
                     .iter()
-                    .rev()
                     .filter(|e| create && e.order.eq_ignore_ascii_case(&command.order))
                 {
-                    let n = cancelled.entry(entry.producer).or_default();
-                    if *n < times {
-                        *n += 1;
+                    *cancelled.entry(entry.producer).or_default() += 1;
+                }
+                // The order names the unit, not its place in the queue: the
+                // queue may move on, or lose another one, before the order
+                // is carried out.
+                let name = game.gameplay.class_name(&command.order);
+                let class = retzar::world::CLASSES.iter().position(|&s| s == name);
+                for (producer, queued) in cancelled {
+                    for _ in 0..times.min(queued) {
                         let mut req =
-                            retzar::gameplay::Request::command("cancel_job", vec![entry.producer]);
-                        req.target = Some(entry.slot);
+                            retzar::gameplay::Request::command("cancel_unit", vec![producer]);
+                        req.item = class.unwrap_or_default() as u8;
                         ui.requests.push(req);
                     }
                 }
@@ -1722,7 +1858,12 @@ pub fn mission_input(
             .filter(|c| c[0] >= 0 && c[1] >= 0 && c[0] < side as i32 && c[1] < side as i32)
             .map_or(from, |c| [c[0] as u16, c[1] as u16]);
         if let Some(order) = ui.target_order.clone() {
-            let selected = command_selection(&ui);
+            let selected = retzar::gameplay::builders(
+                &game.gameplay,
+                &scene.mission,
+                &command_selection(&ui),
+                &order,
+            );
             for (p, ok) in wall_preview(scene, &game, &order, &selected, from, to, alt) {
                 if ok {
                     ui.requests.push(retzar::gameplay::Request {
@@ -1975,12 +2116,17 @@ pub fn mission_input(
                 }
                 let order = ui.target_order.take().unwrap_or_else(|| "context".into());
                 let selected = command_selection(&ui);
+                let mut selected = selected;
                 let mut destination = [cell[0] as u16, cell[1] as u16];
                 if game.gameplay.action(&order).starts_with("build ") {
-                    if let Some(worker) = selected
-                        .iter()
-                        .min()
-                        .and_then(|&i| scene.mission.objects.get(i))
+                    selected = retzar::gameplay::builders(
+                        &game.gameplay,
+                        &scene.mission,
+                        &selected,
+                        &order,
+                    );
+                    if let Some(worker) =
+                        selected.first().and_then(|&i| scene.mission.objects.get(i))
                     {
                         let Some(probe) = retzar::gameplay::building_at(
                             &scene.library,
@@ -1988,6 +2134,7 @@ pub fn mission_input(
                             worker,
                             &order,
                             destination,
+                            ui.gate_way,
                         ) else {
                             ui.target_order = Some(order);
                             return;
@@ -2017,6 +2164,7 @@ pub fn mission_input(
                                 o,
                                 &order,
                                 destination,
+                                0,
                             )
                         })
                         .is_some_and(|probe| super::placement::site(scene, &selected, &probe))
@@ -2025,6 +2173,21 @@ pub fn mission_input(
                     menu.dirty = true;
                     return;
                 }
+                // The tree whose picture is under the pointer, wherever its
+                // cell lies.
+                if picked.is_none()
+                    && matches!(
+                        game.gameplay.action(&order).as_str(),
+                        "context" | "harvest" | "chop"
+                    )
+                    && selected.iter().any(|&i| {
+                        (scene.mission.objects.get(i)).is_some_and(|o| o.class == class::PEON)
+                    })
+                    && let Some(tree) =
+                        selection::pointed_tree(&scene.library, &scene.grid, [world.x, world.y])
+                {
+                    destination = tree;
+                }
                 let request = retzar::gameplay::Request {
                     order,
                     selected,
@@ -2032,6 +2195,7 @@ pub fn mission_input(
                     target: picked,
                     ctrl,
                     alt,
+                    option: ui.gate_way,
                     point: Some([world.x, -world.y]),
                     ..Default::default()
                 };
@@ -2175,6 +2339,9 @@ pub fn mission_input(
     {
         let cell = a.rally.or(a.goal).or(match a.intent {
             Some(retzar::gameplay::Intent::Move(p)) => Some(p),
+            Some(retzar::gameplay::Intent::Follow(j)) => {
+                scene.mission.objects.get(j).map(|o| [o.x, o.y])
+            }
             _ => None,
         });
         if let Some(p) = cell {
@@ -2470,7 +2637,7 @@ pub fn mission_input(
     if mouse.pressed(MouseButton::Left)
         && !ui.boxing
         && let (Some(start), Some(p)) = (ui.select_start, cursor)
-        && (view.world(surface, p) - start).abs().max_element() > BOX_PIXELS
+        && dragged(&ui, start, view.world(surface, p), p)
     {
         ui.boxing = true;
         if ui.view_lock.is_none()
@@ -2552,6 +2719,15 @@ pub fn mission_input(
                     ui.view_as = Some(k);
                     if let Some(w) = &mut ui.hud.watch {
                         w.open = false;
+                    }
+                }
+                HudAction::ReplaySkip(n) => ui.replay = Some(Travel::Skip(n)),
+                HudAction::ReplayStop => ui.replay = Some(Travel::Stop),
+                HudAction::ReplaySeek => {
+                    if let Some(p) = point {
+                        let track = hud::replay_track(layout);
+                        let share = (p.x - track.x as f32) / track.w.max(1) as f32;
+                        ui.replay = Some(Travel::To(share.clamp(0., 1.)));
                     }
                 }
                 HudAction::Tribute => ui.hud.set_panel(Some(Panel::Tribute)),
@@ -2725,218 +2901,269 @@ pub fn mission_input(
             }
             menu.dirty = true;
         }
-        // While LockView holds the view no click or rectangle selects
-        // (0x589714 stops 0x453240 and 0x453340).
-        if let Some(start) = ui.select_start.take()
-            && ui.view_lock.is_none()
-            && let Some(p) = cursor
-        {
-            let end = view.world(surface, p);
-            let area = (end - start).abs().max_element() > BOX_PIXELS;
-            let shift = keys.pressed(KeyCode::ShiftLeft) || keys.pressed(KeyCode::ShiftRight);
-            // Without Shift the release empties the selection first
-            // (0x4f4ec9), a chosen tree with it.
-            if !shift {
-                ui.hud.tree = None;
-            }
-            let mut tree = None;
-            // The map editor takes everything in the box, of any kingdom.
-            let editor = ui.hud.editor.on;
-            let selectable = |v: &&retzar::world::ObjectVisual| {
-                v.layer == Layer::Body
-                    && v.object < scene.mission.objects.len()
-                    && scene.mission.objects[v.object].selectable()
-                    && scene
-                        .mission
-                        .simulation
-                        .as_ref()
-                        .is_none_or(|s| s.visible(&scene.mission.objects[v.object]))
+        if let Some(p) = cursor {
+            finish_click(
+                &mut ui,
+                &mut menu,
+                scene,
+                &view,
+                (surface, &hud, &settings),
+                &keys,
+                p,
+            );
+        }
+        ui.select_start = None;
+    }
+    clamp(&mut view, surface, &hud, &settings, side);
+}
+
+/// How far the pointer may slip, in window units, during a click shorter than
+/// [`QUICK_CLICK`]: beyond it the drag is a rectangle however short.
+const CLICK_SLIP: f32 = 12.;
+/// A click this short, in seconds, is one even if the pointer was moving.
+const QUICK_CLICK: f32 = 0.2;
+
+/// Whether what began at `select_start` is a rectangle by now. In this
+/// version a quick click made with the pointer still moving stays a click.
+fn dragged(ui: &MissionUi, start: Vec2, end: Vec2, p: Vec2) -> bool {
+    if (end - start).abs().max_element() <= BOX_PIXELS {
+        return false;
+    }
+    ui.click_start.is_none_or(|(press, at)| {
+        at.elapsed().as_secs_f32() > QUICK_CLICK || (p - press).abs().max_element() > CLICK_SLIP
+    })
+}
+
+/// The left button came up over the map, with the pointer at `p`: what the
+/// click or the rectangle takes.
+fn finish_click(
+    ui: &mut MissionUi,
+    menu: &mut MenuState,
+    scene: &super::scene::Scene,
+    view: &MapView,
+    (surface, hud, settings): (Surface, &UiLayout, &Settings),
+    keys: &ButtonInput<KeyCode>,
+    p: Vec2,
+) {
+    // While LockView holds the view no click or rectangle selects
+    // (0x589714 stops 0x453240 and 0x453340).
+    if let Some(start) = ui.select_start.take()
+        && ui.view_lock.is_none()
+    {
+        let end = view.world(surface, p);
+        let area = dragged(ui, start, end, p);
+        let shift = keys.pressed(KeyCode::ShiftLeft) || keys.pressed(KeyCode::ShiftRight);
+        // Without Shift the release empties the selection first
+        // (0x4f4ec9), a chosen tree with it.
+        if !shift {
+            ui.hud.tree = None;
+        }
+        let mut tree = None;
+        // The map editor takes everything in the box, of any kingdom.
+        let editor = ui.hud.editor.on;
+        let selectable = |v: &&retzar::world::ObjectVisual| {
+            v.layer == Layer::Body
+                && v.object < scene.mission.objects.len()
+                && scene.mission.objects[v.object].selectable()
+                && scene
+                    .mission
+                    .simulation
+                    .as_ref()
+                    .is_none_or(|s| s.visible(&scene.mission.objects[v.object]))
+        };
+        let mut selected: Vec<usize> = if area {
+            let (lo, hi) = (start.min(end), start.max(end));
+            // An object is in the box with its cell (0x4534b0) or with
+            // the middle of its picture.
+            let inside = |v: &&retzar::world::ObjectVisual| {
+                let o = &scene.mission.objects[v.object];
+                let (cx, cy) = (
+                    v.bounds[0] + v.bounds[2] / 2.,
+                    v.bounds[1] + v.bounds[3] / 2.,
+                );
+                ((o.x as f32) >= (lo.x / 32.).floor()
+                    && (o.x as f32) <= (hi.x / 32.).floor()
+                    && (o.y as f32) >= (-hi.y / 32.).floor()
+                    && (o.y as f32) <= (-lo.y / 32.).floor())
+                    || (cx >= lo.x && cx <= hi.x && cy >= lo.y && cy <= hi.y)
             };
-            let mut selected: Vec<usize> = if area {
-                let (lo, hi) = (start.min(end), start.max(end));
-                // An object is in the box with its cell (0x4534b0) or with
-                // the middle of its picture.
-                let inside = |v: &&retzar::world::ObjectVisual| {
-                    let o = &scene.mission.objects[v.object];
-                    let (cx, cy) = (
-                        v.bounds[0] + v.bounds[2] / 2.,
-                        v.bounds[1] + v.bounds[3] / 2.,
-                    );
-                    ((o.x as f32) >= (lo.x / 32.).floor()
-                        && (o.x as f32) <= (hi.x / 32.).floor()
-                        && (o.y as f32) >= (-hi.y / 32.).floor()
-                        && (o.y as f32) <= (-lo.y / 32.).floor())
-                        || (cx >= lo.x && cx <= hi.x && cy >= lo.y && cy <= hi.y)
-                };
-                let mut seen = std::collections::HashSet::new();
-                let mut boxed = scene
+            let mut seen = std::collections::HashSet::new();
+            let mut boxed = scene
+                .visuals
+                .iter()
+                .filter(selectable)
+                .filter(inside)
+                // 0x4534b0: units the player commands (0x468380, so
+                // not frozen nor stone), then 0x453200: units whose
+                // kingdom shares them with the player; a spy's host or
+                // a hypnotised unit goes alone.
+                .filter(|v| {
+                    editor
+                        || (scene.mission.commands_at(v.object)
+                            && selection::mixable(&scene.mission.objects[v.object], &scene.mission))
+                })
+                .map(|v| v.object)
+                .filter(|i| seen.insert(*i))
+                .collect::<Vec<_>>();
+            // Without units, the own buildings of the kind met first.
+            if boxed.is_empty() && !editor {
+                let mut kind = None;
+                boxed = scene
                     .visuals
                     .iter()
                     .filter(selectable)
                     .filter(inside)
-                    // 0x4534b0: units the player commands (0x468380, so
-                    // not frozen nor stone), then 0x453200: units whose
-                    // kingdom shares them with the player; a spy's host or
-                    // a hypnotised unit goes alone.
                     .filter(|v| {
-                        editor
-                            || (scene.mission.commands_at(v.object)
-                                && selection::mixable(
-                                    &scene.mission.objects[v.object],
-                                    &scene.mission,
-                                ))
+                        let o = &scene.mission.objects[v.object];
+                        o.building()
+                            && selection::controllable(o, &scene.mission)
+                            && *kind.get_or_insert(o.class) == o.class
                     })
                     .map(|v| v.object)
                     .filter(|i| seen.insert(*i))
-                    .collect::<Vec<_>>();
-                // Without units, the own buildings of the kind met first.
-                if boxed.is_empty() && !editor {
-                    let mut kind = None;
-                    boxed = scene
-                        .visuals
-                        .iter()
-                        .filter(selectable)
-                        .filter(inside)
-                        .filter(|v| {
-                            let o = &scene.mission.objects[v.object];
-                            o.building()
-                                && selection::controllable(o, &scene.mission)
-                                && *kind.get_or_insert(o.class) == o.class
-                        })
-                        .map(|v| v.object)
-                        .filter(|i| seen.insert(*i))
-                        .collect();
+                    .collect();
+            }
+            // 0x4534b0 walks the cells row by row from the top left.
+            boxed.sort_by_key(|&i| (scene.mission.objects[i].y, scene.mission.objects[i].x));
+            boxed
+        } else {
+            match selection::click(
+                &scene.mission,
+                &scene.library,
+                &scene.grid,
+                &scene.visuals,
+                // Where the button went down, not where a quick hand left it.
+                [start.x, start.y],
+            ) {
+                Some(selection::Pick::Object(i)) => vec![i],
+                Some(selection::Pick::Tree(cell)) => {
+                    tree = Some(cell);
+                    Vec::new()
                 }
-                // 0x4534b0 walks the cells row by row from the top left.
-                boxed.sort_by_key(|&i| (scene.mission.objects[i].y, scene.mission.objects[i].x));
-                boxed
-            } else {
-                match selection::click(
-                    &scene.mission,
-                    &scene.library,
-                    &scene.grid,
-                    &scene.visuals,
-                    [end.x, end.y],
-                ) {
-                    Some(selection::Pick::Object(i)) => vec![i],
-                    Some(selection::Pick::Tree(cell)) => {
-                        tree = Some(cell);
-                        Vec::new()
-                    }
-                    None => Vec::new(),
-                }
-            };
-            let mut multiple_click = false;
-            if !area && let Some(&i) = selected.first() {
-                let (press, at) = ui.click_start.take().unwrap_or((p, Instant::now()));
-                let double = ui.last_click.is_some_and(|(old, pos, time)| {
-                    old == i
-                        && at >= time
-                        && at.duration_since(time).as_secs_f32() <= double_click_seconds()
-                        && (press - pos).abs().max_element() <= 4.
+                None => Vec::new(),
+            }
+        };
+        let mut multiple_click = false;
+        if !area && let Some(&i) = selected.first() {
+            let (press, at) = ui.click_start.take().unwrap_or((p, Instant::now()));
+            let double = ui.last_click.is_some_and(|(old, pos, time)| {
+                old == i
+                    && at >= time
+                    && at.duration_since(time).as_secs_f32() <= double_click_seconds()
+                    && (press - pos).abs().max_element() <= CLICK_SLIP
+            });
+            ui.last_click = if double { None } else { Some((i, press, at)) };
+            let o = &scene.mission.objects[i];
+            // 0x4f4b72: only a controlled unit starts a double click; this
+            // version also takes the own buildings of the clicked kind.
+            let building = o.building() && selection::controllable(o, &scene.mission);
+            // The map editor: a double click opens the object's
+            // properties.
+            if double && editor {
+                ui.hud.editor.props = Some(i);
+                ui.hud.editor.props_focus = None;
+                ui.hud.set_panel(Some(Panel::Properties));
+            } else if double && (selection::mixable(o, &scene.mission) || building) {
+                let alt = keys.pressed(KeyCode::AltLeft) || keys.pressed(KeyCode::AltRight);
+                let ctrl =
+                    keys.pressed(KeyCode::ControlLeft) || keys.pressed(KeyCode::ControlRight);
+                multiple_click = true;
+                let (min, max) = play_area(surface, hud, settings, view.frame);
+                let a = view.world(surface, min);
+                let z = view.world(surface, max);
+                let (lo, hi) = (a.min(z), a.max(z));
+                let mut seen = std::collections::HashSet::new();
+                selected = scene
+                    .visuals
+                    .iter()
+                    .filter(selectable)
+                    .filter(|v| {
+                        let other = &scene.mission.objects[v.object];
+                        selection::controllable(other, &scene.mission)
+                            && other.owner == o.owner
+                            && if building {
+                                // Finished ones with a finished one.
+                                other.class == o.class
+                                    && (other.flags & retzar::world::FLAG_CONSTRUCTION)
+                                        == (o.flags & retzar::world::FLAG_CONSTRUCTION)
+                            } else if alt {
+                                // Alt: the same combat flag (0x10000).
+                                selection::combat(other) == selection::combat(o)
+                            } else {
+                                // In this version the same unit of any of
+                                // the three civilizations.
+                                other.class == o.class
+                            }
+                            && (!ctrl || same_work(&scene.mission, i, v.object))
+                            && v.bounds[0] < hi.x
+                            && v.bounds[0] + v.bounds[2] > lo.x
+                            && v.bounds[1] < hi.y
+                            && v.bounds[1] + v.bounds[3] > lo.y
+                    })
+                    .map(|v| v.object)
+                    .filter(|i| seen.insert(*i))
+                    .collect();
+                // 0x4f47a0 orders the matches by distance from the clicked unit.
+                selected.sort_by_key(|&v| {
+                    let other = &scene.mission.objects[v];
+                    (other.x as i32 - o.x as i32).pow(2) + (other.y as i32 - o.y as i32).pow(2)
                 });
-                ui.last_click = if double { None } else { Some((i, press, at)) };
-                let o = &scene.mission.objects[i];
-                // 0x4f4b72: only a controlled unit starts a double click; this
-                // version also takes the own buildings of the clicked kind.
-                let building = o.building() && selection::controllable(o, &scene.mission);
-                // The map editor: a double click opens the object's
-                // properties.
-                if double && editor {
-                    ui.hud.editor.props = Some(i);
-                    ui.hud.editor.props_focus = None;
-                    ui.hud.set_panel(Some(Panel::Properties));
-                } else if double && (selection::mixable(o, &scene.mission) || building) {
-                    let alt = keys.pressed(KeyCode::AltLeft) || keys.pressed(KeyCode::AltRight);
-                    let ctrl =
-                        keys.pressed(KeyCode::ControlLeft) || keys.pressed(KeyCode::ControlRight);
-                    multiple_click = true;
-                    let (min, max) = play_area(surface, &hud, &settings, view.frame);
-                    let a = view.world(surface, min);
-                    let z = view.world(surface, max);
-                    let (lo, hi) = (a.min(z), a.max(z));
-                    let mut seen = std::collections::HashSet::new();
-                    selected = scene
-                        .visuals
-                        .iter()
-                        .filter(selectable)
-                        .filter(|v| {
-                            let other = &scene.mission.objects[v.object];
-                            selection::controllable(other, &scene.mission)
-                                && other.owner == o.owner
-                                && if building {
-                                    // Finished ones with a finished one.
-                                    other.class == o.class
-                                        && (other.flags & retzar::world::FLAG_CONSTRUCTION)
-                                            == (o.flags & retzar::world::FLAG_CONSTRUCTION)
-                                } else if alt {
-                                    // Alt: the same combat flag (0x10000).
-                                    selection::combat(other) == selection::combat(o)
-                                } else {
-                                    other.class == o.class && other.civilization == o.civilization
-                                }
-                                && (!ctrl
-                                    || scene.mission.simulation.as_ref().is_none_or(|s| {
-                                        s.objects.get(v.object).map(|o| o.order)
-                                            == s.objects.get(i).map(|o| o.order)
-                                    }))
-                                && v.bounds[0] < hi.x
-                                && v.bounds[0] + v.bounds[2] > lo.x
-                                && v.bounds[1] < hi.y
-                                && v.bounds[1] + v.bounds[3] > lo.y
-                        })
-                        .map(|v| v.object)
-                        .filter(|i| seen.insert(*i))
-                        .collect();
-                    // 0x4f47a0 orders the matches by distance from the clicked unit.
-                    selected.sort_by_key(|&v| {
-                        let other = &scene.mission.objects[v];
-                        (other.x as i32 - o.x as i32).pow(2) + (other.y as i32 - o.y as i32).pow(2)
-                    });
-                }
-            } else {
-                ui.last_click = None;
-                ui.click_start = None;
             }
-            // A box and a double click only add, Shift keeping the current
-            // selection (0x4534b0, 0x4f4bfd); a click with Shift toggles.
-            if editor {
-                // Any objects together, as many as were taken.
-                if !shift {
-                    ui.hud.selected.clear();
-                }
-                for i in selected {
-                    match ui.hud.selected.iter().position(|&v| v == i) {
-                        Some(at) if shift && !area => {
-                            ui.hud.selected.remove(at);
-                        }
-                        Some(_) => {}
-                        None => ui.hud.selected.push(i),
-                    }
-                }
-            } else if area || multiple_click {
-                if !shift {
-                    ui.hud.selected.clear();
-                }
-                selection::add(&mut ui.hud.selected, &selected, &scene.mission);
-            } else {
-                selection::apply(&mut ui.hud.selected, &selected, shift, &scene.mission);
-            }
-            // The `treeselection` object never shares the selection
-            // (0x453240): a tree goes in alone, anything else puts it out.
-            if let Some(cell) = tree {
-                ui.hud.selected.clear();
-                let wood = scene.mission.simulation.as_ref();
-                ui.hud.tree = Some((cell, wood.map_or(100, |s| selection::tree_wood(s, cell))));
-            } else if !ui.hud.selected.is_empty() {
-                ui.hud.tree = None;
-            }
-            ui.hud.selection_changed();
-            ui.paged = ui.hud.selected.clone();
-            menu.dirty = true;
+        } else {
+            ui.last_click = None;
+            ui.click_start = None;
         }
+        // A box and a double click only add, Shift keeping the current
+        // selection (0x4534b0, 0x4f4bfd); a click with Shift toggles.
+        if editor {
+            // Any objects together, as many as were taken.
+            if !shift {
+                ui.hud.selected.clear();
+            }
+            for i in selected {
+                match ui.hud.selected.iter().position(|&v| v == i) {
+                    Some(at) if shift && !area => {
+                        ui.hud.selected.remove(at);
+                    }
+                    Some(_) => {}
+                    None => ui.hud.selected.push(i),
+                }
+            }
+        } else if area || multiple_click {
+            if !shift {
+                ui.hud.selected.clear();
+            }
+            selection::add(&mut ui.hud.selected, &selected, &scene.mission);
+        } else {
+            selection::apply(&mut ui.hud.selected, &selected, shift, &scene.mission);
+        }
+        // The `treeselection` object never shares the selection
+        // (0x453240): a tree goes in alone, anything else puts it out.
+        if let Some(cell) = tree {
+            ui.hud.selected.clear();
+            let wood = scene.mission.simulation.as_ref();
+            ui.hud.tree = Some((cell, wood.map_or(100, |s| selection::tree_wood(s, cell))));
+        } else if !ui.hud.selected.is_empty() {
+            ui.hud.tree = None;
+        }
+        ui.hud.selection_changed();
+        ui.paged = ui.hud.selected.clone();
+        menu.dirty = true;
     }
-    clamp(&mut view, surface, &hud, &settings, side);
+}
+
+/// Ctrl and a double click: whether two units do the same. Peasants compare
+/// their task (wood, food, gold, stone, building…), the others their order.
+fn same_work(mission: &MissionWorld, a: usize, b: usize) -> bool {
+    let Some(sim) = mission.simulation.as_ref() else {
+        return true;
+    };
+    match (mission.objects.get(a), mission.objects.get(b)) {
+        (Some(x), Some(y)) if x.class == class::PEON && y.class == class::PEON => {
+            hud::task(mission, a) == hud::task(mission, b)
+        }
+        _ => sim.objects.get(a).map(|o| o.order) == sim.objects.get(b).map(|o| o.order),
+    }
 }
 
 fn double_click_seconds() -> f32 {
@@ -3293,6 +3520,55 @@ fn cheat_control(
     });
 }
 
+/// What the health bars show: of the own kingdom or of every one, whole or
+/// only the levels.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Bars {
+    pub all: bool,
+    pub levels: bool,
+}
+/// The health key (VK_OEM_3, 0x4f641e). Held it shows the own kingdom, with
+/// Alt every kingdom and with Shift only the levels. In this version Ctrl
+/// with it, in whatever order they go down, keeps on what it shows at that
+/// moment, and the same again puts it out; so does the key alone.
+#[derive(Debug, Default)]
+pub struct HealthKey {
+    kept: Option<Bars>,
+    held: bool,
+    /// Ctrl and the key are both down.
+    locking: bool,
+    /// This press already kept or put out the bars.
+    used: bool,
+}
+impl HealthKey {
+    pub fn step(&mut self, held: bool, [ctrl, alt, shift]: [bool; 3]) -> Option<Bars> {
+        let now = Bars {
+            all: alt,
+            levels: shift,
+        };
+        if held && !self.held {
+            self.used = false;
+        }
+        let locking = held && ctrl;
+        if locking && !self.locking {
+            self.kept = (self.kept != Some(now)).then_some(now);
+            self.used = true;
+        }
+        if self.held && !held && !self.used {
+            self.kept = None;
+        }
+        self.locking = locking;
+        self.held = held;
+        // What was just kept or put out stays as it is while the keys come
+        // up one by one.
+        if held && !self.used {
+            Some(now)
+        } else {
+            self.kept
+        }
+    }
+}
+
 /// Selection marks, health bars and the rubber band, drawn like the
 /// original: white corner brackets around each selected object, and health
 /// bars only while the health key is held. Rebuilt only when something they
@@ -3311,12 +3587,13 @@ pub struct Overlay {
     /// they were built for.
     health: u8,
     health_view: [u64; 9],
-    /// Ctrl + health key keeps the bars shown.
-    health_kept: bool,
-    /// Shift + health key switches between the two styles (0xc99dbd); the
-    /// key held on the previous frame, for the release.
-    health_style: u8,
-    health_held: bool,
+    keyed: HealthKey,
+    /// The active unit of a group (Tab) and its green square.
+    active: Vec<Entity>,
+    active_mark: Option<(usize, [f32; 4], f32)>,
+    /// The units inside the castles and outposts: numbers and what they show.
+    inside: Vec<Entity>,
+    inside_marks: Vec<(usize, usize, [f32; 4])>,
     /// Group numbers beside the selected objects and what they show.
     digits: Vec<Entity>,
     digit_marks: Vec<(u8, [f32; 4])>,
@@ -3324,10 +3601,29 @@ pub struct Overlay {
 impl Overlay {
     /// Keep the health bars shown, as Ctrl + the health key does.
     pub fn health_kept(&self) -> bool {
-        self.health_kept
+        self.keyed.kept.is_some()
+    }
+    pub fn bars_kept(&self) -> Option<Bars> {
+        self.keyed.kept
+    }
+    pub fn keep_bars(&mut self, bars: Option<Bars>) {
+        self.keyed.kept = bars;
     }
     pub fn show_health(&mut self, on: bool) {
-        self.health_kept = on;
+        self.keyed.kept = on.then_some(Bars {
+            all: false,
+            levels: false,
+        });
+    }
+    /// The unit marked as the active one of the group.
+    #[cfg(test)]
+    pub fn active_unit(&self) -> Option<usize> {
+        self.active_mark.map(|(i, ..)| i)
+    }
+    /// The numbers over the buildings: which and how many inside.
+    #[cfg(test)]
+    pub fn garrisons(&self) -> Vec<(usize, usize)> {
+        self.inside_marks.iter().map(|&(i, n, _)| (i, n)).collect()
     }
     /// Group numbers shown beside the selection.
     #[cfg(test)]
@@ -3341,10 +3637,14 @@ impl Overlay {
             .chain(self.bars.drain(..))
             .chain(self.band.drain(..))
             .chain(self.digits.drain(..))
+            .chain(self.active.drain(..))
+            .chain(self.inside.drain(..))
         {
             commands.entity(e).despawn();
         }
         self.digit_marks.clear();
+        self.active_mark = None;
+        self.inside_marks.clear();
         self.selection.clear();
         self.outline_bounds.clear();
         self.generation = u32::MAX;
@@ -3419,6 +3719,26 @@ fn frame_lines(
     for piece in frame_pieces(r, line) {
         bar(commands, out, piece, color, z);
     }
+}
+
+/// The units inside a building of the player's side whose number is shown:
+/// the castles and the outposts, once finished and with somebody in.
+fn garrison(
+    mission: &MissionWorld,
+    sim: &retzar::simulation::Simulation,
+    i: usize,
+) -> Option<usize> {
+    let o = mission.objects.get(i)?;
+    if !matches!(o.class, class::CASTLE | class::OUTPOST)
+        || o.flags & (FLAG_DYING | FLAG_INACTIVE | retzar::world::FLAG_CONSTRUCTION) != 0
+        || !mission.controls(o.owner)
+    {
+        return None;
+    }
+    let n = (sim.objects.get(i)?.contents.iter())
+        .filter(|&&k| mission.objects.get(k).is_some_and(selection::unit))
+        .count();
+    (n > 0).then_some(n)
 }
 
 pub fn update_overlay(
@@ -3505,6 +3825,31 @@ pub fn update_overlay(
         overlay.line = line;
     }
 
+    if digits.is_empty()
+        && let Ok(font) = game
+            .assets
+            .get("LOCAL/FONTS/SMALL.FNT")
+            .and_then(|b| BitmapFont::decode(&b))
+    {
+        for n in 0..=9 {
+            let mut glyph = Bitmap {
+                width: font.width as u32,
+                height: font.height as u32,
+                rgba: vec![0; font.width * font.height * 4],
+            };
+            let text = n.to_string();
+            font.draw(
+                &mut glyph.rgba,
+                font.width,
+                font.height,
+                &text,
+                0,
+                0,
+                [255; 3],
+            );
+            digits.push((images.add(super::gpu_image(glyph)), font.width, font.height));
+        }
+    }
     // 0x4f24c5: a selected object of a numbered group shows the number in
     // `small.fnt`, its top-left corner 8 pixels left of and above the bottom
     // left corner of the selection box.
@@ -3524,31 +3869,6 @@ pub fn update_overlay(
     if marks != overlay.digit_marks {
         for e in overlay.digits.drain(..) {
             commands.entity(e).despawn();
-        }
-        if digits.is_empty()
-            && let Ok(font) = game
-                .assets
-                .get("LOCAL/FONTS/SMALL.FNT")
-                .and_then(|b| BitmapFont::decode(&b))
-        {
-            for n in 0..=9 {
-                let mut glyph = Bitmap {
-                    width: font.width as u32,
-                    height: font.height as u32,
-                    rgba: vec![0; font.width * font.height * 4],
-                };
-                let text = n.to_string();
-                font.draw(
-                    &mut glyph.rgba,
-                    font.width,
-                    font.height,
-                    &text,
-                    0,
-                    0,
-                    [255; 3],
-                );
-                digits.push((images.add(super::gpu_image(glyph)), font.width, font.height));
-            }
         }
         let [r, g, b] = scene.selection_color;
         for &(n, [l, bottom, _, _]) in &marks {
@@ -3570,32 +3890,112 @@ pub fn update_overlay(
         overlay.digit_marks = marks;
     }
 
-    // Health bars (VK_OEM_3, 0x4f641e): the key held shows the own kingdom,
-    // with Alt every kingdom. On release Ctrl locks them on for the own
-    // kingdom, Shift switches the style, a plain release ends the lock.
+    // The unit Tab chose among several, in a green square.
+    let active = (ui.hud.selected.len() > 1)
+        .then(|| ui.hud.inspected.filter(|i| ui.hud.selected.contains(i)))
+        .flatten()
+        .and_then(|i| {
+            let v = (scene.visuals.iter()).find(|v| v.layer == Layer::Body && v.object == i)?;
+            Some((i, v.bounds, line))
+        });
+    if active != overlay.active_mark {
+        for e in overlay.active.drain(..) {
+            commands.entity(e).despawn();
+        }
+        let mut out = Vec::new();
+        if let Some((_, [l, b, w, h], line)) = active {
+            // Round the corners of the selection, twice as thick.
+            let r = [l - 2., b - 2., w + 4., h + 4.];
+            frame_lines(
+                &mut commands,
+                &mut out,
+                r,
+                line * 2.,
+                Color::srgb(0., 1., 0.),
+                420.5,
+            );
+        }
+        overlay.active = out;
+        overlay.active_mark = active;
+    }
+
+    // How many units the player's castles and outposts shelter.
+    let inside: Vec<(usize, usize, [f32; 4])> = scene
+        .mission
+        .simulation
+        .iter()
+        .flat_map(|sim| {
+            let mut seen = std::collections::HashSet::new();
+            (scene.visuals.iter())
+                .filter(|v| v.layer == Layer::Body)
+                .filter_map(|v| {
+                    let n = garrison(&scene.mission, sim, v.object)?;
+                    Some((v.object, n, v.bounds))
+                })
+                .filter(|(i, ..)| seen.insert(*i))
+                .collect::<Vec<_>>()
+        })
+        .collect();
+    if inside != overlay.inside_marks {
+        for e in overlay.inside.drain(..) {
+            commands.entity(e).despawn();
+        }
+        let mut out = Vec::new();
+        for &(_, n, [l, bottom, w, h]) in &inside {
+            let text = n.to_string();
+            let glyphs: Vec<_> = (text.bytes())
+                .filter_map(|c| digits.get((c - b'0') as usize).cloned())
+                .collect();
+            let Some(&(_, gw, gh)) = glyphs.first() else {
+                continue;
+            };
+            // Twice the size of the group numbers, to read on any building.
+            let (gw, gh) = (gw as f32 * 2., gh as f32 * 2.);
+            // The font leaves blanks on the right of its digits.
+            let step = (gw - 4.).max(1.);
+            let left = l + w / 2. - step * glyphs.len() as f32 / 2.;
+            let middle = bottom + h + gh / 2.;
+            bar(
+                &mut commands,
+                &mut out,
+                [
+                    left - 3.,
+                    middle - gh / 2. - 1.,
+                    step * glyphs.len() as f32 + 5.,
+                    gh + 2.,
+                ],
+                Color::srgba(0., 0., 0., 0.6),
+                421.7,
+            );
+            for (k, (image, _, _)) in glyphs.iter().enumerate() {
+                let mut sprite = Sprite::from_image(image.clone());
+                sprite.color = Color::srgb(1., 1., 1.);
+                sprite.custom_size = Some(Vec2::new(gw, gh));
+                out.push(
+                    commands
+                        .spawn((
+                            sprite,
+                            Transform::from_xyz(left + step * k as f32 + gw / 2., middle, 421.8),
+                            RenderLayers::layer(1),
+                        ))
+                        .id(),
+                );
+            }
+        }
+        overlay.inside = out;
+        overlay.inside_marks = inside;
+    }
+
+    // Health bars: see `HealthKey`.
     let playing = *mode.get() == Mode::Mission;
     let alt = keys.pressed(KeyCode::AltLeft) || keys.pressed(KeyCode::AltRight);
     let ctrl = keys.pressed(KeyCode::ControlLeft) || keys.pressed(KeyCode::ControlRight);
     let shift = keys.pressed(KeyCode::ShiftLeft) || keys.pressed(KeyCode::ShiftRight);
     let bars = menu.current_settings().key("health_bars");
     let held = playing && input::held(&keys, &typed, &bars);
-    if overlay.health_held && !held {
-        if ctrl {
-            overlay.health_kept = !overlay.health_kept;
-        } else if shift {
-            overlay.health_style ^= 1;
-        } else {
-            overlay.health_kept = false;
-        }
-    }
-    overlay.health_held = held;
-    let health = if held {
-        1 + alt as u8
-    } else if overlay.health_kept {
-        1
-    } else {
-        0
-    };
+    let shown = overlay.keyed.step(held, [ctrl, alt, shift]);
+    let health = shown.map_or(0, |b| 1 + b.all as u8);
+    let levels = shown.is_some_and(|b| b.levels);
     let key = [
         view.center.x.to_bits() as u64,
         view.center.y.to_bits() as u64,
@@ -3609,7 +4009,7 @@ pub fn update_overlay(
             .as_ref()
             .map_or(0, |s| s.fog.revision),
         scene.mission.simulation.as_ref().map_or(0, |s| s.ticks),
-        overlay.health_style as u64,
+        levels as u64,
     ];
     if health != overlay.health || (health != 0 && key != overlay.health_view) {
         for e in overlay.bars.drain(..) {
@@ -3664,12 +4064,12 @@ pub fn update_overlay(
                     12.. => Some(Color::srgb(1., 0., 0.)),
                     8.. => Some(Color::srgb(1., 0.5, 0.)),
                     4.. => Some(Color::srgb(1., 1., 0.)),
-                    1.. if overlay.health_style == 1 => Some(Color::srgb(1., 1., 0.)),
+                    1.. if levels => Some(Color::srgb(1., 1., 0.)),
                     _ => None,
                 };
                 // Rows T, T+1 in map pixels: world y from top − 24 − 2.
                 let row = |k: f32| top + 24. - 2. - 2. * k;
-                if overlay.health_style == 1 {
+                if levels {
                     // Style 1 (0x5013f0): only the level square.
                     if let Some(color) = rank {
                         bar(&mut commands, &mut out, [l, row(0.), 3., 2.], color, 421.5);
@@ -3780,6 +4180,9 @@ pub fn owner_color(scene: &super::scene::Scene, colors: &[[u8; 3]; 8], owner: u8
 }
 pub const NEUTRAL: [u8; 4] = [132, 132, 132, 255];
 const ITEM_DOT: [u8; 4] = [0, 255, 0, 255];
+/// The marks of the mines, this version's.
+const GOLD_DOT: [u8; 4] = [255, 205, 40, 255];
+const STONE_DOT: [u8; 4] = [170, 170, 170, 255];
 
 /// Native property 0x2724: units 2, kingdom buildings 3, loose items 1.
 /// Fields, neutral animals, scenery and unworked resource deposits have no
@@ -3790,6 +4193,10 @@ pub(super) fn minimap_marker(o: &retzar::world::MapObject) -> i32 {
     }
     if o.item() {
         return 1;
+    }
+    // In this version the mines too, while something is left in them.
+    if matches!(o.class, class::RES_GOLD | class::RES_STONE) {
+        return if o.spent_mine() { 0 } else { 3 };
     }
     if !(1..=8).contains(&o.owner) {
         return 0;
@@ -3862,6 +4269,7 @@ pub fn minimap_image(
         {
             continue;
         }
+        let mine = matches!(o.class, class::RES_GOLD | class::RES_STONE);
         let [cx, cy] = minimap_center(scene, o);
         // 0x46f57e: one of the four corners of the middle cell explored.
         let (known, visible) = sim.map_or((true, true), |s| {
@@ -3880,10 +4288,26 @@ pub fn minimap_image(
         }
         let x = (cx * logical_size as usize / scene.side) as i32;
         let y = (cy * logical_size as usize / scene.side) as i32;
-        let offset = if dot == 3 { -1 } else { 0 };
+        // In this version the mines stand out, a pixel wider than a
+        // building on every side of their black edge.
+        if mine && o.spent_mine() {
+            continue;
+        }
+        let dot = if mine { 5 } else { dot };
+        let offset = match dot {
+            5 => -2,
+            3 => -1,
+            _ => 0,
+        };
         // 0x46f61e: a selected unit or building in the colour of the
         // selection frames.
-        let color = if o.item() {
+        let color = if mine {
+            if o.class == class::RES_GOLD {
+                GOLD_DOT
+            } else {
+                STONE_DOT
+            }
+        } else if o.item() {
             ITEM_DOT
         } else if !covered && selected.contains(&index) {
             let [r, g, b] = scene.selection_color;
@@ -3894,6 +4318,12 @@ pub fn minimap_image(
         for dy in offset..offset + dot {
             for dx in offset..offset + dot {
                 let (px, py) = (x + dx, y + dy);
+                let edge = mine && (dx.abs() == 2 || dy.abs() == 2);
+                // The corners stay as they are: the mark is round.
+                if edge && dx.abs() == dy.abs() {
+                    continue;
+                }
+                let color = if edge { [0, 0, 0, 255] } else { color };
                 if px >= 0 && py >= 0 && px < b.width as i32 && py < b.height as i32 {
                     let at = (py as usize * b.width as usize + px as usize) * 4;
                     b.rgba[at..at + 4].copy_from_slice(&color);
@@ -4060,6 +4490,61 @@ mod tests {
         let a = view.world(surface, min);
         let b = view.world(surface, max);
         assert!(a.x <= 0. && b.x >= 512. * 32. && a.y >= 0. && b.y <= -512. * 32.);
+    }
+    #[test]
+    fn the_health_bars_stay_without_a_flicker_until_the_keys_come_again() {
+        let mut key = HealthKey::default();
+        let everyone = Some(Bars {
+            all: true,
+            levels: false,
+        });
+        let (none, ctrl_alt) = ([false; 3], [true, true, false]);
+        // Alone they show while it is held.
+        assert!(key.step(true, none).is_some());
+        assert_eq!(key.step(false, none), None);
+        // Ctrl and Alt first or last, held for long, released in any order.
+        for first in [ctrl_alt, [false, true, false]] {
+            key.step(false, first);
+            key.step(true, first);
+            for _ in 0..50 {
+                assert_eq!(key.step(true, ctrl_alt), everyone);
+            }
+            for after in [[true, false, false], none] {
+                assert_eq!(key.step(true, after), everyone);
+            }
+            for _ in 0..5 {
+                assert_eq!(key.step(false, none), everyone);
+            }
+            // The same again puts them out.
+            key.step(false, ctrl_alt);
+            assert_eq!(key.step(true, ctrl_alt), None);
+            assert_eq!(key.step(false, none), None);
+        }
+        // With Shift only the levels, in place of the bars.
+        key.step(true, ctrl_alt);
+        key.step(false, none);
+        let levels = key.step(true, [true, true, true]);
+        assert!(levels.is_some_and(|b| b.all && b.levels));
+        assert_eq!(key.step(false, none), levels);
+    }
+    #[test]
+    #[ignore = "Requires the game data (TZAR_DATA_ROOT: the installation or ReTzar.dat)"]
+    fn a_changed_building_key_selects_as_well_as_it_builds() {
+        let root = super::super::tests::source();
+        let assets = retzar::assets::GameAssets::open(&root).unwrap();
+        let catalog = retzar::gameplay::Catalog::load(&assets).unwrap();
+        let order = "e_barrack";
+        assert!(catalog.action(order).starts_with("build barrack"));
+        let mut keys = std::collections::BTreeMap::new();
+        let letters = |keys: &_, original: &[&str], letter| {
+            let original = original.iter().map(|&n| n.into()).collect();
+            building_letters(&catalog, keys, original, letter)
+        };
+        assert_eq!(letters(&keys, &["barrack"], 'B'), ["barrack"]);
+        keys.insert(order.to_owned(), "Q".to_owned());
+        assert_eq!(letters(&keys, &[], 'Q'), ["barrack"]);
+        assert!(letters(&keys, &["barrack"], 'B').is_empty());
+        assert_eq!(letters(&keys, &["house"], 'H'), ["house"]);
     }
 }
 

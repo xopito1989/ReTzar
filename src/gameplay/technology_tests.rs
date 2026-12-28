@@ -117,7 +117,7 @@ fn priests_heal_with_a_right_click_after_healing() {
     issue(&mut sim, &mut m, &g, &lib, &c, &click).unwrap();
     assert!(matches!(
         sim.gameplay.actors[priest].intent,
-        Some(Intent::Move(_))
+        Some(Intent::Follow(_))
     ));
     m.rules[0].initial_researches.push("te_healing".into());
     issue(&mut sim, &mut m, &g, &lib, &c, &click).unwrap();
@@ -135,10 +135,10 @@ fn order_rules_follow_the_shared_records() {
     // trader (0x496362).
     let trader = new_unit(&mut sim, &mut m, &lib, 2, 1, 1, [30, 30]).unwrap();
     assert_eq!(c.order_research("trade"), Some("te_traderoutes"));
-    assert!(c.available("trade", &m.objects[trader], &m).is_err());
+    assert!(c.available("trade", &m.objects[trader], &m, false).is_err());
     // Any forbidden list forbids the name (0x440ef3).
     m.rules[0].forbidden_researches.push("footman".into());
-    assert!(c.available("e_footman", &m.objects[0], &m).is_err());
+    assert!(c.available("e_footman", &m.objects[0], &m, false).is_err());
     assert!(
         issue(
             &mut sim,

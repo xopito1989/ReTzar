@@ -19,6 +19,7 @@ fn recording(ticks: u64) -> Recording {
             viewer: None,
             speed: 10,
             ticks,
+            played_ms: None,
         },
         events: vec![(3, Event::Order(None, Order::Reply(1)))],
         checks: vec![(400, u64::MAX)],
@@ -36,13 +37,26 @@ fn a_replay_is_written_listed_kept_and_deleted() {
         keep(&root, " La <gran> partida. ").unwrap(),
         "La gran partida"
     );
-    assert_eq!(keep(&root, "TZAR").unwrap(), "tzar 2");
-    assert!(keep(&root, " ?? ").is_err());
+    assert_eq!(keep(&root, "TZAR").unwrap(), "TZAR 2");
+    // Without a usable name, one of its own; never over another.
+    let proposed = keep(&root, " ?? ").unwrap();
+    assert!(!proposed.is_empty() && proposed != LAST);
+    let again = keep(&root, "").unwrap();
+    assert_ne!(again.to_lowercase(), proposed.to_lowercase());
+    write(&path(&root, LAST).unwrap(), &recording(2400)).unwrap();
+    let second = keep(&root, "La gran partida").unwrap();
+    assert_eq!(second, "La gran partida 2");
+    assert_eq!(read(&root, "La gran partida").unwrap().meta.ticks, 1200);
+    assert_eq!(read(&root, &second).unwrap().meta.ticks, 2400);
+    for name in [&proposed, &again, &second] {
+        delete(&root, name).unwrap();
+    }
     let mut names: Vec<_> = list(&root).into_iter().map(|r| r.0).collect();
     names.sort();
-    assert_eq!(names, ["La gran partida", "tzar", "tzar 2"]);
+    assert_eq!(names, ["La gran partida", "TZAR 2", "tzar"]);
     let r = read(&root, "La gran partida").unwrap();
-    assert_eq!(r.meta.length(), "1:00");
+    // 1200 steps of an older version, 62.5 ms each at normal speed.
+    assert_eq!(r.meta.length(), "1:15");
     assert_eq!(r.checks, [(400, u64::MAX)]);
     assert!(matches!(
         r.events[0],
@@ -314,9 +328,9 @@ fn the_menus_keep_and_open_the_replays() {
         menu.listed_saves().is_empty(),
         "tzar is not to be written over"
     );
-    // Without a name the page stays.
-    assert!(menu.activate(Action::SaveSlot).is_err());
-    assert_eq!(menu.screen, Screen::Save);
+    // A name is proposed, which the player may change.
+    assert!(!menu.save_name.is_empty());
+    menu.save_name.clear();
     menu.type_save_name("Buena partida");
     menu.activate(Action::SaveSlot).unwrap();
     assert_eq!(menu.screen, Screen::End);
@@ -435,4 +449,117 @@ fn the_sights_are_those_of_the_game() {
         w.m.objects.len(),
         spent / looks
     );
+}
+
+/// Jumps back and forward in a replay come to the very game a straight run
+/// goes through, and it goes on from there without straying.
+#[test]
+#[ignore = "Requires the game data (TZAR_DATA_ROOT: the installation or ReTzar.dat)"]
+fn a_replay_jumps_to_any_moment() {
+    let assets = GameAssets::open(crate::vfs::test_root()).unwrap();
+    let c = Catalog::load(&assets).unwrap();
+    let root = folder("jumps");
+    let mut r = recording(0);
+    r.events.clear();
+    r.checks.clear();
+    r.meta.setup = Some(GameSetup {
+        players: Some(3),
+        human: Some(0),
+        ..Default::default()
+    });
+    let length = 3 * 1200;
+    let step = Duration::from_millis(50);
+    let mut w = open(&assets, &r.meta);
+    let mut recorder = Recorder::new(&root, r);
+    recorder.swap(&mut w.sim);
+    while w.sim.ticks < length {
+        if w.sim.ticks % 700 == 10 {
+            let units = (0..w.m.objects.len()).filter(|&i| {
+                let o = &w.m.objects[i];
+                o.owner == w.m.player() && crate::selection::unit(o) && o.selectable()
+            });
+            let order = Order::Request(Request {
+                order: "context".into(),
+                selected: units.collect(),
+                cell: Some([20 + (w.sim.ticks / 100) as u16, 40]),
+                ..Default::default()
+            });
+            recorder.order(&w.sim, None, &order);
+            recorder.swap(&mut w.sim);
+            let _ = carry_out(&mut w.sim, &mut w.m, &w.grid, &w.lib, &c, None, &order);
+            recorder.swap(&mut w.sim);
+        }
+        let before = w.sim.ticks;
+        recorder.swap(&mut w.sim);
+        gameplay::advance_with_diplomacy(
+            &mut w.sim,
+            &mut w.m,
+            &mut w.grid,
+            &w.lib,
+            &c,
+            step,
+            10,
+            true,
+            None,
+        );
+        recorder.ran(&w.sim, &w.m, before);
+        recorder.swap(&mut w.sim);
+        quiet(&mut w.sim);
+    }
+    recorder.write().unwrap();
+    let replay = read(&root, LAST).unwrap();
+    let ticks = replay.meta.ticks;
+    let mut v = open(&assets, &replay.meta);
+    let mut playback = Playback::new(replay, &mut v.sim, &mut v.m);
+    let mut at = Playback::position(&v.sim, &v.m, &v.grid);
+    let stops = [350u64, 1199, 1777, 2500, 3400];
+    let mut prints = Vec::new();
+    let long = Duration::MAX;
+    for stop in stops {
+        assert!(playback.run_to(stop, &mut at, &v.lib, &c, false, long));
+        assert_eq!(at.sim.ticks, stop);
+        let sight = playback.sights.of(&at.sim, 1).fog.explored;
+        prints.push((gameplay::fingerprint(&at.sim, &at.mission), sight));
+    }
+    assert!(playback.run_to(ticks, &mut at, &v.lib, &c, false, long));
+    let end = gameplay::fingerprint(&at.sim, &at.mission);
+    // Back from the end, forward and back again.
+    for i in [3usize, 0, 4, 1, 2] {
+        // Kept moments are found from any place, never one after it.
+        assert!(
+            playback
+                .kept_before(stops[i])
+                .is_some_and(|t| t <= stops[i])
+        );
+        at = playback.back_to(stops[i]).unwrap();
+        assert!(playback.run_to(stops[i], &mut at, &v.lib, &c, false, long));
+        assert_eq!(at.sim.ticks, stops[i]);
+        let sight = playback.sights.of(&at.sim, 1).fog.explored;
+        assert!(
+            prints[i] == (gameplay::fingerprint(&at.sim, &at.mission), sight),
+            "{i}"
+        );
+    }
+    // And from there to the end, with every check of the recording met.
+    let mut strayed = false;
+    let mut progress = Progress::default();
+    while !progress.finished {
+        progress = playback.advance(
+            &mut at.sim,
+            &mut at.mission,
+            &mut at.grid,
+            &v.lib,
+            &c,
+            step,
+            false,
+            long,
+        );
+        strayed |= progress.strayed;
+    }
+    assert!(!strayed && at.sim.ticks == ticks);
+    assert_eq!(gameplay::fingerprint(&at.sim, &at.mission), end);
+    assert_eq!(playback.check, playback.recording.checks.len());
+    assert_eq!(playback.tick_at(0.5), ticks / 2);
+    assert_eq!(playback.ticks_of(Duration::from_secs(30)), 480);
+    std::fs::remove_dir_all(root).unwrap();
 }

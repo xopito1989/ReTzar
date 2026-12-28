@@ -5,6 +5,59 @@ más antiguo. La base es [ReTzar](https://github.com/ColCarlo/ReTzar), de
 ColCarlo, una recreación libre de *Tzar: El poder de la Corona*; aquí solo
 aparece lo que se ha añadido o cambiado sobre ella.
 
+## 28 de diciembre de 2026: 34 correcciones
+
+*Para jugar en red, todos los jugadores y el servidor necesitan esta versión.*
+
+**Unidades**
+- El **ninja** hace su animación de apuñalar al asesinar, y el **espía** la de
+  atacar cuando se infiltra.
+- Con varias unidades seleccionadas, el clic en otra hace que la **persigan**
+  aunque se mueva.
+- Las unidades no mágicas que han **aprendido hechizos** pueden lanzarlos.
+- El **Rayo Incendiario** se lanza a cualquier punto del mapa a su alcance. Ya no
+  sirve para entrenar con los muñecos: se entrena con el clic derecho.
+- Los **vaqueros** ordeñan solo vacas de su reino, pasean cerca cuando no hay
+  trabajo y enseñan el icono de la leche al ordeñar.
+- Los **bancos de peces** no se agotan y el barco lleva el icono del pescado.
+- Se puede talar cualquier **árbol**, y su cuadro de selección es de una casilla.
+
+**Edificios**
+- Construir **cultivos** ya no hace ruido, y al colocar un edificio no sale la
+  cuadrícula.
+- Los **estandartes** llevan siempre el color del dueño, y un castillo ya no
+  tapa los suyos cuando se mueve o aparece algo cerca.
+- Lo que se construye en la **niebla** no da visión hasta que lo descubres.
+- Las **torres** sin terminar no atacan.
+- **Cancelar** unidades en cola las quita de verdad y devuelve su coste.
+- Los edificios enemigos se pueden **capturar** mientras se construyen, con el
+  cursor de captura.
+- Las **puertas** de madera y piedra se giran con Ctrl y se invierten con Alt.
+- Sobre castillos y puestos de guardia se ve **cuántas unidades** hay dentro.
+
+**Controles y mapa**
+- **Ctrl + Enter** envía una alerta a los aliados en un punto del mapa.
+- Una tecla cambiada para un edificio sirve también para seleccionarlo con Ctrl.
+- **Tab** marca en verde la unidad activa.
+- El doble clic coge las unidades equivalentes de las tres civilizaciones, y
+  Ctrl + doble clic, a los campesinos del mismo oficio.
+- **Ctrl + Alt + Ñ** deja puestas las banderas de vida; con Mayúsculas, solo el
+  nivel.
+- Los clics rápidos seleccionan siempre donde se pulsó.
+- Las **minas** se ven en el minimapa: doradas las de oro y grises las de piedra.
+
+**Aliados y ordenador**
+- Con unidades compartidas, los edificios del aliado muestran sus propias
+  investigaciones, y al construir se ve el edificio en verde.
+- Un rival del ordenador ya no comparte unidades si rechaza la diplomacia.
+
+**Demos e historial**
+- Guardar la última demo funciona y nunca sobrescribe otra.
+- Las demos se pueden mover **atrás y adelante**, con una barra de tiempo.
+- **Historial** de partidas multijugador con resultados, estadísticas y demo.
+
+*La alerta suena con `Sonidos/CHAT LOCATION.WAV`, al lado del programa.*
+
 ## 27 de diciembre de 2026: minas agotadas y música
 
 - **Minas agotadas**: una mina de oro o de piedra que se queda sin nada enseña ya
@@ -17,14 +70,31 @@ aparece lo que se ha añadido o cambiado sobre ella.
 
 *La música nueva necesita la carpeta `Musica`; sin ella suena la de siempre.*
 
+## 27 de diciembre de 2026: las ventanas de la partida
+
+- **Opciones**, al abrirlas desde el menú de la partida: diseño nuevo, con los
+  apartados en una columna con iconos y la partida a la vista alrededor.
+- **Estadísticas**, al terminar una partida: diseño nuevo, con los datos de la
+  partida arriba, el color de cada reino, una corona para quien gana y una barra
+  bajo cada número para comparar de un vistazo.
+- **Guardar partida** y **Cargar partida**, desde el menú de la partida: el mismo
+  diseño.
+- Las cuatro son ventanas más pequeñas que la pantalla y **se arrastran con el
+  ratón** desde cualquier parte libre, también desde el título.
+- El menú de la partida ya no tiene el botón de **Instrucciones**.
+- Con Menús > Originales, o sin la carpeta `Interfaz DE`, salen las de antes. Las
+  opciones del menú principal no cambian.
+
 ## 27 de diciembre de 2026: velocidad, banderines, cruzada, botones y chat
 
 *Para jugar en red, todos los jugadores y el servidor necesitan esta versión.*
 
 - **Velocidad**: todo el juego va al ritmo del original, un 20 % más despacio que
-  antes en todas las velocidades. En Normal, un campesino tarda 10 segundos. El
-  reloj de la partida (F4) va a ese mismo ritmo. Las partidas guardadas y las
-  repeticiones siguen valiendo.
+  antes en todas las velocidades. En Normal, un campesino tarda 10 segundos. Las
+  partidas guardadas y las repeticiones siguen valiendo.
+- **Tiempo de la partida**: el reloj (F4), la duración de las estadísticas, del
+  ranking y de las repeticiones y el límite de tiempo de la partida cuentan tiempo
+  real, el de un reloj, a cualquier velocidad. Las pausas no cuentan.
 - **Banderines**: el del punto de reunión de un edificio y los de las rutas se ven
   también donde no está explorado con la opción «Niebla suave», que los tapaba.
 - **Árboles transparentes** (tecla º): solo mientras se mantiene pulsada. Con

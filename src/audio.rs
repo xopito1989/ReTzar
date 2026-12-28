@@ -265,6 +265,22 @@ pub struct Taunt {
     pub file: String,
     pub line: String,
 }
+/// The sound of the alerts on the map: a file beside the game, as the songs
+/// of [`recorded::FOLDER`]. Without it the alerts are silent.
+const ALERT_FILE: &str = "Sonidos/CHAT LOCATION.WAV";
+/// Its number among the sounds of the chat, which nobody can write.
+const ALERT: u32 = u32::MAX;
+
+fn alert_sound(source: &Path) -> Option<Pcm> {
+    let program = std::env::current_exe().ok();
+    [program.as_deref().and_then(Path::parent), Some(source)]
+        .into_iter()
+        .chain([source.parent()])
+        .flatten()
+        .find_map(|p| std::fs::read(p.join(ALERT_FILE)).ok())
+        .and_then(|bytes| Pcm::decode(&bytes).ok())
+}
+
 /// The number of a chat line that is only `/N`.
 pub fn taunt_number(line: &str) -> Option<u32> {
     let digits = line.trim().strip_prefix('/')?;
@@ -364,7 +380,9 @@ impl AudioBank {
             archive,
             extra,
             taunts: lines,
-            pcm: BTreeMap::new(),
+            pcm: (alert_sound(source).into_iter())
+                .map(|p| (crate::archive::key(ALERT_FILE), p))
+                .collect(),
             midi,
             priorities,
             music,
@@ -926,6 +944,10 @@ impl Player {
     /// A sound of the chat, by its number.
     pub fn taunt(&self, number: u32) {
         let _ = self.tx.send(Command::Taunt(number));
+    }
+    /// The sound of an alert on the map, when the game has it.
+    pub fn alert(&self) {
+        let _ = self.tx.send(Command::Taunt(ALERT));
     }
     /// The sound of a movie decoded by ReTzar, or none.
     pub fn movie(&self, pcm: Option<Pcm>) {
@@ -1598,7 +1620,12 @@ fn worker(
                     story_song = Some((id, midi));
                 }
                 Command::Taunt(number) => {
-                    let file = bank.taunts.get(&number).map(|t| t.file.clone());
+                    let file = if number == ALERT {
+                        let key = crate::archive::key(ALERT_FILE);
+                        bank.pcm.contains_key(&key).then(|| ALERT_FILE.to_owned())
+                    } else {
+                        bank.taunts.get(&number).map(|t| t.file.clone())
+                    };
                     if let Some(file) = file.filter(|_| state.focused && state.sound > 0) {
                         if let Some(id) = taunt.take() {
                             output.stop_voice(id);
