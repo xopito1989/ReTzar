@@ -18287,7 +18287,10 @@ mod tests {
             side: 64,
             cells: vec![0x90; 4096],
         };
-        let sim = Simulation::new(&m, &lib, 64, "grass");
+        let mut sim = Simulation::new(&m, &lib, 64, "grass");
+        // The enemy has nothing here: with it lost the game would be over,
+        // and stand still.
+        sim.gameplay.script.kingdoms[2].cannot_lose = true;
         (c, lib, m, g, sim)
     }
     /// Exactly `n` ticks of 50 ms.

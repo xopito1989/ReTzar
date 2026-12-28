@@ -149,6 +149,7 @@ fn a_replay_runs_the_same_game() {
     let mut r = recording(0);
     r.events.clear();
     r.checks.clear();
+    r.meta.protocol = crate::net::PROTOCOL;
     // The computer players learn: what they knew goes with the setup.
     r.meta.setup = Some(GameSetup {
         players: Some(4),
@@ -193,13 +194,32 @@ fn a_replay_runs_the_same_game() {
                 ((at[0] / 32.) as usize + frame % 17).clamp(9, 118) as u16,
                 ((-at[1] / 32.) as usize + frame % 13).clamp(9, 118) as u16,
             ];
-            let order = Order::Request(Request {
+            // By turns a walk, the hunt of a kind of enemy, exploring and a cow.
+            let find = |f: &dyn Fn(&crate::world::MapObject) -> bool| {
+                (w.m.objects.iter()).position(|o| o.selectable() && f(o))
+            };
+            let mut request = Request {
                 order: "context".into(),
                 selected: units,
                 cell: Some(spot),
                 point: Some([1., 2.]),
                 ..Default::default()
-            });
+            };
+            let me = w.m.player();
+            match orders % 4 {
+                1 => {
+                    let foe = find(&|o| (1..=8).contains(&o.owner) && o.owner != me && crate::selection::unit(o));
+                    request.alt = true;
+                    request.target = foe;
+                }
+                2 => request.order = "explore".into(),
+                3 => request.target = find(&|o| o.owner == me && o.class == crate::world::class::COW),
+                _ => {}
+            }
+            if let Some(t) = request.target {
+                request.cell = Some([w.m.objects[t].x, w.m.objects[t].y]);
+            }
+            let order = Order::Request(request);
             recorder.order(&w.sim, None, &order);
             recorder.swap(&mut w.sim);
             let _ = carry_out(&mut w.sim, &mut w.m, &w.grid, &w.lib, &c, None, &order);

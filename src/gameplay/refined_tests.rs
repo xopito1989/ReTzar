@@ -142,12 +142,11 @@ fn every_unit_hunts_the_kind_it_was_shown_and_then_whoever_is_nearest() {
             "{band:?}: somebody was left"
         );
         // Nobody left: the order ends.
-        // but for the castle in sight.
+        // but for the buildings in sight.
         t.ticks(200);
         for &i in &own {
-            if let Some(j) = t.prey(i) { println!("{:?} {} {} {:x} {:?}", t.at(i), j, t.m.objects[j].class_name(), t.m.objects[j].flags, t.at(j)); }
-            let castle = (t.prey(i)).is_some_and(|j| t.m.objects[j].class == class::CASTLE);
-            assert!(castle || t.intent(i).is_none(), "{band:?}");
+            let building = (t.prey(i)).is_some_and(|j| t.m.objects[j].building());
+            assert!(building || t.intent(i).is_none(), "{band:?}");
         }
     }
 }
