@@ -282,3 +282,43 @@ pub fn remove_from_groups(groups: &mut [Vec<usize>; 9], selected: &[usize]) {
         group.retain(|i| !selected.contains(i));
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::{assets::GameAssets, game, menu::Selection as Map, world::ObjectLibrary};
+
+    /// Any part of the picture of any tree of any land chooses it, and only
+    /// what a peasant can fell is chosen.
+    #[test]
+    #[ignore = "Requires the game data (TZAR_DATA_ROOT: the installation or ReTzar.dat)"]
+    fn every_tree_is_chosen_by_its_own_picture() {
+        let assets = GameAssets::open(crate::vfs::test_root()).unwrap();
+        let map = Map::Random { side: 96, seed: 7 };
+        let mut grid = game::open(&assets, &map, None, None).unwrap().grid;
+        for biome in &crate::terrain::biomes(&assets) {
+            let lib = ObjectLibrary::load(&assets, biome).unwrap();
+            let [w, h] = lib.trees.size;
+            let [ax, ay] = lib.trees.anchor;
+            for value in 1..=31usize {
+                grid.cells.iter_mut().for_each(|c| *c &= !(31 << 11));
+                let cell = [40u16, 40];
+                grid.cells[40 * grid.side + 40] |= (value as u16) << 11;
+                let stands = crate::gameplay::tree_at(&grid, &lib, cell);
+                let mut seen = 0;
+                for y in (0..h).step_by(3) {
+                    for x in (0..w).step_by(3) {
+                        if !lib.trees.opaque(value, [x, y]) {
+                            continue;
+                        }
+                        seen += 1;
+                        let p = [40 * 32 - ax + x, 40 * 32 - ay + y].map(|n| n as f32);
+                        let chosen = pointed_tree(&lib, &grid, [p[0], -p[1]]);
+                        assert_eq!(chosen, stands.then_some(cell), "{biome} {value} {x},{y}");
+                    }
+                }
+                assert!(seen > 0 || !stands, "{biome} {value}");
+            }
+        }
+    }
+}

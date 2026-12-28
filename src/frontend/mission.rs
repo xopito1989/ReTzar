@@ -3949,9 +3949,10 @@ pub fn update_overlay(
             let Some(&(_, gw, gh)) = glyphs.first() else {
                 continue;
             };
-            let (gw, gh) = (gw as f32, gh as f32);
+            // Twice the size of the group numbers, to read on any building.
+            let (gw, gh) = (gw as f32 * 2., gh as f32 * 2.);
             // The font leaves blanks on the right of its digits.
-            let step = (gw - 2.).max(1.);
+            let step = (gw - 4.).max(1.);
             let left = l + w / 2. - step * glyphs.len() as f32 / 2.;
             let middle = bottom + h + gh / 2.;
             bar(
@@ -3969,6 +3970,7 @@ pub fn update_overlay(
             for (k, (image, _, _)) in glyphs.iter().enumerate() {
                 let mut sprite = Sprite::from_image(image.clone());
                 sprite.color = Color::srgb(1., 1., 1.);
+                sprite.custom_size = Some(Vec2::new(gw, gh));
                 out.push(
                     commands
                         .spawn((
@@ -4488,6 +4490,61 @@ mod tests {
         let a = view.world(surface, min);
         let b = view.world(surface, max);
         assert!(a.x <= 0. && b.x >= 512. * 32. && a.y >= 0. && b.y <= -512. * 32.);
+    }
+    #[test]
+    fn the_health_bars_stay_without_a_flicker_until_the_keys_come_again() {
+        let mut key = HealthKey::default();
+        let everyone = Some(Bars {
+            all: true,
+            levels: false,
+        });
+        let (none, ctrl_alt) = ([false; 3], [true, true, false]);
+        // Alone they show while it is held.
+        assert!(key.step(true, none).is_some());
+        assert_eq!(key.step(false, none), None);
+        // Ctrl and Alt first or last, held for long, released in any order.
+        for first in [ctrl_alt, [false, true, false]] {
+            key.step(false, first);
+            key.step(true, first);
+            for _ in 0..50 {
+                assert_eq!(key.step(true, ctrl_alt), everyone);
+            }
+            for after in [[true, false, false], none] {
+                assert_eq!(key.step(true, after), everyone);
+            }
+            for _ in 0..5 {
+                assert_eq!(key.step(false, none), everyone);
+            }
+            // The same again puts them out.
+            key.step(false, ctrl_alt);
+            assert_eq!(key.step(true, ctrl_alt), None);
+            assert_eq!(key.step(false, none), None);
+        }
+        // With Shift only the levels, in place of the bars.
+        key.step(true, ctrl_alt);
+        key.step(false, none);
+        let levels = key.step(true, [true, true, true]);
+        assert!(levels.is_some_and(|b| b.all && b.levels));
+        assert_eq!(key.step(false, none), levels);
+    }
+    #[test]
+    #[ignore = "Requires the game data (TZAR_DATA_ROOT: the installation or ReTzar.dat)"]
+    fn a_changed_building_key_selects_as_well_as_it_builds() {
+        let root = super::super::tests::source();
+        let assets = retzar::assets::GameAssets::open(&root).unwrap();
+        let catalog = retzar::gameplay::Catalog::load(&assets).unwrap();
+        let order = "e_barrack";
+        assert!(catalog.action(order).starts_with("build barrack"));
+        let mut keys = std::collections::BTreeMap::new();
+        let letters = |keys: &_, original: &[&str], letter| {
+            let original = original.iter().map(|&n| n.into()).collect();
+            building_letters(&catalog, keys, original, letter)
+        };
+        assert_eq!(letters(&keys, &["barrack"], 'B'), ["barrack"]);
+        keys.insert(order.to_owned(), "Q".to_owned());
+        assert_eq!(letters(&keys, &[], 'Q'), ["barrack"]);
+        assert!(letters(&keys, &["barrack"], 'B').is_empty());
+        assert_eq!(letters(&keys, &["house"], 'H'), ["house"]);
     }
 }
 

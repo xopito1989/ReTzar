@@ -230,6 +230,16 @@ impl Recorder {
         self.written = Some(ticks);
         Ok(())
     }
+    /// Bring the file of its own up to date while the game is played, in
+    /// case the program never gets to close it.
+    pub fn write_own(&self) -> Result<()> {
+        match &self.kept_at {
+            Some(own) if self.recording.meta.ticks >= SHORT => {
+                crate::write_atomic(own, &encode(&self.recording)?)
+            }
+            _ => Ok(()),
+        }
+    }
 }
 impl Drop for Recorder {
     fn drop(&mut self) {
@@ -458,9 +468,11 @@ impl Playback {
                 weather,
                 Duration::MAX,
             );
-            // Nobody hears nor reads what goes by.
+            // Nobody hears, sees nor reads what goes by.
             let sim = &mut position.sim;
             sim.sounds.clear();
+            sim.flashes.clear();
+            sim.bolts.clear();
             sim.gameplay.notices.clear();
             sim.gameplay.others_notices.clear();
             sim.gameplay.script.outbox.0.clear();

@@ -1126,8 +1126,10 @@ fn report(net: &mut Net, scene: Option<&Scene>, last: bool) {
     {
         if last {
             g.history.look(sim, &scene.mission);
-        } else {
-            g.history.update(sim, &scene.mission);
+        } else if g.history.update(sim, &scene.mission)
+            && let Some(Err(e)) = scene.recorder.as_ref().map(|r| r.write_own())
+        {
+            warn!("Replica della partita: {e}");
         }
     }
     // A game that waits for another's state may see something else.

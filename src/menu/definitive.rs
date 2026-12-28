@@ -1296,8 +1296,15 @@ impl MenuSkin {
     pub fn render_definitive(&self, hd: &Definitive, menu: &Menu, stage: Stage) -> Bitmap {
         let page = self.page(menu);
         if let Some(a) = page.over {
-            let mut p = Painter::over(stage, &hd.cache);
-            // Its shadow on the game.
+            // The same page from the menus, with no game under it (the save of
+            // the last replay, the statistics of the history), is as large as
+            // theirs: that is where the pointer looks for its controls.
+            let mut p = if menu.over_map() {
+                Painter::over(stage, &hd.cache)
+            } else {
+                Painter::new((*hd.background(page.back, stage)).clone(), stage, &hd.cache)
+            };
+            // Its shadow on what is behind.
             for (out, alpha) in [(14, 0.16), (9, 0.2), (4, 0.3)] {
                 let shade = r(a.x - out, a.y - out, a.w + 2 * out, a.h + 2 * out + 4);
                 p.fill(shade, [0, 0, 0], alpha);

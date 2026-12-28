@@ -23,7 +23,7 @@ use std::{
 /// The folder of the history, beside the saves and the replays.
 pub const FOLDER: &str = "Historial";
 /// How often an unfinished game is written again.
-const WRITE_EVERY: Duration = Duration::from_secs(30);
+const WRITE_EVERY: Duration = Duration::from_secs(10);
 /// A game taken up again is the one left within this time.
 const RESUMED_WITHIN: u64 = 24 * 3600;
 /// The longest file read back, far over any that is written.
@@ -267,19 +267,20 @@ impl Keeper {
         self.game.replay(&self.root)
     }
     /// The game as it stands. It is written now and then, and as soon as its
-    /// end is known.
-    pub fn update(&mut self, sim: &Simulation, m: &MissionWorld) {
+    /// end is known: whether it was now.
+    pub fn update(&mut self, sim: &Simulation, m: &MissionWorld) -> bool {
         let due = self.written.is_none_or(|at| at.elapsed() > WRITE_EVERY);
         let script = &sim.gameplay.script;
         let won = gameplay::network_outcome(script, self.game.me);
         let finished = won.is_some() || script.decided;
         if !due && won == self.game.won && finished == self.game.finished {
-            return;
+            return false;
         }
         self.look(sim, m);
         if let Err(e) = self.write() {
             eprintln!("{FOLDER}: {e}");
         }
+        true
     }
     /// Take the game as it stands, without writing it yet.
     pub fn look(&mut self, sim: &Simulation, m: &MissionWorld) {

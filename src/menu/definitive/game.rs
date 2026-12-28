@@ -532,6 +532,43 @@ mod tests {
             }
             draw(&menu, format!("partida-stats-{n}.png"));
         }
+        // From the menus, with no game under them, the same pages are as
+        // large as the menus', where the pointer looks for their controls.
+        menu.selection = None;
+        if let Some(hd) = &skin.definitive {
+            let stage = Stage {
+                width: 1920,
+                height: 1080,
+            };
+            for (screen, button) in [
+                (Screen::Save, Action::SaveSlot),
+                (Screen::Stats, Action::Back),
+            ] {
+                menu.open(screen);
+                assert!(menu.shows_definitive() && !menu.over_map());
+                let b = skin.render_definitive(hd, &menu, stage);
+                assert_eq!(b.rgba[3], 255, "{screen:?}: the ground of the menus");
+                let widgets = skin.widgets(&menu);
+                let i = widgets.iter().position(|w| w.action == button).unwrap();
+                menu.hover = Some(i);
+                let lit = skin.render_definitive(hd, &menu, stage);
+                menu.hover = None;
+                // Only its own place lights up under the pointer.
+                let a = widgets[i].rect;
+                let changed = (0..1920 * 1080).filter(|p| {
+                    let at = p * 4..p * 4 + 4;
+                    b.rgba[at.clone()] != lit.rgba[at]
+                });
+                let mut seen = 0;
+                for p in changed {
+                    let (x, y) = ((p % 1920) as i32, (p / 1920) as i32);
+                    seen += 1;
+                    assert!((a.x - 9..a.x + a.w + 9).contains(&x), "{screen:?} {x}");
+                    assert!((a.y - 9..a.y + a.h + 9).contains(&y), "{screen:?} {y}");
+                }
+                assert!(seen > 100);
+            }
+        }
         let _ = std::fs::remove_dir_all(&root);
     }
 }
