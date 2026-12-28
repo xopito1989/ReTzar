@@ -303,6 +303,16 @@ fn enemy_buildings_are_captured_before_they_are_finished() {
         t.ticks(3000);
     }
     assert_eq!(t.m.objects[house].flags & FLAG_CONSTRUCTION, 0);
+    // By the captor's castle a site is worth less than it holds: it is
+    // taken all the same.
+    t.put(class::CASTLE, 1, 1, [50, 28]);
+    let near = t.put(class::HOUSE, 2, 1, [47, 29]);
+    found_site(&mut t.sim, &mut t.m, &t.lib, &t.c, near);
+    assert!(resistance_target(&t.sim, &t.m, &t.lib, near) < t.sim.objects[near].resistance as i32);
+    position(&mut t.m.objects[1], [45, 30]);
+    t.click_on(&[1], near);
+    t.ticks(3000);
+    assert_eq!(t.m.objects[near].owner, 1);
     // The kingdom's own site is built, not captured.
     let own = t.put(class::HOUSE, 1, 1, [40, 40]);
     found_site(&mut t.sim, &mut t.m, &t.lib, &t.c, own);

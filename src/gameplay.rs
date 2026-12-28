@@ -11739,9 +11739,12 @@ fn work(
                 } else {
                     sim.objects[j].resistance = r - 5;
                 }
-            } else {
-                sim.objects[j].resistance = r.saturating_add(5);
+                // A site does not follow its target as a finished building
+                // does: by the captor's castle it stands above it, and the
+                // capture has to go on.
+                return;
             }
+            sim.objects[j].resistance = r.saturating_add(5);
             let target = resistance_target(sim, m, lib, j);
             if sim.objects[j].resistance as i32 >= target {
                 sim.objects[j].resistance = target.clamp(0, u16::MAX as i32) as u16;
