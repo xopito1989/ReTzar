@@ -2672,3 +2672,75 @@ pt: {} (computador)
 
 it: {} punti
 pt: {} pontos
+
+it: Libro degli incantesimi
+pt: Livro de feitiços
+
+it: MVP: {}
+pt: MVP: {}
+
+it: Le partite online non ammettono spettatori
+pt: As partidas online não aceitam espectadores
+
+it: Questa partita non ammette spettatori
+pt: Esta partida não aceita espectadores
+
+it: Questa partita ha già tutti gli spettatori che ammette
+pt: Esta partida já tem todos os espectadores que aceita
+
+it: Questo computer non riesce a seguire la partita
+pt: Este computador não consegue acompanhar a partida
+
+it: OSSERVA
+pt: OBSERVAR
+
+it: NON OSSERVARE
+pt: DEIXAR DE OBSERVAR
+
+it: in corso, ammette spettatori
+pt: em curso, aceita espectadores
+
+it: Si cercano partite nella rete locale…
+pt: A procurar partidas na rede local…
+
+it: Partita disponibile per giocare
+pt: Partida disponível para jogar
+
+it: Partita in corso: ammette spettatori
+pt: Partida em curso: aceita espectadores
+
+it: Partita in corso: non ammette spettatori
+pt: Partida em curso: não aceita espectadores
+
+it: Spettatori: {}
+pt: Espectadores: {}
+
+it: Trovata nella rete locale: {}
+pt: Encontrada na rede local: {}
+
+it: Ammetti spettatori
+pt: Aceitar espectadores
+
+it: AMMETTI SPETTATORI. Verde: altri possono guardare la partita, anche già cominciata, senza parteciparvi. Rosso: solo chi gioca
+pt: ACEITAR ESPECTADORES. Verde: outros podem ver a partida, mesmo já começada, sem participar. Vermelho: só quem joga
+
+it: Sei uno spettatore: scegli il giocatore di cui vedere risorse e diplomazia
+pt: És espectador: escolhe o jogador cujos recursos e diplomacia queres ver
+
+it: SPETTATORE: {}
+pt: ESPECTADOR: {}
+
+it: Entri come spettatore in «{}»…
+pt: A entrar como espectador em «{}»…
+
+it: Spettatore di «{}»: si aspetta che {} cominci la partita
+pt: Espectador de «{}»: à espera que {} comece a partida
+
+it: Stai guardando la partita come spettatore
+pt: Estás a ver a partida como espectador
+
+it: Non guardi più la partita: {}
+pt: Já não estás a ver a partida: {}
+
+it: Vince {}
+pt: Ganha {}

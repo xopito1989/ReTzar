@@ -1215,6 +1215,8 @@ pub struct Menu {
     /// The player is out of a network game the others still play: they may
     /// watch it until they disconnect.
     pub looking_on: bool,
+    /// The game that ended was seen as a spectator: who won it.
+    pub spectated: Option<String>,
     /// The text the script gave the end window (`PlayerWin`, `PlayerLose`).
     pub ending_text: String,
     /// What each kingdom did in the game that ended; `None` where the end
@@ -1445,6 +1447,7 @@ impl Menu {
             ending: None,
             over: false,
             looking_on: false,
+            spectated: None,
             ending_text: String::new(),
             stats: None,
             history: Default::default(),
@@ -4115,15 +4118,19 @@ impl Menu {
                 // dark gold (32) under the buttons.
                 let (x, y) = self.dialog_at();
                 let won = self.ending.is_some_and(|e| e.0);
-                let lines = if won {
-                    ["win1", "win2"]
-                } else {
-                    ["lose1", "lose2"]
+                let lines = match (&self.spectated, won) {
+                    // Neither won nor lost: who did.
+                    (Some(winners), _) => [
+                        crate::lang::t("Partita finita").to_owned(),
+                        crate::lang::fill("Vince {}", &[winners]),
+                    ],
+                    (None, true) => ["win1", "win2"].map(|k| locale.label("endgamedlg", k)),
+                    (None, false) => ["lose1", "lose2"].map(|k| locale.label("endgamedlg", k)),
                 };
-                for (i, key) in lines.into_iter().enumerate() {
+                for (i, text) in lines.into_iter().enumerate() {
                     out.push(Text {
                         rect: r(x + 224, y + 38 + 30 * i as i32, 228, 29),
-                        text: locale.label("endgamedlg", key),
+                        text,
                         face: Face::Title,
                         color: color::WHITE,
                         centered: true,
@@ -4180,7 +4187,7 @@ impl Controls {
 /// Hints of the controls this version adds outside the settings, whose
 /// own are in `settings.rs`. `LOCAL/HELP.INI` has none for them; they
 /// follow its style.
-const EXTRA_HINTS: [(&str, &str); 21] = [
+const EXTRA_HINTS: [(&str, &str); 22] = [
     (
         "RZ_AI_RESIGN",
         "RESA DELL'IA: con la BANDIERA bianca i regni del computer si arrendono quando perdono, con le SPADE combattono fino alla fine",
@@ -4233,6 +4240,10 @@ const EXTRA_HINTS: [(&str, &str); 21] = [
     (
         "NR_MAGIC",
         "MAGIA. Verde: si può costruire la torre magica. Rosso: niente torre magica né maghi",
+    ),
+    (
+        "NR_SPECTATORS",
+        "AMMETTI SPETTATORI. Verde: altri possono guardare la partita, anche già cominciata, senza parteciparvi. Rosso: solo chi gioca",
     ),
     (
         "NR_SHARE",

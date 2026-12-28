@@ -823,6 +823,9 @@ fn freeze(world: &mut World, network: bool, editing: bool, settings: &retzar::me
 /// Who gave up, or left the game, keeps the view and the chat and nothing
 /// else. In a network game that goes on without them the menu lets them out.
 fn look_on(world: &mut World, network: bool) {
+    if world.resource::<super::net::Net>().spectating() {
+        return;
+    }
     let Some((resigned, lost, decided)) = (world.resource::<Loaded>().scene.as_ref())
         .filter(|s| s.watching.is_none())
         .and_then(|s| {
@@ -861,7 +864,7 @@ fn look_on(world: &mut World, network: bool) {
 
 /// The whole map on the screen, without fog. Only what the interface of a
 /// network game sees: the simulation's sight is aside.
-fn reveal(sim: &mut retzar::simulation::Simulation, m: &retzar::world::MissionWorld) {
+pub(super) fn reveal(sim: &mut retzar::simulation::Simulation, m: &retzar::world::MissionWorld) {
     sim.memory.clear();
     sim.fog.explore_all();
     sim.fog.visible.fill(true);
@@ -945,6 +948,11 @@ pub fn update(world: &mut World) {
     let key = world.resource_mut::<MissionUi>().speed_key.take();
     // A replay runs by its orders, at the pace of who watches it.
     let watching = super::replay::watching(world);
+    // A spectator sees a network game run, and has no say in it.
+    let spectator = network && world.resource::<super::net::Net>().spectating();
+    if spectator {
+        super::net::view_as(world);
+    }
     if watching {
         super::replay::keys(world, key);
     } else if let Some(speed) = game_speed(world)
@@ -992,9 +1000,12 @@ pub fn update(world: &mut World) {
     let mut diplomacy = world.resource::<MissionUi>().hud.diplomacy.clone();
     let mut requests = std::mem::take(&mut world.resource_mut::<MissionUi>().requests);
     let mut said = std::mem::take(&mut world.resource_mut::<MissionUi>().said);
-    let resign = std::mem::take(&mut world.resource_mut::<MissionUi>().resign) && !watching;
+    let resign = std::mem::take(&mut world.resource_mut::<MissionUi>().resign)
+        && !watching
+        && !spectator;
     if let Some(cell) = world.resource_mut::<MissionUi>().alert.take()
         && !watching
+        && !spectator
     {
         if network {
             super::net::send_alert(world, cell);
@@ -1007,7 +1018,7 @@ pub fn update(world: &mut World) {
     let halted = world.resource::<MissionUi>().hud.halted();
     if halted {
         requests.clear();
-        said.retain(|line| !retzar::gameplay::ai::chat_command(line));
+        said.retain(|line| !spectator && !retzar::gameplay::ai::chat_command(line));
         diplomacy = None;
         world.resource_mut::<MissionUi>().hud.diplomacy = None;
     }
@@ -1158,7 +1169,8 @@ pub fn update(world: &mut World) {
                     world.resource_mut::<MenuState>().dirty = true;
                 }
             }
-            if !halted && let Some(answer) = script_reply(world, scene, &sim) {
+            if (!halted || spectator)
+                && let Some(answer) = script_reply(world, scene, &sim) {
                 let order = retzar::net::Order::Reply(answer);
                 let _ = carry_out(&mut sim, scene, &mut recorder, &game, &order);
             }
@@ -1391,6 +1403,13 @@ fn script_reply(
     );
     // A replay has the recorded answers.
     if scene.watching.is_some() {
+        return None;
+    }
+    // A spectator waits for the players', and its window closes with them.
+    if ui.hud.spectator() {
+        if open && !sim.gameplay.script.modal {
+            ui.hud.set_panel(None);
+        }
         return None;
     }
     if !sim.gameplay.script.modal || (open && answer.is_none()) {
@@ -1721,13 +1740,14 @@ fn script_shows(
             None => gone,
         };
         shown = st.decided || left;
-        scene
-            .mission
-            .viewer
+        // For who only sees it the game ends when it is decided.
+        let spectated = (ui.hud.spectator()).then(|| st.decided.then_some((true, 0)));
+        let own = (scene.mission.viewer)
             .map(|v| scene.watching.as_ref().map_or(v, |w| w.recorder))
             .filter(|&v| shown || !retzar::gameplay::resigned(st, v))
             .and_then(|v| retzar::gameplay::network_outcome(st, v))
-            .map(|won| (won, 0))
+            .map(|won| (won, 0));
+        spectated.unwrap_or(own)
     } else {
         sim.gameplay.script.over
     };
@@ -1741,11 +1761,13 @@ fn script_shows(
         && sim.ticks * retzar::gameplay::TICK_MS >= at + retzar::gameplay::END_DELAY_MS
     {
         ui.ended = true;
+        let spectator = ui.hud.spectator();
         keep_lesson(world, scene, sim, true);
         // The replay of a map does not lead to the next one.
         let next = sim.gameplay.script.next_map.is_some() && scene.watching.is_none();
         let recorded = recorder.as_mut().map(|r| r.write());
         let mut menu = world.resource_mut::<MenuState>();
+        menu.spectated = spectator.then(|| winners(sim, &scene.mission));
         menu.recorded = matches!(recorded, Some(Ok(())));
         menu.ending = Some((won, next));
         menu.over = true;
@@ -1777,6 +1799,16 @@ fn script_shows(
             .resource_mut::<NextState<super::Mode>>()
             .set(super::Mode::Menu);
     }
+}
+
+/// The names of who won, for the end window of a spectator.
+fn winners(sim: &retzar::simulation::Simulation, m: &retzar::world::MissionWorld) -> String {
+    let report = retzar::gameplay::tally::report(sim, m);
+    let names: Vec<String> = (report.rows.iter())
+        .filter(|k| k.won == Some(true))
+        .map(|k| k.name.clone())
+        .collect();
+    names.join(", ")
 }
 
 /// What the computer players learn of this game, kept once a minute and at

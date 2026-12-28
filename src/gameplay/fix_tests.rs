@@ -4,16 +4,16 @@
 use super::tests::setup;
 use super::*;
 
-struct Table {
-    c: Catalog,
-    lib: ObjectLibrary,
-    m: MissionWorld,
-    g: MapGrid,
-    sim: Simulation,
+pub(super) struct Table {
+    pub(super) c: Catalog,
+    pub(super) lib: ObjectLibrary,
+    pub(super) m: MissionWorld,
+    pub(super) g: MapGrid,
+    pub(super) sim: Simulation,
 }
 impl Table {
     /// The castle and three peasants of `setup`, everything in sight.
-    fn new(civ: u8) -> Self {
+    pub(super) fn new(civ: u8) -> Self {
         let (c, lib, mut m, g, mut sim) = setup(civ);
         m.game_rules.no_fog = true;
         m.kingdoms[1].ai_mode = 0;
@@ -22,7 +22,7 @@ impl Table {
         sync(&mut sim, &mut m, &lib);
         Self { c, lib, m, g, sim }
     }
-    fn put(&mut self, class: usize, owner: u8, civ: u8, cell: [u16; 2]) -> usize {
+    pub(super) fn put(&mut self, class: usize, owner: u8, civ: u8, cell: [u16; 2]) -> usize {
         new_unit(
             &mut self.sim,
             &mut self.m,
@@ -34,10 +34,10 @@ impl Table {
         )
         .unwrap()
     }
-    fn order(&mut self, req: &Request) -> std::result::Result<String, String> {
+    pub(super) fn order(&mut self, req: &Request) -> std::result::Result<String, String> {
         issue(&mut self.sim, &mut self.m, &self.g, &self.lib, &self.c, req)
     }
-    fn click(&mut self, selected: &[usize], target: Option<usize>, cell: [u16; 2]) {
+    pub(super) fn click(&mut self, selected: &[usize], target: Option<usize>, cell: [u16; 2]) {
         self.order(&Request {
             order: "context".into(),
             selected: selected.to_vec(),
@@ -47,11 +47,11 @@ impl Table {
         })
         .unwrap();
     }
-    fn click_on(&mut self, selected: &[usize], j: usize) {
+    pub(super) fn click_on(&mut self, selected: &[usize], j: usize) {
         let cell = [self.m.objects[j].x, self.m.objects[j].y];
         self.click(selected, Some(j), cell);
     }
-    fn ticks(&mut self, n: u64) {
+    pub(super) fn ticks(&mut self, n: u64) {
         super::tests::ticks(
             &mut self.sim,
             &mut self.m,
@@ -61,24 +61,24 @@ impl Table {
             n,
         );
     }
-    fn at(&self, i: usize) -> [i32; 2] {
+    pub(super) fn at(&self, i: usize) -> [i32; 2] {
         [self.m.objects[i].x as i32, self.m.objects[i].y as i32]
     }
-    fn apart(&self, i: usize, j: usize) -> i32 {
+    pub(super) fn apart(&self, i: usize, j: usize) -> i32 {
         let (a, b) = (self.at(i), self.at(j));
         (a[0] - b[0]).abs().max((a[1] - b[1]).abs())
     }
-    fn intent(&self, i: usize) -> Option<&Intent> {
+    pub(super) fn intent(&self, i: usize) -> Option<&Intent> {
         self.sim.gameplay.actors[i].intent.as_ref()
     }
-    fn research(&mut self, owner: usize, names: &[&str]) {
+    pub(super) fn research(&mut self, owner: usize, names: &[&str]) {
         for name in names {
             self.m.rules[owner - 1]
                 .initial_researches
                 .push((*name).into());
         }
     }
-    fn ally(&mut self, bits: u32) {
+    pub(super) fn ally(&mut self, bits: u32) {
         self.m.diplomacy[1] = 0x40 | bits;
         self.m.diplomacy[8] = 0x40 | bits;
     }

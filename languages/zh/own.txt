@@ -2003,3 +2003,75 @@ zh: {}（电脑）
 
 it: {} punti
 zh: {} 分
+
+it: Libro degli incantesimi
+zh: 法术书
+
+it: MVP: {}
+zh: MVP：{}
+
+it: Le partite online non ammettono spettatori
+zh: 线上对局不接受观战
+
+it: Questa partita non ammette spettatori
+zh: 此对局不接受观战
+
+it: Questa partita ha già tutti gli spettatori che ammette
+zh: 此对局的观战人数已满
+
+it: Questo computer non riesce a seguire la partita
+zh: 此电脑跟不上对局
+
+it: OSSERVA
+zh: 观战
+
+it: NON OSSERVARE
+zh: 停止观战
+
+it: in corso, ammette spettatori
+zh: 进行中，可观战
+
+it: Si cercano partite nella rete locale…
+zh: 正在本地网络中搜索对局……
+
+it: Partita disponibile per giocare
+zh: 可加入的对局
+
+it: Partita in corso: ammette spettatori
+zh: 进行中的对局：可以观战
+
+it: Partita in corso: non ammette spettatori
+zh: 进行中的对局：不能观战
+
+it: Spettatori: {}
+zh: 观战者：{}
+
+it: Trovata nella rete locale: {}
+zh: 在本地网络中找到：{}
+
+it: Ammetti spettatori
+zh: 允许观战
+
+it: AMMETTI SPETTATORI. Verde: altri possono guardare la partita, anche già cominciata, senza parteciparvi. Rosso: solo chi gioca
+zh: 允许观战。绿色：其他人可以观看对局（即使已经开始），但不参与。红色：仅限玩家
+
+it: Sei uno spettatore: scegli il giocatore di cui vedere risorse e diplomazia
+zh: 你是观战者：选择要查看其资源和外交的玩家
+
+it: SPETTATORE: {}
+zh: 观战：{}
+
+it: Entri come spettatore in «{}»…
+zh: 正在以观战者身份进入“{}”……
+
+it: Spettatore di «{}»: si aspetta che {} cominci la partita
+zh: 观战“{}”：等待{}开始对局
+
+it: Stai guardando la partita come spettatore
+zh: 你正在以观战者身份观看对局
+
+it: Non guardi più la partita: {}
+zh: 你已不再观看对局：{}
+
+it: Vince {}
+zh: 胜者：{}

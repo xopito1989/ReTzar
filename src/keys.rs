@@ -200,7 +200,27 @@ impl CommandKeys {
     pub fn load(assets: &GameAssets) -> crate::Result<Self> {
         let menus = Ini::parse(&assets.get("DATA/MENU.INI")?);
         let orders = Ini::parse(&assets.get("DATA/ORDERS.INI")?);
-        Ok(Self::read(&menus, &orders, &Ini::locale(assets)?))
+        let mut out = Self::read(&menus, &orders, &Ini::locale(assets)?);
+        out.add_spell_book();
+        Ok(out)
+    }
+    /// The spell book of the units that are not mages, an order of this
+    /// version: it shares a menu with every order of theirs.
+    fn add_spell_book(&mut self) {
+        let order = crate::hud::SPELL_BOOK;
+        for menu in &mut self.menus {
+            if menu.iter().any(|o| o == "pick_item") && !menu.iter().any(|o| o.starts_with("spell_"))
+            {
+                menu.push(order.into());
+            }
+        }
+        self.commands.push(CommandKey {
+            kind: CommandKind::Order,
+            label: crate::lang::t("Libro degli incantesimi").into(),
+            orders: vec![order.into()],
+            defaults: vec![command_key("L")],
+        });
+        (self.commands).sort_by_key(|c| (c.kind, c.label.to_lowercase()));
     }
     fn read(menus: &Ini, orders: &Ini, locale: &Ini) -> Self {
         let mut out = Self::default();

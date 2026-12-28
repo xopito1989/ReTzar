@@ -1970,6 +1970,54 @@ pub const ENGLISH: &[(&str, &str)] = &[
     ("{} (tu)", "{} (you)"),
     ("{} (computer)", "{} (computer)"),
     ("{} punti", "{} points"),
+    ("Libro degli incantesimi", "Spell book"),
+    ("MVP: {}", "MVP: {}"),
+    ("Le partite online non ammettono spettatori", "Online games take no spectators"),
+    ("Questa partita non ammette spettatori", "This game takes no spectators"),
+    (
+        "Questa partita ha già tutti gli spettatori che ammette",
+        "This game already has all the spectators it takes",
+    ),
+    (
+        "Questo computer non riesce a seguire la partita",
+        "This computer cannot keep up with the game",
+    ),
+    ("OSSERVA", "WATCH"),
+    ("NON OSSERVARE", "STOP WATCHING"),
+    ("in corso, ammette spettatori", "in progress, takes spectators"),
+    (
+        "Si cercano partite nella rete locale…",
+        "Looking for games on the local network…",
+    ),
+    ("Partita disponibile per giocare", "Game open to play"),
+    ("Partita in corso: ammette spettatori", "Game in progress: takes spectators"),
+    (
+        "Partita in corso: non ammette spettatori",
+        "Game in progress: takes no spectators",
+    ),
+    ("Spettatori: {}", "Spectators: {}"),
+    ("Trovata nella rete locale: {}", "Found on the local network: {}"),
+    ("Ammetti spettatori", "Allow spectators"),
+    (
+        "AMMETTI SPETTATORI. Verde: altri possono guardare la partita, anche già cominciata, senza parteciparvi. Rosso: solo chi gioca",
+        "ALLOW SPECTATORS. Green: others may watch the game, even once it has started, without taking part. Red: only the players",
+    ),
+    (
+        "Sei uno spettatore: scegli il giocatore di cui vedere risorse e diplomazia",
+        "You are a spectator: choose the player whose resources and diplomacy to see",
+    ),
+    ("SPETTATORE: {}", "SPECTATOR: {}"),
+    ("Entri come spettatore in «{}»…", "Entering “{}” as a spectator…"),
+    (
+        "Spettatore di «{}»: si aspetta che {} cominci la partita",
+        "Spectator of “{}”: waiting for {} to start the game",
+    ),
+    (
+        "Stai guardando la partita come spettatore",
+        "You are watching the game as a spectator",
+    ),
+    ("Non guardi più la partita: {}", "You are no longer watching the game: {}"),
+    ("Vince {}", "The winner is {}"),
 ];
 
 /// The catalog of ReTzar's own texts in a language translated by this

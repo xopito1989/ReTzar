@@ -17,6 +17,7 @@
 //!
 //! The messages are JSON, one per line, over TCP; online, under TLS.
 pub mod client;
+pub mod discovery;
 pub mod lobby;
 pub mod pass;
 pub mod ranking;
@@ -35,9 +36,11 @@ use std::{io::BufRead, time::Duration};
 
 /// Changes whenever the messages or the simulation change in a way that
 /// makes two versions unable to play together.
-pub const PROTOCOL: u32 = 14;
+pub const PROTOCOL: u32 = 15;
 /// The server's port when the address names none.
 pub const DEFAULT_PORT: u16 = 47_600;
+/// The most spectators of a game.
+pub const MAX_WATCHERS: usize = 8;
 /// Real time between two turns.
 pub const TURN_MS: u64 = 100;
 /// Every this many turns each game sends its fingerprint.
@@ -102,6 +105,13 @@ pub enum ToServer {
         code: String,
     },
     Join {
+        room: u32,
+        password: String,
+    },
+    /// To see the game of a room as a spectator, once it starts or from
+    /// where it is (room server only). It is no player of the room: whatever
+    /// else it sends does not reach the game.
+    Watch {
         room: u32,
         password: String,
     },
@@ -177,6 +187,18 @@ pub enum FromServer {
     },
     /// The player is no longer in a room.
     Left {
+        reason: String,
+    },
+    /// The player is a spectator of this room; when its game already goes,
+    /// [`FromServer::Start`] follows.
+    Watching {
+        room: u32,
+        name: String,
+        host: String,
+        playing: bool,
+    },
+    /// It no longer is.
+    WatchEnd {
         reason: String,
     },
     /// The game starts: its description and the players, by seat.
@@ -315,6 +337,11 @@ pub struct RoomInfo {
     pub max: usize,
     pub locked: bool,
     pub playing: bool,
+    /// How many see the game as spectators, and whether one more may.
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub watchers: usize,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub watch: bool,
     pub game: RoomGame,
     /// Seconds since it was created (lobby).
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -443,6 +470,12 @@ pub enum RoomMap {
 pub struct RoomGame {
     pub map: RoomMap,
     pub rules: crate::world::GameRules,
+    /// The host lets spectators in (room server only).
+    #[serde(default = "yes")]
+    pub spectators: bool,
+}
+fn yes() -> bool {
+    true
 }
 impl Default for RoomGame {
     fn default() -> Self {
@@ -457,6 +490,7 @@ impl Default for RoomGame {
                 ai_assist: false,
                 ..Default::default()
             },
+            spectators: true,
         }
     }
 }

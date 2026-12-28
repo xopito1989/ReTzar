@@ -105,6 +105,9 @@ pub struct Handle {
     open: Arc<Mutex<Vec<Weak<Wire>>>>,
 }
 impl Handle {
+    pub(super) fn stopped(&self) -> bool {
+        self.stop.load(Ordering::Relaxed)
+    }
     /// No more links, and those there are end.
     pub fn stop(&self) {
         self.stop.store(true, Ordering::Relaxed);

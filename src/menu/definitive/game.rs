@@ -5,7 +5,7 @@ use super::*;
 use crate::{gameplay::tally::TallyRow, lang::fill};
 
 /// The pictures of these pages, drawn for them (`tools/icons.js`).
-pub(super) const ICONS: [(&str, &[u8]); 12] = [
+pub(super) const ICONS: [(&str, &[u8]); 13] = [
     ("audio", include_bytes!("../../../assets/icons/audio.png")),
     ("corona", include_bytes!("../../../assets/icons/corona.png")),
     (
@@ -36,6 +36,8 @@ pub(super) const ICONS: [(&str, &[u8]); 12] = [
     ),
     ("reloj", include_bytes!("../../../assets/icons/reloj.png")),
     ("teclas", include_bytes!("../../../assets/icons/teclas.png")),
+    // The Tzar's crown, that of the game's own icon.
+    ("tzar", include_bytes!("../../../assets/icons/tzar.png")),
 ];
 /// The picture of a tab of the settings.
 pub(super) fn tab_icon(tab: SettingsTab) -> &'static str {
@@ -299,6 +301,7 @@ impl MenuSkin {
         }
         let in_team = |k: &TallyRow| (1..=crate::world::TEAMS).contains(&k.team);
         let teams = report.rows.iter().any(in_team);
+        let mvp = crate::gameplay::mvp::mvp(report).map(|(best, _)| best);
         // Few kingdoms take taller rows, up to a point.
         let rows = report.rows.len().max(1) as i32;
         let half = (TABLES_FOOT - TABLES_Y - GAP) / 2;
@@ -349,16 +352,17 @@ impl MenuSkin {
                 at += i32::from(teams) * 36;
                 let won = row.won == Some(true);
                 let end = if x == WAR_X { x - 126 } else { x };
-                let crown = i32::from(won) * 38;
+                let best = mvp == Some(k);
+                let crown = i32::from(best) * 42;
                 let ink = if won { LIGHT } else { TEXT };
                 let to = r(at, a.y, end - at - crown - 10, step);
                 // The one text that no language changes: a player's name.
                 p.label(to, row.name.clone(), 26., ink, Left);
-                if won {
+                if best {
                     let used = measure(Body, 26., &row.name).min(to.w as f32) as i32;
                     p.mark(
-                        r(at + used + 8, a.y + (step - 28) / 2, 28, 28),
-                        Mark::Icon("corona"),
+                        r(at + used + 8, a.y + (step - 32) / 2, 32, 32),
+                        Mark::Icon("tzar"),
                     );
                 }
                 if x == WAR_X {

@@ -6,7 +6,7 @@
 //! - the lobby of the online mode ([`super::lobby`]), which hands each game
 //!   that starts to a relay ([`super::relay`]).
 use super::{
-    FromServer, MAX_PLAYERS, Member, NAME_LENGTH, PROTOCOL, RoomGame, RoomInfo, RoomMap, RoomState,
+    FromServer, MAX_PLAYERS, MAX_WATCHERS, Member, NAME_LENGTH, PROTOCOL, RoomGame, RoomInfo, RoomMap, RoomState,
     Seat, SeatChange, ToServer, Who, encode,
     lobby::Desk,
     pass::random,
@@ -39,7 +39,11 @@ struct Conn {
 struct Client {
     name: String,
     version: String,
+    /// The room it plays in.
     room: Option<u32>,
+    /// The room it sees as a spectator. Such a client has no `room`, and
+    /// what a player may do to a room or a game asks for one.
+    watching: Option<u32>,
     /// It can take a game up again ([`ToServer::Hello`]).
     able: bool,
     /// What only this player knows, to come back to its game.
@@ -67,6 +71,8 @@ pub(super) struct Room {
     created: Instant,
     host: u32,
     members: Vec<u32>,
+    /// The spectators: no members, and with no seat.
+    watchers: Vec<u32>,
     game: RoomGame,
     seats: Vec<Seat>,
     version: String,
@@ -225,6 +231,9 @@ impl Room {
         }
         true
     }
+    fn takes_watchers(&self) -> bool {
+        self.game.spectators && !matches!(self.phase, Phase::Online(_))
+    }
     fn all_ready(&self) -> bool {
         super::everybody_ready(&self.seats)
     }
@@ -378,6 +387,8 @@ impl State {
                         .count(),
                 locked: !r.password.is_empty(),
                 playing: !matches!(r.phase, Phase::Lobby),
+                watchers: r.watchers.len(),
+                watch: !online && r.takes_watchers() && r.watchers.len() < MAX_WATCHERS,
                 game: r.game.clone(),
                 age: online.then(|| r.created.elapsed().as_secs()),
             })
@@ -385,6 +396,7 @@ impl State {
     }
     /// Take `id` out of its room.
     fn leave(&mut self, id: u32, reason: &str) {
+        self.stop_watching(id);
         let Some(room_id) = self.clients.get_mut(&id).and_then(|c| c.room.take()) else {
             return;
         };
@@ -419,7 +431,12 @@ impl State {
             return;
         }
         if empty {
-            self.rooms.remove(&room_id);
+            let reason = if waiting {
+                "L'ospite ha chiuso la stanza"
+            } else {
+                "La partita è finita"
+            };
+            self.close_room(room_id, reason);
             return;
         }
         // Without its host a room of the lobby closes; elsewhere it passes
@@ -431,6 +448,7 @@ impl State {
         self.tell_room(room_id);
     }
     pub(super) fn close_room(&mut self, room_id: u32, reason: &str) {
+        self.end_watch(room_id, reason);
         let Some(room) = self.rooms.remove(&room_id) else {
             return;
         };
@@ -444,6 +462,86 @@ impl State {
                     reason: reason.into(),
                 },
             );
+        }
+    }
+    /// A spectator leaves; nobody else notices.
+    fn stop_watching(&mut self, id: u32) {
+        let Some(room) = self.clients.get_mut(&id).and_then(|c| c.watching.take()) else {
+            return;
+        };
+        if let Some(r) = self.rooms.get_mut(&room) {
+            r.watchers.retain(|&w| w != id);
+            if let Phase::Playing(t) = &mut r.phase {
+                t.unwatch(id);
+            }
+        }
+    }
+    /// The spectators of a room see it no longer.
+    fn end_watch(&mut self, room: u32, reason: &str) {
+        let watchers = self.rooms.get(&room).map(|r| r.watchers.clone());
+        for id in watchers.unwrap_or_default() {
+            self.stop_watching(id);
+            self.send(
+                id,
+                &FromServer::WatchEnd {
+                    reason: reason.into(),
+                },
+            );
+        }
+    }
+    /// `id` asks to see the game of a room.
+    fn watch(&mut self, id: u32, room: u32, password: &str) {
+        // A player of a game under way has seen half of it.
+        if self.table(id).is_some() || self.clients[&id].watching == Some(room) {
+            return;
+        }
+        let refusal = match self.rooms.get(&room) {
+            _ if self.desk.is_some() => "Le partite online non ammettono spettatori",
+            None => "La stanza non esiste più",
+            Some(r) if !r.takes_watchers() => "Questa partita non ammette spettatori",
+            Some(r) if r.watchers.len() >= MAX_WATCHERS => {
+                "Questa partita ha già tutti gli spettatori che ammette"
+            }
+            Some(r) if r.password != password => "Password sbagliata",
+            Some(r) if r.version != self.clients[&id].version => {
+                "L'ospite ha un'altra versione del gioco: dovete avere la stessa."
+            }
+            Some(_) => {
+                self.leave(id, "");
+                // It may have been the last player of that very room.
+                let Some(r) = self.rooms.get_mut(&room) else {
+                    return self.error(id, "La stanza non esiste più");
+                };
+                r.watchers.push(id);
+                self.clients.get_mut(&id).unwrap().watching = Some(room);
+                let r = &self.rooms[&room];
+                self.send(
+                    id,
+                    &FromServer::Watching {
+                        room,
+                        name: r.name.clone(),
+                        host: self.name(r.host),
+                        playing: matches!(r.phase, Phase::Playing(_)),
+                    },
+                );
+                self.see(id, |t| t.watch(id));
+                return;
+            }
+        };
+        self.error(id, refusal);
+    }
+    /// What a spectator's own game says of itself.
+    fn see(&mut self, id: u32, f: impl FnOnce(&mut Table)) {
+        let Some(room) = self.clients.get(&id).and_then(|c| c.watching) else {
+            return;
+        };
+        if let Some(Room {
+            phase: Phase::Playing(t),
+            ..
+        }) = self.rooms.get_mut(&room)
+        {
+            f(t);
+            self.flush(room);
         }
     }
     /// Send what the game of a room has to say.
@@ -537,6 +635,7 @@ impl State {
                 },
                 version,
                 room: None,
+                watching: None,
                 able,
                 token: random(18),
                 conn,
@@ -655,6 +754,7 @@ impl State {
                     created: Instant::now(),
                     host: id,
                     members: vec![id],
+                    watchers: Vec::new(),
                     game: RoomGame::default(),
                     seats,
                     version,
@@ -696,7 +796,17 @@ impl State {
                     None => {}
                 }
             }
+            ToServer::Watch { room, password } => self.watch(id, room, &password),
             ToServer::Leave | ToServer::Quit => self.leave(id, ""),
+            // A spectator has a game to open and to keep right, its own, and
+            // no other word: orders, chat, states, seats and the rest are
+            // for the players of a room, and it is in none.
+            ToServer::Loaded if self.clients[&id].watching.is_some() => {
+                self.see(id, |t| t.loaded(id, Instant::now()))
+            }
+            ToServer::Check { turn, hash } if self.clients[&id].watching.is_some() => {
+                self.see(id, |t| t.check(id, turn, hash, Instant::now()))
+            }
             ToServer::Game { game } => {
                 let Some(room) = self.clients[&id].room else {
                     return;
@@ -712,6 +822,9 @@ impl State {
                         self,
                         "La mappa scelta ha meno regni dei giocatori della stanza",
                     );
+                }
+                if !self.rooms[&room].game.spectators {
+                    self.end_watch(room, "Questa partita non ammette spettatori");
                 }
                 self.tell_room(room);
             }
@@ -780,7 +893,13 @@ impl State {
                         Phase::Online(game)
                     }
                 };
-                self.rooms.get_mut(&room).unwrap().phase = phase;
+                let r = self.rooms.get_mut(&room).unwrap();
+                r.phase = phase;
+                if let Phase::Playing(t) = &mut r.phase {
+                    for &w in &r.watchers {
+                        t.watch(w);
+                    }
+                }
                 self.flush(room);
                 self.tell_room(room);
             }
@@ -924,7 +1043,7 @@ impl State {
             let Some(client) = c.player.and_then(|p| self.clients.get(&p)) else {
                 continue;
             };
-            let playing = client.room.and_then(|r| self.rooms.get(&r));
+            let playing = client.room.or(client.watching).and_then(|r| self.rooms.get(&r));
             if quiet && client.able && playing.is_some_and(|r| matches!(r.phase, Phase::Playing(_)))
             {
                 c.out.close();
@@ -1044,13 +1163,15 @@ fn spawn_with(bind: &str, silence: Duration) -> crate::Result<Handle> {
     let full = encode(&FromServer::Error {
         text: "Il server è pieno".into(),
     });
-    super::serve::spawn(
+    let server = super::serve::spawn(
         bind,
         Arc::new(Mutex::new(State::default())),
         None,
         limits,
         full.into(),
-    )
+    )?;
+    super::discovery::answer(&server);
+    Ok(server)
 }
 
 #[cfg(test)]
@@ -1211,6 +1332,269 @@ mod tests {
         server.stop();
     }
 
+    /// A link that keeps what came with the message waited for.
+    struct Peer(Connection, std::cell::RefCell<Vec<FromServer>>);
+    impl Peer {
+        fn open(address: &str, name: &str) -> Self {
+            let c = Connection::open(address, name, "1").unwrap();
+            Self(c, Default::default())
+        }
+        fn send(&self, m: &ToServer) {
+            self.0.send(m);
+        }
+    }
+    fn hear(c: &Peer, mut test: impl FnMut(&FromServer) -> bool) -> FromServer {
+        let start = Instant::now();
+        loop {
+            let mut kept = c.1.borrow_mut();
+            kept.extend(c.0.poll());
+            if let Some(i) = kept.iter().position(&mut test) {
+                return kept.drain(..=i).next_back().unwrap();
+            }
+            kept.clear();
+            assert!(start.elapsed() < Duration::from_secs(5), "nessuna risposta");
+            std::thread::sleep(Duration::from_millis(5));
+        }
+    }
+
+    /// A spectator before the start and another during the game: they get
+    /// the players' turns, and nothing they send changes anything.
+    #[test]
+    fn spectators_see_the_game_and_cannot_touch_it() {
+        unsafe { std::env::set_var("RETZAR_SERVER_QUIET", "1") };
+        let server = spawn("127.0.0.1:0").unwrap();
+        let address = server.address.to_string();
+        let open = |name: &str| {
+            let c = Peer::open(&address, name);
+            hear(&c, |m| matches!(m, FromServer::Welcome { .. }));
+            c
+        };
+        let (a, b) = (open("Ana"), open("Bea"));
+        a.send(&ToServer::Create {
+            name: "Prova".into(),
+            password: "x".into(),
+            game: Default::default(),
+            private: false,
+            max: 0,
+        });
+        let FromServer::Room { room } = hear(&a, |m| matches!(m, FromServer::Room { .. }))
+        else {
+            unreachable!()
+        };
+        let watch = |c: &Peer, password: &str| {
+            c.send(&ToServer::Watch {
+                room: room.id,
+                password: password.into(),
+            });
+        };
+        let early = open("Eva");
+        watch(&early, "y");
+        hear(&early, |m| matches!(m, FromServer::Error { .. }));
+        watch(&early, "x");
+        hear(
+            &early,
+            |m| matches!(m, FromServer::Watching { playing: false, .. }),
+        );
+        // It is no player of the room: the place stays, and is not its own.
+        for m in [
+            ToServer::Seat {
+                seat: 1,
+                change: SeatChange::Take,
+            },
+            ToServer::Game {
+                game: Box::default(),
+            },
+            ToServer::Start {
+                game: serde_json::json!({}),
+            },
+            ToServer::Chat {
+                text: "ciao".into(),
+                to: None,
+                place: None,
+            },
+        ] {
+            early.send(&m);
+        }
+        b.send(&ToServer::Join {
+            room: room.id,
+            password: "x".into(),
+        });
+        let mut said = false;
+        hear(&a, |m| {
+            said |= matches!(m, FromServer::Chat { .. });
+            matches!(m, FromServer::Room { room } if room.members.len() == 2)
+        });
+        assert!(!said);
+        for (seat, c) in [&a, &b].into_iter().enumerate() {
+            c.send(&ToServer::Seat {
+                seat,
+                change: SeatChange::Ready(true),
+            });
+        }
+        hear(
+            &a,
+            |m| matches!(m, FromServer::Room { room } if room.all_ready() && !room.playing),
+        );
+        a.send(&ToServer::Start {
+            game: serde_json::json!({"map": 1}),
+        });
+        let FromServer::Start { seats, .. } =
+            hear(&early, |m| matches!(m, FromServer::Start { .. }))
+        else {
+            unreachable!()
+        };
+        assert_eq!(seats.len(), 2);
+        // The players do not wait for the spectator, who opens it later.
+        a.send(&ToServer::Loaded);
+        b.send(&ToServer::Loaded);
+        hear(
+            &b,
+            |m| matches!(m, FromServer::Turn { n, .. } if *n == 5),
+        );
+        early.send(&ToServer::Loaded);
+        hear(&early, |m| matches!(m, FromServer::Go));
+        hear(
+            &early,
+            |m| matches!(m, FromServer::Turn { n, .. } if *n == 0),
+        );
+        // Its orders, chat, states and fingerprints go nowhere.
+        early.send(&ToServer::Order {
+            data: serde_json::json!({"Pause": true}),
+        });
+        early.send(&ToServer::Chat {
+            text: "ciao".into(),
+            to: None,
+            place: Some([1, 1]),
+        });
+        early.send(&ToServer::Check { turn: 0, hash: 9 });
+        early.send(&ToServer::State(StatePart {
+            turn: 3,
+            part: 0,
+            parts: 1,
+            data: "x".into(),
+        }));
+        b.send(&ToServer::Order {
+            data: serde_json::json!("vero"),
+        });
+        let (mut orders, mut other) = (Vec::new(), 0);
+        hear(&a, |m| {
+            match m {
+                FromServer::Turn { orders: o, .. } => orders.extend(o.clone()),
+                FromServer::Chat { .. } | FromServer::StateWanted { .. } => other += 1,
+                _ => {}
+            }
+            matches!(m, FromServer::Turn { n, .. } if *n == 25)
+        });
+        assert_eq!(orders, [(seats[1].id, serde_json::json!("vero"))]);
+        assert_eq!(other, 0);
+        // The players' chat is theirs too, and the list says how many watch.
+        b.send(&ToServer::Chat {
+            text: "tra noi".into(),
+            to: None,
+            place: None,
+        });
+        hear(&a, |m| matches!(m, FromServer::Chat { .. }));
+        // The game takes so many; the one too many is told so.
+        let more: Vec<Peer> = (1..MAX_WATCHERS)
+            .map(|i| {
+                let c = open(&format!("S{i}"));
+                watch(&c, "x");
+                hear(&c, |m| matches!(m, FromServer::Start { .. }));
+                c
+            })
+            .collect();
+        let extra = open("Zoe");
+        watch(&extra, "x");
+        hear(&extra, |m| matches!(m, FromServer::Error { .. }));
+        extra.send(&ToServer::List);
+        hear(&extra, |m| {
+            matches!(m, FromServer::Rooms { rooms } if rooms[0].playing
+                && rooms[0].watchers == MAX_WATCHERS && !rooms[0].watch && rooms[0].players == 2)
+        });
+        // One leaves: there is a place, and the players hear nothing.
+        drop(more);
+        std::thread::sleep(Duration::from_millis(200));
+        watch(&extra, "x");
+        hear(&extra, |m| matches!(m, FromServer::Watching { playing: true, .. }));
+        // A player cannot turn into one in the middle of its game.
+        b.send(&ToServer::Watch {
+            room: room.id,
+            password: "x".into(),
+        });
+        // The host leaves: the game goes on for the others.
+        a.send(&ToServer::Quit);
+        let mut heard = Vec::new();
+        hear(&early, |m| {
+            heard.push(m.clone());
+            matches!(m, FromServer::Gone { .. })
+        });
+        assert!(!heard.iter().any(|m| matches!(m, FromServer::Chat { .. })));
+        hear(&b, |m| {
+            assert!(!matches!(m, FromServer::Watching { .. }));
+            matches!(m, FromServer::Gone { .. })
+        });
+        // The last player leaves: it is over for the spectators.
+        b.send(&ToServer::Quit);
+        for c in [&early, &extra] {
+            hear(c, |m| matches!(m, FromServer::WatchEnd { .. }));
+        }
+        server.stop();
+    }
+
+    /// The host may keep spectators out, also those already waiting, and
+    /// one whose room closes is told.
+    #[test]
+    fn a_room_may_refuse_spectators() {
+        unsafe { std::env::set_var("RETZAR_SERVER_QUIET", "1") };
+        let server = spawn("127.0.0.1:0").unwrap();
+        let address = server.address.to_string();
+        let a = Peer::open(&address, "Ana");
+        let s = Peer::open(&address, "Eva");
+        let create = || {
+            a.send(&ToServer::Create {
+                name: "Prova".into(),
+                password: String::new(),
+                game: Default::default(),
+                private: false,
+                max: 0,
+            });
+            let FromServer::Room { room } =
+                hear(&a, |m| matches!(m, FromServer::Room { .. }))
+            else {
+                unreachable!()
+            };
+            // Ana hears of no other change: the answer is that of this room.
+            assert!(room.game.spectators);
+            room.id
+        };
+        let watch = |room| {
+            s.send(&ToServer::Watch {
+                room,
+                password: String::new(),
+            })
+        };
+        let room = create();
+        watch(room);
+        hear(&s, |m| matches!(m, FromServer::Watching { .. }));
+        a.send(&ToServer::Game {
+            game: Box::new(RoomGame {
+                spectators: false,
+                ..Default::default()
+            }),
+        });
+        hear(&s, |m| matches!(m, FromServer::WatchEnd { .. }));
+        watch(room);
+        hear(&s, |m| matches!(m, FromServer::Error { .. }));
+        a.send(&ToServer::Leave);
+        hear(&a, |m| matches!(m, FromServer::Left { .. }));
+        let room = create();
+        watch(room);
+        hear(&s, |m| matches!(m, FromServer::Watching { .. }));
+        a.send(&ToServer::Leave);
+        hear(&s, |m| matches!(m, FromServer::WatchEnd { .. }));
+        server.stop();
+    }
+
     /// Nobody writes or changes anything: the room stays while its host is
     /// there, and only a link that gives no signs of life is dropped.
     #[test]
@@ -1254,6 +1638,7 @@ mod tests {
             created: Instant::now(),
             host: 1,
             members: (1..=players).collect(),
+            watchers: Vec::new(),
             game: RoomGame::default(),
             seats,
             version: String::new(),

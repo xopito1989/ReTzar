@@ -13,6 +13,12 @@
 //! again after closing the program, gets the state of another player's: the
 //! scene is rebuilt from it ([`rebuild`]) and hurries through the turns
 //! played meanwhile.
+//!
+//! A spectator (TCP/IP only) opens the game as another player would and
+//! carries out the same turns, but has no kingdom: the interface shows the
+//! whole map and the resources of whom they choose, and nothing of theirs
+//! goes to the server but that the game is open and how it goes
+//! ([`Net::send`]).
 use super::{
     Game, MenuState, Mode,
     menu_ui::LoadJob,
@@ -27,6 +33,7 @@ use retzar::{
     net::{
         self, FromServer, GameStart, Order, StatePart, ToServer,
         client::{Online, Service, Status, TcpDirect, Transport},
+        discovery::Search,
         state::{GameState, PART, base64, unbase64},
     },
     simulation::{Fog, Memory, NativeRng, Simulation},
@@ -43,6 +50,11 @@ use std::{
 const TURN_NS: u64 = net::TURN_MS * 1_000_000;
 /// How often a player without a link is told that the game is trying.
 const AWAY_NOTICE: Duration = Duration::from_secs(8);
+/// How often the local network is searched for games while the list shows.
+const SEARCH_EVERY: Duration = Duration::from_secs(8);
+/// How long a spectator goes on with the turns it has once the game is over
+/// for the others.
+const LAST_TURNS: Duration = Duration::from_secs(10);
 
 #[derive(Resource, Default)]
 pub struct Net {
@@ -56,11 +68,19 @@ pub struct Net {
     server: Option<net::server::Handle>,
     pub game: Option<NetGame>,
     last_list: Option<Instant>,
+    /// The search for games on the local network, and when it last began.
+    search: Option<Search>,
+    searched: Option<Instant>,
 }
 
 /// A network game being played.
 pub struct NetGame {
-    /// This computer's kingdom.
+    /// This computer only sees it.
+    pub spectator: bool,
+    /// The spectator gets no more turns, since when and why.
+    over: Option<(String, Instant)>,
+    /// This computer's kingdom; for a spectator, the one whose resources
+    /// show.
     pub kingdom: u8,
     /// Each player's number on the server, kingdom and name.
     seats: Vec<(u32, u8, String)>,
@@ -99,8 +119,8 @@ pub struct NetGame {
     kept: Option<Instant>,
     /// What the relay was last told for the ranking: how it stood, and when.
     told: Option<(Vec<(u8, Option<bool>)>, Instant)>,
-    /// The game in the history of this computer.
-    history: Keeper,
+    /// The game in the history of this computer, unless it is others'.
+    history: Option<Keeper>,
 }
 /// What a kingdom has explored and remembers.
 type Sight = (Fog, BTreeMap<usize, Memory>);
@@ -155,7 +175,20 @@ fn version() -> String {
 }
 
 impl Net {
+    pub fn spectating(&self) -> bool {
+        self.game.as_ref().is_some_and(|g| g.spectator)
+    }
     fn send(&self, m: &ToServer) {
+        // Whatever the interface may ask, a spectator says no more than this.
+        // (The server would not listen either.)
+        if self.spectating()
+            && !matches!(
+                m,
+                ToServer::Loaded | ToServer::Check { .. } | ToServer::Quit | ToServer::Leave
+            )
+        {
+            return;
+        }
         if let Some(l) = &self.link {
             l.send(m);
         }
@@ -168,7 +201,7 @@ impl Net {
     }
     /// Where the replay of the game being played goes, for the history.
     pub fn replay_file(&self) -> Option<PathBuf> {
-        self.game.as_ref().map(|g| g.history.replay())
+        self.game.as_ref()?.history.as_ref().map(|h| h.replay())
     }
     pub fn chat(&self, text: &str, to: Option<net::ChatTo>) {
         self.send(&ToServer::Chat {
@@ -261,6 +294,7 @@ fn forget_ticket(menu: &mut retzar::menu::Menu) {
 fn disconnect(net: &mut Net, menu: &mut retzar::menu::Menu) {
     net.link = None;
     menu.net.connected = false;
+    menu.net.watching = None;
     menu.net.room = None;
     menu.net.rooms.clear();
     menu.net.picked = None;
@@ -273,7 +307,9 @@ pub fn update(world: &mut World) {
         requests(world, &mut net);
         messages(world, &mut net);
         watch_link(world, &mut net);
+        end_watch(world, &mut net);
         leave_if_gone(world, &mut net);
+        search(world, &mut net);
         // On the search screen the list stays fresh.
         let menu = world.resource::<MenuState>();
         if matches!(menu.screen, Screen::Multiplayer | Screen::Online)
@@ -326,8 +362,27 @@ fn requests(world: &mut World, net: &mut Net) {
         menu.dirty = true;
         match r {
             NetRequest::Refresh => {
-                if connect(net, menu) {
+                // Without an address, those of the local network.
+                net.searched = None;
+                let nowhere = !menu.net.online
+                    && menu.net.server.trim().is_empty()
+                    && net.server.is_none();
+                if !nowhere && connect(net, menu) {
                     net.send(&ToServer::List);
+                }
+            }
+            NetRequest::At(address) => {
+                if net.link.is_none() || net::with_port(&menu.net.server) != address {
+                    disconnect(net, menu);
+                    menu.net.server = address;
+                }
+            }
+            NetRequest::Watch(room) => {
+                if connect(net, menu) {
+                    net.send(&ToServer::Watch {
+                        room,
+                        password: menu.net.password.clone(),
+                    });
                 }
             }
             NetRequest::Create => {
@@ -376,6 +431,9 @@ fn requests(world: &mut World, net: &mut Net) {
                 net.send(&ToServer::Leave);
                 menu.net.room = None;
                 menu.net.draft = None;
+                if menu.net.watching.take().is_some() {
+                    menu.net.status.clear();
+                }
             }
             NetRequest::Disconnect => disconnect(net, menu),
             NetRequest::Chat(text) => net.chat(&text, None),
@@ -489,14 +547,27 @@ fn messages(world: &mut World, net: &mut Net) {
             }
             FromServer::Rooms { rooms } => {
                 let mut menu = world.resource_mut::<MenuState>();
-                let picked = menu
-                    .net
-                    .picked
-                    .and_then(|i| menu.net.rooms.get(i))
-                    .map(|r| r.id);
-                menu.net.picked = picked.and_then(|id| rooms.iter().position(|r| r.id == id));
-                menu.net.rooms = rooms;
+                menu.net.relist(|n| n.rooms = rooms);
             }
+            FromServer::Watching {
+                name,
+                host,
+                playing,
+                ..
+            } => {
+                let mut menu = world.resource_mut::<MenuState>();
+                menu.net.room = None;
+                menu.net.status = if playing {
+                    retzar::lang::fill("Entri come spettatore in «{}»…", &[&name])
+                } else {
+                    retzar::lang::fill(
+                        "Spettatore di «{}»: si aspetta che {} cominci la partita",
+                        &[&name, &host],
+                    )
+                };
+                menu.net.watching = Some(name);
+            }
+            FromServer::WatchEnd { reason } => watch_over(world, net, &reason),
             FromServer::Room { room } => {
                 let mut menu = world.resource_mut::<MenuState>();
                 if let Some(old_members) = menu.net.room.as_ref().map(|r| r.members.clone()) {
@@ -526,6 +597,7 @@ fn messages(world: &mut World, net: &mut Net) {
                     // What stopped the game may be over.
                     menu.net.status.clear();
                 }
+                menu.net.watching = None;
                 menu.net.room = Some(room);
                 if matches!(
                     menu.screen,
@@ -639,7 +711,7 @@ fn messages(world: &mut World, net: &mut Net) {
                     g.received = turn;
                     g.hold = Some(turn);
                     g.parts.clear();
-                    let line = if g.applied > 0 {
+                    let line = if g.applied > 0 && !g.spectator {
                         "La tua partita non era più uguale alle altre: la si corregge"
                     } else {
                         "Si riceve la partita degli altri giocatori…"
@@ -749,6 +821,11 @@ fn watch_link(world: &mut World, net: &mut Net) {
                 // The game taken up again is over; so is its link.
                 return;
             }
+            if net.spectating() {
+                let words = retzar::lang::tr(&reason).into_owned();
+                let line = retzar::lang::fill("Connessione persa: {}", &[&words]);
+                return watch_over(world, net, &line);
+            }
             if playing {
                 return cut(world, net, &reason);
             }
@@ -831,7 +908,11 @@ fn rebuild(world: &mut World) {
             error!("Stato della partita: {reason}");
             world.resource_scope(|world, mut net: Mut<Net>| {
                 net.send(&ToServer::Quit);
-                cut(world, &mut net, &reason);
+                if net.spectating() {
+                    watch_over(world, &mut net, &reason);
+                } else {
+                    cut(world, &mut net, &reason);
+                }
             });
             return;
         }
@@ -915,7 +996,11 @@ fn rebuild(world: &mut World) {
         {
             (sim.fog, sim.memory) = (fog, memory);
         }
-        sim.refresh_visibility(m, None);
+        if revealed {
+            super::gameplay::reveal(&mut sim, m);
+        } else {
+            sim.refresh_visibility(m, None);
+        }
         scene.revealed = revealed;
         scene.mission.simulation = Some(sim);
     }
@@ -928,8 +1013,12 @@ fn rebuild(world: &mut World) {
         g.hold = None;
         g.go = true;
         g.paused = paused;
-        g.lines
-            .push(retzar::lang::t("La partita è di nuovo uguale per tutti").into());
+        let line = if g.spectator {
+            "Stai guardando la partita come spettatore"
+        } else {
+            "La partita è di nuovo uguale per tutti"
+        };
+        g.lines.push(retzar::lang::t(line).into());
     }
 }
 
@@ -1033,7 +1122,10 @@ fn begin(world: &mut World, net: &mut Net, game: serde_json::Value, seats: Vec<n
             Some((s.id, k, s.name))
         })
         .collect();
-    let Some(&(_, kingdom, _)) = seats.iter().find(|s| s.0 == me) else {
+    let own = seats.iter().find(|s| s.0 == me);
+    let spectator = own.is_none() && world.resource::<MenuState>().net.watching.is_some();
+    // A spectator begins with the host's resources.
+    let Some(&(_, kingdom, _)) = own.or(seats.first().filter(|_| spectator)) else {
         net.send(&ToServer::Quit);
         return;
     };
@@ -1042,6 +1134,8 @@ fn begin(world: &mut World, net: &mut Net, game: serde_json::Value, seats: Vec<n
         .then(|| read_sight(&world.resource::<MenuState>().root))
         .flatten();
     net.game = Some(NetGame {
+        spectator,
+        over: None,
         title: start.title.clone(),
         hold: None,
         parts: Vec::new(),
@@ -1050,14 +1144,16 @@ fn begin(world: &mut World, net: &mut Net, game: serde_json::Value, seats: Vec<n
         sight,
         kept: None,
         told: None,
-        history: Keeper::new(
-            &world.resource::<MenuState>().root,
-            net.online,
-            &start.title,
-            &start.selection,
-            kingdom,
-            net.returned,
-        ),
+        history: (!spectator).then(|| {
+            Keeper::new(
+                &world.resource::<MenuState>().root,
+                net.online,
+                &start.title,
+                &start.selection,
+                kingdom,
+                net.returned,
+            )
+        }),
         kingdom,
         seats,
         speed: start.speed,
@@ -1105,6 +1201,13 @@ pub fn prepare_scene(world: &mut World, scene: &mut Scene) {
     let m = &mut scene.mission;
     m.network = true;
     g.stash = Some(part(&mut sim, m, Some(g.kingdom)));
+    if g.spectator {
+        // They see all of the map, without touching what the players see.
+        super::gameplay::reveal(&mut sim, m);
+        scene.revealed = true;
+        g.lines
+            .push(retzar::lang::t("Stai guardando la partita come spettatore").into());
+    }
     m.simulation = Some(sim);
     g.ready = true;
     net.send(&ToServer::Loaded);
@@ -1123,17 +1226,18 @@ fn report(net: &mut Net, scene: Option<&Scene>, last: bool) {
         && g.ready
         && !g.left
         && g.applied > 0
+        && let Some(history) = &mut g.history
     {
         if last {
-            g.history.look(sim, &scene.mission);
-        } else if g.history.update(sim, &scene.mission)
+            history.look(sim, &scene.mission);
+        } else if history.update(sim, &scene.mission)
             && let Some(Err(e)) = scene.recorder.as_ref().map(|r| r.write_own())
         {
             warn!("Replica della partita: {e}");
         }
     }
     // A game that waits for another's state may see something else.
-    if !online || !g.ready || g.left || g.applied == 0 || g.hold.is_some() {
+    if !online || g.spectator || !g.ready || g.left || g.applied == 0 || g.hold.is_some() {
         return;
     }
     let Some(sim) = scene.mission.simulation.as_ref() else {
@@ -1177,10 +1281,15 @@ fn leave_if_gone(world: &mut World, net: &mut Net) {
     if (g.ready && !in_game) || failed {
         report(net, world.resource::<Loaded>().scene.as_ref(), true);
         net.send(&ToServer::Quit);
+        let spectator = net.spectating();
         net.game = None;
         let mut menu = world.resource_mut::<MenuState>();
-        forget_ticket(&mut menu);
+        // Someone else's game leaves alone the way back to one's own.
+        if !spectator {
+            forget_ticket(&mut menu);
+        }
         menu.net.playing = false;
+        menu.net.watching = None;
         menu.net.room = None;
         if failed {
             let notice = menu.notice.clone();
@@ -1402,6 +1511,115 @@ fn run(
     g.stash = Some(stash);
 }
 
+/// The spectator's game gets no more turns, or the wait for one is over.
+fn watch_over(world: &mut World, net: &mut Net, reason: &str) {
+    let text = retzar::lang::tr(reason).into_owned();
+    let mut menu = world.resource_mut::<MenuState>();
+    menu.net.watching = None;
+    menu.dirty = true;
+    match &mut net.game {
+        Some(g) if g.spectator => {
+            g.over.get_or_insert((text, Instant::now()));
+        }
+        _ => menu.net.status = text,
+    }
+}
+/// Once the last turns are carried out the spectator goes back to the
+/// games, unless the end window came: it stays as long as they want.
+fn end_watch(world: &mut World, net: &mut Net) {
+    let Some(g) = net.game.as_mut().filter(|g| g.ready && !g.left) else {
+        return;
+    };
+    let Some((reason, since)) = &g.over else {
+        return;
+    };
+    let shown = world.resource::<MissionUi>().ended;
+    let more = g.go && g.hold.is_none() && !g.turns.is_empty();
+    if !shown && more && since.elapsed() < LAST_TURNS {
+        return;
+    }
+    let decided = (world.resource::<Loaded>().scene.as_ref())
+        .and_then(|s| Some(s.mission.simulation.as_ref()?.gameplay.script.decided))
+        .unwrap_or(false);
+    let playing = *world.resource::<State<Mode>>().get() == Mode::Mission;
+    if !shown && decided && playing && since.elapsed() < LAST_TURNS {
+        return;
+    }
+    let reason = reason.clone();
+    g.left = true;
+    g.paused = false;
+    net.send(&ToServer::Quit);
+    if shown {
+        return;
+    }
+    net.game = None;
+    if let Some(scene) = world.resource_mut::<Loaded>().scene.as_mut() {
+        scene.mission.network = false;
+    }
+    let mut menu = world.resource_mut::<MenuState>();
+    menu.net.playing = false;
+    let to = menu.search_screen();
+    menu.open(to);
+    menu.net.status = retzar::lang::fill("Non guardi più la partita: {}", &[&reason]);
+    menu.dirty = true;
+    world.resource_mut::<NextState<Mode>>().set(Mode::Menu);
+}
+
+/// The interface of a spectator, just opened: the list of the players at the
+/// top, whose resources and attitudes they choose to see.
+pub fn spectate(world: &mut World, scene: &Scene) {
+    if !world.resource::<Net>().spectating() {
+        return;
+    }
+    let kingdoms = scene.mission.active_kingdoms().map(|(k, _)| k).collect();
+    world.resource_mut::<MissionUi>().hud.watch = Some(retzar::hud::Watch {
+        live: true,
+        kingdoms,
+        ..Default::default()
+    });
+    world.resource_mut::<MenuState>().watching = true;
+}
+/// The spectator chose another player.
+pub fn view_as(world: &mut World) {
+    let Some(k) = world.resource_mut::<MissionUi>().view_as.take() else {
+        return;
+    };
+    if let Some(g) = world.resource_mut::<Net>().game.as_mut() {
+        g.kingdom = k;
+    }
+    if let Some(scene) = world.resource_mut::<Loaded>().scene.as_mut() {
+        scene.mission.viewer = Some(k);
+    }
+    world.resource_mut::<MenuState>().dirty = true;
+}
+
+/// Look for games on the local network while the list of the TCP/IP mode
+/// shows, and at once when asked to.
+fn search(world: &mut World, net: &mut Net) {
+    let mut menu = world.resource_mut::<MenuState>();
+    if let Some(search) = net.search.take_if(|s| s.done()) {
+        let near = (search.found().into_iter())
+            .flat_map(|f| f.rooms.into_iter().map(move |r| (f.address.clone(), r)))
+            .collect();
+        menu.net.searching = false;
+        menu.net.relist(|n| n.near = near);
+        menu.dirty = true;
+    }
+    let due = net.searched.is_none_or(|t| t.elapsed() > SEARCH_EVERY);
+    if menu.screen != Screen::Multiplayer || menu.net.online || net.search.is_some() || !due {
+        return;
+    }
+    net.searched = Some(Instant::now());
+    match Search::start(menu.draft.player_name.trim(), &version()) {
+        Ok(search) => {
+            net.search = Some(search);
+            menu.net.searching = true;
+            menu.dirty = true;
+        }
+        Err(e) => warn!("Ricerca nella rete locale: {e}"),
+    }
+}
+
 /// Who is out of the game ends its session: the others go on without them,
 /// and the end window follows.
 pub fn stop_watching(world: &mut World) {
@@ -1547,6 +1765,9 @@ pub fn send_orders(
         });
     let mut unread = false;
     let net = world.resource::<Net>();
+    if net.spectating() {
+        return;
+    }
     for r in requests {
         net.order(&Order::Request(r.clone()));
     }
@@ -1588,7 +1809,7 @@ pub fn reply(world: &mut World, answer: usize) {
     let Some(g) = net.game.as_mut() else {
         return;
     };
-    if g.replied == Some(g.applied) {
+    if g.spectator || g.replied == Some(g.applied) {
         return;
     }
     g.replied = Some(g.applied);

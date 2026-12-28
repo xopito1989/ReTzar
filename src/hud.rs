@@ -459,6 +459,11 @@ impl HudSkin {
         }
         (!parts.is_empty()).then(|| parts.join(" "))
     }
+    /// The mana a creature costs who summons it.
+    fn mana_cost(&self, class: &str) -> u16 {
+        (self.costs.get(&("comm".to_owned(), class.to_owned())))
+            .map_or(0, |raw| crate::gameplay::mana_of_cost(raw))
+    }
     /// Gold, stone, food and wood of a class for the kingdom's researches.
     pub fn researched_cost(&self, civ: &str, class: &str, researches: &[String]) -> [u32; 4] {
         let mut cost = [0; 4];
@@ -491,7 +496,7 @@ impl HudSkin {
         }
         cost
     }
-    fn icon(&self, key: &str) -> Option<(&Bitmap, Rect)> {
+    pub fn icon(&self, key: &str) -> Option<(&Bitmap, Rect)> {
         self.icon_for_color(key, None)
     }
     fn icon_for_color(&self, key: &str, slot: Option<usize>) -> Option<(&Bitmap, Rect)> {
@@ -1255,13 +1260,39 @@ fn say_buttons(b: &Bubble) -> (Rect, Rect) {
 }
 impl HudState {
     /// The player gives no orders: the game stands still at a player's wish,
-    /// or this one is out of it. Who watches a replay only stops the clock.
+    /// or this one is out of it. Who watches a replay only stops the clock,
+    /// and a spectator never gives any.
     pub fn halted(&self) -> bool {
-        (self.paused.is_some() || self.out) && self.watch.is_none()
+        self.spectator() || (self.paused.is_some() || self.out) && self.watch.is_none()
+    }
+    /// The game is another's, seen as it is played.
+    pub fn spectator(&self) -> bool {
+        self.watch.as_ref().is_some_and(|w| w.live)
     }
     /// Whether a control does nothing because the game stands still. The
     /// game's menu and the chat are not part of the game and work.
     pub fn blocked(&self, action: HudAction) -> bool {
+        if self.spectator() {
+            // They look at everything, and say and do nothing.
+            return !matches!(
+                action,
+                HudAction::Pause
+                    | HudAction::Viewers
+                    | HudAction::ViewAs(_)
+                    | HudAction::Panel(Panel::Diplomacy | Panel::Quests)
+                    | HudAction::Close
+                    | HudAction::Scroll(_)
+                    | HudAction::Fit
+                    | HudAction::Help
+                    | HudAction::Holder
+                    | HudAction::InspectContent(_)
+                    | HudAction::BackMenu
+                    | HudAction::Page(_)
+                    | HudAction::SayEye(_)
+                    | HudAction::SayVoices
+                    | HudAction::Inert
+            );
+        }
         self.halted()
             && !matches!(
                 action,
@@ -1275,6 +1306,20 @@ impl HudState {
                     | HudAction::Help
                     | HudAction::Inert
             )
+    }
+    /// Leave the submenus with nothing to choose any more: the loans while
+    /// one is outstanding, and a book without spells.
+    pub fn leave_spent_menu(&mut self, loan: bool, book: bool) -> bool {
+        let spent = match self.command_menu.as_deref() {
+            Some("loan") => loan,
+            Some(SPELL_BOOK) => !book,
+            _ => false,
+        };
+        if spent {
+            self.command_menu = self.command_history.pop().flatten();
+            self.page = 0;
+        }
+        spent
     }
     pub fn selection_changed(&mut self) {
         self.selection_event = self.selection_event.wrapping_add(1);
@@ -1624,8 +1669,9 @@ fn item_button(locale: &Ini, o: &MapObject, selling: bool) -> (usize, String) {
     }
 }
 /// A price as the hint line shows it, resources of `[viewmsg]`.
+const RESOURCES: [&str; 4] = ["Gold", "Stone", "Food", "Wood"];
 fn price_text(locale: &Ini, price: [u32; 4]) -> String {
-    ["Gold", "Stone", "Food", "Wood"]
+    RESOURCES
         .iter()
         .zip(price)
         .filter(|&(_, n)| n > 0)
@@ -1848,6 +1894,10 @@ pub fn commands(
     mission: &MissionWorld,
     library: &ObjectLibrary,
 ) -> Vec<Command> {
+    // A spectator sees whom they select, and has nothing to order them.
+    if state.spectator() {
+        return Vec::new();
+    }
     let mut list = menu_commands(skin, locale, state, mission, library);
     for c in &mut list {
         if let Some(key) = state.command_keys.get(&c.order) {
@@ -1887,6 +1937,65 @@ pub fn captured_commands(
         .collect()
 }
 
+/// The learned spells of a unit that is not a mage, an order and a submenu of
+/// this version: `[spells0]` of `ORDERS.INI`, the original's, is empty.
+pub const SPELL_BOOK: &str = "spell_book";
+/// The open magic book of `ORDERS\BUTTONS.BMP`.
+const SPELL_BOOK_ICON: usize = 260;
+/// The spells the units selected read in books, with their keys: those the
+/// mages use. None unless every one is a unit whose own menu casts nothing;
+/// the mages and the priests keep their menus.
+pub fn spell_book(
+    skin: &HudSkin,
+    state: &HudState,
+    mission: &MissionWorld,
+    library: &ObjectLibrary,
+) -> Vec<(&'static str, String)> {
+    let Some(sim) = mission.simulation.as_ref() else {
+        return Vec::new();
+    };
+    let plain = |i: usize| {
+        mission.objects.get(i).is_some_and(|o| {
+            mission.commands_at(i)
+                && crate::selection::unit(o)
+                && crate::gameplay::object_menu(Some(sim), library, o, i).is_some_and(|menu| {
+                    !(skin.menus.entries(&menu).iter())
+                        .any(|(key, _)| key.to_ascii_lowercase().starts_with("spell_"))
+                })
+        })
+    };
+    if !state.selected.iter().all(|&i| plain(i)) {
+        return Vec::new();
+    }
+    let known: std::collections::BTreeSet<u8> = (state.selected.iter())
+        .filter_map(|&i| sim.gameplay.actors.get(i))
+        .flat_map(|a| a.spells.iter().copied())
+        .collect();
+    known
+        .into_iter()
+        .filter_map(crate::world::spell_key)
+        .map(|key| {
+            let hotkey = (skin.menus.section_names())
+                .filter_map(|menu| skin.menus.get(menu, key))
+                .map(str::trim)
+                .find(|k| !k.is_empty());
+            (key, hotkey.unwrap_or_default().to_owned())
+        })
+        .collect()
+}
+/// Whether none of the units selected that know the spell has the mana for
+/// it. The great creatures wait for their mana, and are never refused.
+fn short_of_mana(skin: &HudSkin, state: &HudState, mission: &MissionWorld, key: &str) -> bool {
+    let Some(sim) = mission.simulation.as_ref() else {
+        return false;
+    };
+    !(state.selected.iter())
+        .filter(|&&i| crate::gameplay::learned_spell(sim, i, key))
+        .any(|&i| {
+            let summon = |class: &str| skin.mana_cost(class);
+            crate::gameplay::enough_mana(sim, mission, i, key, summon)
+        })
+}
 /// The commands the original lists for the selection: the class menu of
 /// the player's own object (`menu` key, `DATA\MENU.INI`), the `ownership`
 /// menu when nothing is selected, nothing for anyone else's objects.
@@ -2114,7 +2223,28 @@ fn menu_commands(
             })
             .collect();
     }
-    let mut menu_entries = skin.menus.entries(menu).to_vec();
+    let book = spell_book(skin, state, mission, library);
+    let reading = state.command_menu.as_deref() == Some(SPELL_BOOK);
+    let mut menu_entries = if reading {
+        (book.iter().map(|(key, hotkey)| ((*key).to_owned(), hotkey.clone()))).collect()
+    } else {
+        skin.menus.entries(menu).to_vec()
+    };
+    // 0x4d1f91: while a loan is outstanding the tavern shows its repayment in
+    // the place of the loans, under the same key.
+    let treasury = (mission.simulation.as_ref())
+        .and_then(|sim| sim.gameplay.treasury.get(&owner).cloned())
+        .unwrap_or_default();
+    if treasury.loan.is_some() {
+        for (key, hotkey) in &mut menu_entries {
+            if key.eq_ignore_ascii_case("loan") {
+                *key = "loan_return".into();
+                if let Some(own) = state.command_keys.get("loan") {
+                    hotkey.clone_from(own);
+                }
+            }
+        }
+    }
     // 0x49f0cc: when every selected object carries a spy of a kingdom the
     // player commands (vt+0xbc: a spy its own, a host the hidden one), the
     // spy's orders join the menu. With nothing selected the native menu is
@@ -2290,12 +2420,13 @@ fn menu_commands(
             // «notech»: nothing a type depends on is asked (0x494c90).
             let free = mission.no_tech(owner);
             // A spell the unit read in a book asks for nothing else.
-            let learned = state.command_menu.is_none()
-                && state.selected.len() == 1
-                && mission
-                    .simulation
-                    .as_ref()
-                    .is_some_and(|sim| crate::gameplay::learned_spell(sim, state.selected[0], key));
+            // Of several mages, those that read it cast it.
+            let learned = reading
+                || state.command_menu.is_none()
+                    && mission.simulation.as_ref().is_some_and(|sim| {
+                        (state.selected.iter())
+                            .any(|&i| crate::gameplay::learned_spell(sim, i, key))
+                    });
             let free = free || learned;
             let missing_research = tree
                 .and_then(|t| t.get("depend", &class))
@@ -2389,12 +2520,50 @@ fn menu_commands(
                         }))
                     .then(|| crate::lang::t("Una crociata è già in corso").into())
                 })
-                .or_else(|| empty_list.then(String::new));
+                .or_else(|| empty_list.then(String::new))
+                .or_else(|| {
+                    (reading && short_of_mana(skin, state, mission, key))
+                        .then(|| locale.label("viewmsg", "notmanna"))
+                });
+            // The loans name what they give and what they take back
+            // (`getloan3`, `retloan3`).
+            let amount = |text: &str, n: u32, r: usize| {
+                let resource = locale.label("viewmsg", RESOURCES[r.min(3)]);
+                locale
+                    .label("misc", text)
+                    .replacen("%d", &n.to_string(), 1)
+                    .replacen("%s", &resource, 1)
+            };
+            let given = (action.strip_prefix("loan ")).map(|r| match r.trim() {
+                "gold" => 0,
+                "stone" => 1,
+                "food" => 2,
+                _ => 3,
+            });
+            let due = (action == "loan_return")
+                .then(|| treasury.repayment())
+                .flatten();
+            let (label, unavailable) = if let Some(r) = given {
+                (amount("getloan3", treasury.loan_amount, r), unavailable)
+            } else if let Some((r, n)) = due {
+                let short = || {
+                    let resource = locale.label("viewmsg", RESOURCES[r]);
+                    locale.label("viewmsg", "notres").replace("%s", &resource)
+                };
+                (
+                    amount("retloan3", n, r),
+                    unavailable.or_else(|| {
+                        (crate::gameplay::stock(mission, owner)[r] < n).then(short)
+                    }),
+                )
+            } else {
+                (locale.label("orders_names", key), unavailable)
+            };
             Some(Command {
                 unavailable,
                 order: key.to_ascii_lowercase(),
                 icon,
-                label: locale.label("orders_names", key),
+                label,
                 hotkey: hotkey.trim().to_owned(),
                 cost: skin
                     .orders
@@ -2425,6 +2594,17 @@ fn menu_commands(
             })
         })
         .collect();
+    if state.command_menu.is_none() && !book.is_empty() {
+        result.push(Command {
+            unavailable: None,
+            order: SPELL_BOOK.into(),
+            icon: SPELL_BOOK_ICON,
+            label: crate::lang::t("Libro degli incantesimi").into(),
+            hotkey: "L".into(),
+            cost: None,
+            submenu: Some(SPELL_BOOK.into()),
+        });
+    }
     if working > 0 {
         let (key, hotkey) = skin
             .menus
@@ -3871,6 +4051,26 @@ pub fn statistics(skin: &HudSkin, o: &MapObject) -> Vec<(&'static str, String)> 
     out
 }
 
+/// How many units are inside a castle or an outpost of the player's side,
+/// once it is finished: those its own list holds now, so that the number
+/// cannot differ from what is in it.
+pub fn garrison(
+    mission: &MissionWorld,
+    sim: &crate::simulation::Simulation,
+    i: usize,
+) -> Option<usize> {
+    use crate::world::{FLAG_CONSTRUCTION, FLAG_DYING, FLAG_INACTIVE};
+    let o = mission.objects.get(i)?;
+    if !matches!(o.class, class::CASTLE | class::OUTPOST)
+        || o.flags & (FLAG_DYING | FLAG_INACTIVE | FLAG_CONSTRUCTION) != 0
+        || !mission.controls(o.owner)
+    {
+        return None;
+    }
+    let units = (sim.objects.get(i)?.contents.iter())
+        .filter(|&&k| mission.objects.get(k).is_some_and(crate::selection::unit));
+    Some(units.count())
+}
 /// Individual imported attributes, equipment bonuses and book charges.
 pub fn object_statistics(
     skin: &HudSkin,
@@ -3932,6 +4132,11 @@ pub fn object_statistics(
         // Tower statistics include resistance and attack (original 0x4dc205).
         if (39..=43).contains(&o.class) {
             rows.push(("attackicon_bow", state.attack.to_string()));
+        }
+        // This version: the castles and the outposts tell how many are in.
+        if let Some(n) = (mission.simulation.as_ref()).and_then(|sim| garrison(mission, sim, index))
+        {
+            rows.push(("insideicon", n.to_string()));
         }
     } else if crate::selection::unit(o) {
         if state.attack > 0 {

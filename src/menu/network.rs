@@ -39,6 +39,8 @@ pub enum NetAction {
     Refresh,
     /// «UNIRSE»: into the room chosen in the list.
     Join,
+    /// «OBSERVAR»: see its game as a spectator, or no longer.
+    Watch,
     Pick(usize),
     /// Start or stop a server on this computer.
     LocalServer,
@@ -83,7 +85,11 @@ pub enum NetAction {
 pub enum NetRequest {
     Refresh,
     Create,
+    /// The server the next request is for: that of a game found nearby.
+    At(String),
     Join(u32),
+    /// As a spectator (TCP/IP).
+    Watch(u32),
     JoinCode(String),
     /// Back to the game of [`NetMenu::kept_ticket`].
     Return,
@@ -108,7 +114,15 @@ pub struct NetMenu {
     pub chat_line: String,
     pub editing: Option<NetField>,
     pub rooms: Vec<RoomInfo>,
+    /// The games found on the local network, with their servers' addresses
+    /// ([`crate::net::discovery`]).
+    pub near: Vec<(String, RoomInfo)>,
+    /// The search for them is on its way.
+    pub searching: bool,
+    /// The one picked of [`NetMenu::listed`].
     pub picked: Option<usize>,
+    /// The room this player waits to see, or sees, as a spectator.
+    pub watching: Option<String>,
     pub room: Option<RoomState>,
     /// This player's number on the server.
     pub me: u32,
@@ -219,6 +233,30 @@ impl NetMenu {
             let _ = crate::write_atomic(&root.join(FILE), &bytes);
         }
     }
+    /// The rooms of the list: those of the server, and those of the servers
+    /// found nearby, with their addresses.
+    pub fn listed(&self) -> Vec<(Option<&str>, &RoomInfo)> {
+        let own = crate::net::with_port(&self.server);
+        let same = |a: &RoomInfo, b: &RoomInfo| (a.id, &a.name, &a.host) == (b.id, &b.name, &b.host);
+        let near = self.near.iter().filter(|(address, room)| {
+            !self.online
+                && !(self.connected && *address == own)
+                && !self.rooms.iter().any(|r| same(r, room))
+        });
+        (self.rooms.iter().map(|r| (None, r)))
+            .chain(near.map(|(address, r)| (Some(address.as_str()), r)))
+            .collect()
+    }
+    pub fn picked_room(&self) -> Option<&RoomInfo> {
+        Some(self.listed().get(self.picked?)?.1)
+    }
+    /// Change the lists; the room picked stays picked.
+    pub fn relist(&mut self, change: impl FnOnce(&mut Self)) {
+        let key = |r: &RoomInfo| (r.id, r.name.clone(), r.host.clone());
+        let picked = self.picked_room().map(key);
+        change(self);
+        self.picked = picked.and_then(|p| self.listed().iter().position(|(_, r)| key(r) == p));
+    }
     pub fn is_host(&self) -> bool {
         self.room.as_ref().is_some_and(|r| r.host == self.me)
     }
@@ -295,9 +333,21 @@ impl Menu {
             }
             NetAction::Create => self.net.requests.push(NetRequest::Create),
             NetAction::Refresh => self.net.requests.push(NetRequest::Refresh),
-            NetAction::Join => {
-                if let Some(room) = self.net.picked.and_then(|i| self.net.rooms.get(i)) {
-                    self.net.requests.push(NetRequest::Join(room.id));
+            NetAction::Watch if self.net.watching.is_some() => {
+                self.net.requests.push(NetRequest::Leave)
+            }
+            NetAction::Join | NetAction::Watch => {
+                let picked = self.net.picked.and_then(|i| {
+                    let (at, room) = *self.net.listed().get(i)?;
+                    Some((at.map(str::to_owned), room.id))
+                });
+                if let Some((at, room)) = picked {
+                    self.net.requests.extend(at.map(NetRequest::At));
+                    self.net.requests.push(if a == NetAction::Join {
+                        NetRequest::Join(room)
+                    } else {
+                        NetRequest::Watch(room)
+                    });
                 } else {
                     self.net.status = crate::lang::t("Scegli una partita dell'elenco").into();
                 }
@@ -396,11 +446,25 @@ impl Menu {
                         Style::Button("S_MULTISETUP/BTN"),
                     );
                     if action == Action::Net(NetAction::Join) {
-                        w.enabled = net.picked.is_some();
+                        w.enabled = net.picked_room().is_some_and(|r| !r.playing);
                     }
                 }
-                for (i, room) in net.rooms.iter().take(ROOM_ROWS).enumerate() {
-                    let state = if room.playing {
+                let w = c.add(
+                    r(575, 279, 210, 27),
+                    crate::lang::t(if net.watching.is_some() {
+                        "NON OSSERVARE"
+                    } else {
+                        "OSSERVA"
+                    })
+                    .into(),
+                    Action::Net(NetAction::Watch),
+                    Style::Button("S_MULTISETUP/BTN"),
+                );
+                w.enabled = net.watching.is_some() || net.picked_room().is_some_and(|r| r.watch);
+                for (i, (_, room)) in net.listed().into_iter().take(ROOM_ROWS).enumerate() {
+                    let state = if room.playing && room.watch {
+                        crate::lang::t("in corso, ammette spettatori")
+                    } else if room.playing {
                         crate::lang::t("in corso")
                     } else if room.locked {
                         crate::lang::t("privata")
@@ -499,10 +563,13 @@ impl Menu {
                     Face::Small,
                     color::GOLD,
                 );
-                if net.rooms.is_empty() {
+                let listed = net.listed();
+                if listed.is_empty() {
                     text(
                         r(430, 80, 316, 16),
-                        if net.connected {
+                        if net.searching && !net.connected {
+                            crate::lang::t("Si cercano partite nella rete locale…").into()
+                        } else if net.connected {
                             crate::lang::t("Nessuna partita: creane una").into()
                         } else {
                             crate::lang::t("Scrivi il server e premi CERCA").into()
@@ -518,7 +585,19 @@ impl Menu {
                     color::GOLD,
                 );
                 let mut y = 324;
-                if let Some(room) = net.picked.and_then(|i| net.rooms.get(i)) {
+                if let Some(&(address, room)) = net.picked.and_then(|i| listed.get(i)) {
+                    let state = match (room.playing, room.watch) {
+                        (false, _) => "Partita disponibile per giocare",
+                        (true, true) => "Partita in corso: ammette spettatori",
+                        (true, false) => "Partita in corso: non ammette spettatori",
+                    };
+                    text(
+                        r(430, y, 310, 16),
+                        crate::lang::t(state).into(),
+                        Face::Small,
+                        color::GOLD,
+                    );
+                    y += 16;
                     let mut lines = vec![
                         format!("{}: {}", locale.label("mp_search", "t_gamename"), room.name),
                         crate::lang::fill("Ospite: {}", &[&room.host]),
@@ -532,6 +611,15 @@ impl Menu {
                             crate::lang::t("Senza password").into()
                         },
                     ];
+                    if room.watchers > 0 || room.watch {
+                        let most = crate::net::MAX_WATCHERS;
+                        let count = format!("{}/{most}", room.watchers);
+                        lines[2] += " · ";
+                        lines[2] += &crate::lang::fill("Spettatori: {}", &[&count]);
+                    }
+                    lines.extend(address.map(|a| {
+                        crate::lang::fill("Trovata nella rete locale: {}", &[&a])
+                    }));
                     lines.extend(self.short_lines(&room.game, locale));
                     for line in lines {
                         text(r(430, y, 310, 16), line, Face::Small, color::CREAM);

@@ -1351,7 +1351,7 @@ pub fn mission_input(
         menu.dirty = true;
         return;
     }
-    if hit("freeze") {
+    if hit("freeze") && !ui.hud.spectator() {
         ui.freeze = true;
     }
     // While the game stands still nothing is ordered or prepared: what was
@@ -1368,10 +1368,14 @@ pub fn mission_input(
             ui.hud.close_dialog();
             dropped = true;
         }
-        if matches!(
-            ui.hud.panel,
-            Some(Panel::Diplomacy | Panel::Tribute | Panel::Cheats)
-        ) {
+        // A spectator may look at the attitudes, and change none.
+        let look = ui.hud.spectator() && ui.hud.panel == Some(Panel::Diplomacy);
+        if !look
+            && matches!(
+                ui.hud.panel,
+                Some(Panel::Diplomacy | Panel::Tribute | Panel::Cheats)
+            )
+        {
             ui.hud.set_panel(None);
             dropped = true;
         }
@@ -1418,7 +1422,7 @@ pub fn mission_input(
         return;
     }
     for (action, target) in [("diplomacy", Panel::Diplomacy), ("quests", Panel::Quests)] {
-        if gated_play(action) {
+        if gated_play(action) || ui.hud.spectator() && gated(action) {
             let panel = (ui.hud.panel != Some(target)).then_some(target);
             ui.hud.set_panel(panel);
             menu.dirty = true;
@@ -1442,7 +1446,8 @@ pub fn mission_input(
         menu.dirty = true;
         return;
     }
-    if ui.hud.panel.is_none() && !ctrl && gated("chat") {
+    let mute = ui.hud.spectator();
+    if ui.hud.panel.is_none() && !ctrl && !mute && gated("chat") {
         ui.hud.set_panel(Some(Panel::Chat(false)));
         menu.dirty = true;
         return;
@@ -1453,6 +1458,7 @@ pub fn mission_input(
         && ctrl
         && !alt
         && !story
+        && !mute
         && !ui.hud.editor.on
         && keys.any_just_pressed([KeyCode::Enter, KeyCode::NumpadEnter])
     {
@@ -1562,6 +1568,18 @@ pub fn mission_input(
     // Use the same menu and dispatch as the visible command buttons. Dialogs
     // and text entry own the keyboard; modified chords belong to other actions,
     // and a letter bound to a map command is no longer a command shortcut.
+    if ui.hud.command_menu.is_some() {
+        let loan = (scene.mission.simulation.as_ref()).is_some_and(|sim| {
+            let owner = (ui.hud.selected.first())
+                .and_then(|&i| scene.mission.objects.get(i))
+                .map_or(0, |o| o.owner);
+            (sim.gameplay.treasury.get(&owner)).is_some_and(|t| t.loan.is_some())
+        });
+        let book = hud::spell_book(&game.classic, &ui.hud, &scene.mission, &scene.library);
+        if ui.hud.leave_spent_menu(loan, !book.is_empty()) {
+            menu.dirty = true;
+        }
+    }
     if ui.hud.panel.is_none() && !ctrl && !alt {
         let commands = hud::commands(
             &game.classic,
@@ -3593,6 +3611,8 @@ pub struct Overlay {
     active_mark: Option<(usize, [f32; 4], f32)>,
     /// The units inside the castles and outposts: numbers and what they show.
     inside: Vec<Entity>,
+    /// The game's own icon beside them, `[insideicon]` (`INSIDE.BMP`).
+    inside_icon: Option<(Handle<Image>, [f32; 2])>,
     inside_marks: Vec<(usize, usize, [f32; 4])>,
     /// Group numbers beside the selected objects and what they show.
     digits: Vec<Entity>,
@@ -3719,26 +3739,6 @@ fn frame_lines(
     for piece in frame_pieces(r, line) {
         bar(commands, out, piece, color, z);
     }
-}
-
-/// The units inside a building of the player's side whose number is shown:
-/// the castles and the outposts, once finished and with somebody in.
-fn garrison(
-    mission: &MissionWorld,
-    sim: &retzar::simulation::Simulation,
-    i: usize,
-) -> Option<usize> {
-    let o = mission.objects.get(i)?;
-    if !matches!(o.class, class::CASTLE | class::OUTPOST)
-        || o.flags & (FLAG_DYING | FLAG_INACTIVE | retzar::world::FLAG_CONSTRUCTION) != 0
-        || !mission.controls(o.owner)
-    {
-        return None;
-    }
-    let n = (sim.objects.get(i)?.contents.iter())
-        .filter(|&&k| mission.objects.get(k).is_some_and(selection::unit))
-        .count();
-    (n > 0).then_some(n)
 }
 
 pub fn update_overlay(
@@ -3929,7 +3929,7 @@ pub fn update_overlay(
             (scene.visuals.iter())
                 .filter(|v| v.layer == Layer::Body)
                 .filter_map(|v| {
-                    let n = garrison(&scene.mission, sim, v.object)?;
+                    let n = hud::garrison(&scene.mission, sim, v.object).filter(|&n| n > 0)?;
                     Some((v.object, n, v.bounds))
                 })
                 .filter(|(i, ..)| seen.insert(*i))
@@ -3940,6 +3940,14 @@ pub fn update_overlay(
         for e in overlay.inside.drain(..) {
             commands.entity(e).despawn();
         }
+        if overlay.inside_icon.is_none()
+            && let Some((sheet, from)) = game.classic.icon("insideicon")
+            && let Ok(icon) = sheet.crop(from.x as u32, from.y as u32, from.w as u32, from.h as u32)
+        {
+            let size = [icon.width as f32, icon.height as f32];
+            overlay.inside_icon = Some((images.add(super::gpu_image(icon)), size));
+        }
+        let icon = overlay.inside_icon.clone();
         let mut out = Vec::new();
         for &(_, n, [l, bottom, w, h]) in &inside {
             let text = n.to_string();
@@ -3953,20 +3961,35 @@ pub fn update_overlay(
             let (gw, gh) = (gw as f32 * 2., gh as f32 * 2.);
             // The font leaves blanks on the right of its digits.
             let step = (gw - 4.).max(1.);
-            let left = l + w / 2. - step * glyphs.len() as f32 / 2.;
-            let middle = bottom + h + gh / 2.;
+            let [iw, ih] = icon.as_ref().map_or([0.; 2], |(_, size)| *size);
+            let gap = if iw > 0. { iw + 4. } else { 0. };
+            let start = l + w / 2. - (gap + step * glyphs.len() as f32) / 2.;
+            let left = start + gap;
+            let tall = gh.max(ih);
+            let middle = bottom + h + tall / 2.;
             bar(
                 &mut commands,
                 &mut out,
                 [
-                    left - 3.,
-                    middle - gh / 2. - 1.,
-                    step * glyphs.len() as f32 + 5.,
-                    gh + 2.,
+                    start - 3.,
+                    middle - tall / 2. - 2.,
+                    gap + step * glyphs.len() as f32 + 5.,
+                    tall + 4.,
                 ],
                 Color::srgba(0., 0., 0., 0.6),
                 421.7,
             );
+            if let Some((image, _)) = &icon {
+                out.push(
+                    commands
+                        .spawn((
+                            Sprite::from_image(image.clone()),
+                            Transform::from_xyz(start + iw / 2., middle, 421.8),
+                            RenderLayers::layer(1),
+                        ))
+                        .id(),
+                );
+            }
             for (k, (image, _, _)) in glyphs.iter().enumerate() {
                 let mut sprite = Sprite::from_image(image.clone());
                 sprite.color = Color::srgb(1., 1., 1.);

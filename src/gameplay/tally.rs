@@ -27,6 +27,10 @@ pub struct Tally {
     pub gold_traded: u64,
     /// The gold got at the tavern in exchange for other resources.
     pub gold_converted: u64,
+    /// The soldiers, mages, ships and engines of war that left its buildings
+    /// or a tavern, and the researches it completed, each once.
+    pub units_trained: u32,
+    pub technologies: u32,
 }
 
 /// A kingdom's row of the statistics.
@@ -134,6 +138,21 @@ pub(super) fn converted(sim: &mut Simulation, owner: u8, r: u8, n: u32) {
         && let Some(t) = of(sim, owner)
     {
         t.gold_converted += u64::from(n);
+    }
+}
+/// A unit of `class` trained or hired: peasants, traders, fishing boats and
+/// animals are no army.
+pub(super) fn trained(sim: &mut Simulation, owner: u8, class: usize) {
+    if (class::FOOTMAN..=class::MESSIAH).contains(&class)
+        && let Some(t) = of(sim, owner)
+    {
+        t.units_trained += 1;
+    }
+}
+/// A research completed for the first time.
+pub(super) fn researched(sim: &mut Simulation, owner: u8) {
+    if let Some(t) = of(sim, owner) {
+        t.technologies += 1;
     }
 }
 /// The highest numbers of peasants and towers, taken once a second.
