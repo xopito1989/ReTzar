@@ -2067,9 +2067,6 @@ zh: 允许观战
 it: AMMETTI SPETTATORI. Verde: altri possono guardare la partita, anche già cominciata, senza parteciparvi. Rosso: solo chi gioca
 zh: 允许观战。绿色：其他人可以观看对局（即使已经开始），但不参与。红色：仅限玩家
 
-it: Sei uno spettatore: scegli il giocatore di cui vedere risorse e diplomazia
-zh: 你是观战者：选择要查看其资源和外交的玩家
-
 it: SPETTATORE: {}
 zh: 观战：{}
 
@@ -2087,3 +2084,36 @@ zh: 你已不再观看对局：{}
 
 it: Vince {}
 zh: 胜者：{}
+
+it: Sei uno spettatore: scegli il giocatore da guardare, e se vederlo con la sua nebbia e la sua esplorazione
+zh: 你是观战者：选择要观看的玩家，以及是否显示其战争迷雾和探索范围
+
+it: Nebbia di guerra di {}: sì. {}
+zh: {}的战争迷雾：开。{}
+
+it: Nebbia di guerra di {}: no. {}
+zh: {}的战争迷雾：关。{}
+
+it: Esplorazione di {}: sì. {}
+zh: {}的探索范围：开。{}
+
+it: Esplorazione di {}: no. {}
+zh: {}的探索范围：关。{}
+
+it: Si vede quello che vede adesso e, sotto la nebbia, quello che ha esplorato
+zh: 显示其当前视野，以及迷雾下已探索的区域
+
+it: Si vede senza nebbia tutto quello che ha esplorato
+zh: 无迷雾显示其已探索的全部区域
+
+it: Si vede solo quello che vede adesso
+zh: 仅显示其当前视野
+
+it: Si vede tutta la mappa
+zh: 显示整张地图
+
+it: NEBBIA
+zh: 迷雾
+
+it: ESPLORAZIONE
+zh: 探索

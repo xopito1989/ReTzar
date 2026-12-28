@@ -2736,9 +2736,6 @@ pl: Przyjmuj widzów
 it: AMMETTI SPETTATORI. Verde: altri possono guardare la partita, anche già cominciata, senza parteciparvi. Rosso: solo chi gioca
 pl: PRZYJMUJ WIDZÓW. Zielony: inni mogą oglądać grę, nawet już rozpoczętą, bez udziału w niej. Czerwony: tylko gracze
 
-it: Sei uno spettatore: scegli il giocatore di cui vedere risorse e diplomazia
-pl: Jesteś widzem: wybierz gracza, którego zasoby i dyplomację chcesz widzieć
-
 it: SPETTATORE: {}
 pl: WIDZ: {}
 
@@ -2756,3 +2753,36 @@ pl: Nie oglądasz już gry: {}
 
 it: Vince {}
 pl: Wygrywa {}
+
+it: Sei uno spettatore: scegli il giocatore da guardare, e se vederlo con la sua nebbia e la sua esplorazione
+pl: Jesteś widzem: wybierz gracza, którego chcesz oglądać, i czy z jego mgłą i odkrytym terenem
+
+it: Nebbia di guerra di {}: sì. {}
+pl: Mgła wojny gracza {}: włączona. {}
+
+it: Nebbia di guerra di {}: no. {}
+pl: Mgła wojny gracza {}: wyłączona. {}
+
+it: Esplorazione di {}: sì. {}
+pl: Odkryty teren gracza {}: włączony. {}
+
+it: Esplorazione di {}: no. {}
+pl: Odkryty teren gracza {}: wyłączony. {}
+
+it: Si vede quello che vede adesso e, sotto la nebbia, quello che ha esplorato
+pl: Widać to, co widzi teraz, a pod mgłą to, co odkrył
+
+it: Si vede senza nebbia tutto quello che ha esplorato
+pl: Widać bez mgły wszystko, co odkrył
+
+it: Si vede solo quello che vede adesso
+pl: Widać tylko to, co widzi teraz
+
+it: Si vede tutta la mappa
+pl: Widać całą mapę
+
+it: NEBBIA
+pl: MGŁA
+
+it: ESPLORAZIONE
+pl: ODKRYCIA

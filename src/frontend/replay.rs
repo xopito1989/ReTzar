@@ -461,7 +461,7 @@ fn show(w: &mut Watching, sim: &mut Simulation, m: &MissionWorld, stash: &mut St
 
 /// The view moves to the kingdom now watched, unless it has someone where
 /// the view is: a battle can be followed from one side and from the other.
-fn turn(world: &mut World) {
+pub(super) fn turn(world: &mut World) {
     let surface = world
         .query_filtered::<&Window, With<PrimaryWindow>>()
         .single(world)
@@ -665,6 +665,7 @@ pub fn step(world: &mut World, dt: Duration, focused: bool, weather: bool) {
             seeking,
             explored,
             fog,
+            ..Default::default()
         };
         // Only the kingdoms and the list are not made anew.
         dirty |= Watch {

@@ -25,6 +25,7 @@ use crate::{
 use std::collections::{BTreeMap, HashMap};
 
 pub mod cheat_panel;
+pub mod definitive;
 pub mod editor_bar;
 mod pause;
 pub mod props_panel;
@@ -958,6 +959,10 @@ pub enum HudAction {
     ReplayExplore(bool),
     /// The fog of war over what its player does not see, or none.
     ReplayFog(bool),
+    /// A spectator sees the game of a kingdom with its fog, or without it;
+    /// and only what it has explored, or not. Only their own drawing of it.
+    WatchFog(u8, bool),
+    WatchExplored(u8, bool),
     Pause,
     Panel(Panel),
     Close,
@@ -1019,6 +1024,10 @@ pub struct HudState {
     /// The keys the player gave to the orders ([`crate::menu::Settings`]).
     #[serde(skip)]
     pub command_keys: std::sync::Arc<BTreeMap<String, String>>,
+    /// The diplomacy, the tribute and the chat on the pictures of the new
+    /// menus ([`definitive`]).
+    #[serde(skip)]
+    pub definitive: bool,
     /// The game stands still at a player's wish (the key «Pausa»), with the
     /// name of the key that takes it back.
     #[serde(skip)]
@@ -1287,6 +1296,8 @@ impl HudState {
                 HudAction::Pause
                     | HudAction::Viewers
                     | HudAction::ViewAs(_)
+                    | HudAction::WatchFog(..)
+                    | HudAction::WatchExplored(..)
                     | HudAction::Panel(Panel::Diplomacy | Panel::Quests)
                     | HudAction::Close
                     | HudAction::Scroll(_)
@@ -1409,7 +1420,17 @@ impl HudState {
     /// Where an open window lies: centred as it opened (`Layout::window`),
     /// or where the player dragged it.
     pub fn window(&self, layout: Layout, panel: Panel) -> Rect {
-        let w = layout.window(panel);
+        let mut w = layout.window(panel);
+        if self.definitive
+            && let Some((wide, tall)) = definitive::size(layout, panel)
+        {
+            w = Rect {
+                x: (layout.width - wide) / 2,
+                y: ((layout.height - tall) / 2).max(0),
+                w: wide,
+                h: tall,
+            };
+        }
         match self.moved.iter().find(|&&(p, _)| p == panel) {
             Some(&(_, [x, y])) => Rect { x, y, ..w },
             None => w,
@@ -2560,9 +2581,8 @@ fn menu_commands(
                 };
                 (
                     amount("retloan3", n, r),
-                    unavailable.or_else(|| {
-                        (crate::gameplay::stock(mission, owner)[r] < n).then(short)
-                    }),
+                    unavailable
+                        .or_else(|| (crate::gameplay::stock(mission, owner)[r] < n).then(short)),
                 )
             } else {
                 (locale.label("orders_names", key), unavailable)
@@ -3142,7 +3162,11 @@ pub fn widgets(
     }
     // Hints of the original dialogs (LOCAL/HELP.INI).
     let help = |key: &str| skin.hints.label("HELP", key);
-    if let Some(panel) = state.panel {
+    if let Some(panel) = state.panel
+        && definitive::on(state, panel)
+    {
+        out.extend(definitive::widgets(skin, state, layout, mission, panel));
+    } else if let Some(panel) = state.panel {
         let w = state.window(layout, panel);
         let at = |x, y, wd, h| Rect {
             x: w.x + x,
@@ -4514,7 +4538,7 @@ pub fn render(skin: &MenuSkin, classic: &HudSkin, base: Bitmap, v: HudView<'_>) 
         editor_bar::draw(skin, classic, &mut b, &v, layout, &buttons);
     }
 
-    if let Some(panel) = v.state.panel {
+    if let Some(panel) = v.state.panel.filter(|&p| !definitive::on(v.state, p)) {
         window(skin, classic, &mut b, &v, layout, panel, &buttons);
     }
 
@@ -4663,6 +4687,7 @@ fn hints(
     // 20 pixels below the pointer, its width the text's plus 20, pushed
     // left in proportion to the pointer's place on the screen).
     if let (Some([px, py]), Some(w)) = (v.state.help, helped)
+        && !v.state.panel.is_some_and(|p| definitive::on(v.state, p))
         && let Some(button) = buttons
             .iter()
             .rev()
@@ -4958,7 +4983,7 @@ fn film(skin: &MenuSkin, classic: &HudSkin, v: &HudView, layout: Layout) -> Bitm
     if frame == MapFrame::Editor {
         editor_bar::draw(skin, classic, &mut b, v, layout, &buttons);
     }
-    if let Some(panel) = v.state.panel {
+    if let Some(panel) = v.state.panel.filter(|&p| !definitive::on(v.state, p)) {
         window(skin, classic, &mut b, v, layout, panel, &buttons);
     }
     let view = layout.map_window(frame);

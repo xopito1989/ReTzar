@@ -717,6 +717,10 @@ impl Simulation {
     /// The fog and the memory of [`MissionWorld::player`] brought up to
     /// what its kingdom sees now.
     pub fn look(&mut self, mission: &MissionWorld, diplomacy: Option<&[u32]>) {
+        self.look_with(mission, diplomacy, mission.no_fog(mission.player()));
+    }
+    /// The same, in a game with the fog of war or in one without it.
+    pub fn look_with(&mut self, mission: &MissionWorld, diplomacy: Option<&[u32]>, no_fog: bool) {
         let previous = std::mem::take(&mut self.fog.sources);
         self.fog.clear_visible();
         let player = mission.player();
@@ -732,7 +736,7 @@ impl Simulation {
         self.fog.remember();
         // No fog removes the shroud over previously explored ground, while
         // exploration controls the initial black, undiscovered part of the map.
-        if mission.no_fog(player) {
+        if no_fog {
             self.fog.visible.clone_from(&self.fog.explored);
             self.fog
                 .visible_vertices
@@ -938,9 +942,7 @@ impl Simulation {
     /// pixels (y down): an impact, a missile, a flash. Those over a unit or
     /// a building stand a few pixels above the cell they belong to.
     pub fn glimpsed(&self, [x, y]: [i32; 2]) -> bool {
-        let seen = |y: i32| {
-            x >= 0 && y >= 0 && self.fog.at((x / 32) as usize, (y / 32) as usize).1
-        };
+        let seen = |y: i32| x >= 0 && y >= 0 && self.fog.at((x / 32) as usize, (y / 32) as usize).1;
         seen(y) || seen(y + 12)
     }
     pub fn known(&self, o: &MapObject) -> bool {

@@ -37,6 +37,7 @@ use retzar::{
         state::{GameState, PART, base64, unbase64},
     },
     simulation::{Fog, Memory, NativeRng, Simulation},
+    watching::{Eyes, Look},
     world::MissionWorld,
 };
 use std::{
@@ -95,6 +96,8 @@ pub struct NetGame {
     /// Real time given to the simulation since the first turn.
     real_ns: u64,
     stash: Option<Stash>,
+    /// What each player sees, for a spectator to look with.
+    eyes: Option<Eyes>,
     /// Lines for the message list of the game.
     pub lines: Vec<String>,
     /// The link with the server is lost.
@@ -922,6 +925,8 @@ fn rebuild(world: &mut World) {
         return;
     }
     let (kingdom, speed, sight) = (g.kingdom, g.speed, g.sight.take());
+    // What they had seen until now goes on.
+    let mut eyes = g.eyes.take();
     let Some(old) = world.resource_mut::<Loaded>().scene.as_mut().map(|s| {
         let sim = s.mission.simulation.as_ref();
         (
@@ -985,18 +990,24 @@ fn rebuild(world: &mut World) {
         world.resource_mut::<NextState<Mode>>().set(Mode::Menu);
     }
     let mut stash = None;
+    let look = look(world, kingdom);
     if let Some(scene) = world.resource_mut::<Loaded>().scene.as_mut()
         && let Some(mut sim) = scene.mission.simulation.take()
     {
         let m = &mut scene.mission;
         sim.gameplay.aux_rng = aux;
+        if let Some(eyes) = &mut eyes {
+            eyes.join(&mut sim, m);
+        }
         stash = Some(part(&mut sim, m, Some(kingdom)));
         if let Some((fog, memory)) = sight.or(seen)
             && fog.side == sim.fog.side
         {
             (sim.fog, sim.memory) = (fog, memory);
         }
-        if revealed {
+        if let Some(eyes) = &eyes {
+            eyes.show(&mut sim, m, kingdom, look);
+        } else if revealed {
             super::gameplay::reveal(&mut sim, m);
         } else {
             sim.refresh_visibility(m, None);
@@ -1007,6 +1018,7 @@ fn rebuild(world: &mut World) {
     let mut net = world.resource_mut::<Net>();
     if let Some(g) = net.game.as_mut() {
         g.stash = stash;
+        g.eyes = eyes;
         g.applied = turn;
         g.real_ns = turn * TURN_NS;
         g.turns.retain(|t| t.0 >= turn);
@@ -1164,6 +1176,7 @@ fn begin(world: &mut World, net: &mut Net, game: serde_json::Value, seats: Vec<n
         applied: 0,
         real_ns: 0,
         stash: None,
+        eyes: None,
         lines: Vec::new(),
         cut: false,
         replied: None,
@@ -1200,6 +1213,9 @@ pub fn prepare_scene(world: &mut World, scene: &mut Scene) {
     sim.speed = g.speed;
     let m = &mut scene.mission;
     m.network = true;
+    if g.spectator {
+        g.eyes.get_or_insert_default().join(&mut sim, m);
+    }
     g.stash = Some(part(&mut sim, m, Some(g.kingdom)));
     if g.spectator {
         // They see all of the map, without touching what the players see.
@@ -1308,6 +1324,7 @@ fn leave_if_gone(world: &mut World, net: &mut Net) {
 pub fn step(world: &mut World, dt: Duration) {
     let weather = world.resource::<MenuState>().current_settings().weather;
     world.resource_scope(|world, mut net: Mut<Net>| {
+        let look = look(world, net.game.as_ref().map_or(0, |g| g.kingdom));
         let mut checks = Vec::new();
         let mut lines = Vec::new();
         let mut states = Vec::new();
@@ -1329,6 +1346,7 @@ pub fn step(world: &mut World, dt: Duration) {
                 &game,
                 dt,
                 weather,
+                look,
                 &mut checks,
                 &mut lines,
                 &mut states,
@@ -1358,6 +1376,7 @@ fn run(
     game: &Game,
     dt: Duration,
     weather: bool,
+    look: Look,
     checks: &mut Vec<(u64, u64)>,
     lines: &mut Vec<String>,
     states: &mut Vec<GameState>,
@@ -1488,6 +1507,9 @@ fn run(
         if let Some(r) = &mut scene.recorder {
             r.ran(sim, &scene.mission, from);
         }
+        if let Some(eyes) = g.eyes.as_mut().filter(|_| sim.ticks != from) {
+            eyes.look(sim, &mut scene.mission);
+        }
         // The simulation's notices are for its own kingdom.
         let notices = std::mem::take(&mut sim.gameplay.notices);
         if viewer == Some(anchor) {
@@ -1501,7 +1523,9 @@ fn run(
     scene.mission.viewer = viewer;
     swap(sim, &mut stash);
     if sim.ticks != before {
-        if scene.revealed {
+        if let Some(eyes) = &g.eyes {
+            eyes.show(sim, &scene.mission, g.kingdom, look);
+        } else if scene.revealed {
             sim.measure(&scene.mission);
         } else {
             sim.refresh_visibility(&scene.mission, None);
@@ -1579,18 +1603,49 @@ pub fn spectate(world: &mut World, scene: &Scene) {
     });
     world.resource_mut::<MenuState>().watching = true;
 }
-/// The spectator chose another player.
+/// The spectator chose another player, or how to see one of them: with the
+/// fog or without it, and with what they explored or not. It is all of this
+/// computer: nothing is sent, and the simulation's fog is aside.
 pub fn view_as(world: &mut World) {
-    let Some(k) = world.resource_mut::<MissionUi>().view_as.take() else {
+    let mut ui = world.resource_mut::<MissionUi>();
+    let (chosen, again) = (ui.view_as.take(), std::mem::take(&mut ui.look_again));
+    if chosen.is_none() && !again {
         return;
-    };
-    if let Some(g) = world.resource_mut::<Net>().game.as_mut() {
-        g.kingdom = k;
     }
-    if let Some(scene) = world.resource_mut::<Loaded>().scene.as_mut() {
-        scene.mission.viewer = Some(k);
+    let looks = ui.hud.watch.as_ref().map(|w| w.looks.clone());
+    let mut restricted = false;
+    world.resource_scope(|world, mut net: Mut<Net>| {
+        let Some(g) = net.game.as_mut() else {
+            return;
+        };
+        if let Some(k) = chosen {
+            g.kingdom = k;
+        }
+        let look = looks.and_then(|l| l.get(&g.kingdom).copied());
+        let look = look.unwrap_or_default();
+        restricted = !look.whole();
+        if let Some(scene) = world.resource_mut::<Loaded>().scene.as_mut() {
+            scene.mission.viewer = Some(g.kingdom);
+            if let Some(eyes) = &g.eyes
+                && let Some(mut sim) = scene.mission.simulation.take()
+            {
+                eyes.show(&mut sim, &scene.mission, g.kingdom, look);
+                scene.mission.simulation = Some(sim);
+            }
+        }
+    });
+    if restricted {
+        // Not left before a dark map: to where that player is.
+        super::replay::turn(world);
     }
     world.resource_mut::<MenuState>().dirty = true;
+}
+/// How the spectator sees the player they look at.
+fn look(world: &World, kingdom: u8) -> Look {
+    let ui = world.resource::<MissionUi>();
+    (ui.hud.watch.as_ref())
+        .and_then(|w| w.looks.get(&kingdom).copied())
+        .unwrap_or_default()
 }
 
 /// Look for games on the local network while the list of the TCP/IP mode

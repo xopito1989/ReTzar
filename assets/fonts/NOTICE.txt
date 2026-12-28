@@ -3,3 +3,6 @@ Reduced to the characters the menus need, with lining figures.
 DejaVuSans-subset.ttf: DejaVu Sans, reduced to a few symbols and Cyrillic and other letters.
 DejaVu changes are in public domain; the base is Bitstream Vera (c) 2003 Bitstream, Inc.,
 free to use, modify and redistribute under its licence: https://dejavu-fonts.github.io/License.html
+ReTzarSans-Bold.ttf: Liberation Sans Bold, reduced to the Latin letters and renamed. Digitized data
+copyright (c) 2010 Google Corporation, copyright (c) 2012 Red Hat, Inc., with Reserved Font Names
+Arimo and Liberation: SIL Open Font License 1.1, the same text as in Alegreya-OFL.txt.

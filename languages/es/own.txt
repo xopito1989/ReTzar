@@ -2736,9 +2736,6 @@ es: Admitir espectadores
 it: AMMETTI SPETTATORI. Verde: altri possono guardare la partita, anche già cominciata, senza parteciparvi. Rosso: solo chi gioca
 es: ADMITIR ESPECTADORES. Verde: otros pueden ver la partida, aunque ya haya empezado, sin participar en ella. Rojo: solo quienes juegan
 
-it: Sei uno spettatore: scegli il giocatore di cui vedere risorse e diplomazia
-es: Eres espectador: elige el jugador cuyos recursos y diplomacia quieres ver
-
 it: SPETTATORE: {}
 es: ESPECTADOR: {}
 
@@ -2756,3 +2753,36 @@ es: Ya no estás viendo la partida: {}
 
 it: Vince {}
 es: Gana {}
+
+it: Sei uno spettatore: scegli il giocatore da guardare, e se vederlo con la sua nebbia e la sua esplorazione
+es: Eres espectador: elige el jugador que quieres ver, y si lo ves con su niebla y su exploración
+
+it: Nebbia di guerra di {}: sì. {}
+es: Niebla de guerra de {}: activada. {}
+
+it: Nebbia di guerra di {}: no. {}
+es: Niebla de guerra de {}: desactivada. {}
+
+it: Esplorazione di {}: sì. {}
+es: Exploración de {}: activada. {}
+
+it: Esplorazione di {}: no. {}
+es: Exploración de {}: desactivada. {}
+
+it: Si vede quello che vede adesso e, sotto la nebbia, quello che ha esplorato
+es: Se ve lo que ve ahora y, bajo la niebla, lo que ha explorado
+
+it: Si vede senza nebbia tutto quello che ha esplorato
+es: Se ve sin niebla todo lo que ha explorado
+
+it: Si vede solo quello che vede adesso
+es: Se ve solo lo que ve ahora
+
+it: Si vede tutta la mappa
+es: Se ve todo el mapa
+
+it: NEBBIA
+es: NIEBLA
+
+it: ESPLORAZIONE
+es: EXPLORACIÓN

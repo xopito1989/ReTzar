@@ -5,6 +5,25 @@ más antiguo. La base es [ReTzar](https://github.com/ColCarlo/ReTzar), de
 ColCarlo, una recreación libre de *Tzar: El poder de la Corona*; aquí solo
 aparece lo que se ha añadido o cambiado sobre ella.
 
+## 28 de diciembre de 2026: ventanas nuevas y mirada del espectador
+
+*La red no cambia: se puede jugar con quien tenga la versión anterior.*
+
+**Ventanas de la partida**
+- **Rendirse**, **Salir**, **Has ganado**, **Has sido derrotado**,
+  **Diplomacia**, **Tributos** y **Mensaje** llevan los dibujos de Tzar
+  Definitive Edition. Hacen lo mismo que antes.
+- Los textos los escribe el juego en cada idioma. Los dibujos van en
+  `Interfaz DE/ventanas`; sin esa carpeta salen las ventanas originales.
+- Al ganar, la ventana ofrece **CARGAR PARTIDA**, como en el diseño.
+
+**Espectadores (TCP/IP)**
+- El espectador elige, jugador por jugador, si lo mira con su **niebla** y con
+  su **exploración**. La elección se conserva durante toda la partida.
+- La lista enseña el color y la civilización de cada jugador, y tacha a quien
+  ha perdido.
+- Solo cambia la pantalla del espectador: no se envía nada a los demás.
+
 ## 28 de diciembre de 2026: movimiento, invocaciones, niebla y repeticiones
 
 *Para jugar en red, todos los jugadores y el servidor necesitan esta versión.

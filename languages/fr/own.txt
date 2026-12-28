@@ -2736,9 +2736,6 @@ fr: Admettre des spectateurs
 it: AMMETTI SPETTATORI. Verde: altri possono guardare la partita, anche già cominciata, senza parteciparvi. Rosso: solo chi gioca
 fr: ADMETTRE DES SPECTATEURS. Vert : d'autres peuvent regarder la partie, même déjà commencée, sans y participer. Rouge : seulement les joueurs
 
-it: Sei uno spettatore: scegli il giocatore di cui vedere risorse e diplomazia
-fr: Vous êtes spectateur : choisissez le joueur dont vous voulez voir les ressources et la diplomatie
-
 it: SPETTATORE: {}
 fr: SPECTATEUR : {}
 
@@ -2756,3 +2753,36 @@ fr: Vous ne regardez plus la partie : {}
 
 it: Vince {}
 fr: Victoire de {}
+
+it: Sei uno spettatore: scegli il giocatore da guardare, e se vederlo con la sua nebbia e la sua esplorazione
+fr: Vous êtes spectateur : choisissez le joueur à regarder, et si c'est avec son brouillard et son exploration
+
+it: Nebbia di guerra di {}: sì. {}
+fr: Brouillard de guerre de {} : activé. {}
+
+it: Nebbia di guerra di {}: no. {}
+fr: Brouillard de guerre de {} : désactivé. {}
+
+it: Esplorazione di {}: sì. {}
+fr: Exploration de {} : activée. {}
+
+it: Esplorazione di {}: no. {}
+fr: Exploration de {} : désactivée. {}
+
+it: Si vede quello che vede adesso e, sotto la nebbia, quello che ha esplorato
+fr: On voit ce qu'il voit maintenant et, sous le brouillard, ce qu'il a exploré
+
+it: Si vede senza nebbia tutto quello che ha esplorato
+fr: On voit sans brouillard tout ce qu'il a exploré
+
+it: Si vede solo quello che vede adesso
+fr: On voit seulement ce qu'il voit maintenant
+
+it: Si vede tutta la mappa
+fr: On voit toute la carte
+
+it: NEBBIA
+fr: BROUILLARD
+
+it: ESPLORAZIONE
+fr: EXPLORATION

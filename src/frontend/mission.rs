@@ -130,6 +130,8 @@ pub struct MissionUi {
     pub answer: Option<usize>,
     /// The kingdom chosen to watch a replay as.
     pub view_as: Option<u8>,
+    /// The spectator changed how a player's game is seen.
+    pub look_again: bool,
     /// The story screen running (0x4c3cc0).
     pub narration: Option<NarrationRun>,
     /// Story screens opened so far, to tell one from the next.
@@ -1174,6 +1176,10 @@ pub fn mission_input(
     }
     let left = settings.layout == 1;
     let (width, height) = (hud.size.x as i32, hud.size.y as i32);
+    if ui.hud.definitive != menu.shows_windows() {
+        ui.hud.definitive = menu.shows_windows();
+        menu.dirty = true;
+    }
     // The command dialog belongs to its selected object; the dice roll on.
     if let Some(d) = &ui.hud.dialog {
         let object = d.object;
@@ -2743,6 +2749,18 @@ pub fn mission_input(
                         w.open = false;
                     }
                 }
+                HudAction::WatchFog(k, on) => {
+                    if let Some(w) = &mut ui.hud.watch {
+                        w.looks.entry(k).or_default().fog = on;
+                        ui.look_again = true;
+                    }
+                }
+                HudAction::WatchExplored(k, on) => {
+                    if let Some(w) = &mut ui.hud.watch {
+                        w.looks.entry(k).or_default().explored = on;
+                        ui.look_again = true;
+                    }
+                }
                 HudAction::ReplaySkip(n) => ui.replay = Some(Travel::Skip(n)),
                 HudAction::ReplayStop => ui.replay = Some(Travel::Stop),
                 HudAction::ReplayExplore(on) => ui.replay = Some(Travel::Explore(on)),
@@ -4059,9 +4077,7 @@ pub fn update_overlay(
                     || o.health == 0
                     || o.flags & (FLAG_DYING | FLAG_INACTIVE) != 0
                     || (health == 1 && o.owner != player)
-                    || sim.is_some_and(|s| {
-                        !s.visible(o) || !s.shown(&scene.mission, v.object)
-                    })
+                    || sim.is_some_and(|s| !s.visible(o) || !s.shown(&scene.mission, v.object))
                 {
                     continue;
                 }
