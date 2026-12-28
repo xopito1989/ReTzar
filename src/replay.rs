@@ -122,6 +122,13 @@ pub fn carry_out(
     kingdom: Option<u8>,
     order: &Order,
 ) -> std::result::Result<String, String> {
+    // Nobody changes anything of a game that ended: not even who won it.
+    if sim.gameplay.refined()
+        && gameplay::over(sim, m)
+        && !matches!(order, Order::Reply(_) | Order::Pause(_))
+    {
+        return Err("La partita è finita".into());
+    }
     let acting = std::mem::replace(&mut m.acting, kingdom);
     let mut result = Ok(String::new());
     match order {

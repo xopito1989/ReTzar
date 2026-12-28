@@ -1325,6 +1325,19 @@ pub fn resign(sim: &mut Simulation, m: &MissionWorld, p: u8) {
     }
 }
 
+/// The game has ended for good: a network game once it has its winners, one
+/// of a single player once its end window is due. Nothing moves in it any
+/// more, whether that window shows or not. A network game goes on while
+/// others play it, also for who has lost.
+pub fn over(sim: &Simulation, m: &MissionWorld) -> bool {
+    let st = &sim.gameplay.script;
+    if m.network {
+        st.decided
+    } else {
+        (st.over).is_some_and(|(_, at)| sim.ticks * TICK_MS >= at + END_DELAY_MS)
+    }
+}
+
 /// Kingdom `p` gave up: its player gives no more orders.
 pub fn resigned(st: &ScriptState, p: u8) -> bool {
     standing(st, p).resigned

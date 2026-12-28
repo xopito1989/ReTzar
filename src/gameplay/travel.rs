@@ -190,6 +190,23 @@ fn lands(cells: &Cells, layer: usize, size: [i32; 2]) -> Vec<u32> {
     label
 }
 
+/// Whether some cell of the unit's own land is within `range` of the rect.
+pub(super) fn gets_to(
+    sim: &mut Simulation,
+    m: &MissionWorld,
+    lib: &ObjectLibrary,
+    i: usize,
+    rect: [i32; 4],
+    range: u32,
+) -> bool {
+    let trip = Trip::new(sim, m, lib, i);
+    let r = range as i32 + 1;
+    (rect[1] - r..=rect[3] + r).any(|y| {
+        (rect[0] - r..=rect[2] + r)
+            .any(|x| trip.label([x, y]) == trip.home && arrived([x as u16, y as u16], rect, range))
+    })
+}
+
 /// What a search needs to know of the unit and the map.
 struct Trip {
     side: i32,

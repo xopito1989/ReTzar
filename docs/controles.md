@@ -19,8 +19,17 @@ Los controles del juego original siguen igual. Esta versión añade:
   seguir mirando y usar el chat, hasta pulsar **Desconectar** en ese mismo
   menú: entonces sale el mapa entero y la ventana de derrota, con la
   repetición y las estadísticas.
-- **Explorar**: las unidades van siempre a zonas del mapa aún sin explorar,
-  cada una a la suya, y se paran cuando no queda ninguna a su alcance.
+- **Explorar**: la unidad va al punto señalado y descubre lo que hay a su
+  alrededor, de lo más cercano a lo más lejano. Cuando esa zona está vista pasa
+  a la más cercana con terreno sin explorar y la recorre igual. Varias se
+  reparten el terreno. Se para cuando no queda nada a su alcance, y cualquier
+  otra orden la detiene.
+- **Atacar a un tipo** (Alt + clic derecho en un enemigo): cada unidad
+  seleccionada, sea la que sea, va a por el enemigo de ese tipo que tenga más
+  cerca, y sigue con los demás del mismo tipo. Si no queda ninguno, ataca a la
+  unidad enemiga más cercana. Sin Alt se ataca solo al señalado, como siempre.
+- **Edificios en construcción**: se seleccionan con un clic, como los terminados,
+  y siempre se ven las casillas que ocupan, aunque no haya nadie al lado.
 - **La mano**: en un edificio en construcción lo cancela y devuelve lo que
   corresponda; en uno que investiga o mejora algo, para ese trabajo y
   devuelve su coste. Mientras trabaja, el edificio no crea unidades, y sus
@@ -34,8 +43,9 @@ Los controles del juego original siguen igual. Esta versión añade:
   que tenga 50 de leche. Con el clic derecho en una vaca se la ordeña aunque
   tenga menos; al terminar, el campesino sigue con las que estén llenas. Si la
   vaca muere, primero recogen todos los jamones, poniéndose encima de cada uno, y
-  luego van a otra vaca; si no hay ninguna, dan paseos cortos por allí, con
-  descansos, hasta que haya una. Solo ordeñan vacas de su reino. Con leche en las manos
+  luego van a otra vaca. Mientras no hay ninguna con leche esperan junto a la
+  última que ordeñaron, o junto a la que se les mandó si aún no han ordeñado,
+  con paseos cortos y descansos; si la vaca se va, van con ella. Solo ordeñan vacas de su reino. Con leche en las manos
   nunca esperan: antes la llevan a la granja.
   Una vaca suprimida mientras la ordeñan muere cuando el campesino termina.
 - **Trabajo automático**: los campesinos que terminan un almacén, una serrería
@@ -61,8 +71,10 @@ Los controles del juego original siguen igual. Esta versión añade:
   aliados y enemigos. Con Mayúsculas además, se ve solo el nivel de las
   unidades.
 - **Selección por tipo**: el doble clic coge también las unidades equivalentes de
-  las otras dos civilizaciones, si son de tu reino. Ctrl + doble clic en un
-  campesino selecciona a los que hacen el mismo trabajo.
+  las otras dos civilizaciones, si son de tu reino. Ctrl + clic en un campesino
+  selecciona a los de la pantalla que hacen el mismo trabajo: madera, oro,
+  piedra, comida de los campos, vacas, construir… Los vaqueros y los que
+  recogen comida son dos trabajos distintos.
 - **Tab**: con varios tipos seleccionados, la unidad cuyos botones se ven tiene un
   marco verde.
 - **Puertas**: antes de colocarlas, Ctrl las gira y Alt invierte el lado al que se

@@ -941,10 +941,17 @@ pub fn update(world: &mut World) {
         .is_some_and(|s| s.mission.network);
     let editing = world.contains_resource::<super::editor::EditorSession>();
     look_on(world, network);
+    let over = (world.resource::<Loaded>().scene.as_ref())
+        .and_then(|s| Some(retzar::gameplay::over(s.mission.simulation.as_ref()?, &s.mission)))
+        .unwrap_or(false);
+    if world.resource::<MissionUi>().hud.over != over {
+        world.resource_mut::<MissionUi>().hud.over = over;
+        world.resource_mut::<MenuState>().dirty = true;
+    }
     freeze(world, network, editing, &settings);
     // The map editor's game stands still.
     let ui = world.resource::<MissionUi>();
-    let paused = ui.hud.panel.is_some() || ui.hud.paused.is_some() || !focused || editing;
+    let paused = ui.hud.still() || !focused || editing;
     let key = world.resource_mut::<MissionUi>().speed_key.take();
     // A replay runs by its orders, at the pace of who watches it.
     let watching = super::replay::watching(world);
@@ -1758,7 +1765,8 @@ fn script_shows(
     }
     if let Some((won, at)) = over
         && !ui.ended
-        && sim.ticks * retzar::gameplay::TICK_MS >= at + retzar::gameplay::END_DELAY_MS
+        && (scene.mission.network
+            || sim.ticks * retzar::gameplay::TICK_MS >= at + retzar::gameplay::END_DELAY_MS)
     {
         ui.ended = true;
         let spectator = ui.hud.spectator();

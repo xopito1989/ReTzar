@@ -1035,6 +1035,9 @@ pub struct HudState {
     /// The player gave up, or left the game: they only look on and chat.
     #[serde(skip)]
     pub out: bool,
+    /// The game on the screen ended ([`crate::gameplay::over`]).
+    #[serde(skip)]
+    pub over: bool,
     pub command_menu: Option<String>,
     pub command_history: Vec<Option<String>>,
     pub contents_owner: Option<usize>,
@@ -1280,7 +1283,13 @@ impl HudState {
     /// or this one is out of it. Who watches a replay only stops the clock,
     /// and a spectator never gives any.
     pub fn halted(&self) -> bool {
-        self.spectator() || (self.paused.is_some() || self.out) && self.watch.is_none()
+        self.spectator()
+            || (self.paused.is_some() || self.out || self.over) && self.watch.is_none()
+    }
+    /// The game on the screen does not move: a window or a player stops it,
+    /// or it ended, with its end window in view or not.
+    pub fn still(&self) -> bool {
+        self.panel.is_some() || self.paused.is_some() || self.over
     }
     /// The game is another's, seen as it is played.
     pub fn spectator(&self) -> bool {
@@ -1809,14 +1818,16 @@ pub fn work(mission: &MissionWorld, i: usize) -> Option<&'static str> {
     Some(key)
 }
 
-/// What a peasant works for: the resource it gathers, whatever the source of
-/// the food, or its [`work`].
+/// What a peasant works for: the resource it gathers, the cows, or its
+/// [`work`]. Two peasants with the same one are of one trade.
 pub fn task(mission: &MissionWorld, i: usize) -> Option<&'static str> {
     use crate::gameplay::Intent;
     let key = work(mission, i)?;
     Some(match key {
         "chop" => "wood",
-        "dig" | "tend cows" | "Gather Resource Items" => "food",
+        // The fields and the food lying about; who tends the cows does
+        // another work, though it brings food too.
+        "dig" | "Gather Resource Items" => "food",
         "mine" => {
             let actor = mission.simulation.as_ref()?.gameplay.actors.get(i)?;
             let stone = match actor.intent {

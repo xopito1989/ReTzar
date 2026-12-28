@@ -504,7 +504,7 @@ pub fn step(world: &mut World, dt: Duration, focused: bool, weather: bool) {
     let hud = &world.resource::<MissionUi>().hud;
     let panel = hud.panel;
     let script = matches!(panel, Some(Panel::Story | Panel::Narration | Panel::Say));
-    let runs = focused && hud.paused.is_none() && (panel.is_none() || script);
+    let runs = focused && hud.paused.is_none() && !hud.over && (panel.is_none() || script);
     let mut lines = Vec::new();
     let mut status = None;
     let mut closed = false;

@@ -3099,16 +3099,17 @@ fn finish_click(
             // 0x4f4b72: only a controlled unit starts a double click; this
             // version also takes the own buildings of the clicked kind.
             let building = o.building() && selection::controllable(o, &scene.mission);
+            let alt = keys.pressed(KeyCode::AltLeft) || keys.pressed(KeyCode::AltRight);
+            let ctrl = keys.pressed(KeyCode::ControlLeft) || keys.pressed(KeyCode::ControlRight);
+            // On a peasant Ctrl and one click are enough for its trade.
+            let trade = ctrl && !alt && !editor && o.class == class::PEON;
             // The map editor: a double click opens the object's
             // properties.
             if double && editor {
                 ui.hud.editor.props = Some(i);
                 ui.hud.editor.props_focus = None;
                 ui.hud.set_panel(Some(Panel::Properties));
-            } else if double && (selection::mixable(o, &scene.mission) || building) {
-                let alt = keys.pressed(KeyCode::AltLeft) || keys.pressed(KeyCode::AltRight);
-                let ctrl =
-                    keys.pressed(KeyCode::ControlLeft) || keys.pressed(KeyCode::ControlRight);
+            } else if (double || trade) && (selection::mixable(o, &scene.mission) || building) {
                 multiple_click = true;
                 let (min, max) = play_area(surface, hud, settings, view.frame);
                 let a = view.world(surface, min);
@@ -3194,8 +3195,9 @@ fn finish_click(
     }
 }
 
-/// Ctrl and a double click: whether two units do the same. Peasants compare
-/// their task (wood, food, gold, stone, building…), the others their order.
+/// Ctrl and a double click, or a click on a peasant: whether two units do the
+/// same. Peasants compare their task (wood, food, cows, gold, stone,
+/// building…), the others their order.
 fn same_work(mission: &MissionWorld, a: usize, b: usize) -> bool {
     let Some(sim) = mission.simulation.as_ref() else {
         return true;
@@ -4227,9 +4229,12 @@ pub fn owner_color(scene: &super::scene::Scene, colors: &[[u8; 3]; 8], owner: u8
 }
 pub const NEUTRAL: [u8; 4] = [132, 132, 132, 255];
 const ITEM_DOT: [u8; 4] = [0, 255, 0, 255];
-/// The marks of the mines, this version's.
-const GOLD_DOT: [u8; 4] = [255, 205, 40, 255];
-const STONE_DOT: [u8; 4] = [170, 170, 170, 255];
+/// The marks of the mines, this version's: bright gold and light stone, a
+/// round mark of `MINE_DOT` pixels with a black edge that parts it from the
+/// ground, the trees and the kingdoms' squares.
+pub(super) const GOLD_DOT: [u8; 4] = [255, 221, 0, 255];
+pub(super) const STONE_DOT: [u8; 4] = [214, 214, 220, 255];
+pub(super) const MINE_DOT: i32 = 7;
 
 /// Native property 0x2724: units 2, kingdom buildings 3, loose items 1.
 /// Fields, neutral animals, scenery and unworked resource deposits have no
@@ -4243,7 +4248,7 @@ pub(super) fn minimap_marker(o: &retzar::world::MapObject) -> i32 {
     }
     // In this version the mines too, while something is left in them.
     if matches!(o.class, class::RES_GOLD | class::RES_STONE) {
-        return if o.spent_mine() { 0 } else { 3 };
+        return if o.spent_mine() { 0 } else { MINE_DOT };
     }
     if !(1..=8).contains(&o.owner) {
         return 0;
@@ -4335,14 +4340,12 @@ pub fn minimap_image(
         }
         let x = (cx * logical_size as usize / scene.side) as i32;
         let y = (cy * logical_size as usize / scene.side) as i32;
-        // In this version the mines stand out, a pixel wider than a
-        // building on every side of their black edge.
         if mine && o.spent_mine() {
             continue;
         }
-        let dot = if mine { 5 } else { dot };
+        let dot = if mine { MINE_DOT } else { dot };
         let offset = match dot {
-            5 => -2,
+            MINE_DOT => -(MINE_DOT / 2),
             3 => -1,
             _ => 0,
         };
@@ -4365,11 +4368,12 @@ pub fn minimap_image(
         for dy in offset..offset + dot {
             for dx in offset..offset + dot {
                 let (px, py) = (x + dx, y + dy);
-                let edge = mine && (dx.abs() == 2 || dy.abs() == 2);
-                // The corners stay as they are: the mark is round.
-                if edge && dx.abs() == dy.abs() {
+                // By how far it is from the middle the mark is round.
+                let from = dx * dx + dy * dy;
+                if mine && from > 10 {
                     continue;
                 }
+                let edge = mine && from > 5;
                 let color = if edge { [0, 0, 0, 255] } else { color };
                 if px >= 0 && py >= 0 && px < b.width as i32 && py < b.height as i32 {
                     let at = (py as usize * b.width as usize + px as usize) * 4;
@@ -4400,9 +4404,9 @@ pub fn minimap_image(
 /// The minimap and its view rectangle, drawn in interface space.
 #[derive(Resource, Default)]
 pub struct MinimapState {
-    /// Scene generation, texture size, fog revision and selection of the
-    /// current texture.
-    key: Option<(u32, u32, u64, u64)>,
+    /// Scene generation, texture size, fog revision, look of the game and
+    /// whose it is, and selection of the current texture.
+    key: Option<(u32, u32, u64, (u64, Option<u8>), u64)>,
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -4448,6 +4452,15 @@ pub fn update_minimap(
             .simulation
             .as_ref()
             .map_or(0, |s| s.fog.revision),
+        // The marks are of the objects, not of the fog: with the whole map
+        // in view (a spectator, who gave up) the fog has nothing to change,
+        // and its number alone left the minimap as it was. As often as the
+        // game itself looks.
+        (
+            (scene.mission.simulation.as_ref())
+                .map_or(0, |s| s.ticks / retzar::gameplay::SIGHT_EVERY),
+            scene.mission.viewer,
+        ),
         {
             use std::hash::{Hash, Hasher};
             let mut h = std::collections::hash_map::DefaultHasher::new();
