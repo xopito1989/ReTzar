@@ -45,7 +45,6 @@ impl Bitmap {
             rgba,
         }
     }
-    /// 24-bit bottom-up BMP, transparent pixels filled with `background`.
     /// A PNG as RGBA (HD packs, `retzar-tools --hd-export`).
     pub fn decode_png(data: &[u8]) -> Result<Self> {
         let mut d = png::Decoder::new(std::io::Cursor::new(data));
@@ -101,6 +100,48 @@ impl Bitmap {
         e.write_header()?.write_image_data(&self.rgba)?;
         Ok(out)
     }
+    /// The picture as the smallest PNG that gives it back exactly: a palette
+    /// when it has few colours, the colours alone when it is opaque.
+    pub fn to_compact_png(&self) -> Result<Vec<u8>> {
+        let mut palette = std::collections::HashMap::new();
+        let mut indices = Vec::with_capacity(self.rgba.len() / 4);
+        for p in self.rgba.chunks_exact(4) {
+            let next = palette.len();
+            let i = *palette.entry([p[0], p[1], p[2], p[3]]).or_insert(next);
+            if i > 255 {
+                break;
+            }
+            indices.push(i as u8);
+        }
+        let mut out = Vec::new();
+        let mut e = png::Encoder::new(&mut out, self.width, self.height);
+        e.set_depth(png::BitDepth::Eight);
+        e.set_compression(png::Compression::High);
+        if palette.len() <= 256 {
+            let mut colours = vec![0; palette.len() * 3];
+            let mut alphas = vec![0; palette.len()];
+            for (c, i) in palette {
+                colours[i * 3..i * 3 + 3].copy_from_slice(&c[..3]);
+                alphas[i] = c[3];
+            }
+            e.set_color(png::ColorType::Indexed);
+            e.set_palette(colours);
+            e.set_trns(alphas);
+            e.set_filter(png::Filter::NoFilter);
+            e.write_header()?.write_image_data(&indices)?;
+        } else if self.rgba.chunks_exact(4).all(|p| p[3] == 255) {
+            let rgb: Vec<u8> = (self.rgba.chunks_exact(4))
+                .flat_map(|p| [p[0], p[1], p[2]])
+                .collect();
+            e.set_color(png::ColorType::Rgb);
+            e.write_header()?.write_image_data(&rgb)?;
+        } else {
+            e.set_color(png::ColorType::Rgba);
+            e.write_header()?.write_image_data(&self.rgba)?;
+        }
+        Ok(out)
+    }
+    /// 24-bit bottom-up BMP, transparent pixels filled with `background`.
     pub fn to_bmp(&self, background: [u8; 3]) -> Vec<u8> {
         let (w, h) = (self.width as usize, self.height as usize);
         let stride = (w * 3).div_ceil(4) * 4;

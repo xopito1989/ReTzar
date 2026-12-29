@@ -309,6 +309,65 @@ pub fn gpu_image(b: Bitmap) -> Image {
     image.asset_usage = RenderAssetUsages::RENDER_WORLD;
     image
 }
+/// Whether the graphics card reads BC7 textures, known once it is chosen.
+static BC7: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+fn find_bc7(device: Option<Res<bevy::render::renderer::RenderDevice>>) {
+    if let Some(device) = device {
+        let _ = BC7.set(
+            (device.features()).contains(bevy::render::settings::WgpuFeatures::TEXTURE_COMPRESSION_BC),
+        );
+    }
+}
+/// The texture of a picture of an HD pack, compressed where the card can: a
+/// quarter of the memory, as much as the original takes.
+pub fn hd_image(b: Bitmap) -> Image {
+    let mut image = if BC7.get().copied().unwrap_or(false) {
+        let b = retzar::bc7::fit(b);
+        match retzar::bc7::encode(&b) {
+            Some(blocks) => {
+                let mut image = Image::new_uninit(
+                    Extent3d {
+                        width: b.width,
+                        height: b.height,
+                        depth_or_array_layers: 1,
+                    },
+                    TextureDimension::D2,
+                    TextureFormat::Bc7RgbaUnormSrgb,
+                    RenderAssetUsages::RENDER_WORLD,
+                );
+                image.data = Some(blocks);
+                image
+            }
+            None => gpu_image(b),
+        }
+    } else {
+        gpu_image(b)
+    };
+    image.sampler = ImageSampler::linear();
+    image
+}
+/// The texture of a picture: the HD pack's one in place of the original's
+/// when there is one. Its sprite keeps the original's size, so the larger
+/// picture is smoothed to it.
+pub fn picture_image(original: Bitmap, hd: Option<Bitmap>) -> Image {
+    match hd {
+        Some(hd) => hd_image(hd),
+        None => gpu_image(original),
+    }
+}
+/// The textures of a scene's pictures, in their order.
+pub fn picture_images(
+    world: &mut World,
+    originals: Vec<Bitmap>,
+    mut hd: std::collections::HashMap<usize, Bitmap>,
+) -> Vec<Handle<Image>> {
+    let mut images = world.resource_mut::<Assets<Image>>();
+    originals
+        .into_iter()
+        .enumerate()
+        .map(|(i, b)| images.add(picture_image(b, hd.remove(&i))))
+        .collect()
+}
 /// Puts a new picture on a sprite. Bevy draws a sprite through a material
 /// made once from its image, size and texture, so a picture drawn in place
 /// over the old one would never show: it goes in a new image and the old
@@ -481,6 +540,7 @@ pub fn run(locations: &Locations, launch: Launch) -> Result<()> {
     })
     .add_plugins(FrontendPlugin)
     .add_plugins(depth::plugin)
+    .add_systems(PreStartup, find_bc7)
     .add_systems(Startup, journal::device)
     .add_systems(First, journal::beat)
     .add_systems(Last, pace_frame);

@@ -1,6 +1,6 @@
 //! Building preview uses the same original sheets and footprint as construction.
 use super::{
-    Game, MenuState, gpu_image,
+    Game, MenuState, picture_images,
     grid::{self, Grid},
     journal,
     mission::MissionUi,
@@ -285,11 +285,7 @@ fn show_preview(
                 .iter()
                 .map(|b| Vec2::new(b.width as f32, b.height as f32))
                 .collect();
-            preview.images = built
-                .images
-                .into_iter()
-                .map(|b| world.resource_mut::<Assets<Image>>().add(gpu_image(b)))
-                .collect();
+            preview.images = picture_images(world, built.images, built.hd);
             for v in built.visuals {
                 let size = sizes[v.image];
                 let e = world

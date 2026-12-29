@@ -4,6 +4,7 @@ pub mod assets;
 pub mod audio;
 #[cfg(all(unix, not(target_os = "macos")))]
 mod audio_unix;
+pub mod bc7;
 pub mod bitmap;
 pub mod bolt;
 pub mod ddv;

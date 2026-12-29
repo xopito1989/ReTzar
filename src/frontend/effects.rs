@@ -5,7 +5,7 @@
 use super::{
     Game,
     glow::{self, GlowMaterial},
-    gpu_image, lights,
+    gpu_image, hd_image, lights,
     scene::Loaded,
 };
 use bevy::{camera::visibility::RenderLayers, prelude::*};
@@ -142,6 +142,12 @@ fn picture<'a>(
                 .frames
                 .first()
                 .map_or(Vec2::ZERO, |b| Vec2::new(b.width as f32, b.height as f32));
+            // The HD pack's frames in their place, drawn at the same size.
+            let hd = p.hd.take();
+            let is_hd = hd.is_some();
+            if let Some(hd) = hd {
+                p.frames = hd;
+            }
             if key.1 > 0 {
                 for b in &mut p.frames {
                     glow::scale(b, key.1);
@@ -155,7 +161,11 @@ fn picture<'a>(
             let frames: Vec<Handle<Image>> = p
                 .frames
                 .into_iter()
-                .map(|b| stores.images.add(gpu_image(b)))
+                .map(|b| {
+                    stores
+                        .images
+                        .add(if is_hd { hd_image(b) } else { gpu_image(b) })
+                })
                 .collect();
             let glow = if key.1 > 0 {
                 frames

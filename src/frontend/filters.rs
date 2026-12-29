@@ -121,7 +121,12 @@ pub fn update(
     let Ok((mut present, mut map_filter)) = filter.single_mut() else {
         return;
     };
-    let kind = menu.current_settings().pixel_filter;
+    // The other two draw the map at one texel for each of the game's pixels,
+    // which would throw away what an HD pack adds.
+    let kind = match retzar::hd::active() {
+        true => 0,
+        false => menu.current_settings().pixel_filter,
+    };
     let on = kind > 0 && loaded.scene.is_some() && camera.is_active;
     if present.is_active != on {
         present.is_active = on;

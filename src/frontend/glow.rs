@@ -77,8 +77,10 @@ pub fn scale(b: &mut Bitmap, strength: u8) {
             p.copy_from_slice(&[0, 0, 0, 255]);
             continue;
         }
+        // A soft edge of an HD picture gives that much less light.
+        let alpha = p[3] as u32;
         for c in &mut p[..3] {
-            *c = (*c as u32 * strength as u32 / 100).min(255) as u8;
+            *c = (*c as u32 * strength as u32 * alpha / 25500).min(255) as u8;
         }
         p[3] = 255;
     }

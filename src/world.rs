@@ -2182,6 +2182,9 @@ impl ObjectLibrary {
                 frames.push(sheet.frame(col, row)?);
             }
         }
+        let size = [sheet.image.width, sheet.frame_height as u32];
+        let hd = (b.hd_sheets.get(&key))
+            .and_then(|h| (0..frames.len()).map(|i| h.frame(i, size)).collect());
         let number = |key: &str| self.images.numbers(section, key);
         let hot = number("hotspot");
         let object = number("object");
@@ -2196,6 +2199,7 @@ impl ObjectLibrary {
             columns: sheet.columns,
             rows: sheet.rows,
             frames,
+            hd,
             fps: number("fps").first().copied().unwrap_or(0).max(0) as u32,
             anchor,
         })
@@ -2623,7 +2627,7 @@ struct Builder<'a> {
     out: VisualScene,
     sheets: BTreeMap<(String, Option<usize>), SpriteSheet>,
     /// The HD pack's sheets, for the sheets it has.
-    hd_sheets: BTreeMap<(String, Option<usize>), SpriteSheet>,
+    hd_sheets: BTreeMap<(String, Option<usize>), HdSheet>,
     /// Pictures without kingdom shades, loaded once for every colour.
     shared: std::collections::BTreeSet<String>,
     frames: BTreeMap<((String, Option<usize>), usize, usize), usize>,
@@ -2632,80 +2636,54 @@ struct Builder<'a> {
 type SheetKey = (String, Option<usize>);
 /// How many times larger an HD pack's pictures are ([`crate::hd`]).
 pub const HD_SCALE: u32 = crate::hd::SCALE;
-/// A picture of the HD pack chosen ([`crate::hd`]): `<ARCHIVE PATH>.png` in
-/// capitals (as `retzar-tools --hd-export` writes the originals), at
-/// [`HD_SCALE`] times the size of the original picture `width × height`.
+/// A picture of the HD pack chosen ([`crate::hd`]), for the original `name`
+/// of `width × height`, at [`HD_SCALE`] times its size.
 pub fn hd_picture(name: &str, width: u32, height: u32) -> Option<Bitmap> {
-    let dir = crate::hd::dir()?;
-    let file = format!("{}.png", name.to_ascii_uppercase());
-    let bytes = std::fs::read(std::path::Path::new(&dir).join(file)).ok()?;
-    let b = Bitmap::decode_png(&bytes).ok()?;
-    (b.width == width * HD_SCALE && b.height == height * HD_SCALE).then_some(b)
+    crate::hd::Art::open(name, width, height)?.whole()
 }
-/// The HD pack's picture of a sheet with kingdom shades, recoloured for the
-/// slot `coloured` was decoded in. `greys` is the same sheet as stored: its
-/// kingdom parts in the light greys 240–255 that the slot's ramp replaces.
-/// The pack holds the picture in those greys and, beside it as
-/// `<NAME>.PLAYER.png`, how much of each pixel is a kingdom part; each grey
-/// shade's colour is read from the two decodings, and an HD pixel takes the
-/// colour of its brightness among them.
-pub fn hd_kingdom_picture(name: &str, greys: &Bitmap, coloured: &Bitmap) -> Option<Bitmap> {
-    let (w, h) = (greys.width, greys.height);
-    if coloured.width != w || coloured.height != h {
-        return None;
-    }
-    let mut hd = hd_picture(name, w, h)?;
-    let player = hd_picture(&format!("{name}.PLAYER"), w, h)?;
-    let luma = |p: &[u8]| (p[0] as u32 * 299 + p[1] as u32 * 587 + p[2] as u32 * 114) / 1000;
-    // Each shade: its grey's brightness and the slot's colour for it.
-    let mut shades: BTreeMap<u32, ([u32; 3], u32)> = BTreeMap::new();
-    for (g, c) in greys
-        .rgba
-        .chunks_exact(4)
-        .zip(coloured.rgba.chunks_exact(4))
-    {
-        if g[3] != 0 && g[..3] != c[..3] {
-            let e = shades.entry(luma(g)).or_insert(([0; 3], 0));
-            for k in 0..3 {
-                e.0[k] += c[k] as u32;
-            }
-            e.1 += 1;
+/// The HD pack's art of a sheet, and how to find a frame in it.
+struct HdSheet {
+    art: std::sync::Arc<crate::hd::Art>,
+    /// The columns of the picture as stored: an RLE sheet has its frames one
+    /// under the other.
+    across: usize,
+    /// The colours of the kingdom, for a sheet with its shades.
+    shades: Option<crate::hd::Shades>,
+}
+impl HdSheet {
+    /// `greys` and `coloured` are the original as stored and in the colours
+    /// of a kingdom, for a sheet with kingdom shades; such a sheet needs its
+    /// mask in the pack, or it would show no kingdom.
+    fn open(name: &str, image: &Bitmap, across: usize, greys: Option<&Bitmap>) -> Option<Self> {
+        let art = crate::hd::Art::open(name, image.width, image.height)?;
+        let shades = greys.map(|g| crate::hd::shades(g, image));
+        if shades.as_ref().is_some_and(|s| !s.is_empty()) && !art.has_mask() {
+            return None;
         }
+        Some(Self {
+            art,
+            across,
+            shades,
+        })
     }
-    if shades.is_empty() {
-        return Some(hd);
-    }
-    let ramp: Vec<(f32, [f32; 3])> = shades
-        .into_iter()
-        .map(|(l, (sum, n))| (l as f32, sum.map(|v| v as f32 / n as f32)))
-        .collect();
-    let colour = |l: f32| -> [f32; 3] {
-        match ramp.iter().position(|&(rl, _)| rl >= l) {
-            Some(0) => ramp[0].1,
-            None => ramp[ramp.len() - 1].1,
-            Some(i) => {
-                let ((l0, c0), (l1, c1)) = (ramp[i - 1], ramp[i]);
-                let t = ((l - l0) / (l1 - l0).max(1.)).clamp(0., 1.);
-                std::array::from_fn(|k| c0[k] + (c1[k] - c0[k]) * t)
-            }
+    /// Frame `index` of `size` original pixels.
+    fn frame(&self, index: usize, size: [u32; 2]) -> Option<Bitmap> {
+        let [w, h] = size.map(|v| v * HD_SCALE);
+        let (x, y) = (index % self.across, index / self.across);
+        let (mut picture, mask) = self.art.rect(x as u32 * w, y as u32 * h, w, h)?;
+        if let (Some(shades), Some(mask)) = (&self.shades, mask) {
+            crate::hd::dye(&mut picture, &mask, shades);
         }
-    };
-    for (p, m) in hd.rgba.chunks_exact_mut(4).zip(player.rgba.chunks_exact(4)) {
-        let weight = m[0] as f32 / 255.;
-        if weight > 0. {
-            let c = colour(luma(p) as f32);
-            for k in 0..3 {
-                p[k] = (p[k] as f32 + (c[k] - p[k] as f32) * weight).round() as u8;
-            }
-        }
+        Some(picture)
     }
-    Some(hd)
 }
 /// The frames of an effect picture (see [`ObjectLibrary::effect_picture`]).
 pub struct EffectPicture {
     pub columns: usize,
     pub rows: usize,
     pub frames: Vec<Bitmap>,
+    /// The same frames from the HD pack, when it has them.
+    pub hd: Option<Vec<Bitmap>>,
     pub fps: u32,
     pub anchor: [i32; 2],
 }
@@ -3094,30 +3072,25 @@ impl Builder<'_> {
                     image: packed,
                 }
             };
-            let hd = if !recolor {
-                hd_picture(&data_name, image.width, image.height)
+            let hd = if crate::hd::dir().is_some() {
+                let greys = recolor
+                    .then(|| Bitmap::decode_for(&data, true, None))
+                    .transpose()?;
+                HdSheet::open(&data_name, &image, cols, greys.as_ref())
             } else {
-                Bitmap::decode_for(&data, true, None)
-                    .ok()
-                    .and_then(|greys| hd_kingdom_picture(&data_name, &greys, &image))
-            }
-            .map(|h| pack(&h));
+                None
+            };
             (pack(&image), hd)
         } else {
             let sheet = SpriteSheet::decode_for(&data, key.1)?;
-            let hd = if !recolor {
-                hd_picture(&data_name, sheet.image.width, sheet.image.height)
+            let hd = if crate::hd::dir().is_some() {
+                let greys = recolor
+                    .then(|| SpriteSheet::decode_for(&data, None))
+                    .transpose()?;
+                HdSheet::open(&data_name, &sheet.image, 1, greys.as_ref().map(|g| &g.image))
             } else {
-                SpriteSheet::decode_for(&data, None)
-                    .ok()
-                    .and_then(|greys| hd_kingdom_picture(&data_name, &greys.image, &sheet.image))
-            }
-            .map(|image| SpriteSheet {
-                columns: sheet.columns,
-                rows: sheet.rows,
-                frame_height: sheet.frame_height * HD_SCALE as usize,
-                image,
-            });
+                None
+            };
             (sheet, hd)
         };
         if let Some(hd) = hd {
@@ -3134,7 +3107,11 @@ impl Builder<'_> {
         self.out
             .images
             .push(self.sheets[key].frame(col, row).unwrap());
-        if let Some(Ok(hd)) = self.hd_sheets.get(key).map(|h| h.frame(col, row)) {
+        let sheet = &self.sheets[key];
+        let size = [sheet.image.width, sheet.frame_height as u32];
+        if let Some(hd) = (self.hd_sheets.get(key))
+            .and_then(|h| h.frame(row * sheet.columns + col, size))
+        {
             self.out.hd.insert(id, hd);
         }
         self.frames.insert((key.clone(), col, row), id);
@@ -3373,12 +3350,16 @@ pub fn tree_pictures(
     a: &GameAssets,
     biome: &str,
     value: usize,
-) -> Result<([Bitmap; 2], [[f32; 2]; 2])> {
+) -> Result<([Bitmap; 2], Option<Bitmap>, [[f32; 2]; 2])> {
     if !(1..=31).contains(&value) {
         return Err(invalid("Invalid tree image"));
     }
     let atlas = TreeAtlas::load(a, biome)?;
-    Ok((atlas.pictures(value)?, [atlas.anchor, atlas.shadow_anchor]))
+    Ok((
+        atlas.pictures(value)?,
+        atlas.hd_tree(value),
+        [atlas.anchor, atlas.shadow_anchor],
+    ))
 }
 /// Trees are encoded in bits 11..15 of each terrain cell (zero means no tree).
 /// The original biome supplies a 31-column, 96×128 atlas and its tile anchor.

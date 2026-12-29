@@ -609,12 +609,16 @@ fn redraw_trees(
             continue;
         }
         if !session.tree_art.contains_key(&value) {
-            let (pictures, anchors) = world::tree_pictures(assets, &scene.biome, value)?;
+            let (pictures, hd, anchors) = world::tree_pictures(assets, &scene.biome, value)?;
             let sizes = pictures
                 .each_ref()
                 .map(|b| Vec2::new(b.width as f32, b.height as f32));
             let mut images = world.resource_mut::<Assets<Image>>();
-            let images = pictures.map(|b| images.add(super::gpu_image(b)));
+            let [body, shadow] = pictures;
+            let images = [
+                images.add(super::picture_image(body, hd)),
+                images.add(super::gpu_image(shadow)),
+            ];
             scene.images.extend(images.iter().cloned());
             session.tree_art.insert(
                 value,

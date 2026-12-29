@@ -4,7 +4,7 @@
 //! at the top, none at the foot), so the art keeps its pixels; a wave runs
 //! across the woods, wider in rain or snow. The water's sparkles are drawn
 //! by the map's last pass over a mask of the cells of water.
-use super::{Game, MapCamera, MenuState, gpu_image, legacy_color::LegacyColor, scene::Loaded};
+use super::{Game, MapCamera, MenuState, gpu_image, picture_image, legacy_color::LegacyColor, scene::Loaded};
 use bevy::{
     asset::RenderAssetUsages,
     prelude::*,
@@ -176,11 +176,18 @@ pub fn update(world: &mut World) {
                         .clone();
                     retzar::world::tree_pictures(&game.assets, &biome, value).ok()
                 };
-                let Some(([body, _], _)) = pictures else {
+                let Some(([body, _], hd, _)) = pictures else {
                     continue;
                 };
                 let mut images = world.resource_mut::<Assets<Image>>();
-                let sway = [-2, -1, 0, 1, 2].map(|top| images.add(gpu_image(bend(&body, top))));
+                let sway = [-2, -1, 0, 1, 2].map(|top| match &hd {
+                    // Twice the pixels, twice the bend.
+                    Some(hd) => {
+                        let bent = bend(hd, top * retzar::world::HD_SCALE as i32);
+                        images.add(picture_image(body.clone(), Some(bent)))
+                    }
+                    None => images.add(gpu_image(bend(&body, top))),
+                });
                 living.sway.insert(value, sway);
             }
             let Some(mut sprite) = world.get_mut::<Sprite>(e) else {
