@@ -117,9 +117,10 @@ every frame trimmed and packed on its own, and copies everything else. Nothing
 is lost, and a pack of plain PNG files works too. ReTzar takes the `.hds`
 first when a sheet has both.
 
-On graphics cards that read BC7 textures (all since about 2010) the pack's
-pictures are compressed as they are loaded, and take about the memory of the
-originals.
+On graphics cards that read BC7 textures (all since about 2010) the pictures
+whose two sides are multiples of 4 are compressed as they are loaded, to a
+quarter of their memory. The others stay as they are, because stretching them
+to whole blocks would blur them.
 
 ## The exported originals
 
