@@ -1715,6 +1715,30 @@ fn item_button(locale: &Ini, o: &MapObject, selling: bool) -> (usize, String) {
         }
     }
 }
+/// What a potion or a piece of equipment gives, by name and with its figure:
+/// the words of its record its use adds to the unit.
+fn item_gains(locale: &Ini, o: &MapObject) -> String {
+    let words: &[(&str, u16)] = match o.class {
+        crate::world::class::ITEM_HEALTH => &[
+            ("health3", o.word(0x12)),
+            ("exp3", o.word(0x1c)),
+            ("manna3", o.word(0x24)),
+            ("defence3", o.word(0x18)),
+            ("attack3", o.word(0x16)),
+        ],
+        crate::world::class::ITEM_PLUSPLUS => &[
+            ("attack3", o.byte(0x16) as u16),
+            ("attack3", o.byte(0x17) as u16),
+            ("defence3", o.word(0x18)),
+        ],
+        _ => &[],
+    };
+    (words.iter())
+        .filter(|(_, n)| *n != 0)
+        .map(|(key, n)| format!("{} +{n}", locale.label("misc", key)))
+        .collect::<Vec<_>>()
+        .join(", ")
+}
 /// A price as the hint line shows it, resources of `[viewmsg]`.
 const RESOURCES: [&str; 4] = ["Gold", "Stone", "Food", "Wood"];
 fn price_text(locale: &Ini, price: [u32; 4]) -> String {
@@ -2241,6 +2265,9 @@ fn menu_commands(
                 .map(|jewel| {
                     let item = crate::gameplay::jewel_object(o, jewel);
                     let (icon, property) = item_button(locale, &item, false);
+                    // In this version with how much of it.
+                    let gains = item_gains(locale, &item);
+                    let property = if gains.is_empty() { property } else { gains };
                     let value = crate::gameplay::item_value(&item, gold);
                     Command {
                         unavailable: None,
@@ -2986,6 +3013,19 @@ pub fn widgets_with(
         let mut label = library.label(o);
         if o.item() {
             label = format!("{label} · {}", library.item_description(o));
+            let gains = item_gains(locale, o);
+            if !gains.is_empty() {
+                label = format!("{label} · {gains}");
+            }
+        }
+        // How far one's own unit is from its next level.
+        if mission.controls(o.owner)
+            && crate::selection::unit(o)
+            && let Some(sim) = &mission.simulation
+            && let Some([has, needs]) = crate::gameplay::next_level(sim, mission, i)
+        {
+            let exp = locale.label("misc", "exp3");
+            label = format!("{label} · {exp} {has}/{needs}");
         }
         add(
             Rect {
@@ -3145,7 +3185,10 @@ pub fn widgets_with(
             if let Some(o) = mission.objects.get(index) {
                 add(
                     layout.command(slot),
-                    library.label(o),
+                    match item_gains(locale, o) {
+                        gains if gains.is_empty() => library.label(o),
+                        gains => format!("{} · {gains}", library.label(o)),
+                    },
                     HudAction::InspectContent(index),
                     checked == Some(index),
                 );

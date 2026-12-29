@@ -9,6 +9,7 @@ Los controles del juego original siguen igual. Esta versión añade:
   las demás van hasta ella.
 - **Rutas con Mayús**: con Mayús pulsada, cada clic derecho deja un banderín
   en el mapa, hasta que se suelta la tecla y la ruta empieza.
+  En el minimapa, los puntos pendientes se ven como puntos blancos.
 - **Pausa** (tecla Pausa): para la partida y la reanuda, también en red.
   Mientras dura, nadie puede mover, construir, investigar ni usar ningún
   botón; siguen funcionando la vista, la selección, el chat y el menú de la

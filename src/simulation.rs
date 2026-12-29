@@ -472,6 +472,18 @@ pub struct Simulation {
     /// Lightning bolts for the frontend, never saved.
     #[serde(skip)]
     pub bolts: Vec<crate::bolt::Strike>,
+    /// Where every object stood when the fog was last looked at, for the
+    /// screen alone ([`Simulation::shown`]): never saved nor read by the game.
+    #[serde(skip)]
+    pub stood: Vec<Stood>,
+}
+/// The cell of an object, and the one its picture was still leaving, when
+/// the fog was last looked at.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Stood {
+    pub id: u16,
+    pub cell: [u16; 2],
+    pub from: Option<[u16; 2]>,
 }
 /// The normal game speed, set at every new map (0x44153f).
 pub const NORMAL_SPEED: u8 = 10;
@@ -564,6 +576,7 @@ impl Simulation {
             sounds: Vec::new(),
             flashes: Vec::new(),
             bolts: Vec::new(),
+            stood: Vec::new(),
             memory: Default::default(),
             day_shift: 0,
             speed: NORMAL_SPEED,
@@ -713,6 +726,22 @@ impl Simulation {
             .zip(&self.objects)
             .map(|(o, s)| (o.id, s.size.unwrap_or([1, 1])))
             .collect();
+        self.stood = (0..mission.objects.len())
+            .map(|i| self.stands(mission, i))
+            .collect();
+    }
+    /// Where object `i` stands now.
+    fn stands(&self, mission: &MissionWorld, i: usize) -> Stood {
+        let o = &mission.objects[i];
+        let from = (self.gameplay.actors.get(i))
+            .and_then(|a| a.walk.as_ref())
+            .filter(|w| self.elapsed.as_millis() < w.due_ms as u128)
+            .map(|w| w.from);
+        Stood {
+            id: o.id,
+            cell: [o.x, o.y],
+            from,
+        }
     }
     /// The fog and the memory of [`MissionWorld::player`] brought up to
     /// what its kingdom sees now.
@@ -925,20 +954,25 @@ impl Simulation {
             return true;
         }
         if living {
+            // The unit is judged where it stood when the fog was looked at,
+            // like the eyes that lit it. The fog is a picture of that moment:
+            // with the unit's new cell against the old fog, one that walks
+            // where nobody sees it any more, or not yet, showed for a step
+            // or two and was gone again at the next look.
+            // Whoever came out of somewhere else since is judged where it is.
+            let now = self.stands(mission, i);
+            let at = (self.stood.get(i))
+                .filter(|s| {
+                    let near = |k: usize| s.cell[k].abs_diff(now.cell[k]) <= 2;
+                    s.id == now.id && near(0) && near(1)
+                })
+                .copied()
+                .unwrap_or(now);
+            let size = self.footprints.get(&o.id).copied().unwrap_or([1, 1]);
+            let seen = |cell: [u16; 2]| self.fog.area(cell, size).1;
             // A step is taken in the grid at once and drawn little by
             // little: the picture is still on the cell it leaves.
-            return self.visible(o)
-                && (own
-                    || self
-                        .gameplay
-                        .actors
-                        .get(i)
-                        .and_then(|a| a.walk.as_ref())
-                        .filter(|w| self.elapsed.as_millis() < w.due_ms as u128)
-                        .is_none_or(|w| {
-                            let size = self.footprints.get(&o.id).copied().unwrap_or([1, 1]);
-                            self.fog.area(w.from, size).1
-                        }));
+            return seen(at.cell) && (own || at.from.is_none_or(seen));
         }
         // Others' buildings show only once seen, as remembered while the
         // fog covers them (0x4204b0).
@@ -1330,6 +1364,7 @@ mod tests {
             sounds: Vec::new(),
             flashes: Vec::new(),
             bolts: Vec::new(),
+            stood: Vec::new(),
             memory: Default::default(),
             day_shift: 0,
             speed: NORMAL_SPEED,

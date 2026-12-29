@@ -2050,6 +2050,11 @@ pub const ENGLISH: &[(&str, &str)] = &[
     ("Si vede tutta la mappa", "You see the whole map"),
     ("NEBBIA", "FOG"),
     ("ESPLORAZIONE", "EXPLORATION"),
+    ("La torre sta venendo migliorata", "The tower is being upgraded"),
+    (
+        "Questa unità non può ottenere altra esperienza",
+        "This unit cannot gain any more experience",
+    ),
 ];
 
 /// The catalog of ReTzar's own texts in a language translated by this

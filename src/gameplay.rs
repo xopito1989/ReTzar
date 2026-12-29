@@ -1007,7 +1007,7 @@ fn discord(sim: &mut Simulation, m: &mut MissionWorld, lib: &ObjectLibrary, j: u
 /// The rules of a new game, numbered as the protocol that brought them. A
 /// replay runs by those it was recorded with: what changes how units move or
 /// what a spell costs asks [`Runtime::modern`] first.
-pub const RULES: u32 = 17;
+pub const RULES: u32 = 18;
 #[derive(Clone, Debug, Default, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(default)]
 pub struct Runtime {
@@ -1448,6 +1448,12 @@ impl Runtime {
     /// type», and network games that stand still once decided.
     pub fn refined(&self) -> bool {
         self.rules >= 17
+    }
+    /// Potions that keep their health on the ground and give every level
+    /// their experience is worth, towers that hold their fire while they are
+    /// improved, and walks that settle in a crowd and on a bridge.
+    pub fn settled(&self) -> bool {
+        self.rules >= 18
     }
     /// What an old snapshot without gameplay reads.
     pub fn missing() -> Self {
@@ -3283,6 +3289,11 @@ fn experience_rules(m: &MissionWorld, owner: u8) -> Experience {
 pub fn hero(o: &MapObject) -> bool {
     o.flags & FLAG_HERO != 0 && o.flags & FLAG_DYING == 0
 }
+/// Bats, siege engines, ships, fishing boats and buildings never gain
+/// experience (0x4e7500, 0x4dbba0).
+fn learns(c: usize) -> bool {
+    world::class::is_unit(c) && !matches!(c, 15 | 19..=21 | 23..=25 | class::FISHING_BOAT)
+}
 /// Experience points (vtable +0x1f4). Base 0x5022e0: nothing at or above the
 /// kingdom's cap; the points add to the counter and reaching
 /// trunc(speed × level / 100) gives one level and empties the counter.
@@ -3298,12 +3309,7 @@ fn add_experience(
     propagate: bool,
 ) {
     let o = &m.objects[i];
-    // Bats, siege engines, ships, fishing boats and buildings never gain
-    // experience (0x4e7500, 0x4dbba0).
-    if !alive(o)
-        || !world::class::is_unit(o.class)
-        || matches!(o.class, 15 | 19..=21 | 23..=25 | class::FISHING_BOAT)
-    {
+    if !alive(o) || !learns(o.class) {
         return;
     }
     let owner = o.owner;
@@ -3841,6 +3847,10 @@ fn issue_as(
             && (contextual && (39..=43).contains(&o.class) || action.starts_with("attack"))
         {
             failure = Some("La torre non è ancora finita".into());
+            continue;
+        }
+        if improving(sim, m, i) && (contextual || action.starts_with("attack")) {
+            failure = Some("La torre sta venendo migliorata".into());
             continue;
         }
         let actual = if contextual && o.building() && !(39..=43).contains(&o.class) {
@@ -6033,6 +6043,43 @@ fn give_way(a: &mut Actor) {
         Some(_) => 4000,
     };
     a.ordered_idle = false;
+}
+/// The cell an order leads to, for the points of a route.
+pub fn order_cell(intent: &Intent) -> Option<[u16; 2]> {
+    match intent {
+        Intent::Move(p)
+        | Intent::Explore(p)
+        | Intent::Chop(p)
+        | Intent::AttackGround(p)
+        | Intent::Unload(p)
+        | Intent::Cast { cell: p, .. }
+        | Intent::UseItem { cell: p, .. }
+        | Intent::DropItem { cell: p, .. } => Some(*p),
+        _ => None,
+    }
+}
+/// The object an order leads to, where it names one and no cell.
+pub fn order_object(intent: &Intent) -> Option<usize> {
+    match intent {
+        Intent::Attack(j)
+        | Intent::Harvest(j)
+        | Intent::Build(j)
+        | Intent::Repair(j)
+        | Intent::Capture(j)
+        | Intent::Bribe(j)
+        | Intent::Pick(j)
+        | Intent::PickUse(j)
+        | Intent::Guard(j)
+        | Intent::Board(j)
+        | Intent::Trade(j)
+        | Intent::Deliver(j)
+        | Intent::Sell(j)
+        | Intent::Murder(j)
+        | Intent::Impersonate(j)
+        | Intent::Reach(j)
+        | Intent::Follow(j) => Some(*j),
+        _ => None,
+    }
 }
 fn finish(sim: &mut Simulation, i: usize) {
     let a = &mut sim.gameplay.actors[i];
@@ -8371,6 +8418,27 @@ fn military(sim: &Simulation, m: &MissionWorld, k: usize) -> bool {
             ))
             || ((39..=43).contains(&o.class) && o.flags & FLAG_CONSTRUCTION == 0))
 }
+/// A tower at work on its own improvement: it takes no target and does not
+/// shoot until it is done, or the work is called off.
+pub fn improving(sim: &Simulation, m: &MissionWorld, i: usize) -> bool {
+    sim.gameplay.settled()
+        && m.objects.get(i).is_some_and(|o| tower(o.class))
+        && (sim.gameplay.actors.get(i)).is_some_and(|a| {
+            a.jobs.iter().any(|j| matches!(j.kind, JobKind::Upgrade(..)))
+        })
+}
+/// What it was shooting at is forgotten: it looks around anew afterwards.
+fn cease_fire(sim: &mut Simulation, i: usize) {
+    let shoots = |x: &Intent| matches!(x, Intent::Attack(_) | Intent::AttackGround(_));
+    let a = &mut sim.gameplay.actors[i];
+    a.queued.retain(|x| !shoots(x));
+    if a.intent.as_ref().is_some_and(shoots) {
+        a.intent = None;
+        a.automatic = false;
+        a.action_image.clear();
+        sim.objects[i].order = OrderState::Idle;
+    }
+}
 /// Native 0x401fa0: attack + defence + range / 5 + max HP / 20, doubled for towers.
 fn strength(sim: &Simulation, m: &MissionWorld, c: &Catalog, k: usize) -> u64 {
     let o = &m.objects[k];
@@ -8399,7 +8467,7 @@ fn watch(
         // 0x4db660: a tower first looks around 2000 ms after it stands, then
         // every 3000 ms (message 0x4217), when it has nothing to do and may
         // fire; it then attacks its best target (program 0x42ff60).
-        if !military(sim, m, i) {
+        if !military(sim, m, i) || improving(sim, m, i) {
             sim.gameplay.actors[i].scan_due_ms = None;
             return None;
         }
@@ -9234,6 +9302,7 @@ fn retaliate(
     if !standing(m, unit)
         || !alive(x)
         || !military(sim, m, unit)
+        || improving(sim, m, unit)
         || sim.objects[unit].holder.is_some()
         || sim.gameplay.actors[unit].frozen_until > sim.ticks
         || sim.gameplay.actors[unit].stance == 2
@@ -12249,6 +12318,7 @@ fn work(
                 None => face_area(sim, m, lib, i, cell, [1, 1]),
             }
             match m.objects[j].class {
+                class::ITEM_HEALTH if wasted(sim, m, target.unwrap_or(i), j) => {}
                 class::ITEM_HEALTH => drink(sim, m, lib, c, target.unwrap_or(i), j),
                 class::ITEM_MAGIC => {
                     let _ = read_book(sim, m, g, lib, c, i, j, target, Some(cell));
@@ -12827,6 +12897,51 @@ fn release_item(
         }
     }
 }
+/// Whether the unit can still gain experience: not the machines and ships,
+/// nor who is at its kingdom's highest level (none at all before the first
+/// academy or Learning).
+pub fn gains_experience(sim: &Simulation, m: &MissionWorld, i: usize) -> bool {
+    let (Some(o), Some(s)) = (m.objects.get(i), sim.objects.get(i)) else {
+        return false;
+    };
+    alive(o) && learns(o.class) && s.level < experience_rules(m, o.owner).cap
+}
+/// The experience the unit needs in all for its next level, with what it has.
+pub fn next_level(sim: &Simulation, m: &MissionWorld, i: usize) -> Option<[u32; 2]> {
+    gains_experience(sim, m, i).then(|| {
+        let speed = experience_rules(m, m.objects[i].owner).speed as u32;
+        let s = &sim.objects[i];
+        [s.xp as u32, (speed * s.level as u32 / 100).max(1)]
+    })
+}
+/// A lot of experience at once: as much of it as each level takes, one level
+/// after another, by the same rules as that won in battle.
+fn learn(
+    sim: &mut Simulation,
+    m: &mut MissionWorld,
+    lib: &ObjectLibrary,
+    c: &Catalog,
+    i: usize,
+    amount: u16,
+) {
+    let mut left = amount;
+    while left > 0 && let Some([has, needs]) = next_level(sim, m, i) {
+        let part = needs.saturating_sub(has).clamp(1, left as u32) as u16;
+        add_experience(sim, m, lib, c, i, part, true);
+        left -= part;
+    }
+}
+/// A potion of experience alone does nothing to a unit that cannot learn:
+/// it is not drunk.
+fn wasted(sim: &Simulation, m: &MissionWorld, t: usize, j: usize) -> bool {
+    let item = &m.objects[j];
+    sim.gameplay.settled()
+        && item.class == class::ITEM_HEALTH
+        && item.word(0x1c) > 0
+        && [0x12, 0x24, 0x16, 0x18].iter().all(|&at| item.word(at) == 0)
+        && !gains_experience(sim, m, t)
+}
+const WASTED: &str = "Questa unità non può ottenere altra esperienza";
 /// Health potion (0x464ac0) on `t`: permanent gains; health and mana raise
 /// their maximum first, then fill by the same amount, except health on a
 /// petrified unit (0x504d00 does not heal stone).
@@ -12852,7 +12967,11 @@ fn drink(
     s.max_mana = s.max_mana.saturating_add(mana);
     s.mana = s.mana.saturating_add(mana).min(s.max_mana);
     // The payload word is experience, not levels (0x464b8e).
-    add_experience(sim, m, lib, c, t, item.word(0x1c), true);
+    if sim.gameplay.settled() {
+        learn(sim, m, lib, c, t, item.word(0x1c));
+    } else {
+        add_experience(sim, m, lib, c, t, item.word(0x1c), true);
+    }
     // 0x464b94: the healing or the blessing sound, then ten stars for 2 s
     // over the cells around the drinker.
     let sound = if health != 0 {
@@ -12971,6 +13090,7 @@ fn use_held(
     j: usize,
 ) -> std::result::Result<(), String> {
     match m.objects[j].class {
+        class::ITEM_HEALTH if wasted(sim, m, i, j) => return Err(WASTED.into()),
         class::ITEM_HEALTH => drink(sim, m, lib, c, i, j),
         class::ITEM_MAGIC => read_book(sim, m, g, lib, c, i, j, None, None)?,
         // 0x4639b0: the scroll's text in the story screen; it stays held.
@@ -13150,6 +13270,9 @@ fn item_command(
                 {
                     return Err("Scegli un'unità".into());
                 }
+                if chosen.is_some_and(|t| wasted(sim, m, t, j)) {
+                    return Err(WASTED.into());
+                }
                 let intent = Intent::UseItem {
                     item: j,
                     target: chosen,
@@ -13169,6 +13292,51 @@ fn item_command(
         _ => return Err("Ordine dell'oggetto non disponibile".into()),
     }
     Ok("Oggetto utilizzato".into())
+}
+/// Whether the pointer shows spell `key` as one that takes effect there: on
+/// what the player sees under it, else on ground in view. It asks what
+/// [`cast`] asks, but for the mana and the way, which the caster sees to; a
+/// hidden unit counts as the ground it stands on, so that the pointer tells
+/// nothing the picture does not. Only the pointer's: where a spell may be
+/// cast is [`cast`]'s alone, and that is on covered ground too.
+pub fn spell_takes(
+    sim: &Simulation,
+    m: &MissionWorld,
+    g: &MapGrid,
+    key: &str,
+    casters: &[usize],
+    target: Option<usize>,
+    cell: [u16; 2],
+) -> bool {
+    let target = target.filter(|&j| target_known(sim, m, m.player(), j));
+    let living = target.filter(|&j| crate::selection::unit(&m.objects[j]));
+    match key {
+        "spell_heal" => return living.is_some_and(|j| !machine(&m.objects[j])),
+        "spell_turntostone" | "spell_cloak" | "spell_hypnotize" | "spell_soulbind" => {
+            return living.is_some();
+        }
+        "spell_raiseexp" => {
+            return living.is_some_and(|j| {
+                let x = &m.objects[j];
+                x.civilization == 3
+                    && matches!(x.class, 1 | 12 | 13 | 18)
+                    && casters.iter().any(|&i| {
+                        (sim.objects.get(i)).is_some_and(|s| s.level > sim.objects[j].level)
+                    })
+            });
+        }
+        "spell_lightning" => return target.is_some(),
+        "spell_flamebolt" if target.is_some_and(|j| m.objects[j].class == class::DUMMY) => {
+            return false;
+        }
+        _ => {}
+    }
+    let seen = m.no_fog(m.player()) || sim.fog.at(cell[0] as usize, cell[1] as usize).1;
+    if key == "spell_whirlpool" {
+        return seen && water_square(g, [cell[0].saturating_sub(1), cell[1].saturating_sub(1)]);
+    }
+    // A unit in sight makes up for the ground it is on.
+    seen || target.is_some()
 }
 /// Cast a spell at `req.cell` / `req.target`. `Ok(true)` asks for another
 /// cast after `image_spell` (healing a still wounded unit).
@@ -14336,6 +14504,9 @@ fn step(
         let unmasking = matches!(m.objects[i].class, class::NINJA | 14)
             && a.intent.is_none()
             && a.scan_due_ms.is_some_and(|due| sim.ticks * TICK_MS >= due);
+        if improving(sim, m, i) {
+            cease_fire(sim, i);
+        }
         let asks = watch(sim, m, lib, c, i);
         if unmasking {
             unmask(sim, m, lib, c, i);
@@ -14367,8 +14538,11 @@ fn step(
                 idle(sim, m, lib, c, i);
             }
         }
+        // The record of an item has other words there: a potion's health is
+        // 0x12, and an item on the ground has none of its own to write.
+        let kept = sim.gameplay.settled() && m.objects[i].item();
         let o = &mut m.objects[i];
-        if o.data.len() >= 22 {
+        if o.data.len() >= 22 && !kept {
             o.data[18..20].copy_from_slice(&o.health.to_le_bytes());
             o.data[20..22].copy_from_slice(&o.max_health.to_le_bytes());
         }
@@ -15892,6 +16066,12 @@ mod movement_tests;
 #[cfg(test)]
 #[path = "gameplay/travel_tests.rs"]
 mod travel_tests;
+#[cfg(test)]
+#[path = "gameplay/settled_tests.rs"]
+mod settled_tests;
+#[cfg(test)]
+#[path = "gameplay/crowd_tests.rs"]
+mod crowd_tests;
 #[cfg(test)]
 #[path = "gameplay/pathing_stress_tests.rs"]
 mod pathing_stress_tests;

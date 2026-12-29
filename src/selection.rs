@@ -216,12 +216,47 @@ pub fn pointed(
 /// the one in front, by its own pixels. Where none is, the tree whose crown
 /// covers the point's cell, as the original (0x504151).
 pub fn pointed_tree(lib: &ObjectLibrary, grid: &MapGrid, p: [f32; 2]) -> Option<[u16; 2]> {
+    let p = [p[0].floor() as i32, (-p[1]).floor() as i32];
+    let cell = tree_cell(grid, p)?;
+    covering_tree(lib, grid, p).or_else(|| crate::gameplay::clicked_tree(grid, lib, cell))
+}
+/// How far from the picture of a tree, in points of the screen, a peasant's
+/// click still takes it; never more than [`TREE_REACH_MAX`] on the map.
+const TREE_REACH: f32 = 9.;
+const TREE_REACH_MAX: f32 = 24.;
+/// The tree for a peasant to fell at the world point `p`, `scale` being what
+/// a point of the screen measures there: the one whose picture is under the
+/// pointer, else the one whose picture is nearest, a few points away at the
+/// most (between the leaves, beside the thin trunk), else as the original.
+pub fn felled_tree(
+    lib: &ObjectLibrary,
+    grid: &MapGrid,
+    p: [f32; 2],
+    scale: f32,
+) -> Option<[u16; 2]> {
     let [px, py] = [p[0].floor() as i32, (-p[1]).floor() as i32];
+    let cell = tree_cell(grid, [px, py])?;
+    let reach = (TREE_REACH * scale).clamp(TREE_REACH, TREE_REACH_MAX) as i32;
+    // The nearest points first; of those as near, the lower tree.
+    let mut near: Vec<[i32; 2]> = (-reach..=reach)
+        .flat_map(|y| (-reach..=reach).map(move |x| [x, y]))
+        .filter(|[x, y]| x * x + y * y <= reach * reach)
+        .collect();
+    near.sort_by_key(|&[x, y]| (x * x + y * y, -y, x));
+    near.into_iter()
+        .find_map(|[x, y]| covering_tree(lib, grid, [px + x, py + y]))
+        .or_else(|| crate::gameplay::clicked_tree(grid, lib, cell))
+}
+/// The cell of a point of the map, y down.
+fn tree_cell(grid: &MapGrid, p: [i32; 2]) -> Option<[u16; 2]> {
+    let c = p.map(|n| n.div_euclid(32));
+    c.iter()
+        .all(|n| (0..grid.side as i32).contains(n))
+        .then(|| c.map(|n| n as u16))
+}
+/// Of the trees drawn at a point the one in front.
+fn covering_tree(lib: &ObjectLibrary, grid: &MapGrid, [px, py]: [i32; 2]) -> Option<[u16; 2]> {
     let side = grid.side as i32;
-    let [cx, cy] = [px.div_euclid(32), py.div_euclid(32)];
-    if !(0..side).contains(&cx) || !(0..side).contains(&cy) {
-        return None;
-    }
     let trees = &lib.trees;
     let [ax, ay] = trees.anchor;
     let [w, h] = trees.size;
@@ -242,7 +277,7 @@ pub fn pointed_tree(lib: &ObjectLibrary, grid: &MapGrid, p: [f32; 2]) -> Option<
             return Some([x as u16, y as u16]);
         }
     }
-    crate::gameplay::clicked_tree(grid, lib, [cx as u16, cy as u16])
+    None
 }
 /// The wood a chosen tree shows (0x437bc0): ten for each load left, of 100.
 pub fn tree_wood(sim: &crate::simulation::Simulation, cell: usize) -> u32 {
@@ -288,6 +323,65 @@ mod tests {
     use super::*;
     use crate::{assets::GameAssets, game, menu::Selection as Map, world::ObjectLibrary};
 
+    /// Beside a tree, between its leaves and under its trunk a peasant's click
+    /// takes it, the nearest of several and never one far away; its picture
+    /// alone decides where it is exact.
+    #[test]
+    #[ignore = "Requires the game data (TZAR_DATA_ROOT: the installation or ReTzar.dat)"]
+    fn a_peasants_click_takes_the_nearest_tree() {
+        let assets = GameAssets::open(crate::vfs::test_root()).unwrap();
+        let map = Map::Random { side: 96, seed: 7 };
+        let mut grid = game::open(&assets, &map, None, None).unwrap().grid;
+        let lib = ObjectLibrary::load(&assets, &crate::terrain::biomes(&assets)[0]).unwrap();
+        let [w, h] = lib.trees.size;
+        let [ax, ay] = lib.trees.anchor;
+        let value = lib.trunks as usize + 1;
+        let cells = [[40u16, 40u16], [42, 40], [41, 42]];
+        grid.cells.iter_mut().for_each(|c| *c &= !(31 << 11));
+        for [x, y] in cells {
+            grid.cells[y as usize * grid.side + x as usize] |= (value as u16) << 11;
+        }
+        // How far the picture of each tree is from a point.
+        let gap = |c: [u16; 2], p: [i32; 2]| {
+            let from = [c[0] as i32 * 32 - ax, c[1] as i32 * 32 - ay];
+            (0..h)
+                .flat_map(|y| (0..w).map(move |x| [x, y]))
+                .filter(|&q| lib.trees.opaque(value, q))
+                .map(|q| (from[0] + q[0] - p[0]).pow(2) + (from[1] + q[1] - p[1]).pow(2))
+                .min()
+                .unwrap()
+        };
+        let (mut exact, mut beside, mut none) = (0, 0, 0);
+        for y in (38 * 32 - 100..44 * 32).step_by(7) {
+            for x in (38 * 32..45 * 32).step_by(7) {
+                let p = [x as f32, -y as f32];
+                let chosen = felled_tree(&lib, &grid, p, 1.);
+                let gaps = cells.map(|c| gap(c, [x, y]));
+                let least = *gaps.iter().min().unwrap();
+                if let Some(c) = covering_tree(&lib, &grid, [x, y]) {
+                    assert_eq!(chosen, Some(c));
+                    assert_eq!(least, 0);
+                    exact += 1;
+                } else if least <= 81 {
+                    let c = chosen.expect("a tree at hand");
+                    let k = cells.iter().position(|&q| q == c).unwrap();
+                    assert_eq!(gaps[k], least, "the nearest at {x},{y}");
+                    beside += 1;
+                } else {
+                    // As the original, by the cell alone.
+                    let cell = [x / 32, y / 32].map(|n| n as u16);
+                    assert_eq!(chosen, crate::gameplay::clicked_tree(&grid, &lib, cell));
+                    none += usize::from(chosen.is_none());
+                }
+                // Seen from afar the reach grows on the map, not without end.
+                if least > 24 * 24 {
+                    let far = felled_tree(&lib, &grid, p, 8.);
+                    assert_eq!(far, chosen, "{x},{y}");
+                }
+            }
+        }
+        assert!(exact > 50 && beside > 50 && none > 50, "{exact} {beside} {none}");
+    }
     /// Any part of the picture of any tree of any land chooses it, and only
     /// what a peasant can fell is chosen.
     #[test]

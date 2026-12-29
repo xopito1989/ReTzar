@@ -255,6 +255,15 @@ pub(super) fn post(ui: &mut MissionUi, text: String, now: f32) {
 fn minimap_order(action: &str) -> bool {
     matches!(action, "move" | "move_advance" | "move_sneak" | "explore")
 }
+/// The pointer of an order chosen in the grid while it is over the minimap,
+/// as over the map; the arrow for one the minimap does not take.
+pub(super) fn minimap_cursor(action: &str) -> &'static str {
+    match action {
+        "explore" => "cs_explore",
+        a if minimap_order(a) => "cs_move",
+        _ => "",
+    }
+}
 /// The order of a click on the minimap at `cell`: the one of the button
 /// chosen, or the right click's. A right click with peasants only walks: a
 /// cell there is less than a pixel, and one of a forest's trees would be
@@ -2218,7 +2227,7 @@ pub fn mission_input(
                         (scene.mission.objects.get(i)).is_some_and(|o| o.class == class::PEON)
                     })
                     && let Some(tree) =
-                        selection::pointed_tree(&scene.library, &scene.grid, [world.x, world.y])
+                        selection::felled_tree(&scene.library, &scene.grid, [world.x, world.y], view.scale)
                 {
                     destination = tree;
                 }
@@ -4162,7 +4171,11 @@ pub fn update_overlay(
                     || o.health == 0
                     || o.flags & (FLAG_DYING | FLAG_INACTIVE) != 0
                     || (health == 1 && o.owner != player)
-                    || sim.is_some_and(|s| !s.visible(o) || !s.shown(&scene.mission, v.object))
+                    || sim.is_some_and(|s| {
+                        // A unit's bar comes and goes with its picture.
+                        let covered = !retzar::selection::unit(o) && !s.visible(o);
+                        covered || !s.shown(&scene.mission, v.object)
+                    })
                 {
                     continue;
                 }
@@ -4313,8 +4326,8 @@ pub fn owner_color(scene: &super::scene::Scene, colors: &[[u8; 3]; 8], owner: u8
 pub const NEUTRAL: [u8; 4] = [132, 132, 132, 255];
 const ITEM_DOT: [u8; 4] = [0, 255, 0, 255];
 /// The marks of the mines, this version's: bright gold and light stone, a
-/// round mark of `MINE_DOT` pixels with a black edge that parts it from the
-/// ground, the trees and the kingdoms' squares.
+/// square of `MINE_DOT` pixels with a black edge that parts it from the
+/// ground, the trees and the kingdoms' smaller squares.
 pub(super) const GOLD_DOT: [u8; 4] = [255, 221, 0, 255];
 pub(super) const STONE_DOT: [u8; 4] = [214, 214, 220, 255];
 pub(super) const MINE_DOT: i32 = 7;
@@ -4352,12 +4365,145 @@ pub(super) fn minimap_center(
     [o.x as usize + w / 2, o.y as usize + h / 2]
 }
 
-/// Draw native-sized markers in logical minimap pixels, then enlarge with
-/// nearest sampling: interface scaling must not blur away kingdom colours.
+/// The points of the routes given with Shift, still to be reached: those of
+/// the clicks made with the key held, not sent yet, then those the selected
+/// units have in their queues, in order.
+#[derive(Default)]
+pub struct Routes {
+    /// The last point of the route of each unit: the leg to it is the order
+    /// under way, with nothing left in the queue.
+    last: std::collections::BTreeMap<usize, [u16; 2]>,
+}
+impl Routes {
+    pub fn points(&mut self, scene: &super::scene::Scene, ui: &MissionUi) -> Vec<[u16; 2]> {
+        let m = &scene.mission;
+        let mut out: Vec<[u16; 2]> = Vec::new();
+        let mut add = |p: [u16; 2]| {
+            if !out.contains(&p) {
+                out.push(p);
+            }
+        };
+        let cell = |intent: &retzar::gameplay::Intent| {
+            retzar::gameplay::order_cell(intent).or_else(|| {
+                // An object's place, if the player can see it.
+                let o = m.objects.get(retzar::gameplay::order_object(intent)?)?;
+                let sim = m.simulation.as_ref()?;
+                (m.controls(o.owner) || sim.visible(o)).then(|| minimap_center(scene, o))
+                    .map(|c| c.map(|n| n as u16))
+            })
+        };
+        if let Some(sim) = &m.simulation {
+            let mut last = std::collections::BTreeMap::new();
+            for (i, a) in sim.gameplay.actors.iter().enumerate() {
+                let known = self.last.get(&i).copied();
+                let Some(o) = m.objects.get(i) else { break };
+                if (a.queued.is_empty() && known.is_none()) || !m.controls(o.owner) || o.building()
+                {
+                    continue;
+                }
+                let under_way = a.intent.as_ref().or(a.resume.as_ref()).and_then(cell);
+                match a.queued.back() {
+                    Some(end) => last.extend(cell(end).map(|p| (i, p))),
+                    // The last leg, until it ends or another order comes.
+                    None if known.is_some() && under_way == known => {
+                        last.extend(known.map(|p| (i, p)));
+                    }
+                    None => continue,
+                }
+                if !ui.hud.selected.contains(&i) {
+                    continue;
+                }
+                under_way.into_iter().for_each(&mut add);
+                a.queued.iter().filter_map(cell).for_each(&mut add);
+            }
+            self.last = last;
+            // A patrol through several points is a route too.
+            for &i in &ui.hud.selected {
+                if let (Some(a), Some(o)) = (sim.gameplay.actors.get(i), m.objects.get(i))
+                    && m.controls(o.owner)
+                    && let Some(retzar::gameplay::Intent::Circuit(points, ..)) = &a.intent
+                {
+                    points.iter().copied().for_each(&mut add);
+                }
+            }
+        }
+        for stage in &ui.waypoints {
+            let building = (stage.selected.first())
+                .and_then(|&i| m.objects.get(i))
+                .is_some_and(|o| o.building());
+            if !building {
+                stage.cell.into_iter().for_each(&mut add);
+            }
+        }
+        out
+    }
+}
+/// A point of a route on the minimap: a small white dot with a black edge,
+/// round where the marks of units, buildings and mines are square. `grown`
+/// is how many pixels of the picture one of the original minimap takes.
+pub(super) const ROUTE_DOT: [u8; 4] = [255, 255, 255, 255];
+fn route_dot(b: &mut Bitmap, [x, y]: [i32; 2], grown: f32) {
+    let far = (2.1 * grown) as i32;
+    for (dx, dy) in (-far..=far).flat_map(|dy| (-far..=far).map(move |dx| (dx, dy))) {
+        let from = ((dx * dx + dy * dy) as f32).sqrt() / grown;
+        if from <= 2.1 {
+            let color = if from < 1.25 { ROUTE_DOT } else { [0, 0, 0, 255] };
+            put_pixel(b, [x + dx, y + dy], color);
+        }
+    }
+}
+/// The mark of a mine, square and with its edge at any size of the minimap.
+fn mine_mark(b: &mut Bitmap, [x, y]: [i32; 2], grown: f32, color: [u8; 4]) {
+    let edge = grown.round().max(1.) as i32;
+    let side = (MINE_DOT as f32 * grown).round() as i32;
+    for (dx, dy) in (0..side).flat_map(|dy| (0..side).map(move |dx| (dx, dy))) {
+        let inner = |d: i32| (edge..side - edge).contains(&d);
+        let color = if inner(dx) && inner(dy) { color } else { [0, 0, 0, 255] };
+        put_pixel(b, [x - side / 2 + dx, y - side / 2 + dy], color);
+    }
+}
+fn put_pixel(b: &mut Bitmap, [x, y]: [i32; 2], color: [u8; 4]) {
+    if x >= 0 && y >= 0 && x < b.width as i32 && y < b.height as i32 {
+        let at = (y as usize * b.width as usize + x as usize) * 4;
+        b.rgba[at..at + 4].copy_from_slice(&color);
+    }
+}
+/// `b` grown to `size` pixels a side, each taken whole from the nearest.
+fn enlarged(b: Bitmap, size: u32) -> Bitmap {
+    if size == b.width {
+        return b;
+    }
+    let mut rgba = Vec::with_capacity((size * size * 4) as usize);
+    for y in 0..size {
+        for x in 0..size {
+            let at = ((y * b.height / size * b.width + x * b.width / size) * 4) as usize;
+            rgba.extend_from_slice(&b.rgba[at..at + 4]);
+        }
+    }
+    Bitmap {
+        width: size,
+        height: size,
+        rgba,
+    }
+}
+
+/// The minimap without routes.
+#[cfg(test)]
 pub fn minimap_image(
     scene: &super::scene::Scene,
     colors: &[[u8; 3]; 8],
     selected: &[usize],
+    size: u32,
+) -> Bitmap {
+    minimap_with_routes(scene, colors, selected, &[], size)
+}
+/// Draw native-sized markers in logical minimap pixels, then enlarge with
+/// nearest sampling: interface scaling must not blur away kingdom colours.
+pub fn minimap_with_routes(
+    scene: &super::scene::Scene,
+    colors: &[[u8; 3]; 8],
+    selected: &[usize],
+    routes: &[[u16; 2]],
     size: u32,
 ) -> Bitmap {
     let selected: std::collections::HashSet<usize> = selected.iter().copied().collect();
@@ -4378,7 +4524,17 @@ pub fn minimap_image(
         }
     }
     let logical_size = 128;
-    let mut b = terrain.resample(logical_size, logical_size);
+    let size = size.max(1);
+    // The mines and the points of a route are drawn on the grown picture,
+    // where a pixel more or less would not leave them square and round.
+    let grown = size as f32 / logical_size as f32;
+    let place = |n: usize| (n as f32 * size as f32 / scene.side as f32) as i32;
+    let mut mines = Vec::new();
+    let mut b = Bitmap {
+        width: logical_size,
+        height: logical_size,
+        rgba: vec![0; (logical_size * logical_size * 4) as usize],
+    };
     let sim = scene.mission.simulation.as_ref();
     for (index, real) in scene.mission.objects.iter().enumerate() {
         // 0x4204b0: the fog covers another kingdom's building (flag 0x2000,
@@ -4422,26 +4578,28 @@ pub fn minimap_image(
         if !known || (!visible && (class::is_unit(o.class) || o.item())) {
             continue;
         }
+        // Nor is a unit marked that the map does not show.
+        if class::is_unit(o.class) && sim.is_some_and(|s| !s.shown(&scene.mission, index)) {
+            continue;
+        }
         let x = (cx * logical_size as usize / scene.side) as i32;
         let y = (cy * logical_size as usize / scene.side) as i32;
         if mine && o.spent_mine() {
             continue;
         }
-        let dot = if mine { MINE_DOT } else { dot };
-        let offset = match dot {
-            MINE_DOT => -(MINE_DOT / 2),
-            3 => -1,
-            _ => 0,
-        };
-        // 0x46f61e: a selected unit or building in the colour of the
-        // selection frames.
-        let color = if mine {
-            if o.class == class::RES_GOLD {
+        if mine {
+            let color = if o.class == class::RES_GOLD {
                 GOLD_DOT
             } else {
                 STONE_DOT
-            }
-        } else if o.item() {
+            };
+            mines.push(([place(cx), place(cy)], color));
+            continue;
+        }
+        let offset = if dot == 3 { -1 } else { 0 };
+        // 0x46f61e: a selected unit or building in the colour of the
+        // selection frames.
+        let color = if o.item() {
             ITEM_DOT
         } else if !covered && selected.contains(&index) {
             let [r, g, b] = scene.selection_color;
@@ -4451,46 +4609,34 @@ pub fn minimap_image(
         };
         for dy in offset..offset + dot {
             for dx in offset..offset + dot {
-                let (px, py) = (x + dx, y + dy);
-                // By how far it is from the middle the mark is round.
-                let from = dx * dx + dy * dy;
-                if mine && from > 10 {
-                    continue;
-                }
-                let edge = mine && from > 5;
-                let color = if edge { [0, 0, 0, 255] } else { color };
-                if px >= 0 && py >= 0 && px < b.width as i32 && py < b.height as i32 {
-                    let at = (py as usize * b.width as usize + px as usize) * 4;
-                    b.rgba[at..at + 4].copy_from_slice(&color);
-                }
+                put_pixel(&mut b, [x + dx, y + dy], color);
             }
         }
     }
-    let size = size.max(1);
-    if size == logical_size {
-        return b;
+    // The land, the mines, the marks of the rest and over them the points,
+    // the first one on top.
+    let mut out = enlarged(terrain.resample(logical_size, logical_size), size);
+    for (at, color) in mines {
+        mine_mark(&mut out, at, grown, color);
     }
-    let mut rgba = Vec::with_capacity((size * size * 4) as usize);
-    for y in 0..size {
-        for x in 0..size {
-            let at =
-                ((y * logical_size / size * logical_size + x * logical_size / size) * 4) as usize;
-            rgba.extend_from_slice(&b.rgba[at..at + 4]);
+    for (to, from) in (out.rgba.chunks_exact_mut(4)).zip(enlarged(b, size).rgba.chunks_exact(4)) {
+        if from[3] != 0 {
+            to.copy_from_slice(from);
         }
     }
-    Bitmap {
-        width: size,
-        height: size,
-        rgba,
+    for p in routes.iter().rev() {
+        route_dot(&mut out, p.map(|n| place(n as usize)), grown);
     }
+    out
 }
 
 /// The minimap and its view rectangle, drawn in interface space.
 #[derive(Resource, Default)]
 pub struct MinimapState {
     /// Scene generation, texture size, fog revision, look of the game and
-    /// whose it is, and selection of the current texture.
+    /// whose it is, and selection and routes of the current texture.
     key: Option<(u32, u32, u64, (u64, Option<u8>), u64)>,
+    pub(super) routes: Routes,
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -4508,6 +4654,7 @@ pub fn update_minimap(
 ) {
     let Some(scene) = &loaded.scene else {
         // Free the last minimap when the mission is closed.
+        state.routes = Routes::default();
         if state.key.take().is_some()
             && let Ok((mut sprite, _)) = sprites.get_mut(ui_entities.minimap)
         {
@@ -4528,6 +4675,7 @@ pub fn update_minimap(
         ui.hud.frame(),
     );
     let size = (r.w as f32 * hud.factor).round().max(1.) as u32;
+    let routes = state.routes.points(scene, &ui);
     let key = (
         loaded.generation,
         size,
@@ -4549,14 +4697,16 @@ pub fn update_minimap(
             use std::hash::{Hash, Hasher};
             let mut h = std::collections::hash_map::DefaultHasher::new();
             ui.hud.selected.hash(&mut h);
+            routes.hash(&mut h);
             h.finish()
         },
     );
     if state.key != Some(key) {
-        let mut image = rgba_image(minimap_image(
+        let mut image = rgba_image(minimap_with_routes(
             scene,
             &game.classic.minimap_colors,
             &ui.hud.selected,
+            &routes,
             size,
         ));
         image.sampler = ImageSampler::nearest();

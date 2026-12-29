@@ -1181,6 +1181,18 @@ fn present(
     }
 }
 
+/// The same picture in reds, as light and dark as it was.
+fn reddened(mut art: retzar::bitmap::Bitmap) -> retzar::bitmap::Bitmap {
+    for p in art.rgba.chunks_exact_mut(4) {
+        let light = p[..3].iter().copied().max().unwrap_or(0) as u32;
+        let low = p[..3].iter().copied().min().unwrap_or(0) as u32;
+        // The whites stay a little lighter than the rest.
+        p[0] = light as u8;
+        p[1] = (low * 2 / 5) as u8;
+        p[2] = (low * 2 / 5) as u8;
+    }
+    art
+}
 /// HWCURSOR selects the original H_DEF/S_DEF artwork. Cursor pixels and
 /// hotspot belong to the screen, independent of the menu and map scale.
 fn update_cursor(
@@ -1217,11 +1229,16 @@ fn update_cursor(
         .filter(|_| system && !software)
         .map(|s| format!("ch_{s}"));
     let cursor = hardware.as_deref().unwrap_or(shape);
+    // The pointer of a spell is red where the spell takes nothing.
+    let refused = software && indicators.as_ref().is_some_and(|s| s.refused);
     let key = if cursor.is_empty() {
-        if system { "hardware" } else { "arrow" }
+        if system { "hardware" } else { "arrow" }.to_owned()
+    } else if refused {
+        format!("{cursor} refused")
     } else {
-        cursor
+        cursor.to_owned()
     };
+    let key = key.as_str();
     if current.as_str() == key {
         return;
     }
@@ -1272,6 +1289,7 @@ fn update_cursor(
             } else {
                 (game.classic.cursor.clone(), (2, 0))
             };
+            let art = if refused { reddened(art) } else { art };
             let h = images.add(rgba_image(art));
             cache.push((key.into(), h.clone(), hot));
             (h, hot)

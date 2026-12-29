@@ -2786,3 +2786,9 @@ de: NEBEL
 
 it: ESPLORAZIONE
 de: ERKUNDUNG
+
+it: La torre sta venendo migliorata
+de: Der Turm wird gerade ausgebaut
+
+it: Questa unità non può ottenere altra esperienza
+de: Diese Einheit kann keine weitere Erfahrung sammeln
