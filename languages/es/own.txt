@@ -195,6 +195,15 @@ es: Predeterminado
 it: Annulla
 es: Cancelar
 
+it: Conferma
+es: Confirmar
+
+it: Ripristina i tasti
+es: Restaurar las teclas
+
+it: Sicuro di voler riportare tutti i tasti rapidi ai loro valori predefiniti?
+es: ¿Estás seguro de que quieres restaurar todas las teclas rápidas a sus valores predeterminados?
+
 it: Scrivi il numero e premi Invio; 0 toglie il limite, Esc annulla.
 es: Escribe el número y pulsa Intro; 0 quita el límite, Esc cancela.
 
@@ -2804,3 +2813,39 @@ es: La torre se está mejorando
 
 it: Questa unità non può ottenere altra esperienza
 es: Esta unidad no puede obtener más experiencia
+
+it: Unità create
+es: Unidades creadas
+
+it: Edifici costruiti
+es: Edificios construidos
+
+it: Risorse ottenute
+es: Recursos obtenidos
+
+it: Risorse spese
+es: Recursos gastados
+
+it: Oro speso
+es: Oro gastado
+
+it: Pietra spesa
+es: Piedra gastada
+
+it: Legna spesa
+es: Madera gastada
+
+it: Cibo speso
+es: Comida gastada
+
+it: Commercio
+es: Comercio
+
+it: Cambio
+es: Cambio
+
+it: Tempo reale: {}
+es: Tiempo real: {}
+
+it: Tempo della partita: {}
+es: Tiempo de partida: {}

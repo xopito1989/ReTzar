@@ -10,6 +10,7 @@ pub(super) const STONE: Ink = Ink::Fade([222, 192, 140], [190, 156, 108]);
 /// The picture of the open window, and its place on the page.
 pub(super) fn window(menu: &Menu) -> (&'static str, Rect) {
     let (name, [w, h]) = match menu.screen {
+        _ if menu.asking_keys => ("salir", [1247, 799]),
         Screen::Surrender => ("rendirse", [1246, 800]),
         Screen::Quit | Screen::Resign => ("salir", [1247, 799]),
         // Who only looked on is told who won.
@@ -29,6 +30,18 @@ fn size(a: Rect, from: i32, points: f32) -> f32 {
 }
 
 impl Page {
+    /// The same question without the pictures: a panel in front of the page.
+    pub(super) fn ask(&mut self, title: String, body: &str) {
+        let a = r(560, 420, 800, 380);
+        self.panel = Some(a);
+        self.head(r(a.x + 40, a.y + 40, a.w - 80, 50), title, 38., Centre);
+        for (i, line) in wrap(Body, 28., body, 660.).into_iter().take(4).enumerate() {
+            let at = r(a.x + 70, a.y + 120 + 36 * i as i32, a.w - 140, 36);
+            self.label(at, line, 28., TEXT, Centre);
+        }
+        self.place(r(a.x + 70, a.y + 270, 310, 70), |a| *a != Action::Back);
+        self.place(r(a.x + 420, a.y + 270, 310, 70), |a| *a == Action::Back);
+    }
     /// A window that is a picture: over the game, or in front of the menu.
     fn picture(menu: &Menu, widgets: Vec<Widget>) -> (Self, Rect) {
         let (name, a) = window(menu);
@@ -53,11 +66,16 @@ impl Page {
 
 impl MenuSkin {
     /// «RENDIRSE» and «SALIR»: the question, and yes or no.
-    pub(super) fn question_page(&self, menu: &Menu, widgets: Vec<Widget>) -> Page {
+    pub(super) fn question_page(
+        &self,
+        menu: &Menu,
+        widgets: Vec<Widget>,
+        texts: Vec<Text>,
+    ) -> Page {
         let (mut p, a) = Page::picture(menu, widgets);
         let from = r(0, 0, 1247, 800);
         let at = |x, y, w, h| carried(r(x, y, w, h), from, a);
-        let mut texts = menu.texts(&self.locale).into_iter();
+        let mut texts = texts.into_iter();
         if let Some(title) = texts.next() {
             p.head(
                 at(140, 103, 966, 78),

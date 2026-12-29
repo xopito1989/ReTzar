@@ -31,6 +31,14 @@ pub struct Tally {
     /// or a tavern, and the researches it completed, each once.
     pub units_trained: u32,
     pub technologies: u32,
+    /// Every unit that left its buildings or a tavern, peasants included.
+    pub units_created: u32,
+    /// Buildings finished; those of the start of the game do not count.
+    pub buildings_built: u32,
+    /// What units, buildings, researches, items and summonings cost: gold,
+    /// stone, food and wood. What a cancelled one gave back is not in it, nor
+    /// is what was lent, exchanged, traded or given away.
+    pub spent: [u64; 4],
 }
 
 /// A kingdom's row of the statistics.
@@ -46,6 +54,9 @@ pub struct TallyRow {
     pub won: Option<bool>,
     /// The score as F4 shows it.
     pub score: u64,
+    /// European, Arab, Asian; unknown in the games kept by older versions.
+    #[serde(default)]
+    pub civilization: Option<u8>,
     pub tally: Tally,
 }
 /// The statistics of a game.
@@ -53,6 +64,14 @@ pub struct TallyRow {
 pub struct Report {
     /// Game time in milliseconds.
     pub time_ms: u64,
+    /// And by the game's own, that of F4 (`Simulation::clock_ms`); unknown in
+    /// the games kept by older versions.
+    #[serde(default)]
+    pub clock_ms: Option<u64>,
+    /// Whether the counts of version 21 ([`Tally::units_created`] and those
+    /// after it) run since the start: not in a game an older one began.
+    #[serde(default)]
+    pub full: bool,
     /// The winners first, then by team and score.
     pub rows: Vec<TallyRow>,
 }
@@ -143,10 +162,40 @@ pub(super) fn converted(sim: &mut Simulation, owner: u8, r: u8, n: u32) {
 /// A unit of `class` trained or hired: peasants, traders, fishing boats and
 /// animals are no army.
 pub(super) fn trained(sim: &mut Simulation, owner: u8, class: usize) {
+    if ((class::PEON..=class::MESSIAH).contains(&class) || class == class::FISHING_BOAT)
+        && let Some(t) = of(sim, owner)
+    {
+        t.units_created += 1;
+    }
     if (class::FOOTMAN..=class::MESSIAH).contains(&class)
         && let Some(t) = of(sim, owner)
     {
         t.units_trained += 1;
+    }
+}
+/// Building `j` is finished.
+pub(super) fn built(sim: &mut Simulation, m: &MissionWorld, j: usize) {
+    let o = &m.objects[j];
+    if counted(o) == Some(true)
+        && let Some(t) = of(sim, o.owner)
+    {
+        t.buildings_built += 1;
+    }
+}
+/// `owner` paid `cost` for something that is its own.
+pub(super) fn spent(sim: &mut Simulation, owner: u8, cost: [u32; 4]) {
+    if let Some(t) = of(sim, owner) {
+        for (a, b) in t.spent.iter_mut().zip(cost) {
+            *a += u64::from(b);
+        }
+    }
+}
+/// And got `cost` back, as it came to nothing.
+pub(super) fn refunded(sim: &mut Simulation, owner: u8, cost: [u32; 4]) {
+    if let Some(t) = of(sim, owner) {
+        for (a, b) in t.spent.iter_mut().zip(cost) {
+            *a = a.saturating_sub(u64::from(b));
+        }
     }
 }
 /// A research completed for the first time.
@@ -212,14 +261,32 @@ pub fn report(sim: &Simulation, m: &MissionWorld) -> Report {
                 team: if shared { kingdom.team } else { 0 },
                 won: scripting::outcome(&sim.gameplay.script, m, k),
                 score,
+                civilization: Some(m.civilization(k) as u8),
                 tally: sim.gameplay.tally.get(&k).copied().unwrap_or_default(),
             }
         })
         .collect();
+    // Who is left alone once the game is over has won it, also when the last
+    // of the others gave up and no script says so.
+    let left: Vec<usize> = (0..rows.len()).filter(|&i| rows[i].won.is_none()).collect();
+    let lost = rows.iter().any(|r| r.won == Some(false));
+    let won = rows.iter().any(|r| r.won == Some(true));
+    if sim.gameplay.script.over.is_some()
+        && lost
+        && !won
+        && let [first, rest @ ..] = &left[..]
+        && (rest.iter()).all(|&i| rows[i].team != 0 && rows[i].team == rows[*first].team)
+    {
+        for i in left {
+            rows[i].won = Some(true);
+        }
+    }
     // Stable: the scores stay from the best within a team.
     rows.sort_by_key(|r| (r.won != Some(true), r.team == 0, r.team));
     Report {
         time_ms: sim.played().as_millis() as u64,
+        clock_ms: Some(sim.clock_ms()),
+        full: sim.gameplay.counted,
         rows,
     }
 }

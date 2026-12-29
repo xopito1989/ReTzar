@@ -116,6 +116,27 @@ fn em(font: usize, size: f32) -> f32 {
     let size = if font == SPARE { size * 0.86 } else { size };
     size * f.height_unscaled() / f.units_per_em().unwrap_or(1000.)
 }
+/// A label alone in the gold letters of the titles, in the middle of a clear
+/// picture; `tall` is the height of its button in the picture's pixels.
+pub fn title(text: &str, [width, height]: [u32; 2], tall: f32) -> Bitmap {
+    static CACHE: OnceLock<Cache> = OnceLock::new();
+    let out = Bitmap {
+        width,
+        height,
+        rgba: vec![0; (width * height * 4) as usize],
+    };
+    let mut p = Painter::onto(out, 1., [0.; 2], CACHE.get_or_init(Cache::default));
+    let a = Rect {
+        x: 0,
+        y: 0,
+        w: width as i32,
+        h: height as i32,
+    };
+    p.text(Type::Head, tall * TITLED, text, a, Ink::Gold, Align::Centre);
+    p.out
+}
+/// The letters of such a label to the height of its button.
+const TITLED: f32 = 0.8;
 pub fn measure(face: Type, size: f32, text: &str) -> f32 {
     let mut x = 0.;
     let mut last = None;

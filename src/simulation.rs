@@ -593,6 +593,7 @@ impl Simulation {
             .collect();
         out.gameplay.game_rng = rng;
         out.gameplay.rules = crate::gameplay::RULES;
+        out.gameplay.counted = true;
         out.gameplay.aux_rng = NativeRng(666);
         // 0x406450 → 0x402760: the computer players of the kingdoms.
         out.gameplay.ai = crate::gameplay::ai::State::start(m);
@@ -610,6 +611,13 @@ impl Simulation {
             // A game of an older version: as if all of it at normal speed.
             self.ticks * crate::gameplay::step_real_ns(normal_speed())
         }))
+    }
+    /// How long the game has been played by the clock of the original (F4,
+    /// 0x4f2903), which counts its own turns of 50 ms. They last longer by a
+    /// clock on the wall (`gameplay::game_clock`): ten of its minutes are
+    /// twelve and a half.
+    pub fn clock_ms(&self) -> u64 {
+        self.ticks * crate::gameplay::TICK_MS
     }
     /// Tzar's clock: 480 increments of 3 game minutes, every 3750 ms.
     /// A full day takes 1800 seconds; the first clock value is 10:00.

@@ -350,7 +350,7 @@ pub fn update(world: &mut World) {
         // Who is out sees the statistics go on with the others' game.
         if matches!(
             world.resource::<MenuState>().screen,
-            Screen::End | Screen::Stats
+            Screen::Pause | Screen::End | Screen::Stats
         ) {
             super::gameplay::update_statistics(world);
         }

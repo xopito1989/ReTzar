@@ -1782,9 +1782,10 @@ fn script_shows(
         menu.ending = Some((won, next));
         menu.over = true;
         menu.ending_text = sim.gameplay.script.end_text.clone();
-        // The campaigns keep the original's end window.
-        menu.stats =
-            (!scene.mission.campaign).then(|| retzar::gameplay::tally::report(sim, &scene.mission));
+        // The campaigns keep the original's end window: their statistics open
+        // from the menu of the game.
+        menu.stats = Some(retzar::gameplay::tally::report(sim, &scene.mission));
+        menu.plain_end = scene.mission.campaign;
         menu.open(retzar::menu::Screen::End);
         // A game of one player given up shows its map too, and its replay
         // ends there.

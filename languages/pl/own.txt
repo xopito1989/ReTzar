@@ -195,6 +195,15 @@ pl: Domyślne
 it: Annulla
 pl: Anuluj
 
+it: Conferma
+pl: Potwierdź
+
+it: Ripristina i tasti
+pl: Przywróć klawisze
+
+it: Sicuro di voler riportare tutti i tasti rapidi ai loro valori predefiniti?
+pl: Czy na pewno chcesz przywrócić wszystkie skróty klawiszowe do wartości domyślnych?
+
 it: Scrivi il numero e premi Invio; 0 toglie il limite, Esc annulla.
 pl: Wpisz liczbę i naciśnij Enter; 0 usuwa limit, Esc anuluje.
 
@@ -2804,3 +2813,39 @@ pl: Wieża jest w trakcie ulepszania
 
 it: Questa unità non può ottenere altra esperienza
 pl: Ta jednostka nie może zdobyć więcej doświadczenia
+
+it: Unità create
+pl: Stworzone jednostki
+
+it: Edifici costruiti
+pl: Wzniesione budynki
+
+it: Risorse ottenute
+pl: Zebrane surowce
+
+it: Risorse spese
+pl: Wydane surowce
+
+it: Oro speso
+pl: Wydane złoto
+
+it: Pietra spesa
+pl: Wydany kamień
+
+it: Legna spesa
+pl: Wydane drewno
+
+it: Cibo speso
+pl: Wydana żywność
+
+it: Commercio
+pl: Handel
+
+it: Cambio
+pl: Wymiana
+
+it: Tempo reale: {}
+pl: Czas rzeczywisty: {}
+
+it: Tempo della partita: {}
+pl: Czas gry: {}

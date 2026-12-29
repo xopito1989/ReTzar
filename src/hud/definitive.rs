@@ -27,10 +27,11 @@ fn pane(panel: Panel) -> Option<(&'static str, [i32; 2])> {
         _ => return None,
     })
 }
-/// The size of a window on the interface: as wide as the original's.
+/// The size of a window on the interface, a little under the original's: what
+/// is on it goes with it, all of its places being parts of its picture.
 pub(super) fn size(layout: Layout, panel: Panel) -> Option<(i32, i32)> {
     let (_, [w, h]) = pane(panel)?;
-    let width = if panel == Panel::Tribute { 600. } else { 500. };
+    let width = if panel == Panel::Tribute { 516. } else { 430. };
     let room = (layout.width as f32 / 640.).min(layout.height as f32 / HEIGHT);
     let wide = width * room.max(1.);
     let size = (wide.round(), wide * h as f32 / w as f32);

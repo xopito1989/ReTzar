@@ -16,6 +16,9 @@ pub struct TextOp {
     pub height: f32,
     pub color: [u8; 3],
     pub pixels: Vec<(usize, u8)>,
+    /// In the gold letters of the titles, in the middle of its place
+    /// ([`crate::menu::definitive::paint::title`]).
+    pub titled: bool,
 }
 /// The texts of a recorded picture and, for each pixel, how many texts had
 /// been recorded when a picture last covered it: text `k` (1-based) shows
@@ -87,6 +90,44 @@ fn capture(canvas: [usize; 2], op: impl FnOnce() -> TextOp) -> bool {
         rec.ops.push(op());
         true
     })
+}
+/// A label in the letters of the titles over the place `[x, y, w, h]` of a
+/// picture: kept if it is being recorded, else drawn there.
+pub fn titled(b: &mut crate::bitmap::Bitmap, text: &str, [x, y, w, h]: [i32; 4]) {
+    let small = crate::menu::definitive::paint::title(text, [w as u32, h as u32], h as f32);
+    let (width, height) = (b.width as i32, b.height as i32);
+    let pixels: Vec<(usize, usize)> = (0..w * h)
+        .filter(|&i| small.rgba[i as usize * 4 + 3] > 0)
+        .map(|i| (i, x + i % w, y + i / w))
+        .filter(|&(_, px, py)| (0..width).contains(&px) && (0..height).contains(&py))
+        .map(|(i, px, py)| (i as usize, (py * width + px) as usize))
+        .collect();
+    let kept = capture([width as usize, height as usize], || TextOp {
+        text: text.to_owned(),
+        x: x as f32,
+        y: y as f32,
+        width: w as f32,
+        height: h as f32,
+        color: [0; 3],
+        pixels: (pixels.iter())
+            .map(|&(i, at)| (at, small.rgba[i * 4 + 3]))
+            .collect(),
+        titled: true,
+    });
+    if kept {
+        return;
+    }
+    for (i, at) in pixels {
+        let (from, to) = (
+            &small.rgba[i * 4..i * 4 + 4],
+            &mut b.rgba[at * 4..at * 4 + 4],
+        );
+        let a = from[3] as u32;
+        for k in 0..3 {
+            to[k] = ((to[k] as u32 * (255 - a) + from[k] as u32 * a) / 255) as u8;
+        }
+        to[3] = to[3].max(from[3]);
+    }
 }
 pub struct BitmapFont {
     pub height: usize,
@@ -295,6 +336,7 @@ impl BitmapFont {
             height: self.height as f32,
             color,
             pixels: self.cover(text, x, y, canvas),
+            titled: false,
         }) {
             return;
         }
@@ -407,6 +449,7 @@ impl BitmapFont {
             height: self.height as f32 * scale,
             color,
             pixels: self.cover_scaled(text, x, y, scale, height, canvas),
+            titled: false,
         }) {
             return;
         }
@@ -527,6 +570,7 @@ impl BitmapFont {
                 height: self.height as f32,
                 color,
                 pixels,
+                titled: false,
             }
         }) {
             return;

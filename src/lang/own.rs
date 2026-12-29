@@ -92,6 +92,12 @@ pub const ENGLISH: &[(&str, &str)] = &[
     // Their buttons and lines.
     ("Predefiniti", "Defaults"),
     ("Annulla", "Cancel"),
+    ("Conferma", "Confirm"),
+    ("Ripristina i tasti", "Restore the keys"),
+    (
+        "Sicuro di voler riportare tutti i tasti rapidi ai loro valori predefiniti?",
+        "Are you sure you want to restore all the hotkeys to their default values?",
+    ),
     (
         "Scrivi il numero e premi Invio; 0 toglie il limite, Esc annulla.",
         "Type the number and press Enter; 0 removes the limit, Esc cancels.",
@@ -1383,6 +1389,18 @@ pub const ENGLISH: &[(&str, &str)] = &[
     ("Cibo raccolto", "Food gathered"),
     ("Oro dal commercio", "Gold traded"),
     ("Oro dal cambio", "Gold converted"),
+    ("Tempo reale: {}", "Real time: {}"),
+    ("Tempo della partita: {}", "Game time: {}"),
+    ("Unità create", "Units created"),
+    ("Edifici costruiti", "Buildings built"),
+    ("Risorse ottenute", "Resources gathered"),
+    ("Risorse spese", "Resources spent"),
+    ("Oro speso", "Gold spent"),
+    ("Pietra spesa", "Stone spent"),
+    ("Legna spesa", "Wood spent"),
+    ("Cibo speso", "Food spent"),
+    ("Commercio", "Trade"),
+    ("Cambio", "Exchange"),
     // The replays (`replay.rs`, `frontend/replay.rs`).
     ("SALVA REPLICA", "SAVE REPLAY"),
     ("SALVA L'ULTIMA", "SAVE LAST"),

@@ -571,6 +571,8 @@ pub enum Action {
     Set(OptionKey, i16),
     /// «Predefiniti»: the settings of the tab open as they first are.
     Defaults,
+    /// The same of the keys, confirmed.
+    ResetKeys,
     /// Open or close the list of a setting.
     Dropdown(OptionKey),
     CloseDropdown,
@@ -861,6 +863,9 @@ pub enum Style {
     Dropdown,
     /// A row of an open list; `checked` when chosen.
     DropItem,
+    /// What a part of the statistics is, written beside the pointer: the
+    /// name of a resource, or a kingdom's civilization.
+    Tip,
 }
 #[derive(Clone, Debug)]
 pub struct Widget {
@@ -1011,6 +1016,26 @@ impl Menu {
         self.dirty |= self.page_over_game().is_none();
         true
     }
+}
+/// The title of a question and what it asks, in its window at `(x, y)`.
+fn question_texts((x, y): (i32, i32), title: String, body: String) -> Vec<Text> {
+    let mut out = vec![Text {
+        rect: r(x + 44, y + 46, 406, 20),
+        text: title,
+        face: Face::Big,
+        color: color::GOLD,
+        centered: true,
+    }];
+    if !body.is_empty() {
+        out.push(Text {
+            rect: r(x + 50, y + 92, 400, 140),
+            text: body,
+            face: Face::Small,
+            color: color::GOLD,
+            centered: true,
+        });
+    }
+    out
 }
 /// «COMPORTAMENTO IA» (`D_CHOOSEAIBACK.BMP`, 500×320), centred (0x48a122).
 pub const CHOOSE_AI_AT: (i32, i32) = (150, 140);
@@ -1183,6 +1208,9 @@ pub struct Menu {
     /// first (0x48a780).
     pub ai_scripts: Vec<(String, String)>,
     pub choose_ai: Option<ChooseAi>,
+    /// The keys' «Predefiniti» asks first: its question is open over the
+    /// settings.
+    pub asking_keys: bool,
     /// HEROES.INI in the order of the original table (0x499b60): the names
     /// the random map screen gives computer kingdoms.
     hero_names: Vec<String>,
@@ -1233,6 +1261,11 @@ pub struct Menu {
     /// What each kingdom did in the game that ended; `None` where the end
     /// window offers no statistics (the campaigns).
     pub stats: Option<crate::gameplay::tally::Report>,
+    /// The end window keeps the original's four buttons (the campaigns); the
+    /// statistics open from the menu of the game.
+    pub plain_end: bool,
+    /// Where the statistics were opened: the game's menu or its end window.
+    return_stats: Screen,
     pub history: history::HistoryMenu,
     /// Colours and teams of the game being played, chosen on the setup
     /// screen; `None` keeps the scenario's own.
@@ -1436,6 +1469,7 @@ impl Menu {
             revised_offered,
             ai_scripts,
             choose_ai: None,
+            asking_keys: false,
             hero_names,
             heroes_taken: 0,
             selection: None,
@@ -1463,6 +1497,8 @@ impl Menu {
             spectated: None,
             ending_text: String::new(),
             stats: None,
+            plain_end: false,
+            return_stats: Screen::End,
             history: Default::default(),
             setup: None,
             setup_rows: Vec::new(),
@@ -1871,6 +1907,9 @@ impl Menu {
                 _ => Screen::Single,
             };
         }
+        if screen == Screen::Stats && matches!(self.screen, Screen::Pause | Screen::End) {
+            self.return_stats = self.screen;
+        }
         if screen == Screen::Random {
             self.draft = self.settings.clone();
             // Like its constructor, every visit starts from new rows.
@@ -1879,6 +1918,7 @@ impl Menu {
             }
         }
         self.choose_ai = None;
+        self.asking_keys = false;
         if screen != self.screen {
             self.keeping = None;
         }
@@ -1961,6 +2001,11 @@ impl Menu {
         {
             return Ok(Effect::None);
         }
+        // Nothing else moves until the question about the keys is answered.
+        if self.asking_keys && !matches!(action, Action::ResetKeys) {
+            self.asking_keys &= action != Action::Back;
+            return Ok(Effect::None);
+        }
         // Esc closes «COMPORTAMENTO IA» like its «Annulla».
         if self.choose_ai.is_some() && action == Action::Back {
             self.choose_ai = None;
@@ -1983,9 +2028,28 @@ impl Menu {
                 self.key_page = (section, page.min(self.key_pages(section) - 1));
                 Effect::None
             }
+            Action::Defaults if self.tab == SettingsTab::Keys => {
+                self.capturing = None;
+                self.asking_keys = true;
+                self.focus = 0;
+                self.hover = None;
+                self.pressed = None;
+                Effect::None
+            }
             Action::Defaults => {
                 self.settings_defaults();
                 Effect::None
+            }
+            Action::ResetKeys => {
+                if !std::mem::take(&mut self.asking_keys) {
+                    return Ok(Effect::None);
+                }
+                self.settings_defaults();
+                // Confirmed: kept at once, and nothing else of the page.
+                self.settings.keys = self.draft.keys.clone();
+                self.settings.command_keys = self.draft.command_keys.clone();
+                self.settings.save(&self.root.join("settings.json"))?;
+                Effect::SettingsChanged
             }
             Action::Tab(tab) => {
                 self.tab = tab;
@@ -2022,6 +2086,10 @@ impl Menu {
                 if delta != 0 {
                     return self.act(Action::Change(k, delta));
                 }
+                Effect::None
+            }
+            // Never while the game goes on, however it was asked.
+            Action::Open(Screen::Stats) if self.screen == Screen::Pause && !self.stats_ready() => {
                 Effect::None
             }
             Action::Open(s) => {
@@ -2114,7 +2182,7 @@ impl Menu {
                         self.leave_history_stats();
                         return Ok(Effect::None);
                     }
-                    Screen::Stats => Screen::End,
+                    Screen::Stats => self.return_stats,
                     Screen::History => Screen::Connection,
                     Screen::Setup => Screen::Missions,
                     _ => Screen::Single,
@@ -3044,8 +3112,37 @@ impl Menu {
             Some(d) if matches!(self.screen, Screen::Random | Screen::Lobby) => {
                 self.choose_ai_widgets(d, locale)
             }
+            _ if self.asking_keys => self.keys_question_widgets(),
             _ => self.screen_widgets(self.screen, locale),
         }
+    }
+    /// The question before the keys go back to those of the game, in the
+    /// window of the original's questions.
+    fn keys_question_widgets(&self) -> Vec<Widget> {
+        let mut c = Controls::default();
+        let (x, y) = MESSAGE_AT;
+        for (dx, label, action) in [
+            (50, "Conferma", Action::ResetKeys),
+            (261, "Annulla", Action::Back),
+        ] {
+            c.add(
+                r(x + dx, y + 258, 189, 27),
+                crate::lang::t(label).into(),
+                action,
+                Style::Button("D_MSGWND/BTN"),
+            );
+        }
+        c.0
+    }
+    fn keys_question(&self) -> Vec<Text> {
+        question_texts(
+            MESSAGE_AT,
+            crate::lang::t("Ripristina i tasti").into(),
+            crate::lang::t(
+                "Sicuro di voler riportare tutti i tasti rapidi ai loro valori predefiniti?",
+            )
+            .into(),
+        )
     }
     /// «COMPORTAMENTO IA» (0x48a060), centred on the screen and the only
     /// window taking input while open: the list of behaviours, «Accetta»
@@ -3765,8 +3862,16 @@ impl Menu {
                 // network game, as in the original; a game of one player
                 // has it too, in the row the original leaves empty.
                 let network = self.net.playing;
-                // The instructions of the original have no button here: F1
-                // opens them (`MenuSkin::cover_instructions`).
+                // The instructions of the original have no button here (F1
+                // opens them): the statistics take their slot, grey until
+                // the game is over for all.
+                c.add(
+                    r(x + 63, y + 46, 150, 25),
+                    crate::lang::t("STATISTICHE").into(),
+                    Action::Open(Screen::Stats),
+                    Style::Button("D_MENU/BTN BACK"),
+                )
+                .enabled = self.stats_ready();
                 for (key, dy, action) in [
                     ("load", 86, Action::Open(Screen::Load)),
                     ("save", 126, Action::Open(Screen::Save)),
@@ -3860,7 +3965,7 @@ impl Menu {
                 // column closes up.
                 let added: Vec<_> = [
                     (
-                        self.stats.is_some(),
+                        self.stats.is_some() && !self.plain_end,
                         "STATISTICHE",
                         Action::Open(Screen::Stats),
                     ),
@@ -4113,22 +4218,7 @@ impl Menu {
                     Screen::Help => (locale.label("menu", "inst"), String::new()),
                     _ => (String::new(), String::new()),
                 };
-                out.push(Text {
-                    rect: r(x + 44, y + 46, 406, 20),
-                    text: title,
-                    face: Face::Big,
-                    color: color::GOLD,
-                    centered: true,
-                });
-                if !body.is_empty() {
-                    out.push(Text {
-                        rect: r(x + 50, y + 92, 400, 140),
-                        text: body,
-                        face: Face::Small,
-                        color: color::GOLD,
-                        centered: true,
-                    });
-                }
+                out.extend(question_texts((x, y), title, body));
             }
             Screen::End => {
                 // 0x449e49: two lines in cgb_22b and white (colour 11) right
@@ -4359,7 +4449,8 @@ const NETWORK_ART: [&str; 7] = [
     "S_MULTIPLAYER/ROW EDIT",
     "D_MAPSETTINGS/BACK",
 ];
-const PARTS: [&str; 41] = [
+const PARTS: [&str; 42] = [
+    "D_DIPLOMACY/RACE",
     "D_ENDGAME/BACK",
     "D_ENDGAME/BACK2",
     "D_ENDGAME/BTN",
@@ -4431,6 +4522,30 @@ impl MenuSkin {
                 let back = key.ends_with("/BACK");
                 let b = Bitmap::decode(&data, !back)?;
                 art.insert(key.trim_end_matches("/BACK").to_owned(), b);
+            }
+        }
+        // The resources' own icons, those of the counters of the game, all
+        // four cut alike.
+        let icons = Ini::parse(&assets.get("DATA/ICONS.INI")?);
+        let mut cuts = Vec::new();
+        for name in ["resgold", "resstone", "resfood", "reswood"] {
+            let Some(path) = icons.get(name, "image") else {
+                break;
+            };
+            let sheet = Bitmap::decode(
+                &assets.get(&format!("IMAGES/{}", path.replace('\\', "/")))?,
+                true,
+            )?;
+            let index: u32 = icons
+                .get(name, "index")
+                .and_then(|v| v.trim().parse().ok())
+                .unwrap_or(0);
+            cuts.push(sheet.crop(0, index * sheet.width, sheet.width, sheet.width)?);
+        }
+        if let ([Some(from), Some(to)], 4) = (stats::drawn(&cuts), cuts.len()) {
+            for (key, b) in stats::RESOURCES.into_iter().zip(&cuts) {
+                let b = b.crop(from[0], from[1], to[0] + 1 - from[0], to[1] + 1 - from[1])?;
+                art.insert(key.into(), b);
             }
         }
         // «Resa dell'IA» of the random map screen, outside SCREENS; only
@@ -4772,10 +4887,9 @@ impl MenuSkin {
                 whole(b),
                 r(x, y, b.width as i32, b.height as i32),
             );
-            if menu.screen == Screen::Pause {
-                self.cover_instructions(&mut out, (x, y));
-            }
-            if menu.screen == Screen::End && (menu.stats.is_some() || menu.keeps_replay()) {
+            if menu.screen == Screen::End
+                && (menu.stats.is_some() && !menu.plain_end || menu.keeps_replay())
+            {
                 self.cover_slots(&mut out, key, (x, y));
             }
             // 0x44a1e6: `screens/win.bmp` or `lose.bmp` centred on (118, 157)
@@ -4797,7 +4911,8 @@ impl MenuSkin {
             .choose_ai
             .as_ref()
             .filter(|_| matches!(menu.screen, Screen::Random | Screen::Lobby));
-        let widgets = if dialog.is_some() {
+        let covered = dialog.is_some() || menu.asking_keys;
+        let widgets = if covered {
             menu.screen_widgets(menu.screen, &self.locale)
         } else {
             self.widgets(menu)
@@ -4927,7 +5042,7 @@ impl MenuSkin {
             _ => {}
         }
         for (i, w) in widgets.iter().enumerate() {
-            let active = dialog.is_none() && w.enabled && menu.allows_action(&w.action);
+            let active = !covered && w.enabled && menu.allows_action(&w.action);
             let hovered = active && !menu.keyboard_focus && menu.hover == Some(i);
             let focused = active && menu.keyboard_focus && menu.focus == i;
             let pressed = active && menu.pressed == Some(i) && menu.hover == Some(i);
@@ -4939,7 +5054,7 @@ impl MenuSkin {
         for bar in self
             .scrollbars(menu)
             .into_iter()
-            .filter(|b| b.shown && dialog.is_none())
+            .filter(|b| b.shown && !covered)
         {
             let pressed = widgets.iter().enumerate().find_map(|(j, w)| {
                 (matches!(w.action, Action::Scroll { target, .. } if target == bar.target)
@@ -4955,6 +5070,10 @@ impl MenuSkin {
         if menu.screen == Screen::Options {
             self.settings_overlay(&mut out, menu, &widgets);
             self.settings_strip(&mut out, menu, &widgets);
+        }
+        if menu.asking_keys {
+            self.keys_question_window(&mut out, menu);
+            return out;
         }
         self.room_help(&mut out, menu, &widgets);
         // The hint of the control under the pointer, as the original draws it
@@ -4984,6 +5103,7 @@ impl MenuSkin {
             });
             write(&self.small, &mut out, &text, r, color::BLACK, true);
         }
+        self.stats_tip(&mut out, menu, &widgets);
         if !menu.notice.is_empty() && menu.screen != Screen::RoomSetup {
             let rect = r(40, 556, 720, 22);
             veil(&mut out, rect, 210);
@@ -5011,6 +5131,38 @@ impl MenuSkin {
             r(s.x + (s.w - w) / 2, s.y + (s.h - h) / 2, w, h),
         );
     }
+    /// The question about the keys over the settings.
+    fn keys_question_window(&self, out: &mut Bitmap, menu: &Menu) {
+        let back = &self.art["D_MSGWND/BACK"];
+        let at = r(
+            MESSAGE_AT.0,
+            MESSAGE_AT.1,
+            back.width as i32,
+            back.height as i32,
+        );
+        blit(out, back, whole(back), at);
+        for t in menu.keys_question() {
+            self.write(out, &t);
+        }
+        self.window_buttons(out, menu, &self.widgets(menu));
+    }
+    /// The buttons of a window over a page, the only ones taking input.
+    fn window_buttons(&self, out: &mut Bitmap, menu: &Menu, widgets: &[Widget]) {
+        for (i, w) in widgets.iter().enumerate() {
+            let hovered = !menu.keyboard_focus && menu.hover == Some(i);
+            let focused = menu.keyboard_focus && menu.focus == i;
+            let pressed = menu.pressed == Some(i) && menu.hover == Some(i);
+            self.widget(
+                out,
+                w,
+                w.enabled && (hovered || focused),
+                w.enabled && pressed,
+            );
+            if focused && w.enabled {
+                focus_outline(out, w.rect);
+            }
+        }
+    }
     /// «COMPORTAMENTO IA» over the random map screen (0x48a060): its marble,
     /// the title centred at (44, 48), the list, its scroll bar and buttons.
     fn choose_ai_window(&self, out: &mut Bitmap, menu: &Menu) {
@@ -5031,20 +5183,7 @@ impl MenuSkin {
             true,
         );
         let widgets = self.widgets(menu);
-        for (i, w) in widgets.iter().enumerate() {
-            let hovered = !menu.keyboard_focus && menu.hover == Some(i);
-            let focused = menu.keyboard_focus && menu.focus == i;
-            let pressed = menu.pressed == Some(i) && menu.hover == Some(i);
-            self.widget(
-                out,
-                w,
-                w.enabled && (hovered || focused),
-                w.enabled && pressed,
-            );
-            if focused && w.enabled {
-                focus_outline(out, w.rect);
-            }
-        }
+        self.window_buttons(out, menu, &widgets);
         for bar in self.scrollbars(menu).into_iter().filter(|b| b.shown) {
             let pressed = widgets.iter().enumerate().find_map(|(j, w)| {
                 (matches!(w.action, Action::Scroll { target, .. } if target == bar.target)
@@ -5205,6 +5344,7 @@ impl MenuSkin {
             | Style::Edit
             | Style::Dropdown
             | Style::DropItem
+            | Style::Tip
             | Style::Slider => self.settings_widget(out, w, lit, pressed),
             Style::KeyBox => {
                 // A darkened slot with a gold rim, in the colours of the fields.
@@ -6118,6 +6258,9 @@ mod tests {
                         changed
                     };
                     let did = w.enabled && changed(&mut menu);
+                    if menu.asking_keys {
+                        menu.activate(Action::ResetKeys).unwrap();
+                    }
                     match keys.iter_mut().find(|(k, _)| *k == key) {
                         Some((_, any)) => *any |= did,
                         None => keys.push((key, did)),
@@ -6198,9 +6341,49 @@ mod tests {
         bind(&mut menu, "attack", "Digit1");
         assert!(menu.capturing.is_some());
         menu.cancel_capture();
+        // It asks first: nothing changes until it is confirmed, nor when the
+        // answer is no, and nothing else can be touched meanwhile.
+        menu.activate(Action::Apply).unwrap();
+        menu.open(Screen::Options);
+        menu.activate(Action::Tab(SettingsTab::Keys)).unwrap();
+        let file = root.join("settings.json");
+        let (kept, draft) = (std::fs::read(&file).unwrap(), menu.draft.clone());
+        for definitive in [false, true] {
+            menu.definitive = definitive;
+            for answer in [Action::Tab(SettingsTab::Audio), Action::Back] {
+                menu.activate(Action::Defaults).unwrap();
+                assert!(menu.asking_keys);
+                let window = skin.widgets(&menu);
+                let asked: Vec<_> = window.iter().map(|w| w.action.clone()).collect();
+                assert!(asked == [Action::ResetKeys, Action::Back]);
+                menu.activate(answer.clone()).unwrap();
+                assert_eq!(menu.asking_keys, answer != Action::Back);
+                assert!(menu.draft == draft && menu.screen == Screen::Options);
+                assert_eq!(std::fs::read(&file).unwrap(), kept);
+                menu.activate(Action::Back).unwrap();
+                if answer == Action::Back {
+                    // Out of the settings: back into them.
+                    menu.open(Screen::Options);
+                    menu.activate(Action::Tab(SettingsTab::Keys)).unwrap();
+                }
+            }
+        }
+        menu.definitive = false;
+        // Without the question there is nothing to confirm.
+        menu.activate(Action::ResetKeys).unwrap();
+        assert!(menu.draft == draft);
+        menu.draft.music = 1;
         menu.activate(Action::Defaults).unwrap();
-        assert!(menu.draft.command_keys.is_empty());
+        menu.activate(Action::ResetKeys).unwrap();
+        assert!(!menu.asking_keys && menu.screen == Screen::Options);
+        assert!(menu.draft.command_keys.is_empty() && menu.draft.keys.is_empty());
+        assert_eq!(menu.draft.music, 1, "the rest of the page as it was");
         assert_eq!(key(&menu, "e_barrack"), ["KeyB"]);
+        // Kept in the settings' file, the other settings as they were there.
+        let saved = Settings::load(&file).unwrap();
+        assert!(saved.command_keys.is_empty() && saved.keys.is_empty());
+        assert_eq!(saved.music, menu.settings.music);
+        assert_ne!(saved.music, 1);
         let _ = std::fs::remove_dir_all(root);
     }
     #[test]

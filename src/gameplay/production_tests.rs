@@ -1199,11 +1199,11 @@ fn kingdoms_sharing_their_resources_pay_for_each_other() {
     assert_eq!(stock(&m, 1), [0, 0, 0, 0]);
 }
 
-/// Daniel's times: a peasant takes 8 real seconds at normal speed, and a
-/// footman what it always took.
+/// Daniel's times: a castle's peasant takes 10 real seconds at normal speed (8
+/// in the rules of versions 16 to 20), and a footman what it always took.
 #[test]
 #[ignore = "Requires the installed original game archives"]
-fn a_peasant_takes_eight_real_seconds_and_the_others_what_they_did() {
+fn a_peasant_takes_ten_real_seconds_and_the_others_what_they_did() {
     let real = |rules: u32, class: usize| {
         let (c, lib, mut m, mut g, mut sim) = setup(1);
         sim.gameplay.rules = rules;
@@ -1227,8 +1227,10 @@ fn a_peasant_takes_eight_real_seconds_and_the_others_what_they_did() {
         (sim.played() - from).as_secs_f64()
     };
     let (new, old) = (real(RULES, class::PEON), real(15, class::PEON));
-    eprintln!("CAMPESINO {new} s, antes {old} s");
-    assert!((new - 8.).abs() < 0.2, "{new}");
+    let before = real(20, class::PEON);
+    eprintln!("CAMPESINO {new} s, reglas 20 {before} s, antes {old} s");
+    assert!((new - 10.).abs() < 0.07, "{new}");
+    assert!((before - 8.).abs() < 0.2, "{before}");
     assert!((old - 10.).abs() < 0.2, "{old}");
     assert_eq!(real(RULES, class::FOOTMAN), real(15, class::FOOTMAN));
 }

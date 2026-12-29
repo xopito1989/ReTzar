@@ -61,6 +61,10 @@ Los controles del juego original siguen igual. Esta versión añade:
   dañado siempre lo repara, aunque vayan cargados.
 - **Restos**: los de un edificio destruido o suprimido se quedan en el suelo
   hasta que se construye encima.
+- **Talar**: con un campesino, el clic derecho en cualquier punto de la casilla
+  del árbol manda talarlo; no hace falta acertar en el dibujo.
+- **Órdenes bloqueadas**: si una unidad no avanza nada en unos cinco segundos,
+  deja la orden y se para. Quien hace cola o da un rodeo sigue.
 - **Árboles transparentes** (tecla º en el teclado español): mientras se mantiene
   pulsada. Con Ctrl y la tecla se quedan así hasta que se repite.
 - **Punto de reunión**: con un edificio que crea unidades seleccionado, el clic
@@ -157,7 +161,8 @@ Los controles del juego original siguen igual. Esta versión añade:
 Opciones → **Teclas** tiene seis apartados: mapa, partida, órdenes,
 edificios, unidades y tecnologías. Haz clic en una orden y pulsa la tecla
 nueva. Si otra orden del mismo menú ya la usaba, se queda sin tecla: una
-tecla nunca hace dos cosas. **Predeterminado** las devuelve todas.
+tecla nunca hace dos cosas. **Predeterminado** las devuelve todas,
+después de preguntarlo.
 
 Quedan fijas las cifras (grupos), Ctrl con una letra (ir a los edificios),
 F11 (captura) y F12 (mapa a pantalla completa).

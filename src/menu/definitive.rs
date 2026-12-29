@@ -283,6 +283,9 @@ enum Mark {
     Icon(&'static str),
     /// The shield of a team.
     Team(u8),
+    /// The game's own icon of a resource, and that of a civilization.
+    Resource(usize),
+    Race(u8),
 }
 /// A screen laid out.
 struct Page {
@@ -475,6 +478,7 @@ impl MenuSkin {
             Some(_) if matches!(menu.screen, Screen::Random | Screen::Lobby) => {
                 self.choose_ai_page(menu)
             }
+            _ if menu.asking_keys => self.keys_question_page(menu),
             _ => self.screen_page(menu),
         }
     }
@@ -496,7 +500,9 @@ impl MenuSkin {
             Screen::Ranking | Screen::Player | Screen::History => {
                 self.ranking_page_hd(menu, widgets)
             }
-            Screen::Resign | Screen::Surrender => self.question_page(menu, widgets),
+            Screen::Resign | Screen::Surrender => {
+                self.question_page(menu, widgets, menu.texts(&self.locale))
+            }
             Screen::End => self.end_page(menu, widgets),
             Screen::Save => self.saves_page(menu, widgets),
             Screen::Load if menu.over_map() => self.saves_page(menu, widgets),
@@ -542,25 +548,27 @@ impl MenuSkin {
         }
     }
 
+    /// Whether the keys go back to those of the game, over the settings.
+    fn keys_question_page(&self, menu: &Menu) -> Page {
+        let (widgets, texts) = (menu.widgets(&self.locale), menu.keys_question());
+        if menu.windows {
+            return self.question_page(menu, widgets, texts);
+        }
+        let mut p = Page::new("opciones", widgets);
+        p.ask(texts[0].text.clone(), &texts[1].text);
+        if menu.over_map() {
+            p.over = p.panel.take();
+        }
+        p
+    }
     fn main_page(&self, menu: &Menu, widgets: Vec<Widget>) -> Page {
         if menu.screen == Screen::Quit && menu.windows {
-            return self.question_page(menu, widgets);
+            return self.question_page(menu, widgets, menu.texts(&self.locale));
         }
         let mut p = Page::new("principal", widgets);
         if menu.screen == Screen::Quit {
-            let a = r(560, 420, 800, 380);
-            p.panel = Some(a);
-            let (title, body) = (
-                self.locale.label("q", "quit_title"),
-                self.locale.label("q", "quit"),
-            );
-            p.head(r(a.x + 40, a.y + 40, a.w - 80, 50), title, 38., Centre);
-            for (i, line) in wrap(Body, 28., &body, 660.).into_iter().take(4).enumerate() {
-                let at = r(a.x + 70, a.y + 120 + 36 * i as i32, a.w - 140, 36);
-                p.label(at, line, 28., TEXT, Centre);
-            }
-            p.place(r(a.x + 70, a.y + 270, 310, 70), |a| *a == Action::Exit);
-            p.place(r(a.x + 420, a.y + 270, 310, 70), |a| *a == Action::Back);
+            let title = self.locale.label("q", "quit_title");
+            p.ask(title, &self.locale.label("q", "quit"));
             return p;
         }
         let buttons = [485, 593, 700, 809, 916];
@@ -1333,6 +1341,13 @@ impl MenuSkin {
             } else {
                 Painter::new((*hd.background(page.back, stage)).clone(), stage, &hd.cache)
             };
+            if menu.asking_keys {
+                let under = self.screen_page(menu);
+                if let Some(a) = under.over {
+                    hd.pane(&mut p, &under, a);
+                }
+                self.draw_page(hd, &mut p, menu, &under, false);
+            }
             // Its shadow on what is behind.
             for (out, alpha) in [(14, 0.16), (9, 0.2), (4, 0.3)] {
                 let shade = r(a.x - out, a.y - out, a.w + 2 * out, a.h + 2 * out + 4);
@@ -1344,7 +1359,7 @@ impl MenuSkin {
         }
         let ground = hd.background(page.back, stage);
         let mut p = Painter::new((*ground).clone(), stage, &hd.cache);
-        if menu.choose_ai.is_some() && page.panel.is_some() {
+        if (menu.choose_ai.is_some() || menu.asking_keys) && page.panel.is_some() {
             let mut under = self.screen_page(menu);
             if under.back != page.back {
                 p.out = (*hd.background(under.back, stage)).clone();
@@ -1482,14 +1497,25 @@ impl MenuSkin {
             let a = r(a.x + 12, a.y, a.w - 24, a.h);
             p.text(Body, 23., &notice, a, LIGHT, Centre);
         }
-        // The hint beside the pointer, while the «?» is on.
-        if menu.help
+        // The hint beside the pointer, while the «?» is on; what the
+        // statistics show by a picture, always.
+        let tip = |w: &Widget| w.style == Style::Tip;
+        let told = menu
+            .hover
+            .and_then(|i| page.widgets.get(i))
+            .is_some_and(tip);
+        if (menu.help || told)
             && let (Some(i), Some([px, py]), false) =
                 (menu.hover, menu.pointer, menu.keyboard_focus)
             && let Some(w) = page.widgets.get(i)
             && let Some(key) = menu.hint_key(w)
         {
-            let lines = wrap(Body, 23., &self.hint_text(key), 620.);
+            let text = if told {
+                w.label.clone()
+            } else {
+                self.hint_text(key)
+            };
+            let lines = wrap(Body, 23., &text, 620.);
             let width = lines
                 .iter()
                 .map(|l| measure(Body, 23., l))
@@ -1562,6 +1588,7 @@ impl MenuSkin {
                 let size = (a.h as f32 * 0.42).min(31.);
                 p.text(Head, size, &w.label, at, ink, Centre);
             }
+            Style::Tip => {}
             Style::Item | Style::Map(_) | Style::DropItem => {
                 if on {
                     p.glow(a, 0.42);

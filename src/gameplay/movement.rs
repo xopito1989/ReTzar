@@ -22,6 +22,9 @@ pub struct Pathing {
     /// The bridges crossed both ways in this step ([`travel::decks`]).
     #[serde(skip)]
     pub(crate) decks: Vec<travel::Deck>,
+    /// The units in a queue at a step ([`super::stall`]), made when asked for.
+    #[serde(skip)]
+    pub(crate) queues: Option<super::stall::Queues>,
 }
 impl PartialEq for Pathing {
     fn eq(&self, _: &Self) -> bool {
@@ -1077,6 +1080,19 @@ pub(super) fn gets_to(
 ) -> bool {
     ensure(sim, m, g, lib);
     let rect = target_rect(sim, m, lib, target);
+    !travel::travels(sim, m, i) || travel::gets_to(sim, m, lib, i, rect, range)
+}
+/// The same for the cells of a rect.
+pub(super) fn opens(
+    sim: &mut Simulation,
+    m: &MissionWorld,
+    g: &MapGrid,
+    lib: &ObjectLibrary,
+    i: usize,
+    rect: [i32; 4],
+    range: u32,
+) -> bool {
+    ensure(sim, m, g, lib);
     !travel::travels(sim, m, i) || travel::gets_to(sim, m, lib, i, rect, range)
 }
 /// A cell the unit could walk toward: a search finds a first step.

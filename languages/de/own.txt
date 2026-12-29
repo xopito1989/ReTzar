@@ -195,6 +195,15 @@ de: Standard
 it: Annulla
 de: Abbrechen
 
+it: Conferma
+de: Bestätigen
+
+it: Ripristina i tasti
+de: Tasten zurücksetzen
+
+it: Sicuro di voler riportare tutti i tasti rapidi ai loro valori predefiniti?
+de: Willst du wirklich alle Tastenkürzel auf ihre Standardwerte zurücksetzen?
+
 it: Scrivi il numero e premi Invio; 0 toglie il limite, Esc annulla.
 de: Geben Sie die Zahl ein und drücken Sie die Eingabetaste; 0 hebt die Grenze auf, Esc bricht ab.
 
@@ -2804,3 +2813,39 @@ de: Der Turm wird gerade ausgebaut
 
 it: Questa unità non può ottenere altra esperienza
 de: Diese Einheit kann keine weitere Erfahrung sammeln
+
+it: Unità create
+de: Einheiten erstellt
+
+it: Edifici costruiti
+de: Gebäude errichtet
+
+it: Risorse ottenute
+de: Rohstoffe erhalten
+
+it: Risorse spese
+de: Ausgaben
+
+it: Oro speso
+de: Gold ausgegeben
+
+it: Pietra spesa
+de: Stein ausgegeben
+
+it: Legna spesa
+de: Holz ausgegeben
+
+it: Cibo speso
+de: Nahrung ausgegeben
+
+it: Commercio
+de: Handel
+
+it: Cambio
+de: Tausch
+
+it: Tempo reale: {}
+de: Echtzeit: {}
+
+it: Tempo della partita: {}
+de: Spielzeit: {}

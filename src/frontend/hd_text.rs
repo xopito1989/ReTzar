@@ -15,6 +15,7 @@ use bevy::{
 use retzar::{
     bitmap::Bitmap,
     font::{self, Recording, TextOp},
+    menu::definitive::paint,
 };
 use std::collections::HashMap;
 
@@ -32,7 +33,8 @@ pub fn resolve(
     let (sharp, back): (Vec<_>, Vec<_>) = ops.into_iter().enumerate().partition(|(k, op)| {
         let k = (k + 1).min(u16::MAX as usize);
         // Arial may lack the symbols of a name.
-        drawable && !font::has_symbols(&op.text) && op.pixels.iter().all(|&(i, _)| rec.shows(k, i))
+        (op.titled || drawable && !font::has_symbols(&op.text))
+            && op.pixels.iter().all(|&(i, _)| rec.shows(k, i))
     });
     if !back.is_empty() {
         let original = original();
@@ -62,12 +64,16 @@ pub struct HdText {
     pub hud: Texts,
     sprites: [Vec<Entity>; 2],
     /// Pictures by text, height, width and colour.
-    cache: HashMap<(String, u32, u32, [u8; 3]), Handle<Image>>,
+    cache: HashMap<(String, u32, u32, [u8; 3], bool), Handle<Image>>,
 }
 
 /// One text in Arial Bold, `width × height` screen pixels for the cell the
 /// original font gives it.
 fn picture(op: &TextOp, width: u32, height: u32) -> Option<Image> {
+    if op.titled {
+        let b = paint::title(&op.text, [width.max(1), height.max(1)], height as f32);
+        return Some(image(b.width, b.height, b.rgba));
+    }
     // Arial's capitals to descenders are about four fifths of the cell.
     let size = (height as f32 * 0.8).round().max(4.) as u32;
     let (w, h, cover) = font::arial(&op.text, size)?;
@@ -93,17 +99,20 @@ fn picture(op: &TextOp, width: u32, height: u32) -> Option<Image> {
             data[at + 3] = c.round() as u8;
         }
     }
-    Some(Image::new(
+    Some(image(pw, ph, data))
+}
+fn image(width: u32, height: u32, data: Vec<u8>) -> Image {
+    Image::new(
         Extent3d {
-            width: pw,
-            height: ph,
+            width,
+            height,
             depth_or_array_layers: 1,
         },
         TextureDimension::D2,
         data,
         TextureFormat::Rgba8UnormSrgb,
         RenderAssetUsages::RENDER_WORLD,
-    ))
+    )
 }
 
 /// Lays the sharp texts out as pictures over their interface pictures.
@@ -131,7 +140,7 @@ pub fn update(
                 let corner = (layout.origin + Vec2::new(op.x, op.y) * layout.factor).round();
                 let w = (op.width * layout.factor).round().max(1.) as u32;
                 let h = (op.height * layout.factor).round().max(1.) as u32;
-                let key = (op.text.clone(), h, w, op.color);
+                let key = (op.text.clone(), h, w, op.color, op.titled);
                 let image = match hd.cache.get(&key) {
                     Some(image) => image.clone(),
                     None => {

@@ -2287,20 +2287,21 @@ pub fn mission_input(
                     menu.dirty = true;
                     return;
                 }
-                // The tree whose picture is under the pointer, wherever its
-                // cell lies.
-                if picked.is_none()
-                    && matches!(
-                        game.gameplay.action(&order).as_str(),
-                        "context" | "harvest" | "chop"
-                    )
-                    && selected.iter().any(|&i| {
-                        (scene.mission.objects.get(i)).is_some_and(|o| o.class == class::PEON)
-                    })
-                    && let Some(tree) =
-                        selection::felled_tree(&scene.library, &scene.grid, [world.x, world.y], view.scale)
+                // The tree of the cell under the pointer.
+                let point = [world.x, world.y];
+                let mut picked = picked;
+                if matches!(
+                    game.gameplay.action(&order).as_str(),
+                    "context" | "harvest" | "chop"
+                ) && selected.iter().any(|&i| {
+                    (scene.mission.objects.get(i)).is_some_and(|o| o.class == class::PEON)
+                }) && picked.is_none_or(|j| {
+                    selection::over_a_tree(&scene.library, &scene.grid, &scene.mission, j, point)
+                }) && let Some(tree) =
+                    selection::pointed_tree(&scene.library, &scene.grid, point)
                 {
                     destination = tree;
+                    picked = None;
                 }
                 let request = retzar::gameplay::Request {
                     order,
@@ -4409,7 +4410,7 @@ const ITEM_DOT: [u8; 4] = [0, 255, 0, 255];
 /// ground, the trees and the kingdoms' smaller squares.
 pub(super) const GOLD_DOT: [u8; 4] = [255, 221, 0, 255];
 pub(super) const STONE_DOT: [u8; 4] = [214, 214, 220, 255];
-pub(super) const MINE_DOT: i32 = 7;
+pub(super) const MINE_DOT: i32 = 6;
 
 /// Native property 0x2724: units 2, kingdom buildings 3, loose items 1.
 /// Fields, neutral animals, scenery and unworked resource deposits have no

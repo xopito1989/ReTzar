@@ -195,6 +195,15 @@ pt: Predefinições
 it: Annulla
 pt: Cancelar
 
+it: Conferma
+pt: Confirmar
+
+it: Ripristina i tasti
+pt: Restaurar as teclas
+
+it: Sicuro di voler riportare tutti i tasti rapidi ai loro valori predefiniti?
+pt: Tem certeza de que quer restaurar todas as teclas de atalho para os valores padrão?
+
 it: Scrivi il numero e premi Invio; 0 toglie il limite, Esc annulla.
 pt: Escreve o número e prime Enter; 0 retira o limite, Esc cancela.
 
@@ -2804,3 +2813,39 @@ pt: A torre está a ser melhorada
 
 it: Questa unità non può ottenere altra esperienza
 pt: Esta unidade não pode ganhar mais experiência
+
+it: Unità create
+pt: Unidades criadas
+
+it: Edifici costruiti
+pt: Edifícios construídos
+
+it: Risorse ottenute
+pt: Recursos obtidos
+
+it: Risorse spese
+pt: Recursos gastos
+
+it: Oro speso
+pt: Ouro gasto
+
+it: Pietra spesa
+pt: Pedra gasta
+
+it: Legna spesa
+pt: Madeira gasta
+
+it: Cibo speso
+pt: Comida gasta
+
+it: Commercio
+pt: Comércio
+
+it: Cambio
+pt: Câmbio
+
+it: Tempo reale: {}
+pt: Tempo real: {}
+
+it: Tempo della partita: {}
+pt: Tempo de jogo: {}

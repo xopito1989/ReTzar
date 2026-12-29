@@ -482,21 +482,19 @@ pub fn update(world: &mut World) {
                             let keys = world.resource::<ButtonInput<KeyCode>>();
                             let alt =
                                 keys.pressed(KeyCode::AltLeft) || keys.pressed(KeyCode::AltRight);
-                            // As the click takes it: a peasant's reaches a
-                            // little further than the picture.
-                            let scale = world.resource::<MapView>().scale;
-                            let peasant = (ui.hud.selected.iter())
-                                .filter_map(|&i| scene.mission.objects.get(i))
-                                .any(|o| o.class == retzar::world::class::PEON);
+                            // As the click takes it.
+                            let fells = (scene.mission.objects.get(i))
+                                .is_some_and(|o| o.class == retzar::world::class::PEON);
+                            let hovered = hovered.filter(|&j| {
+                                let (lib, m) = (&scene.library, &scene.mission);
+                                let p = [p.x, p.y];
+                                !fells || !retzar::selection::over_a_tree(lib, &scene.grid, m, j, p)
+                            });
                             let at = (hovered.is_none())
                                 .then(|| {
                                     let p = [p.x, p.y];
                                     let (lib, grid) = (&scene.library, &scene.grid);
-                                    if peasant {
-                                        retzar::selection::felled_tree(lib, grid, p, scale)
-                                    } else {
-                                        retzar::selection::pointed_tree(lib, grid, p)
-                                    }
+                                    retzar::selection::pointed_tree(lib, grid, p)
                                 })
                                 .flatten()
                                 .unwrap_or([x as u16, y as u16]);

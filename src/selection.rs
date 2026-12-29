@@ -143,7 +143,6 @@ pub fn click(
     if !lit {
         return None;
     }
-    // In this version a tree is taken by its crown too, as by a right click.
     pointed_tree(lib, grid, p).map(|[x, y]| Pick::Tree(y as usize * grid.side + x as usize))
 }
 /// The object at the world point `p` as the original finds it for a click
@@ -229,40 +228,29 @@ fn covers(v: &ObjectVisual, p: [f32; 2]) -> bool {
     let [x, y, w, h] = v.bounds;
     (x..x + w).contains(&p[0]) && (y..y + h).contains(&p[1])
 }
-/// The cell of the tree at the world point `p`: of the pictures drawn there
-/// the one in front, by its own pixels. Where none is, the tree whose crown
-/// covers the point's cell, as the original (0x504151).
+/// The cell of the tree at the world point `p`, as the original finds it
+/// (0x504151): a tree is its own cell of the ground, whatever its picture
+/// covers. On a cell without one, the tree of the two cells below, whose
+/// crown stands over it. Never by the pixels of the pictures: those of a
+/// wood lie over each other, and the one in front is seldom the one meant.
 pub fn pointed_tree(lib: &ObjectLibrary, grid: &MapGrid, p: [f32; 2]) -> Option<[u16; 2]> {
-    let p = [p[0].floor() as i32, (-p[1]).floor() as i32];
-    let cell = tree_cell(grid, p)?;
-    covering_tree(lib, grid, p).or_else(|| crate::gameplay::clicked_tree(grid, lib, cell))
+    let cell = tree_cell(grid, [p[0].floor() as i32, (-p[1]).floor() as i32])?;
+    crate::gameplay::clicked_tree(grid, lib, cell)
 }
-/// How far from the picture of a tree, in points of the screen, a peasant's
-/// click still takes it; never more than [`TREE_REACH_MAX`] on the map.
-const TREE_REACH: f32 = 9.;
-const TREE_REACH_MAX: f32 = 24.;
-/// The tree for a peasant to fell at the world point `p`, `scale` being what
-/// a point of the screen measures there: the one whose picture is under the
-/// pointer, else the one whose picture is nearest, a few points away at the
-/// most (between the leaves, beside the thin trunk), else as the original.
-pub fn felled_tree(
+/// Whether object `j`, found under the point, is only drawn over the ground of
+/// a tree there: one's own unit beside it, as nobody stands on that cell. For
+/// who fells trees the click is the tree's.
+pub fn over_a_tree(
     lib: &ObjectLibrary,
     grid: &MapGrid,
+    m: &crate::world::MissionWorld,
+    j: usize,
     p: [f32; 2],
-    scale: f32,
-) -> Option<[u16; 2]> {
-    let [px, py] = [p[0].floor() as i32, (-p[1]).floor() as i32];
-    let cell = tree_cell(grid, [px, py])?;
-    let reach = (TREE_REACH * scale).clamp(TREE_REACH, TREE_REACH_MAX) as i32;
-    // The nearest points first; of those as near, the lower tree.
-    let mut near: Vec<[i32; 2]> = (-reach..=reach)
-        .flat_map(|y| (-reach..=reach).map(move |x| [x, y]))
-        .filter(|[x, y]| x * x + y * y <= reach * reach)
-        .collect();
-    near.sort_by_key(|&[x, y]| (x * x + y * y, -y, x));
-    near.into_iter()
-        .find_map(|[x, y]| covering_tree(lib, grid, [px + x, py + y]))
-        .or_else(|| crate::gameplay::clicked_tree(grid, lib, cell))
+) -> bool {
+    m.commands_at(j)
+        && crate::world::class::is_unit(m.objects[j].class)
+        && tree_cell(grid, [p[0].floor() as i32, (-p[1]).floor() as i32])
+            .is_some_and(|[x, y]| standing_tree(lib, grid, y as usize * grid.side + x as usize))
 }
 /// The cell of a point of the map, y down.
 fn tree_cell(grid: &MapGrid, p: [i32; 2]) -> Option<[u16; 2]> {
@@ -270,31 +258,6 @@ fn tree_cell(grid: &MapGrid, p: [i32; 2]) -> Option<[u16; 2]> {
     c.iter()
         .all(|n| (0..grid.side as i32).contains(n))
         .then(|| c.map(|n| n as u16))
-}
-/// Of the trees drawn at a point the one in front.
-fn covering_tree(lib: &ObjectLibrary, grid: &MapGrid, [px, py]: [i32; 2]) -> Option<[u16; 2]> {
-    let side = grid.side as i32;
-    let trees = &lib.trees;
-    let [ax, ay] = trees.anchor;
-    let [w, h] = trees.size;
-    // The cells whose picture may reach the point, the nearest rows first.
-    let columns = (px + ax - w + 1).div_euclid(32)..=(px + ax).div_euclid(32);
-    let rows = (py + ay - h + 1).div_euclid(32)..=(py + ay).div_euclid(32);
-    for y in rows.rev() {
-        let hit = columns
-            .clone()
-            .filter(|&x| (0..side).contains(&x) && (0..side).contains(&y))
-            .filter(|&x| crate::gameplay::tree_at(grid, lib, [x as u16, y as u16]))
-            .filter(|&x| {
-                let value = (grid.cells[(y * side + x) as usize] >> 11) as usize & 31;
-                trees.opaque(value, [px - (x * 32 - ax), py - (y * 32 - ay)])
-            })
-            .min_by_key(|&x| (px - (x * 32 + 16)).abs());
-        if let Some(x) = hit {
-            return Some([x as u16, y as u16]);
-        }
-    }
-    None
 }
 /// The wood a chosen tree shows (0x437bc0): ten for each load left, of 100.
 pub fn tree_wood(sim: &crate::simulation::Simulation, cell: usize) -> u32 {
@@ -340,95 +303,76 @@ mod tests {
     use super::*;
     use crate::{assets::GameAssets, game, menu::Selection as Map, world::ObjectLibrary};
 
-    /// Beside a tree, between its leaves and under its trunk a peasant's click
-    /// takes it, the nearest of several and never one far away; its picture
-    /// alone decides where it is exact.
+    /// Every tree of every land is its own cell of the ground: the whole cell
+    /// chooses it, among any neighbours, and the cells beside it never do.
     #[test]
     #[ignore = "Requires the game data (TZAR_DATA_ROOT: the installation or ReTzar.dat)"]
-    fn a_peasants_click_takes_the_nearest_tree() {
+    fn every_tree_is_chosen_by_its_own_cell() {
         let assets = GameAssets::open(crate::vfs::test_root()).unwrap();
         let map = Map::Random { side: 96, seed: 7 };
-        let mut grid = game::open(&assets, &map, None, None).unwrap().grid;
-        let lib = ObjectLibrary::load(&assets, &crate::terrain::biomes(&assets)[0]).unwrap();
-        let [w, h] = lib.trees.size;
-        let [ax, ay] = lib.trees.anchor;
-        let value = lib.trunks as usize + 1;
-        let cells = [[40u16, 40u16], [42, 40], [41, 42]];
-        grid.cells.iter_mut().for_each(|c| *c &= !(31 << 11));
-        for [x, y] in cells {
-            grid.cells[y as usize * grid.side + x as usize] |= (value as u16) << 11;
-        }
-        // How far the picture of each tree is from a point.
-        let gap = |c: [u16; 2], p: [i32; 2]| {
-            let from = [c[0] as i32 * 32 - ax, c[1] as i32 * 32 - ay];
-            (0..h)
-                .flat_map(|y| (0..w).map(move |x| [x, y]))
-                .filter(|&q| lib.trees.opaque(value, q))
-                .map(|q| (from[0] + q[0] - p[0]).pow(2) + (from[1] + q[1] - p[1]).pow(2))
-                .min()
-                .unwrap()
+        let scene = game::open(&assets, &map, None, None).unwrap();
+        let (mut grid, mut m) = (scene.grid, scene.mission);
+        let own = |class: fn(usize) -> bool, m: &crate::world::MissionWorld| {
+            let found = m
+                .objects
+                .iter()
+                .find(|o| class(o.class) && o.owner == m.player());
+            found.unwrap().clone()
         };
-        let (mut exact, mut beside, mut none) = (0, 0, 0);
-        for y in (38 * 32 - 100..44 * 32).step_by(7) {
-            for x in (38 * 32..45 * 32).step_by(7) {
-                let p = [x as f32, -y as f32];
-                let chosen = felled_tree(&lib, &grid, p, 1.);
-                let gaps = cells.map(|c| gap(c, [x, y]));
-                let least = *gaps.iter().min().unwrap();
-                if let Some(c) = covering_tree(&lib, &grid, [x, y]) {
-                    assert_eq!(chosen, Some(c));
-                    assert_eq!(least, 0);
-                    exact += 1;
-                } else if least <= 81 {
-                    let c = chosen.expect("a tree at hand");
-                    let k = cells.iter().position(|&q| q == c).unwrap();
-                    assert_eq!(gaps[k], least, "the nearest at {x},{y}");
-                    beside += 1;
-                } else {
-                    // As the original, by the cell alone.
-                    let cell = [x / 32, y / 32].map(|n| n as u16);
-                    assert_eq!(chosen, crate::gameplay::clicked_tree(&grid, &lib, cell));
-                    none += usize::from(chosen.is_none());
-                }
-                // Seen from afar the reach grows on the map, not without end.
-                if least > 24 * 24 {
-                    let far = felled_tree(&lib, &grid, p, 8.);
-                    assert_eq!(far, chosen, "{x},{y}");
-                }
-            }
-        }
-        assert!(exact > 50 && beside > 50 && none > 50, "{exact} {beside} {none}");
-    }
-    /// Any part of the picture of any tree of any land chooses it, and only
-    /// what a peasant can fell is chosen.
-    #[test]
-    #[ignore = "Requires the game data (TZAR_DATA_ROOT: the installation or ReTzar.dat)"]
-    fn every_tree_is_chosen_by_its_own_picture() {
-        let assets = GameAssets::open(crate::vfs::test_root()).unwrap();
-        let map = Map::Random { side: 96, seed: 7 };
-        let mut grid = game::open(&assets, &map, None, None).unwrap().grid;
+        let unit = own(crate::world::class::is_unit, &m);
+        let castle = own(|c| c == crate::world::class::CASTLE, &m);
+        let mut enemy = unit.clone();
+        enemy.owner = 2;
+        m.simulation = None;
+        m.objects = vec![unit, castle, enemy];
+        let side = grid.side;
+        // All the points of a cell, its edges too.
+        let points = |[x, y]: [u16; 2]| {
+            let at = [0, 1, 9, 16, 25, 31];
+            at.into_iter().flat_map(move |v| {
+                at.map(|u| [(x as i32 * 32 + u) as f32, -(y as i32 * 32 + v) as f32])
+            })
+        };
         for biome in &crate::terrain::biomes(&assets) {
             let lib = ObjectLibrary::load(&assets, biome).unwrap();
-            let [w, h] = lib.trees.size;
-            let [ax, ay] = lib.trees.anchor;
             for value in 1..=31usize {
-                grid.cells.iter_mut().for_each(|c| *c &= !(31 << 11));
-                let cell = [40u16, 40];
-                grid.cells[40 * grid.side + 40] |= (value as u16) << 11;
-                let stands = crate::gameplay::tree_at(&grid, &lib, cell);
-                let mut seen = 0;
-                for y in (0..h).step_by(3) {
-                    for x in (0..w).step_by(3) {
-                        if !lib.trees.opaque(value, [x, y]) {
-                            continue;
+                let plant = |grid: &mut MapGrid, wood: &[[u16; 2]]| {
+                    grid.cells.iter_mut().for_each(|c| *c &= !(31 << 11));
+                    for &[x, y] in wood {
+                        grid.cells[y as usize * side + x as usize] |= (value as u16) << 11;
+                    }
+                    crate::gameplay::tree_at(grid, &lib, wood[0])
+                };
+                // Alone: its cell and, as the original, the two its crown
+                // stands over; nothing beside it, below it or further up.
+                let stands = plant(&mut grid, &[[40, 40]]);
+                for y in 36..=42u16 {
+                    for x in 38..=42u16 {
+                        let own = x == 40 && (38..=40).contains(&y) && stands;
+                        for p in points([x, y]) {
+                            let chosen = pointed_tree(&lib, &grid, p);
+                            assert_eq!(chosen, own.then_some([40, 40]), "{biome} {value} {x},{y}");
                         }
-                        seen += 1;
-                        let p = [40 * 32 - ax + x, 40 * 32 - ay + y].map(|n| n as f32);
-                        let chosen = pointed_tree(&lib, &grid, [p[0], -p[1]]);
-                        assert_eq!(chosen, stands.then_some(cell), "{biome} {value} {x},{y}");
                     }
                 }
-                assert!(seen > 0 || !stands, "{biome} {value}");
+                // One's own unit beside it, drawn over its ground, leaves
+                // the click to the tree; a building or an enemy does not.
+                if value == 1 {
+                    for p in points([40, 40]) {
+                        let over = |j| over_a_tree(&lib, &grid, &m, j, p);
+                        assert_eq!([0, 1, 2].map(over), [stands, false, false]);
+                    }
+                    assert!(!over_a_tree(&lib, &grid, &m, 0, [41.5 * 32., -40.5 * 32.]));
+                }
+                // In a thick wood each one is the one of its cell.
+                let wood: Vec<[u16; 2]> = (0..25).map(|i| [38 + i % 5, 38 + i / 5]).collect();
+                let stands = plant(&mut grid, &wood);
+                for &cell in &wood {
+                    for p in points(cell) {
+                        let chosen = pointed_tree(&lib, &grid, p);
+                        assert_eq!(chosen, stands.then_some(cell), "{biome} {value}");
+                    }
+                }
             }
         }
     }

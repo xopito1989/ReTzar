@@ -1690,11 +1690,18 @@ fn make_room(
         return;
     }
     let owner = m.objects[i].owner;
+    let steady = sim.gameplay.steady();
+    let most = if steady { 160 } else { 48 };
     let idle = |sim: &Simulation, k: usize| {
         let (o, a) = (&m.objects[k], &sim.gameplay.actors[k]);
         o.owner == owner
             && crate::selection::unit(o)
-            && a.intent.is_none()
+            && match a.intent {
+                None => true,
+                // Who stands round the one it follows lets it out.
+                Some(Intent::Follow(_)) => steady,
+                _ => false,
+            }
             && a.movement.is_none()
             && a.stance == 0
             && a.appearing_until == 0
@@ -1724,7 +1731,7 @@ fn make_room(
     let mut free: Option<([i32; 2], usize)> = None;
     let mut on_way: Option<([i32; 2], usize)> = None;
     let mut n = 0;
-    while n < line.len() && n < 48 && free.is_none() {
+    while n < line.len() && n < most && free.is_none() {
         let (p, ..) = line[n];
         for d in AROUND {
             let q = [p[0] + d[0], p[1] + d[1]];

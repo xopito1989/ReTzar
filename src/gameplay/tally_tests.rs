@@ -103,3 +103,36 @@ fn work_exchange_and_peaks_are_counted() {
     assert_eq!(ends, [(1, Some(true)), (2, Some(false))]);
     assert_eq!(report.rows[0].tally, t);
 }
+
+#[test]
+#[ignore = "Requires the installed original game archives"]
+fn what_is_made_and_what_it_costs_are_counted() {
+    let (c, lib, mut m, mut g, mut sim) = setup(1);
+    sync(&mut sim, &mut m, &lib);
+    assert!(sim.gameplay.counted);
+    m.kingdoms[0].resources = [100_000; 4];
+    let from = m.kingdoms[0].resources;
+    // Two peasants ordered, one of them taken back: only the other counts.
+    let mut cancel = Request::command("cancel_job", vec![0]);
+    cancel.target = Some(0);
+    let train = Request::command("e_peon", vec![0]);
+    for order in [&train, &train, &cancel] {
+        issue(&mut sim, &mut m, &g, &lib, &c, order).unwrap();
+        ticks(&mut sim, &mut m, &mut g, &lib, &c, 1);
+    }
+    ticks(&mut sim, &mut m, &mut g, &lib, &c, 400);
+    let (t, now) = (of(&sim, 1), m.kingdoms[0].resources);
+    let paid: Vec<u64> = (0..4).map(|r| u64::from(from[r] - now[r])).collect();
+    assert_eq!(t.units_created, 1);
+    assert!(paid.iter().sum::<u64>() > 0);
+    assert_eq!(t.spent.to_vec(), paid);
+    // A house finished is one more building.
+    let house = new_unit(&mut sim, &mut m, &lib, class::HOUSE, 1, 1, [40, 40]).unwrap();
+    m.objects[house].flags |= FLAG_CONSTRUCTION;
+    let before = of(&sim, 1).buildings_built;
+    complete_site(&mut sim, &mut m, &lib, house);
+    assert_eq!(of(&sim, 1).buildings_built, before + 1);
+    let report = tally::report(&sim, &m);
+    assert!(report.full && report.rows[0].civilization.is_some());
+    assert_eq!(report.clock_ms, Some(sim.ticks * TICK_MS));
+}
