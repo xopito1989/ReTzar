@@ -445,3 +445,69 @@ fn a_peasant_is_sent_to_the_tree_under_the_pointer() {
     assert_eq!(own, tried);
     let _ = std::fs::remove_dir_all(root);
 }
+
+/// The words the player reads: a potion on offer, bought and lying on the
+/// land says the very figure its record holds, and a unit how far its next
+/// level is.
+#[test]
+#[ignore = "Requires original assets; clicks without a window"]
+fn the_labels_of_the_potions_say_what_they_give() {
+    use retzar::gameplay::{Jewel, Request};
+    let root = test_root("settled-labels");
+    let mut app = game(&root);
+    let home = castle(&mut app);
+    let me = with(&mut app, |_, _, _, player| player);
+    let market = spawn(&mut app, [home[0] + 8, home[1] + 8], class::MARKET, me);
+    let soldier = spawn(&mut app, [home[0] + 6, home[1] - 6], class::FOOTMAN, me);
+    let kinds = [("health3", 0x12, 57), ("exp3", 0x1c, 31), ("manna3", 0x24, 43), ("defence3", 0x18, 19), ("attack3", 0x16, 9)];
+    with(&mut app, |sim, scene, _, _| {
+        let rules = &mut scene.mission.rules[me as usize - 1];
+        rules.initial_researches.extend(["te_jewelry".into(), "te_learning".into()]);
+        scene.mission.kingdoms[me as usize - 1].resources = [90_000; 4];
+        sim.gameplay.jewels.entry(me).or_default().offers = (kinds.iter().enumerate())
+            .map(|(k, &(_, field, n))| Jewel {
+                id: 7000 + k as u32,
+                class: class::ITEM_HEALTH,
+                image: "item_potion1".into(),
+                size: 0x6a,
+                fields: vec![(field, n)],
+                spell: 0,
+            })
+            .collect();
+    });
+    let window = window_of(&mut app);
+    for (k, (name, _, n)) in kinds.into_iter().enumerate() {
+        let says = format!("{} +{n}", app.world().resource::<Game>().skin.locale.label("misc", name));
+        select(&mut app, &[market]);
+        app.world_mut().resource_mut::<MissionUi>().hud.command_menu = Some("market_items".into());
+        let labels = |app: &App| -> Vec<String> {
+            super::buttons::shown(app, window).into_iter().map(|b| b.label).collect()
+        };
+        let offered = labels(&app);
+        println!("{:?}", offered.iter().find(|l| l.contains(&says)));
+        assert!(offered.iter().any(|l| l.contains(&says)), "{says}: {offered:?}");
+        // Bought, it lies by the market.
+        let before = with(&mut app, |_, scene, _, _| scene.mission.objects.len());
+        with(&mut app, |sim, scene, catalog, _| {
+            let request = Request::command(&format!("buy:{}", 7000 + k), vec![market]);
+            retzar::gameplay::issue(
+                sim, &mut scene.mission, &scene.grid, &scene.library, catalog, &request,
+            )
+            .unwrap();
+        });
+        run(&mut app, 30);
+        let item = with(&mut app, |_, scene, _, _| {
+            (before..scene.mission.objects.len()).find(|&i| scene.mission.objects[i].class == class::ITEM_HEALTH).unwrap()
+        });
+        app.world_mut().resource_mut::<MissionUi>().hud.command_menu = None;
+        select(&mut app, &[item]);
+        let lying = labels(&app);
+        assert!(lying.iter().any(|l| l.contains(&says)), "{says}: {lying:?}");
+    }
+    select(&mut app, &[soldier]);
+    let exp = app.world().resource::<Game>().skin.locale.label("misc", "exp3");
+    let labels: Vec<String> = super::buttons::shown(&app, window).into_iter().map(|b| b.label).collect();
+    println!("{:?}", labels.iter().find(|l| l.contains(&format!("{exp} 0/"))));
+    assert!(labels.iter().any(|l| l.contains(&format!("{exp} 0/"))), "{labels:?}");
+    let _ = std::fs::remove_dir_all(root);
+}
