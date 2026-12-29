@@ -5,6 +5,34 @@ más antiguo. La base es [ReTzar](https://github.com/ColCarlo/ReTzar), de
 ColCarlo, una recreación libre de *Tzar: El poder de la Corona*; aquí solo
 aparece lo que se ha añadido o cambiado sobre ella.
 
+## 29 de diciembre de 2026: pack HD «Tzar HD – Medieval Remastered»
+
+*Solo cambia lo que se ve. Las reglas, las colisiones, la selección y las
+partidas en red son las mismas, y cada jugador elige su pack.*
+
+**El primer pack de texturas completo**
+- Terrenos, mar, costas, acantilados, edificios, murallas, unidades, animales,
+  árboles, decoración, recursos, objetos y efectos, rehechos al doble de detalle
+  sobre los dibujos del juego original: cada uno conserva su sitio, su tamaño,
+  su forma, su animación y el color de su reino.
+- Se elige en Opciones, Gráficos, **Paquete HD**. Con «No» vuelven los
+  dibujos originales. La elección se guarda y el pack se carga al empezar o
+  cargar la siguiente partida.
+- El pack es una carpeta junto al juego, `hd-packs/tzar-hd-medieval-remastered`,
+  y no está en este repositorio. Cualquier otro pack se añade igual, sin tocar
+  el juego: véase [docs/hd-packs.md](docs/hd-packs.md).
+
+**El cargador de packs**
+- El pack se aplica también a lo que aparece durante la partida: unidades y
+  edificios nuevos, obras, ruinas, flechas, hechizos, árboles talados y el
+  dibujo que acompaña al puntero al construir. Antes solo cubría lo que había
+  al cargar el mapa.
+- Los bordes entre dos terrenos se funden sin escalones.
+- El terreno y los dibujos grandes de un pack se comprimen en la tarjeta gráfica
+  (BC7), sin perder nitidez en las unidades.
+- `retzar-tools --hd-compact` deja un pack listo para jugar: cada fotograma se
+  lee por separado, sin abrir hojas enteras en mitad de una batalla.
+
 ## 29 de diciembre de 2026: ajustes de formaciones, interfaz clásica, zoom y chat
 
 *Para jugar en red, todos los jugadores y el servidor necesitan esta versión.

@@ -124,6 +124,9 @@ pub fn update(
     let surface = Surface::of(&window);
     let settings = menu.current_settings();
     let kind = match settings.pixel_filter {
+        // The other two draw the map at one texel for each of the game's
+        // pixels, which would throw away what an HD pack adds.
+        _ if retzar::hd::active() => 0,
         // The classic interface seldom enlarges a whole number of times: the
         // original's pixels come out all of one size.
         0 if (settings.classic_interface || settings.original_zoom) && !view.whole(surface) => 1,

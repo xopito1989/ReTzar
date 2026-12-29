@@ -1,6 +1,7 @@
 //! Input requests, CPU simulation and incremental sprite synchronization.
 use super::{
     Game, MenuState, SoundPlayer, gpu_image, heard,
+    picture_image, picture_images,
     mission::MissionUi,
     scene::{Loaded, Scene, VisualAnimation},
     voice,
@@ -293,9 +294,7 @@ fn launch_flyers(
         let sizes: Vec<_> = (built.images.iter())
             .map(|b| Vec2::new(b.width as f32, b.height as f32))
             .collect();
-        let images: Vec<_> = (built.images.into_iter())
-            .map(|b| world.resource_mut::<Assets<Image>>().add(gpu_image(b)))
-            .collect();
+        let images = picture_images(world, built.images, built.hd);
         s.images.extend(images.iter().cloned());
         let mut entities = Vec::new();
         for v in &built.visuals {
@@ -419,6 +418,9 @@ fn synchronize(
                 }
                 for k in body {
                     tint(&mut built.images[k], t);
+                    if let Some(hd) = built.hd.get_mut(&k) {
+                        tint(hd, t);
+                    }
                 }
             }
             if !built.missing.is_empty() {
@@ -429,11 +431,7 @@ fn synchronize(
                 .iter()
                 .map(|b| Vec2::new(b.width as f32, b.height as f32))
                 .collect();
-            let images: Vec<_> = built
-                .images
-                .into_iter()
-                .map(|b| world.resource_mut::<Assets<Image>>().add(gpu_image(b)))
-                .collect();
+            let images = picture_images(world, built.images, built.hd);
             s.images.extend(images.iter().cloned());
             let p = s.mission.objects[i].location();
             let pictures = built
@@ -582,12 +580,16 @@ fn synchronize(
         for &c in &fresh {
             let value = (s.grid.cells[c] >> 11) as usize;
             if !renderer.trunks.contains_key(&value) {
-                let (pictures, anchors) = world::tree_pictures(assets, &s.biome, value)?;
+                let (pictures, hd, anchors) = world::tree_pictures(assets, &s.biome, value)?;
                 let sizes = pictures
                     .each_ref()
                     .map(|b| Vec2::new(b.width as f32, b.height as f32));
                 let mut images = world.resource_mut::<Assets<Image>>();
-                let images = pictures.map(|b| images.add(gpu_image(b)));
+                let [body, shadow] = pictures;
+                let images = [
+                    images.add(picture_image(body, hd)),
+                    images.add(gpu_image(shadow)),
+                ];
                 renderer.trunks.insert(
                     value,
                     Trunk {

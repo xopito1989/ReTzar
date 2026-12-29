@@ -1,7 +1,7 @@
 //! Mission scenes. `prepare` does every CPU step (decoding, composing atlases,
 //! building meshes) and runs on a loading thread; `install` only hands the
 //! results to Bevy, so the window stays responsive while a mission opens.
-use super::gpu_image;
+use super::{gpu_image, hd_image, picture_images};
 use bevy::{
     asset::RenderAssetUsages,
     camera::visibility::RenderLayers,
@@ -459,11 +459,7 @@ pub fn install_ground(
         let frames: Vec<_> = match hd {
             Some(hd) => std::iter::once(hd)
                 .chain(sheet.hd_frames)
-                .map(|b| {
-                    let mut image = gpu_image(b);
-                    image.sampler = bevy::image::ImageSampler::linear();
-                    world.resource_mut::<Assets<Image>>().add(image)
-                })
+                .map(|b| world.resource_mut::<Assets<Image>>().add(hd_image(b)))
                 .collect(),
             None => std::iter::once(sheet.image)
                 .chain(sheet.frames)
@@ -592,27 +588,7 @@ pub fn install(world: &mut World, p: PreparedScene) -> Scene {
         .iter()
         .map(|b| Vec2::new(b.width as f32, b.height as f32))
         .collect();
-    // A picture of the HD pack takes the place of the original's
-    // texture; the sprite keeps the original's size, so the larger picture is
-    // smoothed to it.
-    let mut hd = p.objects.hd;
-    let object_textures: Vec<_> = p
-        .objects
-        .images
-        .into_iter()
-        .enumerate()
-        .map(|(i, b)| {
-            let image = match hd.remove(&i) {
-                Some(h) => {
-                    let mut image = gpu_image(h);
-                    image.sampler = bevy::image::ImageSampler::linear();
-                    image
-                }
-                None => gpu_image(b),
-            };
-            world.resource_mut::<Assets<Image>>().add(image)
-        })
-        .collect();
+    let object_textures = picture_images(world, p.objects.images, p.objects.hd);
     let mut sprite_animations = Vec::new();
     let mut entities_by_visual = Vec::with_capacity(p.objects.visuals.len());
     let painter = painter_depths(&p.objects.visuals, &p.mission, p.side);

@@ -23,9 +23,9 @@ ReTzar ships no pack. You can make your own:
    also takes the pack's ground, if it has one.
 3. The pack is drawn from the next game you load or start.
 
-For the full detail set **Map pixels** to **Original**: the other choices
-draw the map at one texel per game pixel, which throws the extra detail
-away. Packs show best when the map is zoomed to 2× or closer (a 1440p or
+While a pack is drawn the map is shown in true colour and with all its
+pixels, whatever **True colour** and **Map pixels** say: they are about the
+original art. Packs show best when the map is zoomed to 2× or closer (a 1440p or
 larger screen at the default zoom).
 
 `RETZAR_HD=<pack folder>` and `RETZAR_HD_TERRAIN=0|1` take the place of
@@ -101,6 +101,26 @@ choose between the two terrains; ReTzar takes the markers from the
 originals and the pixels from the pack, so a pack's transition atlas only
 needs good pixels around them (the exported originals show the markers as
 transparent).
+
+### Compact sheets
+
+A unit's sheet holds hundreds of frames, and a unit that starts a new
+movement during a battle needs a dozen of them. A pack is ready to play
+faster with its RLE sheets made compact:
+
+```sh
+retzar-tools --source "/path/to/Tzar" --hd-compact my-pack --to hd-packs/my-pack
+```
+
+writes each `NAME.RLE.png` and its `NAME.RLE.PLAYER.png` as one `NAME.RLE.hds`,
+every frame trimmed and packed on its own, and copies everything else. Nothing
+is lost, and a pack of plain PNG files works too. ReTzar takes the `.hds`
+first when a sheet has both.
+
+On graphics cards that read BC7 textures (all since about 2010) the pictures
+whose two sides are multiples of 4 are compressed as they are loaded, to a
+quarter of their memory. The others stay as they are, because stretching them
+to whole blocks would blur them.
 
 ## The exported originals
 

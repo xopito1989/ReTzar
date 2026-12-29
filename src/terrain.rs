@@ -397,48 +397,73 @@ impl Terrain {
                         out.rgba[dst..dst + 4].copy_from_slice(p);
                     }
                 }
-                // The same tile at HD size: the choice of surface from the
-                // original mask (its marker colours are exact only there),
-                // the pixels from the HD atlases where there are some.
+                // The same tile at HD size: which surface shows where comes from
+                // the original mask (its marker colours are exact only
+                // there), the pixels from the HD atlases where there are
+                // some. The edge between two surfaces is drawn smooth, not
+                // in the original's squares.
                 if with_hd {
+                    let sheet_page = |t: Tile, hd: bool| -> Option<&Bitmap> {
+                        let sheet = &self.sheets[t.sheet];
+                        match (phase % (sheet.frames.len() + 1), hd) {
+                            (0, false) => Some(&sheet.image),
+                            (0, true) => sheet.hd.as_ref(),
+                            (p, false) => sheet.frames.get(p - 1),
+                            (p, true) => sheet.hd_frames.get(p - 1),
+                        }
+                    };
+                    // 0: surface a, 1: surface b, 2: the transition's own.
+                    let page_of_mask = sheet_page(mask, false);
+                    let kind = |gx: i32, gy: i32| -> usize {
+                        let (gx, gy) = (gx.clamp(0, 31) as u32, gy.clamp(0, 31) as u32);
+                        let Some(o) = page_of_mask else { return 2 };
+                        let at = (((mask.y + gy) * o.width + mask.x + gx) * 4) as usize;
+                        match o.rgba[at..at + 3] {
+                            [255, 0, 255] => 0,
+                            [0, 255, 0] => 1,
+                            _ => 2,
+                        }
+                    };
+                    let sources =
+                        [ta, tb, mask].map(|t| (t, sheet_page(t, true), sheet_page(t, false)));
                     let out = &mut hd_pages[page];
                     for hy in 0..32 * s {
                         for hx in 0..32 * s {
-                            let (gx, gy) = (hx / s, hy / s);
-                            let pick = |t: Tile, hd: bool| -> &[u8] {
-                                let sheet = &self.sheets[t.sheet];
-                                let p = phase % (sheet.frames.len() + 1);
-                                let hd_page = match p {
-                                    0 => sheet.hd.as_ref(),
-                                    _ => sheet.hd_frames.get(p - 1),
-                                };
-                                match hd_page.filter(|_| hd) {
-                                    Some(h) => {
-                                        let at = (((t.y * s + hy) * h.width + t.x * s + hx) * 4)
-                                            as usize;
-                                        &h.rgba[at..at + 4]
-                                    }
-                                    None => {
-                                        let o = if p == 0 {
-                                            &sheet.image
-                                        } else {
-                                            &sheet.frames[p - 1]
-                                        };
-                                        let at = (((t.y + gy) * o.width + t.x + gx) * 4) as usize;
-                                        &o.rgba[at..at + 4]
-                                    }
+                            // The four original pixels around this one.
+                            let place = |h: u32| (h as f32 + 0.5) / s as f32 - 0.5;
+                            let (fx, fy) = (place(hx), place(hy));
+                            let (x0, y0) = (fx.floor(), fy.floor());
+                            let (tx, ty) = (fx - x0, fy - y0);
+                            let mut weights = [0f32; 3];
+                            for (dx, dy, w) in [
+                                (0, 0, (1. - tx) * (1. - ty)),
+                                (1, 0, tx * (1. - ty)),
+                                (0, 1, (1. - tx) * ty),
+                                (1, 1, tx * ty),
+                            ] {
+                                weights[kind(x0 as i32 + dx, y0 as i32 + dy)] += w;
+                            }
+                            let mut sum = [0f32; 3];
+                            for ((t, hd, original), w) in sources.iter().zip(weights) {
+                                if w == 0. {
+                                    continue;
                                 }
-                            };
-                            let key = pick(mask, false);
-                            let p = if key[..3] == [255, 0, 255] {
-                                pick(ta, true)
-                            } else if key[..3] == [0, 255, 0] {
-                                pick(tb, true)
-                            } else {
-                                pick(mask, true)
-                            };
+                                let (b, k) = match (hd, original) {
+                                    (Some(b), _) => (*b, s),
+                                    (None, Some(b)) => (*b, 1),
+                                    _ => continue,
+                                };
+                                let (px, py) = (t.x * k + hx * k / s, t.y * k + hy * k / s);
+                                let at = ((py * b.width + px) * 4) as usize;
+                                for (v, c) in sum.iter_mut().zip(&b.rgba[at..at + 3]) {
+                                    *v += w * *c as f32;
+                                }
+                            }
                             let dst = (((py * s + hy) * 1024 * s + px * s + hx) * 4) as usize;
-                            out.rgba[dst..dst + 4].copy_from_slice(p);
+                            for (o, v) in out.rgba[dst..dst + 3].iter_mut().zip(sum) {
+                                *o = v.round() as u8;
+                            }
+                            out.rgba[dst + 3] = 255;
                         }
                     }
                 }

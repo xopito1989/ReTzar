@@ -16,6 +16,8 @@ const HELP: &str = "retzar-tools — strumenti di sviluppo per i formati origina
   --sprite-bmp NOME --to FILE [--slot N]   foglio RLE decodificato in BMP
   --hd-export CARTELLA          i fogli degli oggetti in PNG, con le maschere dei colori dei regni,
                                 da ridisegnare per un pacchetto HD (docs/hd-packs.md)
+  --hd-compact PACCHETTO --to CARTELLA   lo stesso pacchetto HD con i fogli animati compatti,
+                                letti fotogramma per fotogramma durante la partita
   --hpfs FILE [--nested N] [--entry E [--to FILE]]   voci di un contenitore
   --mission ID                  oggetti, proprietari e regni di uno scenario
   --records CLASSE [--scenario ID]   dati grezzi degli oggetti di una classe
@@ -186,6 +188,10 @@ fn run(source: &Path, args: &[String]) -> Result<()> {
     }
     if let Some(out) = value(args, "--hd-export") {
         return hd_export(source, Path::new(out));
+    }
+    if let Some(pack) = value(args, "--hd-compact") {
+        let target = value(args, "--to").ok_or("Usa --hd-compact PACCHETTO --to CARTELLA")?;
+        return hd_compact(source, Path::new(pack), Path::new(target));
     }
     if let Some(name) = value(args, "--extract") {
         let target = value(args, "--to").ok_or("Usa --extract NOME --to FILE")?;
@@ -523,11 +529,82 @@ fn script_dump(source: &Path, id: &str) -> Result<()> {
     Ok(())
 }
 
+/// A copy of an HD pack for playing: its RLE sheets as compact ones, a frame
+/// at a time ([`retzar::hd::Art`]), everything else as it is.
+fn hd_compact(source: &Path, pack: &Path, out: &Path) -> Result<()> {
+    use retzar::hd::{Art, SCALE};
+    use retzar::sprite::SpriteSheet;
+    if out.starts_with(pack) || pack.starts_with(out) {
+        return Err("Il pacchetto compatto va in un'altra cartella".into());
+    }
+    fn files(dir: &Path, found: &mut Vec<std::path::PathBuf>) -> Result<()> {
+        for e in std::fs::read_dir(dir)? {
+            let path = e?.path();
+            if path.is_dir() {
+                files(&path, found)?;
+            } else {
+                found.push(path);
+            }
+        }
+        Ok(())
+    }
+    let assets = GameAssets::open(source)?;
+    let mut found = Vec::new();
+    files(pack, &mut found)?;
+    found.sort();
+    let (mut compact, mut copied, mut bytes) = (0, 0, 0);
+    for path in found {
+        let rel = path.strip_prefix(pack)?;
+        let name = rel.to_string_lossy().replace('\\', "/");
+        let target = out.join(rel);
+        if let Some(dir) = target.parent() {
+            std::fs::create_dir_all(dir)?;
+        }
+        if name.ends_with(".RLE.PLAYER.png") {
+            continue;
+        }
+        let sheet = name.strip_suffix(".png").filter(|n| n.ends_with(".RLE"));
+        if let Some(sheet) = sheet {
+            let colour = Bitmap::decode_png(&std::fs::read(&path)?)?;
+            let original = SpriteSheet::decode_for(&assets.get(sheet)?, None)?;
+            if colour.width != original.image.width * SCALE
+                || colour.height != original.image.height * SCALE
+            {
+                return Err(format!("{name}: misure diverse dall'originale").into());
+            }
+            let mask = path.with_file_name(
+                path.file_name()
+                    .unwrap_or_default()
+                    .to_string_lossy()
+                    .replace(".RLE.png", ".RLE.PLAYER.png"),
+            );
+            let mask = match std::fs::read(&mask) {
+                Ok(data) => Some(Bitmap::decode_png(&data)?),
+                Err(_) => None,
+            };
+            let height = original.frame_height as u32 * SCALE;
+            let data = Art::to_compact(&colour, mask.as_ref(), height)?;
+            bytes += data.len();
+            std::fs::write(out.join(format!("{sheet}.hds")), data)?;
+            compact += 1;
+        } else {
+            bytes += std::fs::copy(&path, &target)? as usize;
+            copied += 1;
+        }
+    }
+    println!(
+        "{compact} fogli compatti, {copied} file copiati, {:.1} MB → {}",
+        bytes as f64 / 1e6,
+        out.display()
+    );
+    Ok(())
+}
+
 /// The object sheets as the sprite builder decodes them, to
 /// `<out>/<ARCHIVE PATH>.png`: the originals of an HD pack
 /// ([`retzar::world::hd_picture`]). A sheet with kingdom shades is written as
 /// stored, its kingdom parts in light greys, with the mask of those parts in
-/// `<out>/player/<ARCHIVE PATH>.png` ([`retzar::world::hd_kingdom_picture`]).
+/// `<out>/player/<ARCHIVE PATH>.png` ([`retzar::hd::dye`]).
 /// Shadows and the ground tiles are left out.
 fn hd_export(source: &Path, out: &Path) -> Result<()> {
     use retzar::sprite::SpriteSheet;

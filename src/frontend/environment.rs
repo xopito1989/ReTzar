@@ -256,7 +256,7 @@ pub fn update(
         let [r, g, b] = sim.lighting(settings.day_night);
         // The fourth value keeps the original's RGB555 steps; 0 is the true
         // colour of the «GRAFICA» page.
-        color.light = Vec4::new(r, g, b, if settings.true_color { 0. } else { 1. });
+        color.light = Vec4::new(r, g, b, if settings.true_color || retzar::hd::active() { 0. } else { 1. });
     }
     let d = ui
         .hud
