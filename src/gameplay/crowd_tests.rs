@@ -243,3 +243,33 @@ fn mixed_armies_cross_a_standing_bridge() {
         still(&mut f, &all, 5);
     }
 }
+
+/// Two computers with the same orders, one of them the other player's and
+/// loaded from a save now and then, are never apart: neither the lanes of
+/// the bridges nor where the units stood for the screen are part of a game.
+#[test]
+#[ignore = "Requires the installed original game archives"]
+fn two_computers_agree_on_every_step_of_a_crossing() {
+    let field = || {
+        let mut f = Field::new();
+        river(&mut f, &[28]);
+        let east = f.camp(60, [4, 22], 10);
+        let west = f.camp(60, [44, 22], 10);
+        f.send(&east, [50, 30]);
+        f.send(&west, [10, 30]);
+        f
+    };
+    let (mut a, mut b) = (field(), field());
+    (a.m.network, b.m.network) = (true, true);
+    (a.m.viewer, b.m.viewer) = (Some(1), Some(2));
+    for step in 0..1600 {
+        if step % 97 == 50 {
+            b.sim = serde_json::from_slice(&serde_json::to_vec(&b.sim).unwrap()).unwrap();
+            b.m = serde_json::from_slice(&serde_json::to_vec(&b.m).unwrap()).unwrap();
+        }
+        for f in [&mut a, &mut b] {
+            ticks(&mut f.sim, &mut f.m, &mut f.g, &f.lib, &f.c, 1);
+        }
+        assert_eq!(fingerprint(&a.sim, &a.m), fingerprint(&b.sim, &b.m), "at step {step}");
+    }
+}
