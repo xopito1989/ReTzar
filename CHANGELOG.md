@@ -15,7 +15,7 @@ partidas en red son las mismas, y cada jugador elige su pack.*
   árboles, decoración, recursos, objetos y efectos, rehechos al doble de detalle
   sobre los dibujos del juego original: cada uno conserva su sitio, su tamaño,
   su forma, su animación y el color de su reino.
-- Se elige en Opciones, Pantalla, **Pacchetto HD**. Con «No» vuelven los
+- Se elige en Opciones, Gráficos, **Paquete HD**. Con «No» vuelven los
   dibujos originales. La elección se guarda y el pack se carga al empezar o
   cargar la siguiente partida.
 - El pack es una carpeta junto al juego, `hd-packs/tzar-hd-medieval-remastered`,
@@ -28,8 +28,8 @@ partidas en red son las mismas, y cada jugador elige su pack.*
   dibujo que acompaña al puntero al construir. Antes solo cubría lo que había
   al cargar el mapa.
 - Los bordes entre dos terrenos se funden sin escalones.
-- Los dibujos de un pack se comprimen en la tarjeta gráfica (BC7) y ocupan
-  menos de la mitad que antes.
+- El terreno y los dibujos grandes de un pack se comprimen en la tarjeta gráfica
+  (BC7), sin perder nitidez en las unidades.
 - `retzar-tools --hd-compact` deja un pack listo para jugar: cada fotograma se
   lee por separado, sin abrir hojas enteras en mitad de una batalla.
 
