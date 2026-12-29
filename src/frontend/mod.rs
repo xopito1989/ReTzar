@@ -318,11 +318,11 @@ fn find_bc7(device: Option<Res<bevy::render::renderer::RenderDevice>>) {
         );
     }
 }
-/// The texture of a picture of an HD pack, compressed where the card can: a
-/// quarter of the memory, as much as the original takes.
+/// The texture of a picture of an HD pack, compressed where the card can (a
+/// quarter of the memory, as much as the original takes) and its sides are
+/// whole blocks, as all the ground's are.
 pub fn hd_image(b: Bitmap) -> Image {
     let mut image = if BC7.get().copied().unwrap_or(false) {
-        let b = retzar::bc7::fit(b);
         match retzar::bc7::encode(&b) {
             Some(blocks) => {
                 let mut image = Image::new_uninit(

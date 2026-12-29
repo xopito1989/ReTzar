@@ -9,7 +9,8 @@ use crate::bitmap::Bitmap;
 const WEIGHTS: [i32; 16] = [0, 4, 9, 13, 17, 21, 26, 30, 34, 38, 43, 47, 51, 55, 60, 64];
 
 /// The picture's blocks, row by row; its sides must be multiples of 4.
-/// `None` for any other size.
+/// `None` for any other size: stretched to fit, a sprite would lose the
+/// sharpness its pack gives it.
 pub fn encode(b: &Bitmap) -> Option<Vec<u8>> {
     if b.width == 0 || b.height == 0 || !b.width.is_multiple_of(4) || !b.height.is_multiple_of(4) {
         return None;
@@ -143,39 +144,6 @@ fn pack(mut a: ([u8; 4], u8), mut b: ([u8; 4], u8), indices: &[u8; 16]) -> u128 
     out
 }
 
-/// The picture with its sides brought up to multiples of 4, drawn a little
-/// wider or taller: a sprite has the size its object says, whatever its
-/// picture's.
-pub fn fit(b: Bitmap) -> Bitmap {
-    let (w, h) = (b.width.next_multiple_of(4), b.height.next_multiple_of(4));
-    if (w, h) == (b.width, b.height) {
-        return b;
-    }
-    let mut rgba = Vec::with_capacity((w * h * 4) as usize);
-    let places = |to: u32, from: u32| -> Vec<(usize, usize, f32)> {
-        (0..to)
-            .map(|i| {
-                let v = ((i as f32 + 0.5) * from as f32 / to as f32 - 0.5).max(0.);
-                let low = (v as usize).min(from as usize - 1);
-                (low, (low + 1).min(from as usize - 1), v - low as f32)
-            })
-            .collect()
-    };
-    let (xs, ys) = (places(w, b.width), places(h, b.height));
-    let pixel = |x: usize, y: usize| &b.rgba[(y * b.width as usize + x) * 4..][..4];
-    for &(y0, y1, ty) in &ys {
-        for &(x0, x1, tx) in &xs {
-            let (p, q, r, s) = (pixel(x0, y0), pixel(x1, y0), pixel(x0, y1), pixel(x1, y1));
-            for k in 0..4 {
-                let top = p[k] as f32 * (1. - tx) + q[k] as f32 * tx;
-                let bottom = r[k] as f32 * (1. - tx) + s[k] as f32 * tx;
-                rgba.push((top * (1. - ty) + bottom * ty).round() as u8);
-            }
-        }
-    }
-    Bitmap { width: w, height: h, rgba }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -222,12 +190,5 @@ mod tests {
         let empty = Bitmap { width: 4, height: 4, rgba: vec![0; 64] };
         assert!(decode(&encode(&empty).unwrap()).iter().all(|p| p[3] == 0));
         assert!(encode(&Bitmap { width: 6, height: 4, rgba: vec![0; 96] }).is_none());
-    }
-    #[test]
-    fn an_odd_picture_is_drawn_to_whole_blocks() {
-        let b = Bitmap { width: 6, height: 2, rgba: [9, 80, 200, 255].repeat(12) };
-        let f = fit(b);
-        assert_eq!((f.width, f.height), (8, 4));
-        assert!(f.rgba.chunks_exact(4).all(|p| p == [9, 80, 200, 255]));
     }
 }
