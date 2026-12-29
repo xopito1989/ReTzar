@@ -1632,6 +1632,8 @@ mod fog_tests;
 mod refined_tests;
 #[path = "settled_tests.rs"]
 mod settled_tests;
+#[path = "brisk_tests.rs"]
+mod brisk_tests;
 #[path = "button_tests.rs"]
 mod buttons;
 #[path = "gameplay_tests.rs"]

@@ -3,7 +3,12 @@
 Los controles del juego original siguen igual. Esta versión añade:
 
 - **Zoom**: la rueda acerca y aleja en cinco pasos; un clic con la rueda
-  vuelve al tamaño original.
+  vuelve al tamaño original. Con la opción **Zoom original de Tzar
+  (bloqueado)** la partida se queda al tamaño del juego original y nada de esto
+  lo cambia.
+- **Interfaz clásica de Tzar (1024x768)**: en Opciones, Pantalla. Pone el panel,
+  la barra de recursos y las ventanas del original, con sus proporciones, a la
+  izquierda o a la derecha según la opción del panel.
 - **Clic derecho en el minimapa**: las unidades seleccionadas van a ese punto.
 - **Clic derecho sobre una de las unidades seleccionadas**: ella se para y
   las demás van hasta ella.
@@ -64,6 +69,11 @@ Los controles del juego original siguen igual. Esta versión añade:
   ratón o con su tecla, tiene el borde rojo mientras se mantiene.
 - **Chat**: con los botones de su ventana se escribe a todos, solo a los aliados,
   solo a los enemigos o a los jugadores que se marquen. Nadie más lo recibe.
+  La flecha abajo vuelve a escribir el último mensaje enviado.
+- **Bancos de pesca**: se seleccionan con un clic en cualquier parte de su
+  dibujo. No se pueden destruir ni se agotan.
+- **Unidades aliadas**: se pueden seleccionar para verlas, pero el clic derecho
+  no les da órdenes, salvo que el aliado comparta su control en Diplomacia.
 - **Alerta en el mapa** (Ctrl + Enter): señala a tus aliados, con un sonido, el
   punto del mapa donde está el ratón. Se ve en el mapa y en el minimapa.
 - **Seguir a una unidad**: con varias unidades seleccionadas, el clic derecho en

@@ -53,6 +53,16 @@ pub const ENGLISH: &[(&str, &str)] = &[
     ("Nebbia morbida", "Soft fog"),
     ("Ambiente vivo", "Living world"),
     ("Zoom fluido", "Smooth zoom"),
+    ("Interfaccia classica di Tzar (1024x768)", "Classic Tzar interface (1024x768)"),
+    ("Zoom originale di Tzar (bloccato)", "Original Tzar zoom (locked)"),
+    (
+        "L'interfaccia della partita come nel gioco originale a 1024x768, ingrandita fino allo schermo senza deformarla.",
+        "The game's interface as in the original at 1024x768, enlarged to the screen without distortion.",
+    ),
+    (
+        "La mappa resta sempre alla scala del gioco originale: rotella, tasti e mouse non la cambiano.",
+        "The map always stays at the original game's scale: wheel, keys and mouse do not change it.",
+    ),
     // Their choices and values.
     ("Pixel nitidi", "Sharp pixels"),
     ("Adatta allo schermo", "Fit to screen"),

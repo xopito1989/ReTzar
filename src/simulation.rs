@@ -919,7 +919,11 @@ impl Simulation {
         let size = self.footprints.get(&o.id).copied().unwrap_or([1, 1]);
         self.fog.area([o.x, o.y], size).1
     }
-    /// Explored ground under any of the object's cells (0x505610).
+    /// Whether a click may take the object: one in sight, and a fish patch
+    /// wherever it is drawn, which is on all the ground explored.
+    pub fn at_hand(&self, o: &MapObject) -> bool {
+        self.visible(o) || (o.class == class::FISHPATCH && self.known(o))
+    }
     /// Whether the player sees object `i` drawn on the map now. The one rule
     /// for its body, its shadow and what goes with them, for every class the
     /// fog covers and whatever the object is doing: one that dies in the fog
@@ -989,6 +993,7 @@ impl Simulation {
         let seen = |y: i32| x >= 0 && y >= 0 && self.fog.at((x / 32) as usize, (y / 32) as usize).1;
         seen(y) || seen(y + 12)
     }
+    /// Explored ground under any of the object's cells (0x505610).
     pub fn known(&self, o: &MapObject) -> bool {
         let size = self.footprints.get(&o.id).copied().unwrap_or([1, 1]);
         self.fog.area([o.x, o.y], size).0

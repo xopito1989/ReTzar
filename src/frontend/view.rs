@@ -5,6 +5,7 @@ use retzar::menu::{
     Menu, Settings,
     definitive::{PAGE, Stage},
 };
+use retzar::hud::CLASSIC;
 
 /// The classic interface and menus were drawn for 800×600.
 pub const DESIGN: Vec2 = Vec2::new(800., 600.);
@@ -38,6 +39,8 @@ pub struct UiLayout {
     pub origin: Vec2,
     /// Whole-number factor: sample the art without filtering.
     pub crisp: bool,
+    /// The classic interface: the map keeps its scale exactly.
+    pub classic: bool,
 }
 impl UiLayout {
     /// Interface pixel of a logical cursor position.
@@ -62,7 +65,22 @@ fn whole(fit: f32) -> Option<f32> {
 
 /// The mission interface covers the whole window. In crisp mode it uses the
 /// largest whole factor that still leaves an 800×600 design area.
+///
+/// The classic interface is 1024×768 enlarged as a whole, on the side of the
+/// window that has less room for it; the other side only gives more map.
 pub fn hud_layout(surface: Surface, settings: &Settings) -> UiLayout {
+    if settings.classic_interface {
+        let [w, h] = CLASSIC.map(|v| v as f32);
+        let factor = (surface.physical.x / w).min(surface.physical.y / h).max(0.1);
+        return UiLayout {
+            factor,
+            // Not a row more for a rounding error.
+            size: (surface.physical / factor - 1e-3).ceil(),
+            origin: Vec2::ZERO,
+            crisp: factor.fract() == 0.,
+            classic: true,
+        };
+    }
     let fit = surface.fit();
     let (factor, crisp) = match whole(fit).filter(|_| settings.crisp()) {
         Some(f) => (f, true),
@@ -73,6 +91,7 @@ pub fn hud_layout(surface: Surface, settings: &Settings) -> UiLayout {
         size: (surface.physical / factor).ceil(),
         origin: Vec2::ZERO,
         crisp,
+        classic: false,
     }
 }
 
@@ -96,6 +115,7 @@ pub fn menu_layout(surface: Surface, settings: &Settings) -> UiLayout {
         size: DESIGN,
         origin: ((surface.physical - DESIGN * factor) / 2.).round(),
         crisp,
+        classic: false,
     }
 }
 
@@ -123,6 +143,7 @@ pub fn canvas_base(surface: Surface, menu: &Menu) -> UiLayout {
             size: Vec2::from(PAGE.map(|v| v as f32)),
             origin: Vec2::from(origin),
             crisp: true,
+            classic: false,
         };
     }
     if menu.over_map() {
@@ -132,6 +153,7 @@ pub fn canvas_base(surface: Surface, menu: &Menu) -> UiLayout {
             size: DESIGN,
             origin: ((surface.physical - DESIGN * hud.factor) / 2.).round(),
             crisp: hud.crisp,
+            classic: hud.classic,
         }
     } else {
         menu_layout(surface, menu.current_settings())
@@ -140,8 +162,13 @@ pub fn canvas_base(surface: Surface, menu: &Menu) -> UiLayout {
 
 /// Original framing: map pixels as large as interface pixels, as in the
 /// original game where map and panels shared one resolution. Always a whole
-/// number of physical pixels, so every map pixel keeps the same size.
+/// number of physical pixels, so every map pixel keeps the same size; but with
+/// the classic interface exactly its scale, so that the screen shows as much
+/// of the map as the original did ([`super::filters`] evens the pixels).
 pub fn default_zoom(hud: &UiLayout) -> f32 {
+    if hud.classic {
+        return hud.factor;
+    }
     hud.factor.round().max(1.)
 }
 
@@ -158,6 +185,23 @@ pub fn zoom_levels(hud: &UiLayout) -> [f32; 5] {
 /// pixels per map pixel.
 pub fn opening_zoom(hud: &UiLayout) -> f32 {
     default_zoom(hud)
+}
+
+/// Shows the map at `magnification`, the middle of what is seen still.
+pub fn set_zoom(view: &mut MapView, surface: Surface, settings: &Settings, magnification: f32) {
+    let scale = (surface.dpi / magnification).clamp(0.02, 32.);
+    if view.scale == scale {
+        return;
+    }
+    let hud = hud_layout(surface, settings);
+    let r = retzar::hud::play_rect(
+        hud.size.x as i32,
+        hud.size.y as i32,
+        settings.layout == 1,
+        view.frame,
+    );
+    let middle = Vec2::new(r.x as f32 + r.w as f32 / 2., r.y as f32 + r.h as f32 / 2.);
+    view.zoom_at(surface, Some(middle * hud.factor / surface.dpi), scale);
 }
 
 /// The steps of «Zoom fluido», an option of this version: thirteen from
@@ -228,6 +272,11 @@ impl MapView {
     /// the map zoomed out.
     pub fn line(&self, surface: Surface) -> f32 {
         (1. / self.magnification(surface)).max(1.)
+    }
+    /// Every map pixel takes a whole number of the screen's.
+    pub fn whole(&self, surface: Surface) -> bool {
+        let m = self.magnification(surface);
+        m >= 1. - 1e-3 && (m - m.round()).abs() < 1e-3
     }
     pub fn set_magnification(&mut self, surface: Surface, magnification: f32) {
         self.scale = (surface.dpi / magnification).clamp(0.02, 32.);

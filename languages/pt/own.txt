@@ -126,6 +126,18 @@ pt: Mundo vivo
 it: Zoom fluido
 pt: Zoom suave
 
+it: Interfaccia classica di Tzar (1024x768)
+pt: Interface clássica de Tzar (1024x768)
+
+it: Zoom originale di Tzar (bloccato)
+pt: Zoom original de Tzar (bloqueado)
+
+it: L'interfaccia della partita come nel gioco originale a 1024x768, ingrandita fino allo schermo senza deformarla.
+pt: A interface da partida como no jogo original a 1024x768, ampliada até ao ecrã sem a deformar.
+
+it: La mappa resta sempre alla scala del gioco originale: rotella, tasti e mouse non la cambiano.
+pt: O mapa fica sempre à escala do jogo original: a roda, as teclas e o rato não a mudam.
+
 it: Pixel nitidi
 pt: Píxeis nítidos
 

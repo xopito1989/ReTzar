@@ -65,6 +65,9 @@ pub struct MissionUi {
     pub requests: Vec<retzar::gameplay::Request>,
     /// Chat lines of the AI command (0x404880), for the next step.
     pub said: Vec<String>,
+    /// The last line sent from the chat window, which the Down arrow brings
+    /// back into the box.
+    pub last_said: String,
     pub hud: HudState,
     pub groups: [Vec<usize>; 9],
     /// Map position where a left-button selection started.
@@ -263,6 +266,11 @@ pub(super) fn minimap_cursor(action: &str) -> &'static str {
         a if minimap_order(a) => "cs_move",
         _ => "",
     }
+}
+/// Whether the player commands any of the objects: their own, or those of an
+/// ally who shares their units (diplomacy bit 4).
+pub(super) fn commanded(mission: &MissionWorld, selected: &[usize]) -> bool {
+    selected.iter().any(|&i| mission.commands_at(i))
 }
 /// The order of a click on the minimap at `cell`: the one of the button
 /// chosen, or the right click's. A right click with peasants only walks: a
@@ -1120,6 +1128,9 @@ pub fn mission_input(
         match &e.logical_key {
             Key::Enter => {
                 let text = std::mem::take(&mut ui.hud.chat.text);
+                if !text.trim().is_empty() {
+                    ui.last_said.clone_from(&text);
+                }
                 // 0x424c40: «hm…» is a cheat, not a message.
                 if let Some(code) = codes::parse(&text) {
                     type_cheat(&mut ui, scene, code, time.elapsed_secs());
@@ -1143,6 +1154,13 @@ pub fn mission_input(
             Key::Backspace => {
                 ui.hud.chat.text.pop();
                 menu.dirty = true;
+            }
+            // The last line sent, ready to be sent again or corrected.
+            Key::ArrowDown => {
+                if !ui.last_said.is_empty() {
+                    ui.hud.chat.text = ui.last_said.clone();
+                    menu.dirty = true;
+                }
             }
             _ => {
                 if let Some(t) = input::typed_text(e, &keys, clipboard.as_deref_mut()) {
@@ -1783,7 +1801,8 @@ pub fn mission_input(
             return;
         }
         let selected = command_selection(&ui);
-        if !selected.is_empty()
+        if (!right || commanded(&scene.mission, &selected))
+            && !selected.is_empty()
             && (right || (chosen.is_some() && mouse.just_pressed(MouseButton::Left)))
         {
             let at = |v: f32, from: i32, size: i32| {
@@ -2158,8 +2177,14 @@ pub fn mission_input(
                     return;
                 }
                 let order = ui.target_order.take().unwrap_or_else(|| "context".into());
-                let selected = command_selection(&ui);
-                let mut selected = selected;
+                let mut selected = command_selection(&ui);
+                // A right click with nothing the player commands selected (an
+                // ally's units, an enemy's) orders nothing: no request, so no
+                // flag of a route, no cross and no voice.
+                if order == "context" && !commanded(&scene.mission, &selected) {
+                    ui.click_start = None;
+                    return;
+                }
                 let mut destination = [cell[0] as u16, cell[1] as u16];
                 if game.gameplay.action(&order).starts_with("build ") {
                     selected = retzar::gameplay::builders(
@@ -2406,6 +2431,12 @@ pub fn mission_input(
         }
     }
     let dt = time.delta_secs().min(0.1);
+    // «Zoom original de Tzar (bloqueado)»: nothing zooms the map of a game;
+    // `super::lock_zoom` keeps it at the original's scale.
+    let locked = settings.original_zoom && !ui.hud.editor.on;
+    if locked {
+        (ui.wheel, ui.glide) = (0., None);
+    }
     // A click of the wheel, let go where it went down, brings back the
     // original zoom; moved, it drags the map.
     if mouse.just_pressed(MouseButton::Middle) {
@@ -2421,7 +2452,8 @@ pub fn mission_input(
     {
         let target = (surface.dpi / opening_zoom(&hud)).clamp(0.02, 32.);
         ui.wheel = 0.;
-        if settings.smooth_zoom {
+        if locked {
+        } else if settings.smooth_zoom {
             ui.glide = Some((target, Some(at), view.scale));
         } else {
             view.zoom_at(surface, Some(at), target);
@@ -2487,7 +2519,7 @@ pub fn mission_input(
         } else {
             1.
         };
-    if over_map && amount != 0. {
+    if over_map && amount != 0. && !locked {
         if ui.wheel != 0. && ui.wheel.signum() != amount.signum() {
             ui.wheel = 0.;
         }
@@ -2796,6 +2828,7 @@ pub fn mission_input(
                 HudAction::Send => send_tribute(&mut ui, scene),
                 HudAction::OpenCheats => open_cheats(&mut ui, scene, &game),
                 HudAction::Cheat(control) => cheat_control(&mut ui, scene, control, shift),
+                HudAction::Fit if settings.original_zoom && !ui.hud.editor.on => {}
                 HudAction::Fit => fit(&mut view, surface, &hud, &settings, side),
                 HudAction::Answer(i) => {
                     ui.answer = Some(i);
@@ -3026,7 +3059,7 @@ fn finish_click(
                     .mission
                     .simulation
                     .as_ref()
-                    .is_none_or(|s| s.visible(&scene.mission.objects[v.object]))
+                    .is_none_or(|s| s.at_hand(&scene.mission.objects[v.object]))
         };
         let mut selected: Vec<usize> = if area {
             let (lo, hi) = (start.min(end), start.max(end));
