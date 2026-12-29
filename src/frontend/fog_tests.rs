@@ -151,7 +151,12 @@ fn look(app: &mut App, seen: &mut Seen) {
         if !retzar::selection::unit(o) {
             continue;
         }
-        let in_view = sim.fog.at(o.x as usize, o.y as usize).1;
+        // The cell it is drawn on: a step is taken in the grid at once, and
+        // the picture is still on the cell it leaves.
+        let offset = retzar::gameplay::motion_offset(sim, m, v.object);
+        let cell = |n: u16, by: f32| ((n as f32 * 32. + by + 16.) / 32.).max(0.) as usize;
+        let in_view = sim.fog.at(o.x as usize, o.y as usize).1
+            || sim.fog.at(cell(o.x, offset[0]), cell(o.y, -offset[1])).1;
         *now.entry(v.object).or_insert(false) |= shown(e);
         assert!(
             in_view || !shown(e),

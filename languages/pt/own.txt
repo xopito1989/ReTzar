@@ -2786,3 +2786,9 @@ pt: NÉVOA
 
 it: ESPLORAZIONE
 pt: EXPLORAÇÃO
+
+it: La torre sta venendo migliorata
+pt: A torre está a ser melhorada
+
+it: Questa unità non può ottenere altra esperienza
+pt: Esta unidade não pode ganhar mais experiência

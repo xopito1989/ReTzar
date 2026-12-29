@@ -2117,3 +2117,9 @@ zh: 迷雾
 
 it: ESPLORAZIONE
 zh: 探索
+
+it: La torre sta venendo migliorata
+zh: 塔楼正在升级
+
+it: Questa unità non può ottenere altra esperienza
+zh: 该单位无法再获得经验

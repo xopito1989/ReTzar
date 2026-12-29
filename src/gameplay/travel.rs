@@ -42,6 +42,16 @@ const TRIES: u8 = 5;
 /// Near its target a unit that has to get beside it or within its range
 /// gives up sooner: who sent it chooses another.
 const CROWDED: u32 = 30;
+/// From version 18 on: how many cells nearer than ever a walk has to get for
+/// its tries to count anew, and how many free places round a taken one it
+/// goes to before it stops where it is.
+const NEARER: u32 = 4;
+const SETTLES: u8 = 6;
+/// The same tries for who stands in a queue that is still on the move, those
+/// ahead go on or give up first; and near its place, where there may be no
+/// room left for more.
+const QUEUE_TRIES: u8 = 20;
+const QUEUE_TRIES_NEAR: u8 = 4;
 /// How far from its middle a unit keeps its place in a group.
 const SPREAD: i32 = 9;
 
@@ -69,6 +79,14 @@ pub struct Way {
     pub tries: u8,
     /// Polls since the last step.
     pub polls: u32,
+    /// Rules of version 18, kept through the whole walk: the fewest cells
+    /// left it ever had (0 before the first count), the place it first made
+    /// for and how many others it tried since.
+    pub least: u32,
+    pub wish: Option<[u16; 2]>,
+    pub settles: u8,
+    /// Times it waited its turn among others on the move.
+    pub queued: u8,
 }
 
 /// The cells open to a kind of unit, numbered by the land they belong to;
@@ -205,6 +223,121 @@ pub(super) fn gets_to(
         (rect[0] - r..=rect[2] + r)
             .any(|x| trip.label([x, y]) == trip.home && arrived([x as u16, y as u16], rect, range))
     })
+}
+
+/// A bridge, from version 18 on, while units cross it in both directions:
+/// each direction keeps to its right, so that nobody meets anybody head on,
+/// a machine least of all.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct Deck {
+    /// The axis it is crossed along (0 x, 1 y), its cells along it and,
+    /// between the rails, across it.
+    axis: usize,
+    along: [i32; 2],
+    across: [i32; 2],
+}
+/// The lanes go on this far past each end, for who comes off the bridge not
+/// to run into who waits to get on; and how far traffic is looked for.
+const RAMP: i32 = 5;
+const TRAFFIC: i32 = 14;
+/// The cost of a step on the other side, and on the middle of an odd deck.
+const WRONG_SIDE: u32 = 96;
+const MIDDLE: u32 = 8;
+impl Deck {
+    fn covers(&self, p: [i32; 2], more: i32, wide: i32) -> bool {
+        let (a, c) = (p[self.axis], p[1 - self.axis]);
+        (self.along[0] - more..=self.along[1] + more).contains(&a)
+            && (self.across[0] - wide..=self.across[1] + wide).contains(&c)
+    }
+    /// The first and the last cell across for who goes toward `sign`: right
+    /// is down going east, and left on the map going down.
+    fn half(&self, sign: i32) -> [i32; 2] {
+        let [lo, hi] = self.across;
+        let half = (hi - lo + 1) / 2;
+        if (sign > 0) == (self.axis == 0) {
+            [hi - half + 1, hi]
+        } else {
+            [lo, lo + half - 1]
+        }
+    }
+    /// What a step by `d` into `q` costs more to a unit of `size`.
+    fn toll(&self, q: [i32; 2], d: [i32; 2], size: [i32; 2]) -> u32 {
+        let sign = d[self.axis];
+        let wide = size[1 - self.axis];
+        let [lo, hi] = self.half(sign);
+        if sign == 0 || hi - lo + 1 < wide || !self.covers(q, RAMP, 0) {
+            return 0;
+        }
+        let odd = (self.across[1] - self.across[0]) % 2 == 0;
+        let middle = (self.across[0] + self.across[1]) / 2;
+        let c = q[1 - self.axis];
+        (c..c + wide)
+            .map(|c| match c {
+                _ if (lo..=hi).contains(&c) => 0,
+                _ if odd && c == middle => MIDDLE,
+                _ => WRONG_SIDE,
+            })
+            .sum()
+    }
+    /// The cell of its own half nearest to `q`.
+    fn beside(&self, mut q: [i32; 2], sign: i32, size: [i32; 2]) -> [i32; 2] {
+        let wide = size[1 - self.axis];
+        let [lo, hi] = self.half(sign);
+        if sign != 0 && hi - lo + 1 >= wide && self.covers(q, RAMP, 0) {
+            let c = &mut q[1 - self.axis];
+            *c = (*c).clamp(lo, hi - wide + 1);
+        }
+        q
+    }
+}
+/// The bridges with traffic both ways, looked at once a step.
+pub(super) fn decks(sim: &Simulation, m: &MissionWorld, lib: &ObjectLibrary) -> Vec<Deck> {
+    let mut out: Vec<(Deck, [bool; 2])> = m
+        .objects
+        .iter()
+        .filter(|o| {
+            o.class == class::BRIDGE && alive(o) && o.flags & (FLAG_CONSTRUCTION | FLAG_INACTIVE) == 0
+        })
+        .map(|o| {
+            let [w, h] = lib.cell_footprint(o).map(|n| n as i32);
+            let [x, y] = [o.x as i32, o.y as i32];
+            let deck = if o.data.get(56).copied().unwrap_or(0) != 0 {
+                Deck { axis: 1, along: [y, y + h - 1], across: [x + 1, x + w - 2] }
+            } else {
+                Deck { axis: 0, along: [x, x + w - 1], across: [y + 1, y + h - 2] }
+            };
+            (deck, [false; 2])
+        })
+        .collect();
+    if out.is_empty() {
+        return Vec::new();
+    }
+    for (a, o) in sim.gameplay.actors.iter().zip(&m.objects) {
+        let Some(mv) = a.movement.as_ref().filter(|mv| mv.way.ready && !mv.failed) else {
+            continue;
+        };
+        let here = [o.x as i32, o.y as i32];
+        for (deck, busy) in &mut out {
+            if !deck.covers(here, TRAFFIC, TRAFFIC) {
+                continue;
+            }
+            // Its next cells on the deck, and which way they go.
+            let on = |&&p: &&[u16; 2]| deck.covers(at(p), 0, 0);
+            let mut ahead = mv.way.route.iter().skip(mv.way.along as usize).take(2 * AHEAD);
+            let Some(first) = ahead.find(on) else {
+                continue;
+            };
+            let last = ahead.filter(on).last().unwrap_or(first);
+            let sign = last[deck.axis] as i32 - first[deck.axis] as i32;
+            if sign != 0 {
+                busy[usize::from(sign > 0)] = true;
+            }
+        }
+    }
+    (out.into_iter())
+        .filter(|(_, busy)| *busy == [true; 2])
+        .map(|(deck, _)| deck)
+        .collect()
 }
 
 /// What a search needs to know of the unit and the map.
@@ -347,6 +480,7 @@ thread_local! {
 /// that is nearer than the start; whether the goal was reached.
 fn search(
     trip: &Trip,
+    decks: &[Deck],
     limit: usize,
     extra: impl Fn([i32; 2]) -> Option<u32>,
     left: impl Fn([i32; 2]) -> u32,
@@ -394,6 +528,7 @@ fn search(
                 };
                 // A turn costs a little: of two ways as long the straighter.
                 let turn = u32::from(k != start && came != d);
+                let more = more + decks.iter().map(|b| b.toll(q, d, trip.size)).max().unwrap_or(0);
                 let cost = g + if d[0] != 0 && d[1] != 0 { 22 } else { 16 } + more + turn;
                 let n = trip.index(q);
                 if cost < b.cost(n) {
@@ -490,6 +625,7 @@ fn route(sim: &Simulation, trip: &Trip, goal: &Goal, standing: bool) -> Option<V
     let all = 4 * (trip.side * trip.side) as usize;
     search(
         trip,
+        &[],
         all,
         |p| {
             (!standing || goal.met(p) || held(cells, trip, p) != Held::Standing).then_some(0)
@@ -746,6 +882,17 @@ fn settle_near(sim: &Simulation, trip: &Trip, p: [i32; 2]) -> Option<[i32; 2]> {
 /// The walk to the taken point ends beside it: at a cell given by
 /// [`settle_near`], or here (`false`).
 fn settle(sim: &mut Simulation, i: usize, trip: &Trip, p: [i32; 2]) -> bool {
+    let settled = sim.gameplay.settled();
+    // Always round the place it first made for: each one tried is nearer to
+    // it than where the unit stands, and after a few it stays.
+    let mut p = p;
+    if settled && let Some(mv) = sim.gameplay.actors[i].movement.as_mut() {
+        p = at(*mv.way.wish.get_or_insert(cell(p)));
+        if mv.way.settles >= SETTLES {
+            return false;
+        }
+        mv.way.settles += 1;
+    }
     let Some(q) = settle_near(sim, trip, p) else {
         return false;
     };
@@ -786,6 +933,10 @@ fn set_out(
         place: kept.place,
         offset: kept.offset,
         short: kept.short,
+        least: kept.least,
+        wish: kept.wish,
+        settles: kept.settles,
+        queued: kept.queued,
         aim: mv.rect,
         ready: true,
         best: u32::MAX,
@@ -881,6 +1032,7 @@ fn leg(sim: &mut Simulation, i: usize, trip: &Trip, moving: bool) -> Option<VecD
     let mv = sim.gameplay.actors[i].movement.as_ref()?;
     let goal = Goal::of(mv);
     let cells = &sim.gameplay.pathing.cells;
+    let decks = &sim.gameplay.pathing.decks[..];
     let here = trip.here;
     let way = &mv.way;
     let along = way.along as usize;
@@ -900,7 +1052,7 @@ fn leg(sim: &mut Simulation, i: usize, trip: &Trip, moving: bool) -> Option<VecD
     // Straight for the end when it is close.
     if way.route.len() <= along + AHEAD || goal.left(here) <= 16 * 8 {
         let end = |p: [i32; 2]| goal.met(p) && held(cells, trip, p) == Held::Free;
-        match search(trip, LEG_NODES, extra, |p| goal.left(p), end) {
+        match search(trip, decks, LEG_NODES, extra, |p| goal.left(p), end) {
             Some((path, true)) => return Some(path.into()),
             Some((path, false)) => nearer = Some(path),
             None => {}
@@ -927,8 +1079,19 @@ fn leg(sim: &mut Simulation, i: usize, trip: &Trip, moving: bool) -> Option<VecD
         }
         (!out.is_empty()).then_some(out)
     };
+    // Over a bridge with traffic the way of its own half.
+    let clear = |path: &VecDeque<[u16; 2]>| {
+        let mut from = here;
+        path.iter().all(|&p| {
+            let p = at(p);
+            let d = [p[0] - from[0], p[1] - from[1]];
+            from = p;
+            decks.iter().all(|b| b.toll(p, d, trip.size) < WRONG_SIDE)
+        })
+    };
     if way.offset == [0, 0]
         && let Some(path) = own(true)
+        && clear(&path)
     {
         return Some(path);
     }
@@ -939,7 +1102,10 @@ fn leg(sim: &mut Simulation, i: usize, trip: &Trip, moving: bool) -> Option<VecD
         let [dx, dy] = way.offset;
         let mut tried = None;
         for d in [[dx, dy], [dx / 2, dy / 2], [0, 0]] {
-            let to = [w[0] + d[0], w[1] + d[1]];
+            let mut to = [w[0] + d[0], w[1] + d[1]];
+            for b in decks {
+                to = b.beside(to, (w[b.axis] - here[b.axis]).signum(), trip.size);
+            }
             if tried == Some(to) || (d != [0, 0] && !trip.straight(w, to)) {
                 continue;
             }
@@ -948,7 +1114,7 @@ fn leg(sim: &mut Simulation, i: usize, trip: &Trip, moving: bool) -> Option<VecD
             }
             tried = Some(to);
             let end = |p: [i32; 2]| p == to;
-            match search(trip, LEG_NODES, extra, |p| octile(p, to), end) {
+            match search(trip, decks, LEG_NODES, extra, |p| octile(p, to), end) {
                 Some((path, true)) if !path.is_empty() => return Some(path.into()),
                 Some((path, false))
                     if nearer.as_ref().is_none_or(Vec::is_empty) && path.len() >= 2 =>
@@ -1041,6 +1207,7 @@ pub(super) fn op(
         }
     }
     let strolls = strolls(sim, i, &mv);
+    let settled = sim.gameplay.settled();
     let a = &mut sim.gameplay.actors[i];
     while a.path.front() == Some(&here) {
         a.path.pop_front();
@@ -1053,14 +1220,26 @@ pub(super) fn op(
     if left < mv.way.best {
         mv.way.best = left;
         mv.way.best_ms = t;
-        mv.way.tries = 0;
+        // A new way starts its count again: only one that gets nearer than
+        // any before clears the tries, or they never come to an end.
+        if !settled {
+            mv.way.tries = 0;
+        } else if mv.way.least == 0 {
+            mv.way.least = left.max(1);
+        } else if left + NEARER <= mv.way.least {
+            mv.way.least = left.max(1);
+            mv.way.tries = 0;
+            mv.way.queued = 0;
+        }
     } else if t >= mv.way.best_ms + STUCK_MS && mv.way.polls == 0 {
         // Walking to and fro without getting nearer: round a crowd the
         // place of a Move is as good as reached.
         let p = goal.place.unwrap_or([goal.rect[0], goal.rect[1]]);
         let close = chebyshev(p, trip.here) <= AHEAD as i32;
         let tries = mv.way.tries;
-        if strolls && close {
+        if strolls && close && queueing(sim, &trip, i, t, QUEUE_TRIES_NEAR) {
+            // Its turn has not come.
+        } else if strolls && close {
             if tries >= 2 || !settle(sim, i, &trip, p) {
                 return Op::End(true);
             }
@@ -1155,7 +1334,8 @@ fn blocked(
     // The place it goes to was taken meanwhile: the nearest one free.
     if to_point && near && (polls == 1 || polls % HELD == 0) {
         let p = goal.place.unwrap_or([goal.rect[0], goal.rect[1]]);
-        let crowded = polls >= 2 * HELD;
+        let queues = sim.gameplay.settled() && who == Some(Held::Moving);
+        let crowded = polls >= if queues { 10 * HELD } else { 2 * HELD };
         if chebyshev(p, trip.here) <= AHEAD as i32
             && (crowded || held(cells, trip, p) == Held::Standing)
         {
@@ -1164,6 +1344,17 @@ fn blocked(
                 return Op::End(true);
             }
         }
+    }
+    // Held up on the wrong side of a bridge with traffic: over to its own.
+    if polls % 2 == 0
+        && let Some(side) = own_side(sim, i, trip)
+    {
+        sim.gameplay.actors[i].path.push_front(side);
+        if let Some(next) = ahead(sim, m, lib, i) {
+            sim.gameplay.actors[i].path.clear();
+            return go(sim, m, lib, i, next, t);
+        }
+        sim.gameplay.actors[i].path.pop_front();
     }
     let round = match who {
         Some(Held::Moving) => polls >= PATIENCE && polls % PATIENCE == 0,
@@ -1205,6 +1396,36 @@ fn blocked(
     Op::Again(POLL_MS)
 }
 
+/// The next cell toward its own half of the bridge it is on, straight across.
+fn own_side(sim: &Simulation, i: usize, trip: &Trip) -> Option<[u16; 2]> {
+    let way = &sim.gameplay.actors[i].movement.as_ref()?.way;
+    let to = at(*way.route.get((way.along as usize + AHEAD).min(way.route.len().max(1) - 1))?);
+    let here = trip.here;
+    sim.gameplay.pathing.decks.iter().find_map(|b| {
+        let side = b.beside(here, (to[b.axis] - here[b.axis]).signum(), trip.size);
+        let step = [0, 1].map(|c| here[c] + (side[c] - here[c]).signum());
+        (step != here && trip.label(step) == trip.home).then(|| cell(step))
+    })
+}
+/// Whether the unit held up stands among others on the move too: it waits
+/// its turn, `most` times at the most before it counts as stuck.
+fn queueing(sim: &mut Simulation, trip: &Trip, i: usize, t: u64, most: u8) -> bool {
+    if !sim.gameplay.settled() {
+        return false;
+    }
+    let cells = &sim.gameplay.pathing.cells;
+    let [x, y] = trip.here;
+    let among = (AROUND.iter()).any(|d| held(cells, trip, [x + d[0], y + d[1]]) == Held::Moving);
+    let Some(mv) = sim.gameplay.actors[i].movement.as_mut() else {
+        return false;
+    };
+    if !among || mv.way.queued >= most {
+        return false;
+    }
+    mv.way.queued += 1;
+    mv.way.best_ms = t;
+    true
+}
 /// The unit got no nearer for a while: another whole way, round who stands
 /// there too, or `false` after trying a few times.
 fn again(
@@ -1216,6 +1437,11 @@ fn again(
     t: u64,
 ) -> bool {
     let tries = (sim.gameplay.actors[i].movement.as_ref()).map_or(TRIES, |mv| mv.way.tries);
+    // In a queue another way is still looked for, without giving up.
+    if queueing(sim, trip, i, t, QUEUE_TRIES) {
+        set_out(sim, m, lib, i, trip, true);
+        return true;
+    }
     if tries + 1 >= TRIES || !set_out(sim, m, lib, i, trip, true) {
         return false;
     }

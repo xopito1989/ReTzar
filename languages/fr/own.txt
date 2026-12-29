@@ -2786,3 +2786,9 @@ fr: BROUILLARD
 
 it: ESPLORAZIONE
 fr: EXPLORATION
+
+it: La torre sta venendo migliorata
+fr: La tour est en cours d'amélioration
+
+it: Questa unità non può ottenere altra esperienza
+fr: Cette unité ne peut plus gagner d'expérience

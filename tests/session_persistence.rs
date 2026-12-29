@@ -78,6 +78,7 @@ fn snapshot() -> (SavedSession, Snapshot) {
             sounds: Vec::new(),
             flashes: Vec::new(),
             bolts: Vec::new(),
+            stood: Vec::new(),
             memory: Default::default(),
             day_shift: 0,
             speed: retzar::simulation::NORMAL_SPEED,

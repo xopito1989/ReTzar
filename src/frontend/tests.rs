@@ -1630,6 +1630,8 @@ mod stationary_environment;
 mod fog_tests;
 #[path = "refined_tests.rs"]
 mod refined_tests;
+#[path = "settled_tests.rs"]
+mod settled_tests;
 #[path = "button_tests.rs"]
 mod buttons;
 #[path = "gameplay_tests.rs"]

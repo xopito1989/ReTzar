@@ -55,6 +55,8 @@ pub struct Indicators {
     rally: BTreeMap<usize, ([u16; 2], f32)>,
     entities: Vec<Entity>,
     pub cursor: &'static str,
+    /// The spell aimed takes no effect where the pointer is: it is red.
+    pub refused: bool,
 }
 #[cfg(test)]
 impl Indicators {
@@ -210,6 +212,7 @@ pub fn update(world: &mut World) {
     let mut state = world.remove_resource::<Indicators>().unwrap_or_default();
     let mut marks = Vec::new();
     state.cursor = "";
+    state.refused = false;
     let playing = world
         .get_resource::<State<Mode>>()
         .is_none_or(|m| *m.get() == Mode::Mission)
@@ -359,13 +362,25 @@ pub fn update(world: &mut World) {
                     let settings = &world.resource::<MenuState>().settings;
                     let layout = hud_layout(surface, settings);
                     let p = layout.point(surface, cursor);
-                    if !hud::blocks_map(
+                    // An order the minimap takes keeps its pointer over it.
+                    let left = settings.layout == 1;
+                    let (width, height) = (layout.size.x as i32, layout.size.y as i32);
+                    let minimap = hud::map_rect(width, height, left, ui.hud.frame());
+                    if ui.hud.frame().minimap()
+                        && minimap.has(p.x, p.y)
+                        && !ui.hud.editor.on
+                        && !ui.hud.halted()
+                        && let Some(key) = &ui.target_order
+                    {
+                        let action = world.resource::<Game>().gameplay.action(key);
+                        state.cursor = super::mission::minimap_cursor(&action);
+                    } else if !hud::blocks_map(
                         &ui.hud,
                         [p.x, p.y],
                         hud::Layout {
-                            width: layout.size.x as i32,
-                            height: layout.size.y as i32,
-                            left: settings.layout == 1,
+                            width,
+                            height,
+                            left,
                         },
                     ) {
                         let p = world.resource::<MapView>().world(surface, cursor);
@@ -428,6 +443,33 @@ pub fn update(world: &mut World) {
                         let cell = (p.x >= 0. && p.y <= 0.)
                             .then(|| [(p.x / 32.) as usize, (-p.y / 32.) as usize])
                             .filter(|&[x, y]| x < scene.side && y < scene.side);
+                        // The spell aimed, by its own button or a book's.
+                        let spell = (ui.target_order.as_ref()).filter(|_| !market).and_then(|key| {
+                            let action = world.resource::<Game>().gameplay.action(key);
+                            let mut words = action.split_whitespace();
+                            match words.next()? {
+                                "spell" => words.next().map(str::to_owned),
+                                "item_use" => (ui.hud.inspected_content)
+                                    .and_then(|j| scene.mission.objects.get(j))
+                                    .filter(|o| o.class == retzar::world::class::ITEM_MAGIC)
+                                    .and_then(|o| o.spell_key())
+                                    .map(str::to_owned),
+                                _ => None,
+                            }
+                        });
+                        if let (Some(key), Some(sim)) = (spell, sim) {
+                            state.refused = !cell.is_some_and(|[x, y]| {
+                                retzar::gameplay::spell_takes(
+                                    sim,
+                                    &scene.mission,
+                                    &scene.grid,
+                                    &key,
+                                    &ui.hud.selected,
+                                    hovered,
+                                    [x as u16, y as u16],
+                                )
+                            });
+                        }
                         if ui.target_order.is_none()
                             && !market
                             && let Some(&i) = ui.hud.selected.first()
@@ -440,13 +482,21 @@ pub fn update(world: &mut World) {
                             let keys = world.resource::<ButtonInput<KeyCode>>();
                             let alt =
                                 keys.pressed(KeyCode::AltLeft) || keys.pressed(KeyCode::AltRight);
+                            // As the click takes it: a peasant's reaches a
+                            // little further than the picture.
+                            let scale = world.resource::<MapView>().scale;
+                            let peasant = (ui.hud.selected.iter())
+                                .filter_map(|&i| scene.mission.objects.get(i))
+                                .any(|o| o.class == retzar::world::class::PEON);
                             let at = (hovered.is_none())
                                 .then(|| {
-                                    retzar::selection::pointed_tree(
-                                        &scene.library,
-                                        &scene.grid,
-                                        [p.x, p.y],
-                                    )
+                                    let p = [p.x, p.y];
+                                    let (lib, grid) = (&scene.library, &scene.grid);
+                                    if peasant {
+                                        retzar::selection::felled_tree(lib, grid, p, scale)
+                                    } else {
+                                        retzar::selection::pointed_tree(lib, grid, p)
+                                    }
                                 })
                                 .flatten()
                                 .unwrap_or([x as u16, y as u16]);

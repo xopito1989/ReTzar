@@ -19,6 +19,9 @@ pub struct Pathing {
     pub(crate) regions: Regions,
     #[serde(skip)]
     pub(crate) fixed: Fixed,
+    /// The bridges crossed both ways in this step ([`travel::decks`]).
+    #[serde(skip)]
+    pub(crate) decks: Vec<travel::Deck>,
 }
 impl PartialEq for Pathing {
     fn eq(&self, _: &Self) -> bool {
@@ -869,6 +872,11 @@ pub(super) fn refresh(sim: &mut Simulation, m: &MissionWorld, g: &MapGrid, lib: 
         );
     }
     sim.gameplay.pathing.cells = cells;
+    sim.gameplay.pathing.decks = if sim.gameplay.settled() {
+        travel::decks(sim, m, lib)
+    } else {
+        Vec::new()
+    };
 }
 fn ensure(sim: &mut Simulation, m: &MissionWorld, g: &MapGrid, lib: &ObjectLibrary) {
     if sim.gameplay.pathing.cells.side != g.side {

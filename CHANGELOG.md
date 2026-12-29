@@ -5,6 +5,52 @@ más antiguo. La base es [ReTzar](https://github.com/ColCarlo/ReTzar), de
 ColCarlo, una recreación libre de *Tzar: El poder de la Corona*; aquí solo
 aparece lo que se ha añadido o cambiado sobre ella.
 
+## 29 de diciembre de 2026: once correcciones
+
+*Para jugar en red, todos los jugadores y el servidor necesitan esta versión.
+Las repeticiones y las partidas guardadas anteriores siguen con las reglas con
+las que se jugaron.*
+
+**Clics y cursores**
+- **Árboles**: con campesinos, el clic derecho vale en todo el dibujo del
+  árbol, copa incluida, y un poco alrededor. Si hay varios juntos, elige el que
+  está bajo el cursor. Los árboles se ven igual que antes.
+- **Explorar**: el cursor de explorar se mantiene sobre el minimapa, y el clic
+  da allí la orden.
+- **Hechizos**: el cursor se pone rojo donde el hechizo no haría efecto: niebla,
+  terreno sin explorar u objetivos que no valen. Sobre una unidad que se ve y
+  que vale mantiene su color, aunque el suelo esté en la niebla. Dónde se puede
+  lanzar cada hechizo no ha cambiado.
+
+**Minimapa**
+- Los puntos de una ruta con **Mayús** se ven como puntos blancos redondos, uno
+  por cada punto pendiente de lo seleccionado, y se quitan al llegar.
+- Las minas son cuadradas a cualquier tamaño del minimapa.
+
+**Pociones**
+- Las de los mercados asiáticos conservan sus cifras cuando están en el suelo:
+  las de vida se quedaban a cero antes de recogerlas. Las cifras se ven al
+  comprarlas y en el inventario.
+- Las de **experiencia** suben todos los niveles que valen, con las mismas
+  reglas que el combate y el mismo límite. Si la unidad no puede aprender más
+  (sin Aprendizaje, Heroísmo ni academia el límite es 0), la poción no se gasta
+  y el juego lo dice. Al señalar el retrato de una unidad propia se ve su
+  experiencia y la que necesita.
+
+**Torres**
+- Mientras se mejoran no atacan. Al terminar, o si se cancela, vuelven a
+  atacar solas.
+
+**Movimiento**
+- **Grandes ejércitos**: quien no cabe en el punto señalado busca sitio
+  alrededor y se queda quieto; ya no anda sin parar.
+- **Puentes de piedra**: si se cruza en los dos sentidos, cada uno va por su
+  derecha. Las máquinas de asedio ya no se atascan de frente.
+
+**Niebla**
+- Las unidades enemigas ya no asoman un instante en el borde de la niebla. El
+  juego las comparaba con una niebla de hasta un cuarto de segundo antes.
+
 ## 28 de diciembre de 2026: minimapa, ataque por tipo, obras, final y campesinos
 
 *Para jugar en red, todos los jugadores y el servidor necesitan esta versión.

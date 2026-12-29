@@ -2786,3 +2786,9 @@ es: NIEBLA
 
 it: ESPLORAZIONE
 es: EXPLORACIÓN
+
+it: La torre sta venendo migliorata
+es: La torre se está mejorando
+
+it: Questa unità non può ottenere altra esperienza
+es: Esta unidad no puede obtener más experiencia

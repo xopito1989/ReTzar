@@ -6,21 +6,21 @@ use super::tests::{request, setup, ticks};
 use super::*;
 
 /// The word of a standing tree on grass, and of water.
-const TREE: u16 = 0x90 | 31 << 11;
-const WATER: u16 = 0;
+pub(super) const TREE: u16 = 0x90 | 31 << 11;
+pub(super) const WATER: u16 = 0;
 
-struct Field {
-    c: Catalog,
-    lib: ObjectLibrary,
-    m: MissionWorld,
-    g: MapGrid,
-    sim: Simulation,
+pub(super) struct Field {
+    pub(super) c: Catalog,
+    pub(super) lib: ObjectLibrary,
+    pub(super) m: MissionWorld,
+    pub(super) g: MapGrid,
+    pub(super) sim: Simulation,
     /// How often each unit was put on the cell it had just left.
-    back: usize,
-    steps: usize,
+    pub(super) back: usize,
+    pub(super) steps: usize,
 }
 impl Field {
-    fn new() -> Self {
+    pub(super) fn new() -> Self {
         let (c, lib, mut m, g, mut sim) = setup(1);
         m.game_rules.no_fog = true;
         m.kingdoms[1].computer = false;
@@ -40,17 +40,17 @@ impl Field {
             steps: 0,
         }
     }
-    fn fill(&mut self, x: std::ops::Range<usize>, y: std::ops::Range<usize>, word: u16) {
+    pub(super) fn fill(&mut self, x: std::ops::Range<usize>, y: std::ops::Range<usize>, word: u16) {
         for cy in y {
             for cx in x.clone() {
                 self.g.cells[cy * self.g.side + cx] = word;
             }
         }
     }
-    fn unit(&mut self, class: usize, owner: u8, p: [u16; 2]) -> usize {
+    pub(super) fn unit(&mut self, class: usize, owner: u8, p: [u16; 2]) -> usize {
         new_unit(&mut self.sim, &mut self.m, &self.lib, class, owner, 1, p).unwrap()
     }
-    fn camp(&mut self, n: usize, from: [u16; 2], wide: u16) -> Vec<usize> {
+    pub(super) fn camp(&mut self, n: usize, from: [u16; 2], wide: u16) -> Vec<usize> {
         (0..n as u16)
             .map(|k| {
                 let p = [from[0] + k % wide, from[1] + k / wide];
@@ -58,7 +58,7 @@ impl Field {
             })
             .collect()
     }
-    fn send(&mut self, units: &[usize], to: [u16; 2]) {
+    pub(super) fn send(&mut self, units: &[usize], to: [u16; 2]) {
         let order = request("move", units.to_vec(), to, None);
         issue(
             &mut self.sim,
@@ -70,16 +70,16 @@ impl Field {
         )
         .unwrap();
     }
-    fn at(&self, k: usize) -> [u16; 2] {
+    pub(super) fn at(&self, k: usize) -> [u16; 2] {
         [self.m.objects[k].x, self.m.objects[k].y]
     }
-    fn away(&self, k: usize, p: [u16; 2]) -> u16 {
+    pub(super) fn away(&self, k: usize, p: [u16; 2]) -> u16 {
         let q = self.at(k);
         q[0].abs_diff(p[0]).max(q[1].abs_diff(p[1]))
     }
     /// Plays until every unit is idle, `seconds` at the most; no two on one
     /// cell, nobody on a tree or in the water, each step to the next cell.
-    fn play(&mut self, units: &[usize], seconds: u64) -> u64 {
+    pub(super) fn play(&mut self, units: &[usize], seconds: u64) -> u64 {
         let mut last: Vec<[[u16; 2]; 2]> = units.iter().map(|&k| [self.at(k); 2]).collect();
         for n in 0..seconds * 20 {
             ticks(
@@ -95,7 +95,9 @@ impl Field {
                 let p = self.at(k);
                 assert!(cells.insert(p), "two units on {p:?}");
                 let word = self.g.cells[p[1] as usize * self.g.side + p[0] as usize];
-                assert_eq!(word, 0x90, "a unit on closed ground at {p:?}");
+                let cells = &self.sim.gameplay.pathing.cells;
+                let open = word == 0x90 || cells.passable([p[0] as i32, p[1] as i32]);
+                assert!(open, "a unit on closed ground at {p:?}");
                 if p != was[1] {
                     let d = p[0].abs_diff(was[1][0]).max(p[1].abs_diff(was[1][1]));
                     assert_eq!(d, 1, "a leap");
@@ -123,7 +125,7 @@ impl Field {
 
 /// A wood from column 24 to 40 across the whole map, with the cells of
 /// `open` left clear.
-fn wood(f: &mut Field, open: impl Fn(usize, usize) -> bool) {
+pub(super) fn wood(f: &mut Field, open: impl Fn(usize, usize) -> bool) {
     for y in 0..64 {
         for x in 24..40 {
             if !open(x, y) {
