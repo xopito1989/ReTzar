@@ -1053,7 +1053,12 @@ fn present(
                 // The high-definition picture is the whole window's, a pixel
                 // of it on each of the screen's; over a game the camera keeps
                 // the scale of its interface.
-                sprite.custom_size = definitive.map(|_| surface.physical / layout.factor);
+                // So does a classic page, over the classic interface too.
+                sprite.custom_size = Some(if definitive.is_some() {
+                    surface.physical / layout.factor
+                } else {
+                    view::DESIGN * canvas.factor / layout.factor
+                });
             }
             presented.menu_key = canvas_key;
             menu.dirty = false;
@@ -1064,11 +1069,12 @@ fn present(
                 let by = canvas.origin - canvas_base(surface, &menu).origin;
                 Vec2::new(by.x, -by.y) / layout.factor
             } else {
-                canvas.place(surface, Vec2::ZERO, view::DESIGN)
+                canvas.place(surface, Vec2::ZERO, view::DESIGN) * canvas.factor / layout.factor
             };
             let z = if overlay { 2. } else { 0. };
             t.set_if_neq(Transform::from_translation(at.extend(z)));
             hd.menu.layout = Some(canvas);
+            hd.menu.camera = Some(layout.factor);
             hd.menu.z = z;
         }
     } else {
@@ -1364,6 +1370,7 @@ fn lock_zoom(
     window: Single<&Window, With<PrimaryWindow>>,
     mut view: ResMut<MapView>,
     mut framing: Local<Option<(bool, f32)>>,
+    mut locked: Local<bool>,
 ) {
     let settings = menu.current_settings();
     let surface = Surface::of(&window);
@@ -1380,6 +1387,10 @@ fn lock_zoom(
         view::set_zoom(&mut held, surface, settings, magnification);
     }
     if settings.original_zoom && !ui.hud.editor.on {
+        *locked = true;
+        view::set_zoom(&mut held, surface, settings, view::original_zoom(surface));
+    } else if std::mem::take(&mut *locked) {
+        // Unlocked, the usual zoom comes back.
         view::set_zoom(&mut held, surface, settings, now.1);
     }
     view.set_if_neq(held);

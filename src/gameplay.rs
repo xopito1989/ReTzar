@@ -1007,7 +1007,7 @@ fn discord(sim: &mut Simulation, m: &mut MissionWorld, lib: &ObjectLibrary, j: u
 /// The rules of a new game, numbered as the protocol that brought them. A
 /// replay runs by those it was recorded with: what changes how units move or
 /// what a spell costs asks [`Runtime::modern`] first.
-pub const RULES: u32 = 19;
+pub const RULES: u32 = 20;
 #[derive(Clone, Debug, Default, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(default)]
 pub struct Runtime {
@@ -1459,6 +1459,11 @@ impl Runtime {
     /// nothing can harm.
     pub fn brisk(&self) -> bool {
         self.rules >= 19
+    }
+    /// Groups called together stay where they already are together: only those
+    /// apart walk, and stop as soon as they reach the rest.
+    pub fn prompt(&self) -> bool {
+        self.rules >= 20
     }
     /// What an old snapshot without gameplay reads.
     pub fn missing() -> Self {

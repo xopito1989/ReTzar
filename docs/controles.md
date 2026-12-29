@@ -7,8 +7,8 @@ Los controles del juego original siguen igual. Esta versión añade:
   (bloqueado)** la partida se queda al tamaño del juego original y nada de esto
   lo cambia.
 - **Interfaz clásica de Tzar (1024x768)**: en Opciones, Pantalla. Pone el panel,
-  la barra de recursos y las ventanas del original, con sus proporciones, a la
-  izquierda o a la derecha según la opción del panel.
+  y la barra de recursos del original, con sus proporciones, a la izquierda o a la
+  derecha según la opción del panel. Los menús y las ventanas no cambian.
 - **Clic derecho en el minimapa**: las unidades seleccionadas van a ese punto.
 - **Clic derecho sobre una de las unidades seleccionadas**: ella se para y
   las demás van hasta ella.
@@ -69,7 +69,8 @@ Los controles del juego original siguen igual. Esta versión añade:
   ratón o con su tecla, tiene el borde rojo mientras se mantiene.
 - **Chat**: con los botones de su ventana se escribe a todos, solo a los aliados,
   solo a los enemigos o a los jugadores que se marquen. Nadie más lo recibe.
-  La flecha abajo vuelve a escribir el último mensaje enviado.
+  Las flechas arriba y abajo recorren los mensajes enviados, para repetirlos o
+  corregirlos.
 - **Bancos de pesca**: se seleccionan con un clic en cualquier parte de su
   dibujo. No se pueden destruir ni se agotan.
 - **Unidades aliadas**: se pueden seleccionar para verlas, pero el clic derecho

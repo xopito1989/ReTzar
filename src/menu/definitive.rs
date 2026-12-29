@@ -1823,7 +1823,6 @@ impl Menu {
         self.definitive
             && self.windows
             && !self.current_settings().original_menus
-            && !self.current_settings().classic_interface
             && crate::lang::current() != Language::Chinese
     }
     /// Whether the screen open is one of the high-definition ones: those
@@ -1832,8 +1831,6 @@ impl Menu {
     pub fn shows_definitive(&self) -> bool {
         self.definitive
             && !self.current_settings().original_menus
-            // The classic interface keeps the original's pages over a game.
-            && !(self.over_map() && self.current_settings().classic_interface)
             && (!self.over_map()
                 || self.in_game()
                 || matches!(self.screen, Screen::Stats | Screen::Save | Screen::Load)

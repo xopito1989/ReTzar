@@ -52,6 +52,48 @@ pub enum Travel {
     Fog(bool),
 }
 
+/// The lines sent from the chat window and the one the arrows show now.
+#[derive(Default)]
+pub struct ChatLog {
+    lines: Vec<String>,
+    pub at: Option<usize>,
+    /// What was being written when the arrows were first used.
+    draft: String,
+}
+impl ChatLog {
+    const KEPT: usize = 100;
+    fn sent(&mut self, line: &str) {
+        self.at = None;
+        if self.lines.last().is_none_or(|l| l != line) {
+            self.lines.push(line.to_owned());
+        }
+        if self.lines.len() > Self::KEPT {
+            self.lines.remove(0);
+        }
+    }
+    /// The line before the one shown (`back`) or the one after; the first
+    /// time the last one sent, by either arrow. None at both ends, but past
+    /// the newest what was being written comes back.
+    fn step(&mut self, back: bool, written: &str) -> Option<String> {
+        let last = self.lines.len().checked_sub(1)?;
+        let to = match self.at {
+            None => {
+                self.draft = written.to_owned();
+                last
+            }
+            Some(k) if back => k.checked_sub(1)?,
+            Some(k) if k < last => k + 1,
+            Some(_) if self.draft.is_empty() => return None,
+            Some(_) => {
+                self.at = None;
+                return Some(std::mem::take(&mut self.draft));
+            }
+        };
+        self.at = Some(to);
+        Some(self.lines[to].clone())
+    }
+}
+
 /// Interface state of an open mission.
 #[derive(Resource, Default)]
 pub struct MissionUi {
@@ -65,9 +107,8 @@ pub struct MissionUi {
     pub requests: Vec<retzar::gameplay::Request>,
     /// Chat lines of the AI command (0x404880), for the next step.
     pub said: Vec<String>,
-    /// The last line sent from the chat window, which the Down arrow brings
-    /// back into the box.
-    pub last_said: String,
+    /// The lines sent from the chat window, which the arrows bring back.
+    pub chat_log: ChatLog,
     pub hud: HudState,
     pub groups: [Vec<usize>; 9],
     /// Map position where a left-button selection started.
@@ -1078,6 +1119,9 @@ pub fn mission_input(
         || (ui.hud.editor.props_focus.is_some() && ui.hud.panel == Some(Panel::Properties));
     let naming = (ui.hud.editor.typing && ui.hud.panel == Some(Panel::Cheats)) || writing_rule;
     let chatting = matches!(ui.hud.panel, Some(Panel::Chat(_))) || naming;
+    if !chatting {
+        ui.chat_log.at = None;
+    }
     // Alt+Enter belongs to the window (`input::logical_navigation`).
     let alt = keys.pressed(KeyCode::AltLeft) || keys.pressed(KeyCode::AltRight);
     for e in typed.read() {
@@ -1129,7 +1173,7 @@ pub fn mission_input(
             Key::Enter => {
                 let text = std::mem::take(&mut ui.hud.chat.text);
                 if !text.trim().is_empty() {
-                    ui.last_said.clone_from(&text);
+                    ui.chat_log.sent(&text);
                 }
                 // 0x424c40: «hm…» is a cheat, not a message.
                 if let Some(code) = codes::parse(&text) {
@@ -1155,10 +1199,12 @@ pub fn mission_input(
                 ui.hud.chat.text.pop();
                 menu.dirty = true;
             }
-            // The last line sent, ready to be sent again or corrected.
-            Key::ArrowDown => {
-                if !ui.last_said.is_empty() {
-                    ui.hud.chat.text = ui.last_said.clone();
+            // The lines sent, older and newer, to be sent again or corrected.
+            Key::ArrowUp | Key::ArrowDown => {
+                let back = e.logical_key == Key::ArrowUp;
+                let ui = &mut *ui;
+                if let Some(line) = ui.chat_log.step(back, &ui.hud.chat.text) {
+                    ui.hud.chat.text = line;
                     menu.dirty = true;
                 }
             }

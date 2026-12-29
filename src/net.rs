@@ -36,7 +36,7 @@ use std::{io::BufRead, time::Duration};
 
 /// Changes whenever the messages or the simulation change in a way that
 /// makes two versions unable to play together.
-pub const PROTOCOL: u32 = 19;
+pub const PROTOCOL: u32 = 20;
 /// The server's port when the address names none.
 pub const DEFAULT_PORT: u16 = 47_600;
 /// The most spectators of a game.

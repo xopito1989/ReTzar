@@ -147,7 +147,10 @@ pub fn canvas_base(surface: Surface, menu: &Menu) -> UiLayout {
         };
     }
     if menu.over_map() {
-        let hud = hud_layout(surface, &menu.settings);
+        // The classic interface is the game's screen alone: the menus over
+        // it keep their own size.
+        let settings = Settings { classic_interface: false, ..menu.settings.clone() };
+        let hud = hud_layout(surface, &settings);
         UiLayout {
             factor: hud.factor,
             size: DESIGN,
@@ -170,6 +173,16 @@ pub fn default_zoom(hud: &UiLayout) -> f32 {
         return hud.factor;
     }
     hud.factor.round().max(1.)
+}
+
+/// «Zoom originale di Tzar (bloccato)»: the distance of the original on a
+/// screen of today. There its 1024×768 fill the whole screen, pulled more
+/// across than down; without that, the scale between the two shows as much of
+/// the map, with everything as large on the screen.
+pub fn original_zoom(surface: Surface) -> f32 {
+    let [w, h] = CLASSIC.map(|v| v as f32);
+    let p = surface.physical;
+    ((p.x / w) * (p.y / h)).sqrt().max(0.1)
 }
 
 /// The original had no zoom; this version has five levels chosen by the
