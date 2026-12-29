@@ -399,13 +399,25 @@ impl Menu {
                     ));
                 }
                 lines.push(row(
-                    "Scala",
-                    "ST_UI_MODE",
-                    Control::Choice(
+                    "Interfaccia classica di Tzar (1024x768)",
+                    "ST_CLASSIC_INTERFACE",
+                    Control::Switch(K::ClassicInterface, s.classic_interface),
+                ));
+                // The classic interface has its own scale.
+                lines.push(Line::Row(Row {
+                    label: "Scala",
+                    hint: "ST_UI_MODE",
+                    enabled: !s.classic_interface,
+                    control: Control::Choice(
                         K::UiMode,
                         vec!["Pixel nitidi", "Adatta allo schermo"],
                         s.ui_mode,
                     ),
+                }));
+                lines.push(row(
+                    "Zoom originale di Tzar (bloccato)",
+                    "ST_ORIGINAL_ZOOM",
+                    Control::Switch(K::OriginalZoom, s.original_zoom),
                 ));
                 lines.push(row(
                     "Pannello dei comandi",
@@ -931,6 +943,8 @@ impl Menu {
                 s.max_fps = d.max_fps;
                 s.ui_mode = d.ui_mode;
                 s.original_menus = d.original_menus;
+                s.classic_interface = d.classic_interface;
+                s.original_zoom = d.original_zoom;
                 s.layout = d.layout;
                 s.system_cursor = d.system_cursor;
                 s.map_text = d.map_text;
@@ -1025,7 +1039,7 @@ pub fn slider_fps(value: u8) -> u32 {
 
 /// What each setting does, for the line under the frame, and whether it is
 /// an addition of this version.
-pub(super) const SETTINGS_HINTS: [(&str, &str, bool); 45] = [
+pub(super) const SETTINGS_HINTS: [(&str, &str, bool); 47] = [
     ("ST_TAB_AUDIO", "Volumi, voci e suoni del gioco.", false),
     (
         "ST_TAB_GAME",
@@ -1167,6 +1181,16 @@ pub(super) const SETTINGS_HINTS: [(&str, &str, bool); 45] = [
     (
         "ST_MENUS",
         "I menu ad alta definizione o quelli del gioco originale. In partita cambiano solo le opzioni, i salvataggi e le statistiche.",
+        true,
+    ),
+    (
+        "ST_CLASSIC_INTERFACE",
+        "L'interfaccia della partita come nel gioco originale a 1024x768, ingrandita fino allo schermo senza deformarla.",
+        true,
+    ),
+    (
+        "ST_ORIGINAL_ZOOM",
+        "La mappa resta sempre alla scala del gioco originale: rotella, tasti e mouse non la cambiano.",
         true,
     ),
     ("ST_CRT", "Righe e curvatura di un vecchio monitor.", true),

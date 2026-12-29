@@ -121,11 +121,16 @@ pub fn update(
     let Ok((mut present, mut map_filter)) = filter.single_mut() else {
         return;
     };
-    // The other two draw the map at one texel for each of the game's pixels,
-    // which would throw away what an HD pack adds.
-    let kind = match retzar::hd::active() {
-        true => 0,
-        false => menu.current_settings().pixel_filter,
+    let surface = Surface::of(&window);
+    let settings = menu.current_settings();
+    let kind = match settings.pixel_filter {
+        // The other two draw the map at one texel for each of the game's
+        // pixels, which would throw away what an HD pack adds.
+        _ if retzar::hd::active() => 0,
+        // The classic interface seldom enlarges a whole number of times: the
+        // original's pixels come out all of one size.
+        0 if settings.classic_interface && !view.whole(surface) => 1,
+        kind => kind,
     };
     let on = kind > 0 && loaded.scene.is_some() && camera.is_active;
     if present.is_active != on {
@@ -138,7 +143,6 @@ pub fn update(
         }
         return;
     }
-    let surface = Surface::of(&window);
     // Screen pixels per map pixel, and the map's point at the screen's corner.
     let m = surface.dpi / view.scale;
     let p = surface.physical;

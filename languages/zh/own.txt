@@ -129,6 +129,18 @@ zh: 生动环境
 it: Zoom fluido
 zh: 平滑缩放
 
+it: Interfaccia classica di Tzar (1024x768)
+zh: 经典 Tzar 界面 (1024x768)
+
+it: Zoom originale di Tzar (bloccato)
+zh: Tzar 原始缩放（锁定）
+
+it: L'interfaccia della partita come nel gioco originale a 1024x768, ingrandita fino allo schermo senza deformarla.
+zh: 游戏界面如原版 1024x768，按比例放大到屏幕，不变形。
+
+it: La mappa resta sempre alla scala del gioco originale: rotella, tasti e mouse non la cambiano.
+zh: 地图始终保持原版比例：滚轮、按键和鼠标都不会改变它。
+
 it: Pixel nitidi
 zh: 清晰像素
 

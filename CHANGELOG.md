@@ -5,6 +5,44 @@ más antiguo. La base es [ReTzar](https://github.com/ColCarlo/ReTzar), de
 ColCarlo, una recreación libre de *Tzar: El poder de la Corona*; aquí solo
 aparece lo que se ha añadido o cambiado sobre ella.
 
+## 29 de diciembre de 2026: formaciones, pesca, zoom e interfaz clásica
+
+*Para jugar en red, todos los jugadores y el servidor necesitan esta versión.
+Las repeticiones y las partidas guardadas anteriores siguen con las reglas con
+las que se jugaron.*
+
+**Ejércitos**
+- Al mandar un grupo a un punto, las unidades se juntan de verdad allí, cada una
+  por su lado, sin cruzarse ni dejar un anillo alrededor de un hueco.
+- La que llega cerca de su sitio y lo encuentra ocupado o cerrado se da por
+  llegada: no da más pasos para colocarse ni vuelve a buscar. Cuanto más grande
+  es el grupo, más margen tiene. En las pruebas, 200 unidades repartidas por el
+  mapa quedan quietas en 17 segundos; antes, en 34.
+
+**Bancos de pesca**
+- Se seleccionan con un clic en cualquier parte de su dibujo, con cualquier zoom,
+  también en terreno explorado que ahora está en la niebla, donde ya se veían.
+- Nada los destruye: ni flechas, ni hechizos, ni explosiones, ni la tecla Supr.
+  Duran toda la partida y siguen dando pescado.
+
+**Unidades aliadas**
+- Con unidades de un aliado seleccionadas, el clic derecho no hace nada: ni
+  orden, ni sonido, ni marca en el suelo. Si el aliado comparte contigo el
+  control de sus unidades en Diplomacia, siguen obedeciendo.
+
+**Opciones nuevas** (Opciones, Pantalla; se conservan al cerrar el juego)
+- **Zoom original de Tzar (bloqueado)**: la partida se ve al tamaño del juego
+  original y ni la rueda, ni sus clics, ni el teclado lo cambian. Al quitarla
+  vuelve el zoom normal.
+- **Interfaz clásica de Tzar (1024x768)**: el panel, la barra de arriba y las
+  ventanas de la partida como en el original, con sus proporciones. En pantallas
+  más grandes crece todo a la vez, sin estirarse; si son más anchas, se ve más
+  mapa.
+
+**Chat**
+- Con la ventana del chat abierta, **flecha abajo** vuelve a escribir el último
+  mensaje enviado, para repetirlo o corregirlo.
+
 ## 29 de diciembre de 2026: once correcciones
 
 *Para jugar en red, todos los jugadores y el servidor necesitan esta versión.

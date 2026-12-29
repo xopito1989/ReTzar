@@ -167,7 +167,10 @@ fn play(map: &mut Map, walks: &mut [Walk], seconds: u64, radius: i32) -> Outcome
                 let here = [o.x as i32, o.y as i32];
                 let d = distances(map, here);
                 let reach = way(map, &d, [w.to[0] as i32, w.to[1] as i32]);
-                out.short += (reach != u32::MAX) as usize;
+                // From version 19 on some cells away is near enough for one
+                // of a group with others in its way.
+                let near = if map.sim.gameplay.brisk() { 5 } else { 0 };
+                out.short += (reach != u32::MAX && reach > near) as usize;
                 out.stuck.push(format!(
                     "#{} fermo in {:?} da {} s{}, verso {:?} (da qui {}), intento {:?}",
                     o.id,

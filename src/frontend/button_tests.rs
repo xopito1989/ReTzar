@@ -755,7 +755,7 @@ fn picture(app: &App, window: Entity) -> retzar::bitmap::Bitmap {
     hud::render(
         &game.skin,
         &game.classic,
-        game.classic.background(width, height, left),
+        game.classic.background(width, height, left, false),
         hud::HudView {
             width,
             height,

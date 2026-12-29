@@ -442,6 +442,7 @@ impl MapObject {
                 class::DUMMY,
                 class::CRUSADEANCHOR,
                 class::FISHING_BOAT,
+                class::FISHPATCH,
             ]
             .contains(&self.class))
             && self.flags & (FLAG_INACTIVE | FLAG_HELD | FLAG_DYING | FLAG_LOCKED | FLAG_DEAD | 4)
@@ -1526,6 +1527,17 @@ pub enum Layer {
     Shadow,
     /// Birds in flight, above everything on the ground.
     Air,
+}
+/// Left, top, right and bottom of what a picture shows; None if nothing.
+fn opaque_box(b: &Bitmap) -> Option<[f32; 4]> {
+    let width = b.width.max(1) as usize;
+    let mut out: Option<[usize; 4]> = None;
+    for (k, _) in b.rgba.chunks_exact(4).enumerate().filter(|(_, p)| p[3] != 0) {
+        let [x, y] = [k % width, k / width];
+        let [l, t, r, d] = out.unwrap_or([x, y, x + 1, y + 1]);
+        out = Some([l.min(x), t.min(y), r.max(x + 1), d.max(y + 1)]);
+    }
+    out.map(|o| o.map(|v| v as f32))
 }
 #[derive(Clone, Copy, Debug)]
 pub struct ObjectVisual {
@@ -2901,6 +2913,24 @@ impl Builder<'_> {
         let mut visual = self.lib.place(index, o, &section, o.location());
         visual.image = self.frame(&key, 0, 0);
         visual.ground = true;
+        // It is taken by all it shows, not by the one cell of its record:
+        // the two by two it stands on and wherever its fish jump.
+        let top = visual.top_left;
+        let at = o.location();
+        let mut seen = [at[0] - top[0], top[1] - at[1], 0., 0.];
+        [seen[2], seen[3]] = [seen[0] + 64., seen[1] + 64.];
+        for row in 0..rows {
+            let frame = self.frame(&key, 0, row);
+            if let Some([l, t, r, b]) = opaque_box(&self.out.images[frame]) {
+                seen = [seen[0].min(l), seen[1].min(t), seen[2].max(r), seen[3].max(b)];
+            }
+        }
+        visual.bounds = [
+            top[0] + seen[0],
+            top[1] - seen[3],
+            seen[2] - seen[0],
+            seen[3] - seen[1],
+        ];
         if rows > 1 {
             visual.phase_ms = (object_noise(o.id, 3) as usize % rows) as u64 * 100;
             visual.animation =

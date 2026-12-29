@@ -127,16 +127,21 @@ pub fn click(
         return None;
     }
     let sim = mission.simulation.as_ref();
-    if let Some(s) = sim
-        && ![[0, 0], [1, 0], [0, 1], [1, 1]]
-            .iter()
+    let lit = sim.is_none_or(|s| {
+        ([[0, 0], [1, 0], [0, 1], [1, 1]].iter())
             .all(|d| s.fog.vertex(cx as usize + d[0], cy as usize + d[1]).1)
-    {
-        return None;
-    }
-    let seen = |o: &MapObject| o.selectable() && sim.is_none_or(|s| s.visible(o));
+    });
+    // In the fog only the fish patches are taken, which are drawn there too.
+    let seen = |o: &MapObject| {
+        o.selectable()
+            && (lit || o.class == class::FISHPATCH)
+            && sim.is_none_or(|s| s.at_hand(o))
+    };
     if let Some(i) = pointed(mission, lib, visuals, p, |_, o| seen(o)) {
         return Some(Pick::Object(i));
+    }
+    if !lit {
+        return None;
     }
     // In this version a tree is taken by its crown too, as by a right click.
     pointed_tree(lib, grid, p).map(|[x, y]| Pick::Tree(y as usize * grid.side + x as usize))
@@ -195,7 +200,7 @@ pub fn pointed(
         return Some(i);
     }
     let [ux, uy] = [cx as usize, cy as usize];
-    drawn.keys().rev().copied().find(|&i| {
+    let standing = drawn.keys().rev().copied().find(|&i| {
         let o = &mission.objects[i];
         if unit(o) {
             return (o.x as usize, o.y as usize) == (ux, uy);
@@ -210,7 +215,19 @@ pub fn pointed(
         (ox..ox + w).contains(&ux)
             && (oy..oy + h).contains(&uy)
             && !lib.free_drawn_cell(o, ux - ox, uy - oy)
+    });
+    // A fish patch is taken by its whole picture, not by the one cell of its
+    // record alone: what jumps there is drawn over the cells round it.
+    standing.or_else(|| {
+        drawn.iter().rev().find_map(|(&i, v)| {
+            (mission.objects[i].class == class::FISHPATCH && covers(v, p)).then_some(i)
+        })
     })
+}
+/// Whether the picture's box holds the world point `p`.
+fn covers(v: &ObjectVisual, p: [f32; 2]) -> bool {
+    let [x, y, w, h] = v.bounds;
+    (x..x + w).contains(&p[0]) && (y..y + h).contains(&p[1])
 }
 /// The cell of the tree at the world point `p`: of the pictures drawn there
 /// the one in front, by its own pixels. Where none is, the tree whose crown
