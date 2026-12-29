@@ -471,6 +471,9 @@ impl Ctx<'_> {
     /// while the script runs.
     fn kill(&mut self, i: usize) {
         let o = &self.m.objects[i];
+        if everlasting(self.sim, o) {
+            return;
+        }
         if o.flags & (FLAG_INACTIVE | FLAG_DYING) == 0 {
             self.st.died(o.owner, o.class);
         }

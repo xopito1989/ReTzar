@@ -411,7 +411,7 @@ fn a_replay_is_watched_from_the_side_panel() {
             let b = hud::render(
                 &game.skin,
                 &game.classic,
-                game.classic.background(width, height, left),
+                game.classic.background(width, height, left, false),
                 hud::HudView {
                     width,
                     height,

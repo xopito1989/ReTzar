@@ -169,10 +169,14 @@ fn alt_and_a_double_click_take_every_fighter_in_view_and_no_one_else() {
     step(&mut app);
     release(&mut app, MouseButton::Right);
     step(&mut app);
-    let ordered = (hold(&app).iter().zip(&before))
-        .filter(|(a, b)| a != b)
-        .count();
-    assert_eq!(ordered, taken.len(), "the order reaches every one");
+    // One already where the army gathers has nothing left to do; the point
+    // is seven cells from the first.
+    let goal = scene(&app).mission.objects[taken[0]].x as i32 + 7;
+    let idle: Vec<i32> = (hold(&app).iter().zip(&before).zip(&taken))
+        .filter(|((a, b), _)| a == b)
+        .map(|(_, &i)| (scene(&app).mission.objects[i].x as i32 - goal).abs())
+        .collect();
+    assert!(idle.iter().all(|&d| d <= 9), "the order reaches every one: {idle:?}");
     // The marks go with those that walk, and leave those that die.
     let first = mission::outline_corners(app.world_mut());
     for _ in 0..40 {

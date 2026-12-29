@@ -437,7 +437,7 @@ pub fn update(world: &mut World) {
                                     o.class,
                                     retzar::world::class::DEBRIS
                                         | retzar::world::class::CRUSADEANCHOR
-                                ) && sim.is_none_or(|s| s.visible(o))
+                                ) && sim.is_none_or(|s| s.at_hand(o))
                             },
                         );
                         let cell = (p.x >= 0. && p.y <= 0.)

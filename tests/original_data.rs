@@ -226,7 +226,7 @@ fn original_menu_fonts_campaigns_and_terrain_are_readable() {
                 let b = retzar::hud::render(
                     &skin,
                     &classic,
-                    classic.background(width, 600, left),
+                    classic.background(width, 600, left, false),
                     retzar::hud::HudView {
                         width,
                         height: 600,

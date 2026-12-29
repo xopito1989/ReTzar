@@ -126,6 +126,18 @@ de: Lebendige Welt
 it: Zoom fluido
 de: Sanfter Zoom
 
+it: Interfaccia classica di Tzar (1024x768)
+de: Klassische Tzar-Oberfläche (1024x768)
+
+it: Zoom originale di Tzar (bloccato)
+de: Original-Zoom von Tzar (gesperrt)
+
+it: L'interfaccia della partita come nel gioco originale a 1024x768, ingrandita fino allo schermo senza deformarla.
+de: Die Spieloberfläche wie im Originalspiel bei 1024x768, ohne Verzerrung auf den Bildschirm vergrößert.
+
+it: La mappa resta sempre alla scala del gioco originale: rotella, tasti e mouse non la cambiano.
+de: Die Karte bleibt immer im Maßstab des Originalspiels: Mausrad, Tasten und Maus ändern ihn nicht.
+
 it: Pixel nitidi
 de: Scharfe Pixel
 

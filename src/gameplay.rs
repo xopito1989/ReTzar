@@ -1007,7 +1007,7 @@ fn discord(sim: &mut Simulation, m: &mut MissionWorld, lib: &ObjectLibrary, j: u
 /// The rules of a new game, numbered as the protocol that brought them. A
 /// replay runs by those it was recorded with: what changes how units move or
 /// what a spell costs asks [`Runtime::modern`] first.
-pub const RULES: u32 = 18;
+pub const RULES: u32 = 20;
 #[derive(Clone, Debug, Default, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(default)]
 pub struct Runtime {
@@ -1454,6 +1454,16 @@ impl Runtime {
     /// improved, and walks that settle in a crowd and on a bridge.
     pub fn settled(&self) -> bool {
         self.rules >= 18
+    }
+    /// Groups that muster fast and stop near their places, and fish patches
+    /// nothing can harm.
+    pub fn brisk(&self) -> bool {
+        self.rules >= 19
+    }
+    /// Groups called together stay where they already are together: only those
+    /// apart walk, and stop as soon as they reach the rest.
+    pub fn prompt(&self) -> bool {
+        self.rules >= 20
     }
     /// What an old snapshot without gameplay reads.
     pub fn missing() -> Self {
@@ -6487,8 +6497,15 @@ fn refund_site(sim: &Simulation, m: &mut MissionWorld, c: &Catalog, i: usize) {
     };
     credit(m, owner, back);
 }
+/// In this version a fish patch is there for the whole game: nothing harms it,
+/// neither blows, arrows, spells and blasts nor the Delete key or a script.
+fn everlasting(sim: &Simulation, o: &MapObject) -> bool {
+    o.class == class::FISHPATCH && sim.gameplay.brisk()
+}
 fn kill(sim: &mut Simulation, m: &mut MissionWorld, g: &MapGrid, lib: &ObjectLibrary, i: usize) {
-    if m.objects[i].flags & (FLAG_INACTIVE | FLAG_DYING) != 0 {
+    if m.objects[i].flags & (FLAG_INACTIVE | FLAG_DYING) != 0
+        || everlasting(sim, &m.objects[i])
+    {
         return;
     }
     // 0x4e9421, the ships' Die: with no land within 5 cells of the ship its
@@ -9633,6 +9650,7 @@ fn apply_damage(
     if o.flags & FLAG_GOD != 0
         || (o.class == class::MESSIAH && category == 3)
         || matches!(o.class, class::MAGIC_GATEWAY | class::RUIN)
+        || everlasting(sim, o)
     {
         return;
     }
@@ -16072,6 +16090,9 @@ mod settled_tests;
 #[cfg(test)]
 #[path = "gameplay/crowd_tests.rs"]
 mod crowd_tests;
+#[cfg(test)]
+#[path = "gameplay/brisk_tests.rs"]
+mod brisk_tests;
 #[cfg(test)]
 #[path = "gameplay/pathing_stress_tests.rs"]
 mod pathing_stress_tests;

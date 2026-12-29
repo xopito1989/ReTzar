@@ -55,6 +55,32 @@ const QUEUE_TRIES_NEAR: u8 = 4;
 /// How far from its middle a unit keeps its place in a group.
 const SPREAD: i32 = 9;
 
+/// From version 19 on a group gathers without fuss: how near its place one of
+/// its units may stop when others are in the way, by how many they are; and
+/// how soon one near its place that gets no nearer looks for another.
+fn slack(count: usize) -> u8 {
+    match count {
+        0..=1 => 0,
+        2..=11 => 1,
+        12..=39 => 2,
+        40..=119 => 3,
+        _ => 4,
+    }
+}
+const IDLE_MS: u64 = 1000;
+const IDLE_POLLS: u32 = 3;
+/// How wide a group of `count` units gathers round its middle: a cell of its
+/// own each, and some room between to walk in.
+fn breadth(count: i32, area: i32) -> i32 {
+    // Whole numbers alone, the same on every machine of a network game.
+    ((count * area * 3025).max(0).isqrt() + 150) / 100
+}
+
+/// How far from the point the block of `count` units called together reaches.
+fn block_radius(count: i32, area: i32) -> i32 {
+    ((count * area).max(0).isqrt() + 1) / 2
+}
+
 /// The way of a walk (kept in its [`movement::Movement`]).
 #[derive(Clone, Debug, Default, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(default)]
@@ -87,6 +113,14 @@ pub struct Way {
     pub settles: u8,
     /// Times it waited its turn among others on the move.
     pub queued: u8,
+    /// Rules of version 19: the cells from its place in the group that are
+    /// near enough ([`slack`]); 0 for who goes alone.
+    pub slack: u8,
+    /// The nearest it has come to that place, once near it.
+    pub closest: Option<u8>,
+    /// Rules of version 20: the group was called together round a point among
+    /// its units, and stops as it comes to those already there.
+    pub gathers: bool,
 }
 
 /// The cells open to a kind of unit, numbered by the land they belong to;
@@ -290,10 +324,9 @@ impl Deck {
         q
     }
 }
-/// The bridges with traffic both ways, looked at once a step.
-pub(super) fn decks(sim: &Simulation, m: &MissionWorld, lib: &ObjectLibrary) -> Vec<Deck> {
-    let mut out: Vec<(Deck, [bool; 2])> = m
-        .objects
+/// The finished bridges of the map.
+fn spans<'a>(m: &'a MissionWorld, lib: &'a ObjectLibrary) -> impl Iterator<Item = Deck> + 'a {
+    m.objects
         .iter()
         .filter(|o| {
             o.class == class::BRIDGE && alive(o) && o.flags & (FLAG_CONSTRUCTION | FLAG_INACTIVE) == 0
@@ -301,14 +334,21 @@ pub(super) fn decks(sim: &Simulation, m: &MissionWorld, lib: &ObjectLibrary) -> 
         .map(|o| {
             let [w, h] = lib.cell_footprint(o).map(|n| n as i32);
             let [x, y] = [o.x as i32, o.y as i32];
-            let deck = if o.data.get(56).copied().unwrap_or(0) != 0 {
+            if o.data.get(56).copied().unwrap_or(0) != 0 {
                 Deck { axis: 1, along: [y, y + h - 1], across: [x + 1, x + w - 2] }
             } else {
                 Deck { axis: 0, along: [x, x + w - 1], across: [y + 1, y + h - 2] }
-            };
-            (deck, [false; 2])
+            }
         })
-        .collect();
+}
+/// Whether who stands at `here` is on a bridge or at its ends, where it would
+/// shut the way of those behind if it stopped.
+fn on_the_way(m: &MissionWorld, lib: &ObjectLibrary, here: [i32; 2]) -> bool {
+    spans(m, lib).any(|b| b.covers(here, RAMP, 2))
+}
+/// The bridges with traffic both ways, looked at once a step.
+pub(super) fn decks(sim: &Simulation, m: &MissionWorld, lib: &ObjectLibrary) -> Vec<Deck> {
+    let mut out: Vec<(Deck, [bool; 2])> = spans(m, lib).map(|deck| (deck, [false; 2])).collect();
     if out.is_empty() {
         return Vec::new();
     }
@@ -639,7 +679,7 @@ fn route(sim: &Simulation, trip: &Trip, goal: &Goal, standing: bool) -> Option<V
 
 /// The walk of a group: its members of the same kind get a place each round
 /// the point, as they stand round their middle now, and the ways there from
-/// one search back from the goal.
+/// one search back from the goal. Also whether it gathers ([`Way::gathers`]).
 fn muster(
     sim: &mut Simulation,
     m: &MissionWorld,
@@ -647,7 +687,7 @@ fn muster(
     i: usize,
     trip: &Trip,
     mv: &movement::Movement,
-) -> Option<(Vec<[u16; 2]>, Option<[u16; 2]>)> {
+) -> Option<(Vec<[u16; 2]>, Option<[u16; 2]>, bool)> {
     let id = sim.gameplay.actors[i].group?;
     let kind = [trip.layer as u8, trip.size[0] as u8, trip.size[1] as u8];
     let to_point = strolls(sim, i, mv);
@@ -670,7 +710,7 @@ fn muster(
         let entry = &mut sim.gameplay.groups.get_mut(&id)?.paths[k];
         let (_, route) = entry.routes.swap_remove(n);
         let place = entry.places.iter().find(|p| p.0 == i).map(|p| p.1);
-        return Some((route, place));
+        return Some((route, place, entry.gathers));
     }
     if slot.is_some_and(|k| sim.ticks < group.paths[k].tick + 40) {
         return None;
@@ -702,6 +742,12 @@ fn muster(
     });
     let middle = [(sum[0] + n / 2) / n, (sum[1] + n / 2) / n];
     let mut places = Vec::new();
+    let mut gathers = false;
+    // The group draws in as a whole, everybody keeping its side of it, so that
+    // the ways do not cross and no ring is left round an empty middle.
+    let brisk = sim.gameplay.brisk();
+    let wide = breadth(n, (trip.size[0] * trip.size[1]).max(1));
+    let spread = (members.iter()).map(|&k| chebyshev(spot(k), middle)).max().unwrap_or(0);
     let seeds: Vec<[i32; 2]> = if to_point {
         let goal = trip.nearest(mv.asked)?;
         let mine: BTreeSet<usize> = members.iter().copied().collect();
@@ -727,14 +773,46 @@ fn muster(
             .map(|&k| (square(spot(k), middle), k))
             .collect();
         order.sort_unstable();
+        // Called together round a point among them: those already there stay,
+        // the nearest first, and the others come to the side they are on.
+        let away = |k: usize| square(spot(k), goal);
+        gathers = sim.gameplay.prompt()
+            && matches!(sim.gameplay.actors[i].intent, Some(Intent::Move(_)))
+            && spread > wide + 1
+            && chebyshev(middle, goal) <= spread;
+        if gathers {
+            for (key, k) in &mut order {
+                *key = away(*k);
+            }
+            order.sort_unstable();
+            order.retain(|&(_, k)| {
+                let p = spot(k);
+                let cells = || block(cell(p), trip.size.map(|n| n as usize));
+                let stays = chebyshev(p, goal) <= block_radius(n, area) + 1 && cells().all(|c| !used.contains(&c));
+                if stays {
+                    used.extend(cells());
+                    places.push((k, cell(p)));
+                }
+                !stays
+            });
+        }
         for (_, k) in order {
             let p = spot(k);
+            let placed = places.len() as i32;
             let far = chebyshev(p, middle).max(1);
             let shift = |c: usize| {
                 let d = p[c] - middle[c];
-                if far > SPREAD { d * SPREAD / far } else { d }
+                if brisk {
+                    if spread > wide { d * wide / spread } else { d }
+                } else if far > SPREAD { d * SPREAD / far } else { d }
             };
-            let want = [goal[0] + shift(0), goal[1] + shift(1)];
+            let want = if gathers {
+                let edge = chebyshev(p, goal).max(1);
+                let at = block_radius(placed, area).min(edge);
+                [0, 1].map(|c| goal[c] + (p[c] - goal[c]) * at / edge)
+            } else {
+                [goal[0] + shift(0), goal[1] + shift(1)]
+            };
             let size = trip.size.map(|n| n as usize);
             let place = around
                 .iter()
@@ -776,6 +854,7 @@ fn muster(
         tick: sim.ticks,
         places,
         routes,
+        gathers,
         ..GroupPath::default()
     };
     let paths = &mut sim.gameplay.groups.get_mut(&id)?.paths;
@@ -784,7 +863,7 @@ fn muster(
     }
     paths.insert(0, entry);
     paths.truncate(8);
-    Some((route, place))
+    Some((route, place, gathers))
 }
 /// The cells of the unit's land joined to `from`, the nearest first.
 fn flood(
@@ -896,6 +975,16 @@ fn settle(sim: &mut Simulation, i: usize, trip: &Trip, p: [i32; 2]) -> bool {
     let Some(q) = settle_near(sim, trip, p) else {
         return false;
     };
+    // Of a group only for a place worth the walk: a cell more or less is not.
+    let way = sim.gameplay.actors[i].movement.as_ref().map(|mv| &mv.way);
+    let grouped = way.is_some_and(|w| w.slack > 0);
+    // Nor round the block it already stands beside.
+    if grouped && way.is_some_and(|w| w.gathers) && among(sim, i, trip) {
+        return false;
+    }
+    if grouped && chebyshev(q, p) + 1 >= chebyshev(trip.here, p) {
+        return false;
+    }
     let a = &mut sim.gameplay.actors[i];
     a.path.clear();
     a.goal = Some(cell(q));
@@ -937,6 +1026,9 @@ fn set_out(
         wish: kept.wish,
         settles: kept.settles,
         queued: kept.queued,
+        slack: kept.slack,
+        closest: kept.closest,
+        gathers: kept.gathers,
         aim: mv.rect,
         ready: true,
         best: u32::MAX,
@@ -948,11 +1040,17 @@ fn set_out(
     }
     let to_point = strolls(sim, i, &mv);
     let mut found = None;
-    if first && let Some((route, place)) = muster(sim, m, lib, i, trip, &mv) {
+    if first && let Some((route, place, gathers)) = muster(sim, m, lib, i, trip, &mv) {
         if let Some(p) = place {
             let end = route.last().map_or(trip.here, |&p| at(p));
             mv.way.place = Some(p);
             mv.way.offset = [p[0] as i32 - end[0], p[1] as i32 - end[1]];
+            if sim.gameplay.brisk() {
+                let group = sim.gameplay.actors[i].group;
+                let group = group.and_then(|id| sim.gameplay.groups.get(&id));
+                mv.way.slack = slack(group.map_or(0, |g| g.members.len()));
+                mv.way.gathers = gathers;
+            }
             mv.rect = point(at(p));
             mv.way.aim = mv.rect;
         }
@@ -1208,6 +1306,8 @@ pub(super) fn op(
     }
     let strolls = strolls(sim, i, &mv);
     let settled = sim.gameplay.settled();
+    let prompt = mv.way.gathers && strolls;
+    let idle = if mv.way.gathers { IDLE_MS * 7 / 10 } else { IDLE_MS };
     let a = &mut sim.gameplay.actors[i];
     while a.path.front() == Some(&here) {
         a.path.pop_front();
@@ -1217,6 +1317,24 @@ pub(super) fn op(
     };
     let goal = Goal::of(mv);
     let left = follow(&mut mv.way, trip.here, &goal);
+    // The way leads to the middle of the group: by the end each goes off it
+    // to its own place, and it is that one it has to be getting nearer to.
+    if mv.way.slack > 0 && let Some(p) = goal.place {
+        let far = chebyshev(p, trip.here);
+        // Beside its place, or already going away from it: there it stays.
+        let slack = i32::from(mv.way.slack);
+        let leaving = mv.way.closest.is_some_and(|c| i32::from(c) <= slack && far > i32::from(c));
+        if prompt
+            && (leaving && far <= slack || far <= 1 && slack > 1)
+            && !on_the_way(m, lib, trip.here)
+        {
+            return Op::End(true);
+        }
+        if far <= AHEAD as i32 && mv.way.closest.is_none_or(|c| far < i32::from(c)) {
+            mv.way.closest = Some(far as u8);
+            mv.way.best_ms = t;
+        }
+    }
     if left < mv.way.best {
         mv.way.best = left;
         mv.way.best_ms = t;
@@ -1231,12 +1349,20 @@ pub(super) fn op(
             mv.way.tries = 0;
             mv.way.queued = 0;
         }
-    } else if t >= mv.way.best_ms + STUCK_MS && mv.way.polls == 0 {
+    } else if t >= mv.way.best_ms + patience(&mv.way, &goal, trip.here, idle) && mv.way.polls == 0 {
         // Walking to and fro without getting nearer: round a crowd the
         // place of a Move is as good as reached.
         let p = goal.place.unwrap_or([goal.rect[0], goal.rect[1]]);
         let close = chebyshev(p, trip.here) <= AHEAD as i32;
         let tries = mv.way.tries;
+        let slack = i32::from(mv.way.slack);
+        if strolls
+            && slack > 0
+            && chebyshev(p, trip.here) <= slack + 2
+            && !on_the_way(m, lib, trip.here)
+        {
+            return Op::End(true);
+        }
         if strolls && close && queueing(sim, &trip, i, t, QUEUE_TRIES_NEAR) {
             // Its turn has not come.
         } else if strolls && close {
@@ -1267,6 +1393,23 @@ pub(super) fn op(
         return go(sim, m, lib, i, next, t);
     }
     blocked(sim, m, lib, i, &trip, t)
+}
+/// How long a walk may go on without getting nearer.
+fn patience(way: &Way, goal: &Goal, here: [i32; 2], idle: u64) -> u64 {
+    let near = |p| chebyshev(p, here) <= i32::from(way.slack) + 2;
+    if way.slack > 0 && goal.place.is_some_and(near) { idle } else { STUCK_MS }
+}
+/// Whether it stands where its group gathers, round the point it was sent to.
+fn among(sim: &Simulation, i: usize, trip: &Trip) -> bool {
+    let a = &sim.gameplay.actors[i];
+    let Some(group) = a.group.and_then(|id| sim.gameplay.groups.get(&id)) else {
+        return false;
+    };
+    let wide = block_radius(group.members.len() as i32, (trip.size[0] * trip.size[1]).max(1));
+    (a.movement.as_ref()).is_some_and(|mv| {
+        let point = [mv.asked[0], mv.asked[1]];
+        chebyshev(point, trip.here) <= wide + 1 + i32::from(mv.way.slack)
+    })
 }
 /// The next cell, when the unit can take it now.
 fn ahead(sim: &Simulation, m: &MissionWorld, lib: &ObjectLibrary, i: usize) -> Option<[u16; 2]> {
@@ -1322,6 +1465,7 @@ fn blocked(
     let goal = Goal::of(mv);
     let best_ms = mv.way.best_ms;
     let near = mv.way.route.len() <= mv.way.along as usize + AHEAD;
+    let slack = i32::from(mv.way.slack);
     let cells = &sim.gameplay.pathing.cells;
     let who = next.map(|p| held(cells, trip, at(p)));
     let gate = next.is_some_and(|p| {
@@ -1331,10 +1475,28 @@ fn blocked(
     if gate && who != Some(Held::Standing) && polls < GATE_POLLS {
         return Op::Again(POLL_MS);
     }
+    // It has come to those of its group who already stand round the point.
+    if to_point
+        && slack > 0
+        && mv.way.gathers
+        && (who == Some(Held::Standing) || polls >= IDLE_POLLS)
+        && among(sim, i, trip)
+        && !on_the_way(m, lib, trip.here)
+    {
+        return Op::End(true);
+    }
+    // Others are in the way and its place is at hand: near enough.
+    if to_point && slack > 0 && polls >= IDLE_POLLS
+        && goal.place.is_some_and(|p| chebyshev(p, trip.here) <= slack)
+        && !on_the_way(m, lib, trip.here)
+    {
+        return Op::End(true);
+    }
     // The place it goes to was taken meanwhile: the nearest one free.
     if to_point && near && (polls == 1 || polls % HELD == 0) {
         let p = goal.place.unwrap_or([goal.rect[0], goal.rect[1]]);
-        let queues = sim.gameplay.settled() && who == Some(Held::Moving);
+        let queues = sim.gameplay.settled() && who == Some(Held::Moving)
+            && (slack == 0 || on_the_way(m, lib, trip.here));
         let crowded = polls >= if queues { 10 * HELD } else { 2 * HELD };
         if chebyshev(p, trip.here) <= AHEAD as i32
             && (crowded || held(cells, trip, p) == Held::Standing)

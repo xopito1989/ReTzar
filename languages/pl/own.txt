@@ -126,6 +126,18 @@ pl: Żywy świat
 it: Zoom fluido
 pl: Płynny zoom
 
+it: Interfaccia classica di Tzar (1024x768)
+pl: Klasyczny interfejs Tzara (1024x768)
+
+it: Zoom originale di Tzar (bloccato)
+pl: Oryginalny zoom Tzara (zablokowany)
+
+it: L'interfaccia della partita come nel gioco originale a 1024x768, ingrandita fino allo schermo senza deformarla.
+pl: Interfejs gry jak w oryginale w 1024x768, powiększony do ekranu bez zniekształceń.
+
+it: La mappa resta sempre alla scala del gioco originale: rotella, tasti e mouse non la cambiano.
+pl: Mapa zawsze zachowuje skalę oryginalnej gry: kółko, klawisze i mysz jej nie zmieniają.
+
 it: Pixel nitidi
 pl: Ostre piksele
 

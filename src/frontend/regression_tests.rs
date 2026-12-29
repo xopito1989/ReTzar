@@ -121,7 +121,7 @@ fn regression_systemic_technology_catalog_and_group_production_hud_all_civilizat
         let image = hud::render(
             &menu,
             &skin,
-            skin.background(800, 600, true),
+            skin.background(800, 600, true, false),
             hud::HudView {
                 width: 800,
                 height: 600,
@@ -1322,7 +1322,7 @@ fn regression_a_hero_of_the_list_shows_under_the_pointer() {
         hud::render(
             &menu,
             &skin,
-            skin.background(800, 600, true),
+            skin.background(800, 600, true, false),
             hud::HudView {
                 width: 800,
                 height: 600,
@@ -1660,7 +1660,7 @@ fn regression_selection_portraits_use_all_eight_kingdom_palettes() {
         let image = hud::render(
             &menu,
             &skin,
-            skin.background(800, 600, true),
+            skin.background(800, 600, true, false),
             hud::HudView {
                 width: 800,
                 height: 600,
@@ -1741,7 +1741,7 @@ fn regression_rgb555_hero_portrait_keeps_its_original_artwork() {
         let image = hud::render(
             &menu,
             &skin,
-            skin.background(800, 600, true),
+            skin.background(800, 600, true, false),
             hud::HudView {
                 width: 800,
                 height: 600,
@@ -2281,7 +2281,7 @@ fn regression_command_dialogs_take_the_place_of_the_grid() {
         let image = hud::render(
             &menu,
             &skin,
-            skin.background(800, 600, true),
+            skin.background(800, 600, true, false),
             hud::HudView {
                 width: 800,
                 height: 600,
@@ -2771,7 +2771,7 @@ fn regression_texts_over_the_map_keep_a_shadow_and_take_the_optional_styles() {
     };
     // Pixels of the line at most `level` in every channel, for each style.
     let dark = |map_text: usize, level: u8| {
-        let mut base = skin.background(800, 600, true);
+        let mut base = skin.background(800, 600, true, false);
         for y in play.y..play.y + play.h {
             for x in play.x..play.x + play.w {
                 let k = (y as usize * 800 + x as usize) * 4;

@@ -555,13 +555,24 @@ impl HudSkin {
             .or_else(|| self.stats.get(&("comm".to_owned(), class)))
             .copied()
     }
+    /// The 1024×768 art of a side, as the original drew it.
+    pub fn art_1024(&self, left: bool) -> &Bitmap {
+        if left { &self.left_tall } else { &self.right_tall }
+    }
     /// The stone frame stretched to a window. It depends only on the size and
     /// side, so callers cache it instead of rebuilding it for every redraw.
-    pub fn background(&self, width: i32, height: i32, left: bool) -> Bitmap {
+    /// `classic` takes the whole panel from the 1024×768 art.
+    pub fn background(&self, width: i32, height: i32, left: bool, classic: bool) -> Bitmap {
         let (src, tall) = if left {
             (&self.left, &self.left_tall)
         } else {
             (&self.right, &self.right_tall)
+        };
+        let short = src;
+        let (src, src_width) = if classic {
+            (tall, CLASSIC[0])
+        } else {
+            (src, 800)
         };
         let mut out = Bitmap {
             width: width as u32,
@@ -604,12 +615,12 @@ impl HudSkin {
                     }
                     let ax = |art_width: i32| if left { x } else { x - (width - art_width) };
                     if y < 560 {
-                        (src, ax(800), y)
+                        (src, ax(src_width), y)
                     } else if y >= height - bottom {
                         if tall_bottom {
                             (tall, ax(1024), y - (height - 768))
                         } else {
-                            (src, ax(800), y - (height - 600))
+                            (short, ax(800), y - (height - 600))
                         }
                     } else {
                         (tall, ax(1024), mirror(y - 560, 560, 88))
@@ -627,6 +638,11 @@ impl HudSkin {
     }
 }
 
+/// The size of the screen «Interfaz clásica de Tzar (1024x768)» brings back.
+/// The interface keeps these proportions, enlarged as a whole: on a screen
+/// wider or taller than 4:3 only the map gains room, with the carving of the
+/// top bar and the stone under the commands going on as the original's.
+pub const CLASSIC: [i32; 2] = [1024, 768];
 /// Window size and panel side.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Layout {
@@ -4246,6 +4262,10 @@ pub fn object_statistics(
     }
     if matches!(o.class, class::RES_GOLD | class::RES_STONE) {
         return statistics(skin, o);
+    }
+    // A fish patch never runs out.
+    if o.class == class::FISHPATCH {
+        return vec![("resfish", skin.infinite.clone())];
     }
     if o.class == class::RESITEM {
         return vec![(ObjectLibrary::resource_icon(o), o.word(0x62).to_string())];

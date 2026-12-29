@@ -237,7 +237,7 @@ impl Default for WindowFit {
 struct Presented {
     menu_key: Option<(Vec2, bool, bool)>,
     hud_key: Option<(Vec2, bool)>,
-    hud_background: Option<((i32, i32, bool), Bitmap)>,
+    hud_background: Option<(((i32, i32, bool), bool), Bitmap)>,
     /// A window is open on the pictures of the new menus.
     windows: bool,
 }
@@ -615,7 +615,7 @@ impl Plugin for FrontendPlugin {
                     )
                         .chain()
                         .run_if(in_state(Mode::Mission)),
-                    (apply_pending, net::update).chain(),
+                    (apply_pending, net::update, lock_zoom).chain(),
                     menu_ui::finish_load.run_if(menu_ui::loading),
                     menu_ui::finish_save,
                     (
@@ -1053,7 +1053,12 @@ fn present(
                 // The high-definition picture is the whole window's, a pixel
                 // of it on each of the screen's; over a game the camera keeps
                 // the scale of its interface.
-                sprite.custom_size = definitive.map(|_| surface.physical / layout.factor);
+                // So does a classic page, over the classic interface too.
+                sprite.custom_size = Some(if definitive.is_some() {
+                    surface.physical / layout.factor
+                } else {
+                    view::DESIGN * canvas.factor / layout.factor
+                });
             }
             presented.menu_key = canvas_key;
             menu.dirty = false;
@@ -1064,11 +1069,12 @@ fn present(
                 let by = canvas.origin - canvas_base(surface, &menu).origin;
                 Vec2::new(by.x, -by.y) / layout.factor
             } else {
-                canvas.place(surface, Vec2::ZERO, view::DESIGN)
+                canvas.place(surface, Vec2::ZERO, view::DESIGN) * canvas.factor / layout.factor
             };
             let z = if overlay { 2. } else { 0. };
             t.set_if_neq(Transform::from_translation(at.extend(z)));
             hd.menu.layout = Some(canvas);
+            hd.menu.camera = Some(layout.factor);
             hd.menu.z = z;
         }
     } else {
@@ -1078,14 +1084,15 @@ fn present(
     } else if let Some(s) = &loaded.scene {
         let left = shown.layout == 1;
         let size = (layout.size.x as i32, layout.size.y as i32, left);
+        let art = (size, layout.classic);
         if dirty || presented.hud_key != key {
             if presented
                 .hud_background
                 .as_ref()
-                .is_none_or(|(k, _)| *k != size)
+                .is_none_or(|(k, _)| *k != art)
             {
-                let base = game.classic.background(size.0, size.1, left);
-                presented.hud_background = Some((size, base));
+                let base = (game.classic).background(size.0, size.1, left, layout.classic);
+                presented.hud_background = Some((art, base));
             }
             let base = presented.hud_background.as_ref().unwrap().1.clone();
             // While the cheat panel waits for a click on the map, the line at
@@ -1353,6 +1360,40 @@ fn voice(
         owner: Some(i),
         looped: false,
     })
+}
+
+/// The zoom locked by the options stays whatever set another: a saved view,
+/// a replay, a new size of the window. The map editor keeps its own.
+fn lock_zoom(
+    menu: Res<MenuState>,
+    ui: Res<MissionUi>,
+    window: Single<&Window, With<PrimaryWindow>>,
+    mut view: ResMut<MapView>,
+    mut framing: Local<Option<(bool, f32)>>,
+    mut locked: Local<bool>,
+) {
+    let settings = menu.current_settings();
+    let surface = Surface::of(&window);
+    let hud = hud_layout(surface, settings);
+    let mut held = *view;
+    // The classic interface turned on or off, or a new size of its window:
+    // the map keeps to the interface as it did.
+    let now = (hud.classic, view::opening_zoom(&hud));
+    if let Some(old) = framing.replace(now)
+        && old != now
+        && (old.0 || now.0)
+    {
+        let magnification = held.magnification(surface) * now.1 / old.1;
+        view::set_zoom(&mut held, surface, settings, magnification);
+    }
+    if settings.original_zoom && !ui.hud.editor.on {
+        *locked = true;
+        view::set_zoom(&mut held, surface, settings, view::original_zoom(surface));
+    } else if std::mem::take(&mut *locked) {
+        // Unlocked, the usual zoom comes back.
+        view::set_zoom(&mut held, surface, settings, now.1);
+    }
+    view.set_if_neq(held);
 }
 
 #[allow(clippy::too_many_arguments)]

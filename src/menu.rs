@@ -94,6 +94,13 @@ pub struct Settings {
     pub living_world: bool,
     /// Gliding zoom with more steps instead of the three levels.
     pub smooth_zoom: bool,
+    /// «Zoom original de Tzar (bloqueado)»: the map keeps the original's
+    /// framing and nothing zooms it.
+    pub original_zoom: bool,
+    /// «Interfaz clásica de Tzar (1024x768)»: the game's interface as the
+    /// original showed it at 1024×768, whatever the screen is
+    /// ([`crate::hud::CLASSIC`]).
+    pub classic_interface: bool,
     /// Interface texts drawn at the screen's resolution.
     pub hd_text: bool,
     /// «Pacchetto HD»: the folder of the HD pack drawn ([`crate::hd`]),
@@ -256,6 +263,8 @@ impl Default for Settings {
             soft_fog: false,
             living_world: false,
             smooth_zoom: false,
+            original_zoom: false,
+            classic_interface: false,
             hd_text: false,
             hd_pack: String::new(),
             hd_terrain: true,
@@ -484,6 +493,8 @@ pub enum OptionKey {
     SoftFog,
     LivingWorld,
     SmoothZoom,
+    OriginalZoom,
+    ClassicInterface,
     HdText,
     /// «Pacchetto HD»: none, or one of [`crate::hd::packs`].
     HdPack,
@@ -2196,6 +2207,8 @@ impl Menu {
                     OptionKey::SoftFog => s.soft_fog = !s.soft_fog,
                     OptionKey::LivingWorld => s.living_world = !s.living_world,
                     OptionKey::SmoothZoom => s.smooth_zoom = !s.smooth_zoom,
+                    OptionKey::OriginalZoom => s.original_zoom = !s.original_zoom,
+                    OptionKey::ClassicInterface => s.classic_interface = !s.classic_interface,
                     OptionKey::HdText => s.hd_text = !s.hd_text,
                     OptionKey::HdTerrain => s.hd_terrain = !s.hd_terrain,
                     OptionKey::Cheats => s.cheats = !s.cheats,
