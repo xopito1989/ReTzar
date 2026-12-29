@@ -307,7 +307,8 @@ impl HudSkin {
         }
         let minimap_colors = std::array::from_fn(|slot| {
             let at = palette_start + (127 + slot * 16) * 4;
-            [palette[at + 2], palette[at + 1], palette[at]].map(|c| {
+            let c = [palette[at + 2], palette[at + 1], palette[at]];
+            crate::sprite::kingdom_shade(slot, 15, c).map(|c| {
                 let v = c >> 3;
                 (v << 3) | (v >> 2)
             })
@@ -3832,6 +3833,8 @@ fn blit_over(
         }
     }
 }
+/// The gold of the original's label of the menu button.
+const MENU_GOLD: [u8; 3] = [226, 172, 84];
 /// A picture remapped through one of the engine's colour tables (0x45a2a0,
 /// colours at 0x589a44; vt+0x5c mode 6 of a figure, 0x461c7d): each pixel,
 /// read as RGB565, takes its luminance 0.29 R + 0.11 B + 0.6 G (truncated,
@@ -4453,18 +4456,17 @@ pub fn render(skin: &MenuSkin, classic: &HudSkin, base: Bitmap, v: HudView<'_>) 
         let down = v.state.press == Some(button.action) || button.active;
         blit(&mut b, image, strip(image, 2, down as i32), button.rect);
         if i == 0 {
-            text(
-                &skin.small,
-                &mut b,
-                &button.label,
-                Rect {
-                    x: button.rect.x + down as i32,
-                    y: button.rect.y + down as i32,
-                    ..button.rect
-                },
-                TEXT,
-                true,
-            );
+            let a = Rect {
+                x: button.rect.x + down as i32,
+                y: button.rect.y + down as i32,
+                ..button.rect
+            };
+            // The gold letters of the menus, which have none for the Chinese.
+            if crate::lang::current() == crate::lang::Language::Chinese {
+                text(&skin.small, &mut b, &button.label, a, MENU_GOLD, true);
+            } else {
+                crate::font::titled(&mut b, &button.label, [a.x, a.y, a.w, a.h]);
+            }
         }
         if v.state.blocked(button.action) {
             grey(&mut b, button.rect);
@@ -4689,7 +4691,7 @@ fn clock(skin: &MenuSkin, classic: &HudSkin, b: &mut Bitmap, v: &HudView, play: 
         let shadowed = |b: &mut Bitmap, s: &str, r: Rect| {
             map_text(&skin.small, b, s, r, v.selection, v.map_text)
         };
-        let seconds = sim.played().as_secs();
+        let seconds = sim.clock_ms() / 1000;
         shadowed(
             b,
             &format!(

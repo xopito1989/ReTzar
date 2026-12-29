@@ -195,6 +195,15 @@ fr: Par défaut
 it: Annulla
 fr: Annuler
 
+it: Conferma
+fr: Confirmer
+
+it: Ripristina i tasti
+fr: Rétablir les touches
+
+it: Sicuro di voler riportare tutti i tasti rapidi ai loro valori predefiniti?
+fr: Voulez-vous vraiment rétablir toutes les touches de raccourci à leurs valeurs par défaut ?
+
 it: Scrivi il numero e premi Invio; 0 toglie il limite, Esc annulla.
 fr: Tapez le nombre et appuyez sur Entrée ; 0 supprime la limite, Échap annule.
 
@@ -2804,3 +2813,39 @@ fr: La tour est en cours d'amélioration
 
 it: Questa unità non può ottenere altra esperienza
 fr: Cette unité ne peut plus gagner d'expérience
+
+it: Unità create
+fr: Unités créées
+
+it: Edifici costruiti
+fr: Bâtiments construits
+
+it: Risorse ottenute
+fr: Ressources obtenues
+
+it: Risorse spese
+fr: Dépenses
+
+it: Oro speso
+fr: Or dépensé
+
+it: Pietra spesa
+fr: Pierre dépensée
+
+it: Legna spesa
+fr: Bois dépensé
+
+it: Cibo speso
+fr: Nourriture dépensée
+
+it: Commercio
+fr: Commerce
+
+it: Cambio
+fr: Change
+
+it: Tempo reale: {}
+fr: Temps réel : {}
+
+it: Tempo della partita: {}
+fr: Temps de jeu : {}

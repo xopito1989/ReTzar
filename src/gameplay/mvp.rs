@@ -97,6 +97,8 @@ mod tests {
     fn game(tallies: &[Tally]) -> Report {
         Report {
             time_ms: 1,
+            clock_ms: None,
+            full: true,
             rows: (1u8..)
                 .zip(tallies)
                 .map(|(player, &tally)| TallyRow {
@@ -106,6 +108,7 @@ mod tests {
                     team: 0,
                     won: Some(player == 1),
                     score: 0,
+                    civilization: None,
                     tally,
                 })
                 .collect(),

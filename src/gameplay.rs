@@ -32,6 +32,7 @@ mod movement;
 pub mod mvp;
 mod pathing;
 mod scripting;
+mod stall;
 pub mod tally;
 mod travel;
 pub use movement::{
@@ -678,6 +679,13 @@ pub struct Actor {
     /// What it could not get to while hunting, and until which tick it
     /// leaves that alone.
     pub out_of_reach: Vec<(usize, u64)>,
+    /// How the walk of its order gets on ([`stall`]).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub stall: Option<stall::Stall>,
+    /// It stands in the crowd round whom it follows, as good as
+    /// beside.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub rests: Option<stall::Rest>,
     /// Engagement started by the unit itself (idle scan or reaction), and the
     /// order it interrupted, resumed afterwards (0x413800).
     pub automatic: bool,
@@ -1007,7 +1015,7 @@ fn discord(sim: &mut Simulation, m: &mut MissionWorld, lib: &ObjectLibrary, j: u
 /// The rules of a new game, numbered as the protocol that brought them. A
 /// replay runs by those it was recorded with: what changes how units move or
 /// what a spell costs asks [`Runtime::modern`] first.
-pub const RULES: u32 = 20;
+pub const RULES: u32 = 21;
 #[derive(Clone, Debug, Default, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(default)]
 pub struct Runtime {
@@ -1076,6 +1084,8 @@ pub struct Runtime {
     pub score: BTreeMap<u8, u64>,
     /// What each kingdom did, for the statistics of the end.
     pub tally: BTreeMap<u8, tally::Tally>,
+    /// Whether all of those counts run since the start of the game.
+    pub counted: bool,
     /// The flag of the capture the flag game (0x608b4c): the first `item_flag`
     /// to come into play, and each one put back after it scored.
     #[serde(default)]
@@ -1464,6 +1474,12 @@ impl Runtime {
     /// apart walk, and stop as soon as they reach the rest.
     pub fn prompt(&self) -> bool {
         self.rules >= 20
+    }
+    /// Orders whose walk gets nowhere end by themselves ([`stall`]), who
+    /// follows in a crowd rests in it, and a castle's peasant takes 10 real
+    /// seconds.
+    pub fn steady(&self) -> bool {
+        self.rules >= 21
     }
     /// What an old snapshot without gameplay reads.
     pub fn missing() -> Self {
@@ -2015,10 +2031,12 @@ pub(super) fn lay_site(
 ) -> std::result::Result<usize, String> {
     let stats = c.stats(by, CLASSES[class], researches(m, by.owner));
     debit(c, m, by.owner, stats.cost)?;
+    tally::spent(sim, by.owner, stats.cost);
     let j = match new_unit(sim, m, lib, class, by.owner, by.civilization, p) {
         Ok(j) => j,
         Err(e) => {
             credit(m, by.owner, stats.cost);
+            tally::refunded(sim, by.owner, stats.cost);
             return Err(e);
         }
     };
@@ -2091,6 +2109,7 @@ pub(super) fn complete_site(
     // 0x456080: a finished gate starts its 500 ms timer now.
     a.gate_since = sim.ticks;
     m.objects[j].flags &= !FLAG_CONSTRUCTION;
+    tally::built(sim, m, j);
     m.objects[j].health = m.objects[j].max_health;
     if m.objects[j].class == class::FIELD {
         // 0x41e10c → 0x44c880: a new field shows a random column of its
@@ -3150,6 +3169,8 @@ fn set_order(
         a.dead_ends.clear();
         a.hunting = false;
         a.out_of_reach.clear();
+        a.stall = None;
+        a.rests = None;
         a.last_cow = None;
         a.move_target = None;
         a.dig_again = false;
@@ -4166,6 +4187,7 @@ fn issue_as(
                         stats.cost.map(|n| n.saturating_mul(count))
                     });
                     debit(c, m, o.owner, cost)?;
+                    tally::spent(sim, o.owner, cost);
                     if let Some(row) = row {
                         for other in sim.gameplay.wall_rows.values_mut() {
                             other.retain(|k| !row.contains(k));
@@ -4264,6 +4286,7 @@ fn issue_as(
                         job.paid
                     };
                     credit(m, o.owner, refund);
+                    tally::refunded(sim, o.owner, refund);
                     // Case 0x2f of 0x4fa810: the row breaks up.
                     if matches!(&job.kind, JobKind::Upgrade(n, _) if n == "to_wall_stone") {
                         sim.gameplay.wall_rows.remove(&i);
@@ -4816,7 +4839,9 @@ fn issue_as(
                     let cost = c
                         .stats(&probe, CLASSES[offer.class], researches(m, o.owner))
                         .cost;
-                    debit(c, m, o.owner, hire_price(cost, offer.count, offer.level))?;
+                    let price = hire_price(cost, offer.count, offer.level);
+                    debit(c, m, o.owner, price)?;
+                    tally::spent(sim, o.owner, price);
                     let [w, h] = footprint(lib, &o).map(|n| n as i32);
                     let (x, y) = (o.x as i32, o.y as i32);
                     let corner = match random(sim, 4) {
@@ -4880,6 +4905,7 @@ fn issue_as(
                     let item = jewel_object(&o, &jewel);
                     let price = 4 * item_value(&item, |k| creature_gold(c, &o, k));
                     debit(c, m, o.owner, [price, 0, 0, 0])?;
+                    tally::spent(sim, o.owner, [price, 0, 0, 0]);
                     let j = new_unit(sim, m, lib, jewel.class, o.owner, 0, at)?;
                     m.objects[j].data.truncate(0x12);
                     fill_item(
@@ -4928,6 +4954,7 @@ fn issue_as(
                         return Err("Un oggetto magico è già in lavorazione".into());
                     }
                     debit(c, m, o.owner, [gold, 0, 0, 0])?;
+                    tally::spent(sim, o.owner, [gold, 0, 0, 0]);
                     let ms = (gold as u64 * if category == 0 { 500 } else { 250 }).max(1);
                     sim.gameplay.actors[i].jobs.push_back(Job {
                         kind: JobKind::Item(category, index, gold),
@@ -4973,6 +5000,7 @@ fn issue_as(
                     if class == 18 {
                         let cost = c.stats(&o, CLASSES[18], researches(m, o.owner)).cost;
                         debit(c, m, o.owner, cost)?;
+                        tally::spent(sim, o.owner, cost);
                     }
                     convert(sim, m, lib, i, class);
                 }
@@ -6122,6 +6150,8 @@ fn finish(sim: &mut Simulation, i: usize) {
     a.dead_ends.clear();
     a.hunting = false;
     a.out_of_reach.clear();
+    a.stall = None;
+    a.rests = None;
     a.move_target = None;
     sim.objects[i].order = OrderState::Idle;
 }
@@ -6471,7 +6501,7 @@ fn vanish(sim: &mut Simulation, m: &mut MissionWorld, j: usize) {
 /// An unfinished building leaving the map gives back its cost (0x41d6a8):
 /// all of it before any work, otherwise `cost × f / 1000` of each resource
 /// with `f = (1000·TIME − 1000·progress) / (2·TIME)` truncated.
-fn refund_site(sim: &Simulation, m: &mut MissionWorld, c: &Catalog, i: usize) {
+fn refund_site(sim: &mut Simulation, m: &mut MissionWorld, c: &Catalog, i: usize) {
     let o = &m.objects[i];
     let Some(a) = sim.gameplay.actors.get(i) else {
         return;
@@ -6496,6 +6526,7 @@ fn refund_site(sim: &Simulation, m: &mut MissionWorld, c: &Catalog, i: usize) {
         cost.map(|n| n * f / 1000)
     };
     credit(m, owner, back);
+    tally::refunded(sim, owner, back);
 }
 /// In this version a fish patch is there for the whole game: nothing harms it,
 /// neither blows, arrows, spells and blasts nor the Delete key or a script.
@@ -10325,9 +10356,11 @@ fn job_time(c: &Catalog, m: &MissionWorld, o: &MapObject, job: &Job) -> u64 {
 /// The time between two ticks of a step, each worth 666 ms of it. The game's
 /// clock runs at four fifths of the real one ([`game_clock`]), and the 8
 /// seconds of a peasant took 10: from the rules of version 16 on they are 8
-/// real ones, and nothing else is any faster.
-fn job_beat(sim: &Simulation, job: &Job) -> u64 {
+/// real ones, and nothing else is any faster. From version 21 on a castle's
+/// are 10 again, to the second: its thirteen ticks end at the 8000 ms.
+fn job_beat(sim: &Simulation, o: &MapObject, job: &Job) -> u64 {
     match job.kind {
+        JobKind::Train(class::PEON) if sim.gameplay.steady() && o.class == class::CASTLE => 662,
         JobKind::Train(class::PEON) if sim.gameplay.modern() => 666 * 4 / 5,
         _ => 666,
     }
@@ -10371,7 +10404,11 @@ fn production(
             return;
         }
         let instant = m.instant_build(m.objects[i].owner);
-        let beat = job_beat(sim, sim.gameplay.actors[i].jobs.front().unwrap());
+        let beat = job_beat(
+            sim,
+            &m.objects[i],
+            sim.gameplay.actors[i].jobs.front().unwrap(),
+        );
         let job = sim.gameplay.actors[i].jobs.front_mut().unwrap();
         if job.remaining > 0 {
             job.remaining = job.remaining.saturating_sub(666);
@@ -10738,7 +10775,9 @@ fn create_item(
     let mut cost = [0; 4];
     cost[0] = again;
     if stock(m, o.owner)[0] >= again {
-        let _ = debit(c, m, o.owner, cost);
+        if debit(c, m, o.owner, cost).is_ok() {
+            tally::spent(sim, o.owner, cost);
+        }
     }
 }
 fn work(
@@ -10815,7 +10854,10 @@ fn work(
             }
             // The rect of the target is read again as it moves; a walk that
             // fails is tried again after a second (`movement::walk`).
-            let beside = movement::in_range(sim, m, lib, i, j, 0);
+            // In a crowd of followers the circle round it is beside it too,
+            // until it goes off.
+            let mut beside = movement::in_range(sim, m, lib, i, j, 0);
+            beside = beside || stall::stays(sim, m, lib, i, j);
             if beside || approach_object(sim, m, g, lib, i, j, 0) {
                 if !sim.gameplay.actors[i].queued.is_empty() {
                     finish(sim, i);
@@ -12226,7 +12268,10 @@ fn work(
             // Native 0x4ac62f: gold = floor((target level + 20) * 10 / 4).
             let cost = [(sim.objects[j].level as u32 + 20) * 10 / 4, 0, 0, 0];
             match debit(c, m, o.owner, cost) {
-                Ok(()) => transfer_owner(sim, m, lib, j, o.owner),
+                Ok(()) => {
+                    tally::spent(sim, o.owner, cost);
+                    transfer_owner(sim, m, lib, j, o.owner);
+                }
                 Err(e) => tell(sim, m, o.owner, e),
             }
             finish(sim, i);
@@ -13800,10 +13845,12 @@ fn cast(
                     return Err("Nessuno spazio per l'evocazione".into());
                 };
                 // Paid as each comes, once there is a cell for it.
-                if sim.gameplay.modern() && price != [0; 4] && debit(c, m, o.owner, price).is_err()
-                {
-                    cost = cost / count * n;
-                    break;
+                if sim.gameplay.modern() && price != [0; 4] {
+                    if debit(c, m, o.owner, price).is_err() {
+                        cost = cost / count * n;
+                        break;
+                    }
+                    tally::spent(sim, o.owner, price);
                 }
                 let summoned = new_unit(sim, m, lib, class, o.owner, o.civilization, cell)?;
                 appear(sim, m, lib, summoned);
@@ -14547,6 +14594,7 @@ fn step(
         {
             sim.objects[i].order = OrderState::Idle;
         }
+        stall::look(sim, m, g, lib, i);
         // A unit whose program ended runs the default program at once.
         if crate::selection::unit(&m.objects[i]) && alive(&m.objects[i]) {
             let a = &sim.gameplay.actors[i];
@@ -15498,6 +15546,7 @@ pub(super) fn begin_crusade(
     // The anchor's price is in its own INI (`cost = 1000g,2000f`).
     let cost = parse_cost(lib.property(&probe, "cost").unwrap_or_default()).0;
     debit(c, m, by.owner, cost)?;
+    tally::spent(sim, by.owner, cost);
     raise_crusade(sim, m, g, lib, by, ready, at)
 }
 /// The banner of a crusade and the `ready` crusaders that come to it.
@@ -16108,6 +16157,9 @@ mod refined_tests;
 #[cfg(test)]
 #[path = "gameplay/room_rules_tests.rs"]
 mod room_rules_tests;
+#[cfg(test)]
+#[path = "gameplay/stall_tests.rs"]
+mod stall_tests;
 
 #[cfg(test)]
 #[path = "gameplay/save_stress_tests.rs"]

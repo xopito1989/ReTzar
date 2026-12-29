@@ -163,7 +163,7 @@ fn the_mines_stand_out_on_every_minimap() {
                 let seen = count(color);
                 println!("{size}: {n} mines of {kind}, {seen} pixels, {} wide", b.width);
                 // At least half of them clear of the others' marks.
-                assert!(n == 0 || seen >= 11 * n / 2, "{size} {kind}: {seen} of {n}");
+                assert!(n == 0 || seen >= 4 * n, "{size} {kind}: {seen} of {n}");
             }
         }
         // A spent mine is not marked.

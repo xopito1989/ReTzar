@@ -1700,9 +1700,13 @@ fn regression_selection_portraits_use_all_eight_kingdom_palettes() {
                 if palette == [0, 255, 0] {
                     continue;
                 }
+                let mut colour = [palette[2], palette[1], palette[0]];
+                if mapped != raw {
+                    colour = retzar::sprite::kingdom_shade(slot, raw - 240, colour);
+                }
                 assert_eq!(
                     &crop.rgba[at..at + 3],
-                    &[palette[2], palette[1], palette[0]],
+                    &colour,
                     "slot {slot}, ({x},{y}), index {raw}"
                 );
                 if raw >= 240 {

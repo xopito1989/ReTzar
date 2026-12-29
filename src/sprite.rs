@@ -17,6 +17,23 @@ fn word(data: &[u8], at: usize) -> Result<u16> {
 /// Palette indices 112–239 of indexed sprites hold the eight kingdom colours,
 /// sixteen shades each, in the order of COLOR BARS.BMP.
 pub const PLAYER_RAMPS: std::ops::Range<usize> = 112..240;
+/// The green kingdom and the ends of its ramp in this version. The original's
+/// stops at (60, 118, 21), half as bright as every other kingdom's: the green
+/// of the trees, among which its units were lost.
+const GREEN: usize = 2;
+const GREEN_RAMP: [[u8; 3]; 2] = [[14, 62, 16], [84, 200, 62]];
+/// Shade `shade` (0–15) of kingdom `slot`, `stored` in the palette.
+pub fn kingdom_shade(slot: usize, shade: usize, stored: [u8; 3]) -> [u8; 3] {
+    if slot != GREEN {
+        return stored;
+    }
+    let [from, to] = GREEN_RAMP;
+    let last = RAMP_SHADES - 1;
+    let shade = shade.min(last);
+    std::array::from_fn(|c| {
+        ((from[c] as usize * (last - shade) + to[c] as usize * shade + last / 2) / last) as u8
+    })
+}
 pub const RAMP_SHADES: usize = 16;
 /// Run-only shadow sheets (`*_S.RLE`), drawn by the engine as a 50%
 /// darkening of what lies below (its 0x3def / 0x7bef halving routines).
@@ -153,7 +170,12 @@ impl SpriteSheet {
                 _ => i,
             };
             let p = 38 + index * 4;
-            *entry = [data[p + 2], data[p + 1], data[p], 255];
+            let mut c = [data[p + 2], data[p + 1], data[p]];
+            if index != i {
+                let shade = i - crate::bitmap::LIGHT_GREYS;
+                c = kingdom_shade(slot.unwrap_or(0).min(7), shade, c);
+            }
+            *entry = [c[0], c[1], c[2], 255];
         }
         let mut rgba = vec![0; width * height * 4];
         let expand = |v: u16| ((v << 3) | (v >> 2)) as u8;
@@ -292,5 +314,22 @@ mod tests {
         let s = SpriteSheet::decode(&spare).unwrap();
         assert_eq!((s.rows, s.frame_height), (2, 1));
         assert!(s.frame(0, 1).is_ok());
+    }
+    /// The green kingdom stands out of the woods, whose greens stay as they
+    /// are, and is as far from a glowing one; the others keep their ramps.
+    #[test]
+    fn the_green_kingdom_is_brighter_than_the_woods() {
+        let light = |c: [u8; 3]| c[0] as u32 * 3 + c[1] as u32 * 6 + c[2] as u32;
+        for slot in (0..8).filter(|&s| s != GREEN) {
+            assert_eq!(kingdom_shade(slot, 9, [1, 2, 3]), [1, 2, 3]);
+        }
+        let all: Vec<_> = (0..16).map(|k| kingdom_shade(GREEN, k, [0; 3])).collect();
+        assert!(all.windows(2).all(|w| light(w[0]) < light(w[1])));
+        let (was, now) = ([60, 118, 21], all[15]);
+        assert!(light(now) * 10 > light(was) * 13);
+        assert!(now[1] <= 200 && now[1] > 2 * now[0] && now[1] > 2 * now[2]);
+        let d = sheet(1, 256, 1, 1, &[&[0, 1, 255]]);
+        let green = SpriteSheet::decode_for(&d, Some(GREEN)).unwrap().image.rgba;
+        assert_eq!(green[..3], now);
     }
 }

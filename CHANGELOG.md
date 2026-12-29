@@ -5,6 +5,48 @@ más antiguo. La base es [ReTzar](https://github.com/ColCarlo/ReTzar), de
 ColCarlo, una recreación libre de *Tzar: El poder de la Corona*; aquí solo
 aparece lo que se ha añadido o cambiado sobre ella.
 
+## 29 de diciembre de 2026: ajustes de interfaz, estadísticas, tala y órdenes
+
+*Para jugar en red, todos los jugadores y el servidor necesitan esta versión.
+Las repeticiones y las partidas guardadas anteriores siguen con las reglas con
+las que se jugaron.*
+
+**Interfaz**
+- **Minimapa**: los cuadrados de las minas son un píxel más pequeños, con el
+  mismo color y el mismo borde negro.
+- **Teclas rápidas**: «Predeterminado» pregunta antes de restaurarlas. Con
+  Cancelar no cambia nada; con Confirmar vuelven todas y se guardan al momento.
+- **Ventanas**: las de chat, diplomacia y envío de recursos son un 14 % más
+  pequeñas, con las mismas proporciones.
+- **MENÚ**: el botón usa la letra medieval dorada del resto del juego.
+- **Verde**: el del reino verde es más claro y limpio, en unidades, edificios y
+  minimapa, para que no se pierda entre los árboles. El bosque no cambia.
+- **Cronómetro (F4)**: cuenta siempre al ritmo del Tzar original, cuyos segundos
+  duran un poco más: diez minutos suyos son doce y medio reales.
+
+**Estadísticas**
+- Botón **ESTADÍSTICAS** en el primer hueco del menú de la partida. Está siempre,
+  en gris mientras se juega, y se activa solo cuando la partida ha terminado
+  para todos. Vale también para las campañas.
+- Datos nuevos: civilización, unidades creadas, edificios construidos y recursos
+  gastados. En las partidas que empezaron con una versión anterior salen con una
+  raya, porque entonces no se contaban.
+- Los recursos se muestran con los iconos del propio juego junto a su número. Al
+  pasar el puntero por encima se lee qué recurso es y de qué estadística.
+- Salen los dos tiempos: el real y el de la partida, que es el del cronómetro.
+
+**Partida**
+- **Campesinos**: en los castillos se crean en 10 segundos reales, en lugar de 8.
+  Los demás edificios y unidades no cambian.
+- **Tala**: cada árbol se elige por su casilla del suelo. Basta con hacer clic en
+  cualquier punto de ella, y no la tapa una unidad propia que esté al lado.
+- **Órdenes bloqueadas**: una unidad que lleva unos cinco segundos sin avanzar de
+  verdad deja la orden y se para, sin volver a intentarlo sola. No la deja quien
+  avanza despacio, quien hace cola detrás de otros que avanzan o quien está
+  dando un rodeo.
+- **Seguir a otra unidad**: el grupo se queda alrededor de ella sin empujarse, va
+  detrás cuando se mueve y lo deja si no hay camino hasta ella.
+
 ## 29 de diciembre de 2026: pack HD «Tzar HD – Medieval Remastered»
 
 *Solo cambia lo que se ve. Las reglas, las colisiones, la selección y las

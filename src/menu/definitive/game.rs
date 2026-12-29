@@ -1,6 +1,7 @@
 //! The pages that open over a game: the settings and the saves of its menu,
 //! and the statistics at its end. They are windows smaller than the screen
 //! ([`Stage::over`]), which the player may drag, with the game around them.
+use super::super::stats::{RESOURCES, groups, places};
 use super::*;
 use crate::{gameplay::tally::TallyRow, lang::fill};
 
@@ -77,8 +78,12 @@ const STATS: Rect = r(90, 74, 1740, 966);
 const LEFT: i32 = 142;
 const RIGHT: i32 = 1778;
 /// Where the numbers of the two tables begin.
-const WAR_X: i32 = 620;
-const ECONOMY_X: i32 = 500;
+const WAR_X: i32 = 640;
+const ECONOMY_X: i32 = 420;
+/// A column of the economy with a header of its own.
+const WIDE: i32 = 98;
+/// The icons of the resources beside their numbers.
+const RESOURCE: i32 = 24;
 const FACTS_Y: i32 = 146;
 const TABLES_Y: i32 = 216;
 const TABLES_FOOT: i32 = 932;
@@ -292,16 +297,35 @@ impl MenuSkin {
             );
             facts.push(("corona", text, if c.change < 0 { RED } else { GREEN }));
         }
+        // Each as wide as its text asks, all of them from edge to edge.
         let n = facts.len() as i32;
-        let width = (RIGHT - LEFT - (n - 1) * 12) / n;
-        for (i, (icon, text, ink)) in facts.into_iter().enumerate() {
-            let a = r(LEFT + i as i32 * (width + 12), FACTS_Y, width, 52);
+        const AROUND: f32 = 70.;
+        let long: Vec<f32> = (facts.iter())
+            .map(|(_, text, _)| measure(Body, 24., text) + 4.)
+            .collect();
+        let all: f32 = long.iter().sum();
+        let room = (RIGHT - LEFT - (n - 1) * 12) as f32 - AROUND * n as f32;
+        let small = (room / all).min(1.);
+        let spare = (room - all * small) / n as f32;
+        let mut x = LEFT as f32;
+        for ((icon, text, ink), long) in facts.into_iter().zip(long) {
+            let width = long * small + AROUND + spare;
+            let a = r(x as i32, FACTS_Y, width as i32, 52);
+            x += width + 12.;
             p.mark(a, Mark::Groove);
             p.mark(r(a.x + 12, a.y + 8, 36, 36), Mark::Icon(icon));
-            p.label(r(a.x + 60, a.y, a.w - 70, a.h), text, 24., ink, Left);
+            p.label(
+                r(a.x + 58, a.y, a.w - 62, a.h),
+                text,
+                24. * small,
+                ink,
+                Left,
+            );
         }
         let in_team = |k: &TallyRow| (1..=crate::world::TEAMS).contains(&k.team);
         let teams = report.rows.iter().any(in_team);
+        let economy = &super::super::stats::ECONOMY;
+        let tipped = economy.iter().filter(|c| c.resource.is_some()).count();
         let mvp = crate::gameplay::mvp::mvp(report).map(|(best, _)| best);
         // Few kingdoms take taller rows, up to a point.
         let rows = report.rows.len().max(1) as i32;
@@ -351,18 +375,37 @@ impl MenuSkin {
                 }
                 // The names begin at one place, with a team or without.
                 at += i32::from(teams) * 36;
+                if let Some(race) = row.civilization.filter(|_| x == WAR_X) {
+                    let side = (step - 6).min(30);
+                    let to = r(at, a.y + (step - side) / 2, side, side);
+                    p.mark(to, Mark::Race(race));
+                    let tips = p.widgets.iter_mut().filter(|w| w.style == Style::Tip);
+                    // Theirs come after those of the resources.
+                    if let Some(w) = tips.skip(tipped + k).next() {
+                        w.rect = Rect { w: 30, ..to };
+                    }
+                    at += 38;
+                }
                 let won = row.won == Some(true);
                 let end = if x == WAR_X { x - 126 } else { x };
                 let best = mvp == Some(k);
                 let crown = i32::from(best) * 42;
                 let ink = if won { LIGHT } else { TEXT };
-                let to = r(at, a.y, end - at - crown - 10, step);
+                // Rows with room say the civilization in words too.
+                let race = (row.civilization).filter(|_| x == WAR_X && step >= 52);
+                let tall = if race.is_some() { step - 24 } else { step };
+                let to = r(at, a.y, end - at - crown - 10, tall);
+                if let Some(race) = race {
+                    let name = super::super::stats::race_name(race);
+                    let to = r(at, a.y + step - 30, to.w, 24);
+                    p.label(to, name, 19., SOFT, Left);
+                }
                 // The one text that no language changes: a player's name.
                 p.label(to, row.name.clone(), 26., ink, Left);
                 if best {
                     let used = measure(Body, 26., &row.name).min(to.w as f32) as i32;
                     p.mark(
-                        r(at + used + 8, a.y + (step - 32) / 2, 32, 32),
+                        r(at + used + 8, a.y + (tall - 32) / 2, 32, 32),
                         Mark::Icon("tzar"),
                     );
                 }
@@ -375,33 +418,56 @@ impl MenuSkin {
                     p.label(r(end, a.y, 118, step), t(text), 22., ink, Left);
                 }
             }
-            let width = (RIGHT - x) / columns.len() as i32;
-            for (i, (name, value, prize)) in columns.iter().enumerate() {
-                let x = x + i as i32 * width;
+            let at = places(columns, x, RIGHT, WIDE);
+            for (first, n) in groups(columns) {
+                let x = at[first].0;
+                let width: i32 = at[first..first + n].iter().map(|a| a.1).sum();
                 p.mark(
                     r(x, names + 6, 1, table - TITLE_H - 12),
                     Mark::Fill(EDGE_GOLD, 0.35),
                 );
-                let lines = wrap(Body, 21., t(name), (width - 12) as f32);
+                let lines = wrap(Body, 21., t(columns[first].name), (width - 12) as f32);
                 let n = lines.len().min(2) as i32;
                 for (l, line) in lines.into_iter().take(2).enumerate() {
                     let y = names + (HEAD_H - 22 * n) / 2 + 22 * l as i32;
                     p.label(r(x + 6, y, width - 12, 22), line, 21., SOFT, Centre);
                 }
-                let best = report.rows.iter().map(value).max().unwrap_or(0);
+            }
+            for (column, (x, width)) in columns.iter().zip(at) {
+                let best = column.best(report);
+                let tight = column.resource.is_some();
+                let edge = if tight { 5 } else { 18 };
+                if let Some((_, tip)) = column.resource {
+                    let is = |w: &&mut Widget| w.style == Style::Tip && w.label == t(tip);
+                    if let Some(w) = p.widgets.iter_mut().find(is) {
+                        w.rect = r(x, top, width, rows * step);
+                    }
+                }
                 for (k, row) in report.rows.iter().enumerate() {
-                    let n = value(row);
+                    let n = column.value(report, row);
                     let y = top + k as i32 * step;
                     let ink = match n {
-                        0 => FAINT,
-                        _ if *prize && n == best => LIGHT,
+                        None | Some(0) => FAINT,
+                        Some(n) if column.prize && n == best => LIGHT,
                         _ => TEXT,
                     };
-                    let bar = r(x + 18, y + step - 7, width - 36, 4);
-                    let at = r(x + 6, y, width - 12, step - 5);
-                    p.label(at, grouped(n), 24., ink, Centre);
+                    let text = n.map_or("–".into(), grouped);
+                    if let Some((kind, _)) = column.resource {
+                        // The icon and its number stand in the middle as one.
+                        let room = width - 2 * edge - RESOURCE - 4;
+                        let long = (measure(Body, 20., &text).ceil() as i32 + 2).min(room);
+                        let x = x + (width - RESOURCE - 4 - long) / 2;
+                        let icon = r(x, y + (step - 5 - RESOURCE) / 2, RESOURCE, RESOURCE);
+                        p.mark(icon, Mark::Resource(kind));
+                        let to = r(x + RESOURCE + 4, y, long, step - 5);
+                        p.label(to, text, 20., ink, Left);
+                    } else {
+                        let to = r(x + 6, y, width - 12, step - 5);
+                        p.label(to, text, 24., ink, Centre);
+                    }
+                    let bar = r(x + edge, y + step - 7, width - 2 * edge, 4);
                     p.mark(bar, Mark::Fill([255, 236, 196], 0.08));
-                    if n > 0 {
+                    if let Some(n) = n.filter(|&n| n > 0) {
                         let long = (bar.w as f64 * n as f64 / best as f64).round() as i32;
                         let c = self.kingdom_ink(row);
                         p.mark(
@@ -431,6 +497,26 @@ impl MenuSkin {
             Mark::Team(frame) => {
                 let from = column(&self.art["COMMON/TEAMS"], 5, frame.into());
                 self.old(p, "COMMON/TEAMS", from, a, Light::Plain);
+            }
+            Mark::Resource(kind) => {
+                let key = RESOURCES[kind];
+                if let Some(b) = self.art.get(key) {
+                    // Whole and as wide or as tall as its place.
+                    let (w, h) = (b.width as i32, b.height as i32);
+                    let side = w.max(h);
+                    let (tw, th) = (a.w * w / side, a.h * h / side);
+                    let to = r(a.x + (a.w - tw) / 2, a.y + (a.h - th) / 2, tw, th);
+                    self.old(p, key, super::super::whole(b), to, Light::Plain);
+                }
+            }
+            Mark::Race(race) => {
+                let name = ["raza_0", "raza_1", "raza_2"][usize::from(race.min(2))];
+                if let Some(b) = hd.pictures.get(name) {
+                    p.picture(name, b, a, Light::Plain);
+                } else if let Some(b) = self.art.get("D_DIPLOMACY/RACE") {
+                    let from = column(b, b.height as i32 / b.width as i32, race.into());
+                    self.old(p, "D_DIPLOMACY/RACE", from, a, Light::Plain);
+                }
             }
         }
     }

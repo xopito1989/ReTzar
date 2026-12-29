@@ -14,43 +14,161 @@ use crate::{
     lang::{fill, t},
 };
 
-/// A column of a table: its header, its value, and whether the highest one
-/// is worth showing (not so for the losses).
-pub(super) type Column = (&'static str, fn(&TallyRow) -> u64, bool);
-pub(super) const WAR: [Column; 7] = [
-    ("Punti", |k| k.score, true),
-    ("Danni inflitti", |k| k.tally.damage_dealt, true),
-    ("Danni subiti", |k| k.tally.damage_taken, false),
-    ("Unità uccise", |k| k.tally.units_killed.into(), true),
-    ("Unità perse", |k| k.tally.units_lost.into(), false),
-    (
+/// A column of a table.
+pub(super) struct Column {
+    /// Its header. Columns of resources that stand together share one.
+    pub name: &'static str,
+    value: fn(&TallyRow) -> u64,
+    /// Whether the highest number is worth showing (not so for the losses).
+    pub prize: bool,
+    /// What it counts and of which resource, by its icon and by its name when
+    /// the pointer is over it.
+    pub resource: Option<(usize, &'static str)>,
+    /// Counted since version 21: unknown in the games of older ones.
+    fresh: bool,
+}
+impl Column {
+    const fn new(name: &'static str, value: fn(&TallyRow) -> u64, prize: bool) -> Self {
+        Self {
+            name,
+            value,
+            prize,
+            resource: None,
+            fresh: false,
+        }
+    }
+    const fn of(
+        name: &'static str,
+        resource: usize,
+        tip: &'static str,
+        value: fn(&TallyRow) -> u64,
+    ) -> Self {
+        Self {
+            resource: Some((resource, tip)),
+            ..Self::new(name, value, true)
+        }
+    }
+    const fn fresh(self) -> Self {
+        Self {
+            fresh: true,
+            ..self
+        }
+    }
+    /// The number of a kingdom, when it was counted.
+    pub fn value(&self, report: &Report, row: &TallyRow) -> Option<u64> {
+        (report.full || !self.fresh).then(|| (self.value)(row))
+    }
+    pub fn best(&self, report: &Report) -> u64 {
+        let all = report.rows.iter().filter_map(|k| self.value(report, k));
+        all.max().unwrap_or(0)
+    }
+}
+pub(super) const WAR: [Column; 9] = [
+    Column::new("Punti", |k| k.score, true),
+    Column::new("Danni inflitti", |k| k.tally.damage_dealt, true),
+    Column::new("Danni subiti", |k| k.tally.damage_taken, false),
+    Column::new("Unità create", |k| k.tally.units_created.into(), true).fresh(),
+    Column::new("Unità uccise", |k| k.tally.units_killed.into(), true),
+    Column::new("Unità perse", |k| k.tally.units_lost.into(), false),
+    Column::new(
+        "Edifici costruiti",
+        |k| k.tally.buildings_built.into(),
+        true,
+    )
+    .fresh(),
+    Column::new(
         "Edifici distrutti",
         |k| k.tally.buildings_destroyed.into(),
         true,
     ),
-    ("Edifici persi", |k| k.tally.buildings_lost.into(), false),
+    Column::new("Edifici persi", |k| k.tally.buildings_lost.into(), false),
 ];
-pub(super) const ECONOMY: [Column; 9] = [
-    (
+const GATHERED: &str = "Risorse ottenute";
+const SPENT: &str = "Risorse spese";
+pub(super) const ECONOMY: [Column; 13] = [
+    Column::new(
         "Massimo di contadini",
         |k| k.tally.max_peasants.into(),
         true,
     ),
-    ("Massimo di torri", |k| k.tally.max_towers.into(), true),
-    ("Torri di pietra", |k| k.tally.max_stone_towers.into(), true),
-    ("Oro estratto", |k| k.tally.gathered[0], true),
-    ("Pietra estratta", |k| k.tally.gathered[1], true),
-    ("Legna tagliata", |k| k.tally.gathered[3], true),
-    ("Cibo raccolto", |k| k.tally.gathered[2], true),
-    ("Oro dal commercio", |k| k.tally.gold_traded, true),
-    ("Oro dal cambio", |k| k.tally.gold_converted, true),
+    Column::new("Massimo di torri", |k| k.tally.max_towers.into(), true),
+    Column::new("Torri di pietra", |k| k.tally.max_stone_towers.into(), true),
+    Column::of(GATHERED, 0, "Oro estratto", |k| k.tally.gathered[0]),
+    Column::of(GATHERED, 1, "Pietra estratta", |k| k.tally.gathered[1]),
+    Column::of(GATHERED, 3, "Legna tagliata", |k| k.tally.gathered[3]),
+    Column::of(GATHERED, 2, "Cibo raccolto", |k| k.tally.gathered[2]),
+    Column::of(SPENT, 0, "Oro speso", |k| k.tally.spent[0]).fresh(),
+    Column::of(SPENT, 1, "Pietra spesa", |k| k.tally.spent[1]).fresh(),
+    Column::of(SPENT, 3, "Legna spesa", |k| k.tally.spent[3]).fresh(),
+    Column::of(SPENT, 2, "Cibo speso", |k| k.tally.spent[2]).fresh(),
+    Column::of("Commercio", 0, "Oro dal commercio", |k| k.tally.gold_traded),
+    Column::of("Cambio", 0, "Oro dal cambio", |k| k.tally.gold_converted),
 ];
+/// The art of the resources' icons, in the order of the game's four numbers.
+pub(super) const RESOURCES: [&str; 4] = ["RES/GOLD", "RES/STONE", "RES/FOOD", "RES/WOOD"];
+/// The corners of what several pictures of one size have drawn.
+pub(super) fn drawn(all: &[Bitmap]) -> [Option<[u32; 2]>; 2] {
+    let mut seen: [Option<[u32; 2]>; 2] = [None; 2];
+    for b in all {
+        for (i, _) in b.rgba.chunks(4).enumerate().filter(|(_, p)| p[3] != 0) {
+            let at = [i as u32 % b.width, i as u32 / b.width];
+            let ([from, to], one) = (seen, at);
+            seen = [
+                Some(from.map_or(one, |f| [f[0].min(at[0]), f[1].min(at[1])])),
+                Some(to.map_or(one, |f| [f[0].max(at[0]), f[1].max(at[1])])),
+            ];
+        }
+    }
+    seen
+}
+/// Where the columns of a table begin and how wide they are, from `x` to
+/// `right`: `wide` for those with a header of their own, the resources that
+/// share one take what is left alike.
+pub(super) fn places(columns: &[Column], x: i32, right: i32, wide: i32) -> Vec<(i32, i32)> {
+    let shares = |c: &Column| columns.iter().filter(|o| o.name == c.name).count() > 1;
+    let narrow = columns.iter().filter(|c| shares(c)).count() as i32;
+    let own = columns.len() as i32 - narrow;
+    let wide = if narrow == 0 { (right - x) / own } else { wide };
+    let less = if narrow == 0 {
+        0
+    } else {
+        (right - x - wide * own) / narrow
+    };
+    let mut at = x;
+    columns
+        .iter()
+        .map(|c| {
+            let w = if shares(c) { less } else { wide };
+            at += w;
+            (at - w, w)
+        })
+        .collect()
+}
+/// The columns under each header: the first, and how many.
+pub(super) fn groups(columns: &[Column]) -> Vec<(usize, usize)> {
+    let mut out: Vec<(usize, usize)> = Vec::new();
+    for (i, c) in columns.iter().enumerate() {
+        match out.last_mut() {
+            Some((first, n)) if columns[*first].name == c.name => *n += 1,
+            _ => out.push((i, 1)),
+        }
+    }
+    out
+}
+/// The name of a civilization of [`TallyRow::civilization`].
+pub(super) fn race_name(race: u8) -> &'static str {
+    t(["Europea", "Araba", "Asiatica"][usize::from(race.min(2))])
+}
 
 /// Edges of the tables, and where their numbers begin.
 const LEFT: i32 = 52;
+/// The kingdoms' civilizations, in the table of the war.
+const RACE_X: i32 = LEFT + 36;
 const RIGHT: i32 = 772;
 const WAR_X: i32 = 282;
-const ECONOMY_X: i32 = 196;
+const ECONOMY_X: i32 = 180;
+/// A column of the economy with a header of its own.
+const WIDE: i32 = 62;
 /// Tops of the two tables' titles, and of the headers and rows under them.
 const WAR_Y: i32 = 82;
 const ECONOMY_Y: i32 = 316;
@@ -71,24 +189,33 @@ pub(super) fn clock(ms: u64) -> String {
 
 /// The numbers of a table under their headers, a row for each kingdom.
 fn table(report: &Report, columns: &[Column], x: i32, y: i32, out: &mut Vec<Text>) {
-    let width = (RIGHT - x) / columns.len() as i32;
-    for (i, (name, value, prize)) in columns.iter().enumerate() {
-        let x = x + i as i32 * width;
+    let at = places(columns, x, RIGHT, WIDE);
+    for (first, n) in groups(columns) {
+        // Over the icons there is one line.
+        let one = columns[first].resource.is_some();
+        let width: i32 = at[first..first + n].iter().map(|a| a.1).sum();
         out.push(Text {
-            rect: r(x + 2, y + HEAD, width - 4, 30),
-            text: t(name).into(),
+            rect: r(
+                at[first].0 + 2,
+                y + HEAD,
+                width - 4,
+                if one { 14 } else { 30 },
+            ),
+            text: t(columns[first].name).into(),
             face: Face::Small,
             color: color::GOLD,
             centered: true,
         });
-        let best = report.rows.iter().map(value).max().unwrap_or(0);
+    }
+    for (column, (x, width)) in columns.iter().zip(at) {
+        let best = column.best(report);
         for (k, row) in report.rows.iter().enumerate() {
-            let n = value(row);
+            let n = column.value(report, row);
             out.push(Text {
-                rect: r(x + 2, y + ROWS + k as i32 * STEP, width - 4, 16),
-                text: n.to_string(),
+                rect: r(x + 1, y + ROWS + k as i32 * STEP, width - 2, 16),
+                text: n.map_or("–".into(), |n| n.to_string()),
                 face: Face::Small,
-                color: if *prize && n > 0 && n == best {
+                color: if column.prize && n.is_some_and(|n| n > 0 && n == best) {
                     color::WHITE
                 } else {
                     color::GOLD
@@ -121,15 +248,22 @@ impl Menu {
     ) -> Vec<(&'static str, String)> {
         let players = report.rows.len();
         let total: u64 = report.rows.iter().map(|k| k.score).sum();
-        let mut facts = vec![
-            ("reloj", fill("Durata: {}", &[&clock(report.time_ms)])),
+        let real = &clock(report.time_ms);
+        let mut facts = match report.clock_ms {
+            Some(own) => vec![
+                ("reloj", fill("Tempo reale: {}", &[real])),
+                ("reloj", fill("Tempo della partita: {}", &[&clock(own)])),
+            ],
+            None => vec![("reloj", fill("Durata: {}", &[real]))],
+        };
+        facts.extend([
             ("jugadores", fill("Giocatori: {}", &[&players])),
             ("estrella", fill("Punti totali: {}", &[&number(total)])),
             (
                 "media",
                 fill("Punti medi: {}", &[&number(total / players.max(1) as u64)]),
             ),
-        ];
+        ]);
         if let Some((best, _)) = mvp(report) {
             facts.push(("tzar", fill("MVP: {}", &[&report.rows[best].name])));
         }
@@ -146,6 +280,32 @@ impl Menu {
             super::Action::Back,
             Style::Button("D_MSGWND/BTN"),
         );
+        // What each icon stands for: over its whole column, and over the
+        // civilization of each kingdom.
+        let Some(report) = &self.stats else { return };
+        let rows = report.rows.len() as i32;
+        let mut tip = |rect, text: &str| {
+            let w = c.add(rect, text.into(), super::Action::Inert, Style::Tip);
+            (w.enabled, w.hint) = (false, Some("TIP"));
+        };
+        for (column, (x, w)) in (ECONOMY.iter()).zip(places(&ECONOMY, ECONOMY_X, RIGHT, WIDE)) {
+            if let Some((_, name)) = column.resource {
+                let tall = ROWS - HEAD + rows * STEP;
+                tip(r(x, ECONOMY_Y + HEAD, w, tall), t(name));
+            }
+        }
+        for (k, row) in report.rows.iter().enumerate() {
+            if let Some(race) = row.civilization {
+                let y = WAR_Y + ROWS + k as i32 * STEP;
+                tip(r(RACE_X, y - 2, 20, 20), race_name(race));
+            }
+        }
+    }
+    /// Whether the statistics may be opened from the game's menu: the game is
+    /// over and, among several players, over for all of them.
+    pub(super) fn stats_ready(&self) -> bool {
+        let settled = |s: &Report| s.rows.iter().any(|k| k.won == Some(true));
+        self.over && (self.stats.as_ref()).is_some_and(|s| !self.net.playing || settled(s))
     }
     pub(super) fn stats_texts(&self, out: &mut Vec<Text>) {
         let mut line = |rect, text: String, face, color, centered| {
@@ -240,29 +400,21 @@ impl MenuSkin {
             );
         }
     }
-    /// The game menu at `(x, y)` without the slot of the instructions, which
-    /// have no button in it: the marble above and below it, mirrored, meets
-    /// in its place.
-    pub(super) fn cover_instructions(&self, out: &mut Bitmap, (x, y): (i32, i32)) {
-        const SLOT: Rect = r(60, 44, 157, 31);
-        let art = &self.art["D_MENU"];
-        let back = |k: i32, rows: i32| {
-            let k = k % (2 * rows);
-            if k < rows { k } else { 2 * rows - 1 - k }
+    /// The name of what is under the pointer, beside it.
+    pub(super) fn stats_tip(&self, out: &mut Bitmap, menu: &Menu, widgets: &[super::Widget]) {
+        let (Some(i), Some([px, py])) = (menu.hover, menu.pointer) else {
+            return;
         };
-        for dy in 0..SLOT.h {
-            let above = SLOT.y - 1 - back(dy, 15);
-            let below = SLOT.y + SLOT.h + back(SLOT.h - 1 - dy, 9);
-            for dx in 0..SLOT.w {
-                let from = |row: i32| ((row * art.width as i32 + SLOT.x + dx) * 4) as usize;
-                let (a, b) = (from(above), from(below));
-                let at = ((y + SLOT.y + dy) * out.width as i32 + x + SLOT.x + dx) * 4;
-                for c in 0..3 {
-                    let (a, b) = (art.rgba[a + c] as i32, art.rgba[b + c] as i32);
-                    out.rgba[at as usize + c] = ((a * (SLOT.h - dy) + b * dy) / SLOT.h) as u8;
-                }
-            }
-        }
+        let Some(w) = widgets.get(i).filter(|w| w.style == Style::Tip) else {
+            return;
+        };
+        let width = self.small.measure(&w.label) as i32 + 20;
+        let x = (px as i32 + 12).min(800 - width - 4);
+        let a = r(x, (py as i32 + 20).min(600 - 24), width, 20);
+        super::pixels(out, a, |p| p.copy_from_slice(&[0, 0, 0, 255]));
+        let inner = r(a.x + 1, a.y + 1, a.w - 2, a.h - 2);
+        super::pixels(out, inner, |p| p.copy_from_slice(&[0xff, 0xf3, 0xd1, 255]));
+        write(&self.small, out, &w.label, a, color::BLACK, true);
     }
     /// Under the texts: the two tables darkened on the marble, every other
     /// row a little more, and each kingdom's colour and team.
@@ -274,6 +426,18 @@ impl MenuSkin {
         // The crown of the Tzar, beside the best player's name alone.
         let best = mvp(report).map(|(best, _)| best);
         let crown = Bitmap::decode_picture(include_bytes!("../../assets/icons/tzar-18.png")).ok();
+        // Resources by their icons, over their numbers.
+        let icons = |out: &mut Bitmap| {
+            for (column, (x, w)) in (ECONOMY.iter()).zip(places(&ECONOMY, ECONOMY_X, RIGHT, WIDE)) {
+                if let Some((kind, _)) = column.resource
+                    && let Some(b) = self.art.get(RESOURCES[kind])
+                {
+                    let (bw, bh) = (b.width as i32, b.height as i32);
+                    let to = r(x + (w - bw) / 2, ECONOMY_Y + ROWS - 3 - bh, bw, bh);
+                    blit(out, b, super::whole(b), to);
+                }
+            }
+        };
         for (y, x) in [(WAR_Y, WAR_X - 72), (ECONOMY_Y, ECONOMY_X)] {
             let area = Rect {
                 x: LEFT,
@@ -296,10 +460,18 @@ impl MenuSkin {
                 if (1..=crate::world::TEAMS).contains(&row.team) {
                     icon("COMMON/TEAMS", 5, row.team - 1, LEFT + 22);
                 }
+                let race = row.civilization.filter(|_| y < ECONOMY_Y);
+                if let Some(race) = race
+                    && let Some(b) = self.art.get("D_DIPLOMACY/RACE")
+                {
+                    let from = column(b, b.height as i32 / b.width as i32, race.into());
+                    blit(out, b, from, r(RACE_X, y - 2, from.w, from.h));
+                }
+                let begin = LEFT + if race.is_some() { 60 } else { 40 };
                 // A long name is narrowed, never cut.
                 let crown = crown.as_ref().filter(|_| best == Some(k));
                 let room = crown.map_or(0, |c| c.width as i32 + 4);
-                let name = r(LEFT + 40, y, x - LEFT - 44 - room, 16);
+                let name = r(begin, y, x - begin - 4 - room, 16);
                 write(&self.small, out, &row.name, name, color::CREAM, false);
                 if let Some(c) = crown {
                     let long = (self.small.measure(&row.name) as i32).min(name.w);
@@ -319,6 +491,7 @@ impl MenuSkin {
                 }
             }
         }
+        icons(out);
     }
 }
 
@@ -344,6 +517,8 @@ pub(super) mod tests {
     pub fn report(n: u8) -> Report {
         Report {
             time_ms: 1_794_000,
+            clock_ms: Some(1_435_000),
+            full: true,
             rows: (1..=n)
                 .map(|k| TallyRow {
                     player: k,
@@ -352,10 +527,14 @@ pub(super) mod tests {
                     team: 1 + k % 2,
                     won: Some(k <= n / 2),
                     score: 1000 + u64::from(k),
+                    civilization: Some(k % 3),
                     tally: crate::gameplay::tally::Tally {
                         damage_dealt: 45_000 + u64::from(k),
                         gathered: [31_000, 9_500, 48_000, 27_250],
                         max_peasants: 40 + u32::from(k),
+                        spent: [128_400, 9_100, 45_310, 26_000],
+                        units_created: 120 + u32::from(k),
+                        buildings_built: 31,
                         ..Default::default()
                     },
                 })
@@ -385,6 +564,49 @@ pub(super) mod tests {
         menu.open(Screen::End);
         let plain = skin.widgets(&menu);
         assert!(plain.len() == 4 && plain.iter().all(|w| w.action != open));
+        // So it does with its statistics, which open from the game's menu.
+        menu.stats = Some(report(2));
+        menu.plain_end = true;
+        let plain = skin.widgets(&menu);
+        assert!(plain.len() == 4 && plain.iter().all(|w| w.action != open));
+        menu.plain_end = false;
+        // The menu has them all the time, grey until the game is over: then
+        // they open and lead back to it.
+        for (over, network, won, ready) in [
+            (false, false, Some(true), false),
+            (false, true, Some(true), false),
+            (true, true, None, false),
+            (true, true, Some(true), true),
+            (true, false, None, true),
+        ] {
+            menu.over = over;
+            menu.net.playing = network;
+            for (k, row) in menu.stats.as_mut().unwrap().rows.iter_mut().enumerate() {
+                row.won = if k == 0 { won } else { Some(false) };
+            }
+            menu.open(Screen::Pause);
+            if !ready {
+                menu.activate(open.clone()).unwrap();
+                assert_eq!(menu.screen, Screen::Pause);
+            }
+            let all = skin.widgets(&menu);
+            let one: Vec<_> = all.iter().filter(|w| w.action == open).collect();
+            assert!(one.len() == 1 && one[0].enabled == ready);
+            assert_eq!(one[0].label, "ESTADÍSTICAS");
+            // In the first slot, over the others, which stay where they were.
+            let top = |w: &&super::super::Widget| w.rect.y;
+            assert!(
+                all.iter()
+                    .filter(|w| w.action != open)
+                    .all(|w| top(&w) > one[0].rect.y)
+            );
+        }
+        menu.activate(open.clone()).unwrap();
+        assert_eq!(menu.screen, Screen::Stats);
+        menu.activate(Action::Back).unwrap();
+        assert_eq!(menu.screen, Screen::Pause);
+        menu.net.playing = false;
+        menu.open(Screen::End);
         // Any other has a fifth, and none lies over another.
         menu.stats = Some(report(8));
         let five = skin.widgets(&menu);
@@ -403,11 +625,18 @@ pub(super) mod tests {
         // Every header keeps to the two lines over its numbers.
         for language in crate::lang::Language::ALL {
             for (columns, x) in [(&WAR[..], WAR_X), (&ECONOMY[..], ECONOMY_X)] {
-                let width = (RIGHT - x) / columns.len() as i32 - 4;
-                for (name, ..) in columns {
-                    let text = crate::lang::t_in(language, name);
-                    let lines = skin.small.wrap(text, width as usize);
-                    assert!(lines.len() <= 2, "{language:?}: {lines:?}");
+                let at = places(columns, x, RIGHT, WIDE);
+                assert!(at.last().unwrap().0 + at.last().unwrap().1 <= RIGHT);
+                for (first, n) in groups(columns) {
+                    let width: i32 = at[first..first + n].iter().map(|a| a.1).sum();
+                    let text = crate::lang::t_in(language, columns[first].name);
+                    let lines = skin.small.wrap(text, width as usize - 4);
+                    let room = if columns[first].resource.is_some() {
+                        1
+                    } else {
+                        2
+                    };
+                    assert!(lines.len() <= room, "{language:?}: {lines:?}");
                 }
             }
         }

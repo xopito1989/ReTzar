@@ -198,6 +198,15 @@ zh: 默认
 it: Annulla
 zh: 取消
 
+it: Conferma
+zh: 确认
+
+it: Ripristina i tasti
+zh: 恢复快捷键
+
+it: Sicuro di voler riportare tutti i tasti rapidi ai loro valori predefiniti?
+zh: 确定要将所有快捷键恢复为默认值吗？
+
 it: Scrivi il numero e premi Invio; 0 toglie il limite, Esc annulla.
 zh: 输入数字后回车；0 表示不限，Esc 取消。
 
@@ -2135,3 +2144,39 @@ zh: 塔楼正在升级
 
 it: Questa unità non può ottenere altra esperienza
 zh: 该单位无法再获得经验
+
+it: Unità create
+zh: 生产单位
+
+it: Edifici costruiti
+zh: 建造建筑
+
+it: Risorse ottenute
+zh: 获得资源
+
+it: Risorse spese
+zh: 消耗资源
+
+it: Oro speso
+zh: 消耗黄金
+
+it: Pietra spesa
+zh: 消耗石头
+
+it: Legna spesa
+zh: 消耗木材
+
+it: Cibo speso
+zh: 消耗食物
+
+it: Commercio
+zh: 贸易
+
+it: Cambio
+zh: 兑换
+
+it: Tempo reale: {}
+zh: 真实时间：{}
+
+it: Tempo della partita: {}
+zh: 游戏时间：{}

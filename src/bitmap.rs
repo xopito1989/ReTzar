@@ -292,16 +292,20 @@ impl Bitmap {
                     if index >= palette_count {
                         return Err(invalid("BMP palette index out of range"));
                     }
-                    let index = match slot {
-                        Some(s) if palette_count == 256 && index >= LIGHT_GREYS => {
-                            crate::sprite::PLAYER_RAMPS.start
-                                + s.min(7) * crate::sprite::RAMP_SHADES
-                                + (index - LIGHT_GREYS)
-                        }
-                        _ => index,
+                    let stored = |index: usize| {
+                        let q = palette_start + index * 4;
+                        [data[q + 2], data[q + 1], data[q]]
                     };
-                    let q = palette_start + index * 4;
-                    (data[q + 2], data[q + 1], data[q])
+                    let [r, g, b] = match slot {
+                        Some(s) if palette_count == 256 && index >= LIGHT_GREYS => {
+                            use crate::sprite::{PLAYER_RAMPS, RAMP_SHADES, kingdom_shade};
+                            let (s, shade) = (s.min(7), index - LIGHT_GREYS);
+                            let at = PLAYER_RAMPS.start + s * RAMP_SHADES + shade;
+                            kingdom_shade(s, shade, stored(at))
+                        }
+                        _ => stored(index),
+                    };
+                    (r, g, b)
                 } else {
                     (data[p + 2], data[p + 1], data[p])
                 };

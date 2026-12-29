@@ -1399,7 +1399,8 @@ fn large_minimaps_keep_visible_objects_and_hide_unexplored_kingdoms() {
         [
             [41, 115, 255],
             [231, 0, 0],
-            [57, 115, 16],
+            // This version's green (`sprite::kingdom_shade`).
+            [82, 206, 57],
             [231, 0, 231],
             [255, 255, 0],
             [0, 231, 231],

@@ -475,6 +475,12 @@ pub(super) fn search(
         return search_computer(sim, m, lib, c, u);
     }
     let hooks = Hooks::new(sim, m);
+    // What it got stuck on the way to (`stall`) is not tried again at once.
+    let left_alone = |t: usize| {
+        sim.gameplay.steady()
+            && (sim.gameplay.actors[u].out_of_reach.iter())
+                .any(|&(k, until)| k == t && sim.ticks < until)
+    };
     let mut best: Option<usize> = None;
     let mut nearest = u32::MAX;
     for t in candidates(sim, m, lib, c, u, area) {
@@ -492,7 +498,7 @@ pub(super) fn search(
                 nearest = d;
                 best = Some(t);
             }
-        } else if better(sim, m, lib, c, &hooks, u, best, t) {
+        } else if better(sim, m, lib, c, &hooks, u, best, t) && !left_alone(t) {
             best = Some(t);
         }
     }
