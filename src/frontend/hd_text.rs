@@ -50,6 +50,9 @@ pub fn resolve(
 pub struct Texts {
     pub ops: Vec<TextOp>,
     pub layout: Option<UiLayout>,
+    /// The interface camera's scale, where it is another than the picture's:
+    /// a menu over the classic interface.
+    pub camera: Option<f32>,
     pub z: f32,
     pub shown: bool,
 }
@@ -141,9 +144,11 @@ pub fn update(
                     }
                 };
                 used.insert(key);
+                let ratio = layout.factor / texts.camera.unwrap_or(layout.factor);
                 let size = Vec2::new(w as f32, h as f32) / layout.factor;
                 let at = (corner - layout.origin) / layout.factor;
-                let centre = layout.place(surface, at, size);
+                let centre = layout.place(surface, at, size) * ratio;
+                let size = size * ratio;
                 // Over each other in the order they were drawn.
                 let z = texts.z + 0.5 + k as f32 * 1e-4;
                 let place = Transform::from_translation(centre.extend(z));

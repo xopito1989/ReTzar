@@ -98,6 +98,9 @@ pub struct GroupPath {
     pub places: Vec<(usize, [u16; 2])>,
     #[serde(default)]
     pub routes: Vec<(usize, Vec<[u16; 2]>)>,
+    /// The members come together round a point among them.
+    #[serde(default)]
+    pub gathers: bool,
 }
 /// Chebyshev distance (0x454dc0).
 fn chebyshev(a: [i32; 2], b: [i32; 2]) -> i32 {

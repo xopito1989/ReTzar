@@ -33,6 +33,26 @@ partidas en red son las mismas, y cada jugador elige su pack.*
 - `retzar-tools --hd-compact` deja un pack listo para jugar: cada fotograma se
   lee por separado, sin abrir hojas enteras en mitad de una batalla.
 
+## 29 de diciembre de 2026: ajustes de formaciones, interfaz clásica, zoom y chat
+
+*Para jugar en red, todos los jugadores y el servidor necesitan esta versión.
+Las repeticiones y las partidas guardadas anteriores siguen con las reglas con
+las que se jugaron.*
+
+- **Formaciones**: al reunir un ejército en un punto que está entre sus
+  unidades, las que ya están juntas allí no se mueven. Las demás van al borde
+  más cercano y se paran en cuanto llegan junto a ellas, sin rodear el grupo ni
+  dar pasos de más. Las marchas largas siguen como estaban. En una escena como la
+  del juego original, 110 unidades quedan quietas en 7 segundos; antes, en 16.
+- **Interfaz clásica**: solo cambia la pantalla de juego. Los menús, la pausa,
+  las opciones y las ventanas de la partida conservan su diseño y su tamaño.
+- **Zoom original (bloqueado)**: más cerca que antes. Las unidades y los
+  edificios ocupan en la pantalla lo mismo que en el original a pantalla
+  completa, sin estirarse.
+- **Chat**: la flecha arriba va a los mensajes enviados antes y la flecha abajo a
+  los más recientes. Se paran en el primero y en el último, y lo que se estaba
+  escribiendo no se pierde.
+
 ## 29 de diciembre de 2026: formaciones, pesca, zoom e interfaz clásica
 
 *Para jugar en red, todos los jugadores y el servidor necesitan esta versión.
@@ -62,8 +82,8 @@ las que se jugaron.*
 - **Zoom original de Tzar (bloqueado)**: la partida se ve al tamaño del juego
   original y ni la rueda, ni sus clics, ni el teclado lo cambian. Al quitarla
   vuelve el zoom normal.
-- **Interfaz clásica de Tzar (1024x768)**: el panel, la barra de arriba y las
-  ventanas de la partida como en el original, con sus proporciones. En pantallas
+- **Interfaz clásica de Tzar (1024x768)**: el panel y la barra de arriba de la
+  partida como en el original, con sus proporciones. En pantallas
   más grandes crece todo a la vez, sin estirarse; si son más anchas, se ve más
   mapa.
 

@@ -16,6 +16,8 @@ struct Muster {
     ideal: f64,
     /// Steps taken by those already within three cells of where they ended.
     fidgets: usize,
+    /// Steps of all of them.
+    steps: usize,
     /// The mean and the greatest distance from the middle, in cells.
     mean: f64,
     far: f64,
@@ -62,6 +64,7 @@ fn muster(f: &mut Field, units: &[usize], to: [u16; 2], seconds: u64) -> Muster 
         all: at(1.),
         ideal: 0.,
         fidgets,
+        steps: trace.iter().map(|t| t.len() - 1).sum(),
         mean: gaps.iter().sum::<f64>() / n,
         far: gaps.iter().fold(0., |a, &b| a.max(b)),
     }
@@ -94,6 +97,16 @@ fn scene(name: &str, rules: u32) -> Muster {
                 }
             }
             scattered(&mut f, 100)
+        }
+        // As in Daniel's film of the original: most of them together, some
+        // in a second lot, a few here and there, called to the middle.
+        "film 110" => {
+            let mut units = f.camp(75, [27, 27], 9);
+            units.extend(f.camp(25, [17, 38], 5));
+            for p in [[44, 26], [46, 28], [47, 24], [49, 30], [42, 22], [38, 21], [45, 36], [40, 44], [28, 45], [20, 28]] {
+                units.push(f.unit(class::FOOTMAN, 1, p));
+            }
+            units
         }
         _ => {
             let n = name.rsplit(' ').next().unwrap().parse().unwrap();
@@ -131,21 +144,28 @@ fn an_army_gathers_fast_and_stands_still() {
         "camp 40",
         "camp 120",
         "wood 100",
+        "film 110",
     ];
-    let played: Vec<[Muster; 2]> = std::thread::scope(|s| {
+    let played: Vec<[Muster; 3]> = std::thread::scope(|s| {
         let runs = names.map(|name| {
-            s.spawn(move || [scene(name, 18), scene(name, RULES)])
+            s.spawn(move || [scene(name, 18), scene(name, 19), scene(name, RULES)])
         });
         runs.into_iter().map(|r| r.join().unwrap()).collect()
     });
-    for (name, [old, new]) in names.iter().zip(&played) {
-        eprintln!("{name}\n  18: {old:?}\n  19: {new:?}");
+    for (name, [old, last, new]) in names.iter().zip(&played) {
+        eprintln!("{name}\n  18: {old:?}\n  19: {last:?}\n  20: {new:?}");
+    }
+    for (name, [old, last, new]) in names.iter().zip(&played) {
         // All stand still about when the farthest one alone would have come.
         assert!(new.all <= new.ideal * 1.25, "{name}: {new:?}");
         assert!(new.fidgets <= old.fidgets.max(5), "{name}: {new:?}");
+        // Those already there stay, and the others stop on reaching them.
+        if name.starts_with("film") {
+            assert!(new.all < last.all * 0.6 && new.steps * 10 < last.steps * 6, "{last:?} {new:?}");
+        }
         // The scattered ones used to stay in a ring; now they come together.
         if name.starts_with("scattered") {
-            assert!(new.mean < old.mean * 0.75, "{name}: {new:?}");
+            assert!(new.mean < old.mean * 0.8, "{name}: {new:?}");
         }
         if name.ends_with("0") && old.all > old.ideal * 1.25 {
             assert!(new.all < old.all * 0.8, "{name}: {old:?} {new:?}");

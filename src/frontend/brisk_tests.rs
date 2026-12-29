@@ -176,8 +176,12 @@ fn the_original_zoom_stays_whatever_is_done() {
             s.original_zoom = true;
         });
         let hud = hud_layout(s, &app.world().resource::<MenuState>().settings);
-        let original = view::opening_zoom(&hud);
-        assert_eq!(original, if classic { hud.factor } else { 1. });
+        let usual = view::opening_zoom(&hud);
+        assert_eq!(usual, if classic { hud.factor } else { 1. });
+        // As much map as the original's 1024×768, whatever the interface.
+        let original = view::original_zoom(s);
+        let seen = s.physical / original;
+        assert!((seen.x * seen.y - 1024. * 768.).abs() < 20.);
         for smooth in [false, true] {
             settings(&mut app, |s| s.smooth_zoom = smooth);
             for lines in [1., 1., 3., -1., -5., 0.5] {
@@ -195,8 +199,10 @@ fn the_original_zoom_stays_whatever_is_done() {
             s.original_zoom = false;
             s.smooth_zoom = false;
         });
+        app.update();
+        assert!((magnification(&mut app) - usual).abs() < 1e-3);
         scroll(&mut app, 1.);
-        assert!((magnification(&mut app) - 1.5 * original).abs() < 1e-3);
+        assert!((magnification(&mut app) - 1.5 * usual).abs() < 1e-3);
         scroll(&mut app, -1.);
     }
 }
@@ -259,11 +265,11 @@ fn the_classic_interface_keeps_its_proportions_and_its_controls() {
     }
 }
 
-/// The Down arrow in the chat window writes the last line sent again, and the
-/// map does not scroll with it.
+/// The arrows in the chat window write the lines sent again, older and newer,
+/// and the map does not scroll with them.
 #[test]
 #[ignore = "Requires original assets; types in the chat window, without a window"]
-fn the_down_arrow_brings_the_last_chat_line_back() {
+fn the_arrows_walk_the_chat_lines_sent() {
     let root = test_root("brisk-chat");
     let mut app = game(&root);
     let key = |app: &mut App, code: KeyCode, logical: Key, text: Option<&str>| {
@@ -315,6 +321,52 @@ fn the_down_arrow_brings_the_last_chat_line_back() {
     open(&mut app);
     key(&mut app, KeyCode::ArrowDown, Key::ArrowDown, None);
     assert_eq!(typed(&app), "olas");
+    let up = |app: &mut App| key(app, KeyCode::ArrowUp, Key::ArrowUp, None);
+    let down = |app: &mut App| key(app, KeyCode::ArrowDown, Key::ArrowDown, None);
+    // Up goes back to the first and stops; Down comes to the last and stops.
+    for (back, line) in [(true, "ola"), (true, "ola"), (false, "olas"), (false, "olas")] {
+        if back { up(&mut app) } else { down(&mut app) }
+        assert_eq!(typed(&app), line);
+    }
+    key(&mut app, KeyCode::Enter, Key::Enter, None);
+    // Up opens on the last one too; what was being written is not lost.
+    open(&mut app);
+    say(&mut app, "eh");
+    for (back, line) in [(true, "olas"), (true, "ola"), (false, "olas"), (false, "eh"), (false, "olas")] {
+        if back { up(&mut app) } else { down(&mut app) }
+        assert_eq!(typed(&app), line);
+    }
+    assert_eq!(app.world().resource::<MapView>().center, center, "the map scrolled");
+    let _ = std::fs::remove_dir_all(root);
+}
+
+/// The classic interface changes the game's screen alone: every menu, page
+/// and window keeps its look, its place and its size.
+#[test]
+#[ignore = "Requires original assets; the menus with the classic interface, without a window"]
+fn the_classic_interface_leaves_the_menus_as_they_are() {
+    let root = test_root("brisk-menus");
+    let mut app = game(&root);
+    let window = window_of(&mut app);
+    let s = surface(&app, window);
+    let looks = |app: &mut App, classic: bool| {
+        settings(app, |s| s.classic_interface = classic);
+        let mut menu = app.world_mut().resource_mut::<MenuState>();
+        let before = menu.screen;
+        let mut out = vec![format!("{}", menu.shows_windows())];
+        for screen in Screen::ALL {
+            menu.screen = screen;
+            let c = view::canvas_layout(s, &menu);
+            out.push(format!(
+                "{screen:?} {} {} {:?} {:?} {}",
+                menu.shows_definitive(), c.factor, c.size, c.origin, c.crisp
+            ));
+        }
+        menu.screen = before;
+        out
+    };
+    let usual = looks(&mut app, false);
+    assert_eq!(looks(&mut app, true), usual);
     let _ = std::fs::remove_dir_all(root);
 }
 

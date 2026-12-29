@@ -129,7 +129,7 @@ pub fn update(
         _ if retzar::hd::active() => 0,
         // The classic interface seldom enlarges a whole number of times: the
         // original's pixels come out all of one size.
-        0 if settings.classic_interface && !view.whole(surface) => 1,
+        0 if (settings.classic_interface || settings.original_zoom) && !view.whole(surface) => 1,
         kind => kind,
     };
     let on = kind > 0 && loaded.scene.is_some() && camera.is_active;
