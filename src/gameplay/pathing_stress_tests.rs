@@ -14,15 +14,15 @@ fn chosen(side: usize, seed: u64) -> bool {
     std::env::var("RETZAR_MAP").map_or(true, |s| s == format!("{side}/{seed}"))
 }
 
-struct Map {
-    c: Catalog,
-    lib: ObjectLibrary,
-    m: MissionWorld,
-    g: MapGrid,
-    sim: Simulation,
+pub(super) struct Map {
+    pub(super) c: Catalog,
+    pub(super) lib: ObjectLibrary,
+    pub(super) m: MissionWorld,
+    pub(super) g: MapGrid,
+    pub(super) sim: Simulation,
 }
 
-fn open_random(side: usize, seed: u64) -> Map {
+pub(super) fn open_random(side: usize, seed: u64) -> Map {
     let assets = crate::assets::GameAssets::open(crate::vfs::test_root()).unwrap();
     let selection = crate::menu::Selection::Random { side, seed };
     let opened = crate::game::open(&assets, &selection, None, None).unwrap();
@@ -332,13 +332,17 @@ fn army(side: usize, seed: u64, count: usize) -> [Outcome; 2] {
                 to: map.sim.gameplay.actors[unit]
                     .movement
                     .as_ref()
+                    // In the ball of the rules 22 whoever comes takes the
+                    // next cell: it is the point all of them go to.
+                    .filter(|_| !map.sim.gameplay.tuned())
                     .map_or(to, |mv| [mv.rect[0] as u16, mv.rect[1] as u16]),
                 way: w,
                 arrived: None,
                 moved: (0, start),
             })
             .collect();
-        play(map, &mut walks, side as u64 * 4, 2)
+        let near = if map.sim.gameplay.tuned() { 6 } else { 2 };
+        play(map, &mut walks, side as u64 * 4, near)
     };
     let one = march(&mut map, first, camp);
     // The second march starts from where the army stands.

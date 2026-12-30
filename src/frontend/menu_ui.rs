@@ -661,7 +661,13 @@ pub fn start_replay(world: &mut World, recording: Recording) -> Result<()> {
     let handle = std::thread::Builder::new()
         .name("Caricamento replica".into())
         .spawn(move || {
-            let setup = recording.meta.setup.clone();
+            let mut setup = recording.meta.setup.clone();
+            // The map as it was made when the game was played.
+            if recording.meta.protocol < 22
+                && let Some(options) = setup.as_mut().and_then(|s| s.options.as_mut())
+            {
+                options.dated = true;
+            }
             let mut prepared = scene::prepare(&assets, selection, scenario, setup)?;
             prepared.replay = Some(recording);
             Ok(prepared)

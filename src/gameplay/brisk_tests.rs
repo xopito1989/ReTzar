@@ -148,7 +148,7 @@ fn an_army_gathers_fast_and_stands_still() {
     ];
     let played: Vec<[Muster; 3]> = std::thread::scope(|s| {
         let runs = names.map(|name| {
-            s.spawn(move || [scene(name, 18), scene(name, 19), scene(name, RULES)])
+            s.spawn(move || [scene(name, 18), scene(name, 19), scene(name, 21)])
         });
         runs.into_iter().map(|r| r.join().unwrap()).collect()
     });

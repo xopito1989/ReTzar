@@ -168,6 +168,7 @@ pub mod class {
     pub const FOOTMAN: usize = 3;
     pub const PIKEMAN: usize = 7;
     pub const NINJA: usize = 13;
+    pub const SPY: usize = 14;
     /// Last unit class of the first group (`messiah`).
     pub const MESSIAH: usize = 38;
     /// First building class (`tower_stone`); buildings end at [`EVILCASTLE`].
@@ -419,6 +420,22 @@ impl MapObject {
             class::ITEM_FLAG,
         ]
         .contains(&self.class)
+    }
+    /// What only decorates the map: branches, pebbles, bones, grass and the
+    /// like, and the markers. No click takes it nor is any order given on it.
+    pub fn scenery(&self) -> bool {
+        !((class::PEON..=class::EVILCASTLE).contains(&self.class)
+            || self.item()
+            || class::is_deposit(self.class)
+            || matches!(
+                self.class,
+                class::RESITEM
+                    | class::RUIN
+                    | class::COW
+                    | class::DUMMY
+                    | class::CRUSADEANCHOR
+                    | class::FISHING_BOAT
+            ))
     }
     /// Whether a mine has nothing left to give; the ones that never run dry
     /// (+0x3f) always have.
@@ -844,6 +861,11 @@ pub struct GameRules {
     pub towers_pop: bool,
     /// The version whose costs and strengths the game has.
     pub edition: Edition,
+    /// The game was recorded before the rules 22: its random map is made
+    /// again with the mines it had then, and a kingdom of unlimited resources
+    /// still cannot pay more than its stock.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub dated: bool,
 }
 impl Default for GameRules {
     fn default() -> Self {
@@ -863,6 +885,7 @@ impl Default for GameRules {
             share_resources: true,
             towers_pop: false,
             edition: Edition::Original,
+            dated: false,
         }
     }
 }
@@ -1532,7 +1555,12 @@ pub enum Layer {
 fn opaque_box(b: &Bitmap) -> Option<[f32; 4]> {
     let width = b.width.max(1) as usize;
     let mut out: Option<[usize; 4]> = None;
-    for (k, _) in b.rgba.chunks_exact(4).enumerate().filter(|(_, p)| p[3] != 0) {
+    for (k, _) in b
+        .rgba
+        .chunks_exact(4)
+        .enumerate()
+        .filter(|(_, p)| p[3] != 0)
+    {
         let [x, y] = [k % width, k / width];
         let [l, t, r, d] = out.unwrap_or([x, y, x + 1, y + 1]);
         out = Some([l.min(x), t.min(y), r.max(x + 1), d.max(y + 1)]);
@@ -2310,7 +2338,7 @@ impl ObjectLibrary {
                     .simulation
                     .as_ref()
                     .and_then(|s| s.gameplay.actors.get(index))
-                    .and_then(|a| self.carrying_image(o, a.cargo, a.cargo_source))
+                    .and_then(|a| self.load_image(o, a))
                 {
                     section = image;
                 }
@@ -2419,7 +2447,7 @@ impl ObjectLibrary {
                     .simulation
                     .as_ref()
                     .and_then(|s| s.gameplay.actors.get(index))
-                    .is_some_and(|a| self.carrying_image(o, a.cargo, a.cargo_source).is_some())
+                    .is_some_and(|a| self.load_image(o, a).is_some())
             {
                 for v in &mut b.out.visuals[first..] {
                     v.animation = None;
@@ -2451,6 +2479,20 @@ impl ObjectLibrary {
         } else {
             self.image_for(o)
         }
+    }
+    /// The picture of a peasant with a load: what it gathered, or, of an
+    /// Asian one trading, the goods between two markets (`a_peon_trade`).
+    pub fn load_image(&self, o: &MapObject, a: &crate::gameplay::Actor) -> Option<String> {
+        let goods = a.route.as_ref().is_some_and(|r| r.cargo > 0);
+        if goods
+            && o.class == class::PEON
+            && o.civilization == 3
+            && a.cargo.iter().all(|&n| n == 0)
+            && self.images.get("a_peon_trade", "image").is_some()
+        {
+            return Some("a_peon_trade".into());
+        }
+        self.carrying_image(o, a.cargo, a.cargo_source)
     }
     pub fn carrying_image(&self, o: &MapObject, cargo: [u32; 4], source: usize) -> Option<String> {
         if o.class != class::PEON {
@@ -2922,7 +2964,12 @@ impl Builder<'_> {
         for row in 0..rows {
             let frame = self.frame(&key, 0, row);
             if let Some([l, t, r, b]) = opaque_box(&self.out.images[frame]) {
-                seen = [seen[0].min(l), seen[1].min(t), seen[2].max(r), seen[3].max(b)];
+                seen = [
+                    seen[0].min(l),
+                    seen[1].min(t),
+                    seen[2].max(r),
+                    seen[3].max(b),
+                ];
             }
         }
         visual.bounds = [
@@ -3117,7 +3164,12 @@ impl Builder<'_> {
                 let greys = recolor
                     .then(|| SpriteSheet::decode_for(&data, None))
                     .transpose()?;
-                HdSheet::open(&data_name, &sheet.image, 1, greys.as_ref().map(|g| &g.image))
+                HdSheet::open(
+                    &data_name,
+                    &sheet.image,
+                    1,
+                    greys.as_ref().map(|g| &g.image),
+                )
             } else {
                 None
             };
@@ -3139,8 +3191,8 @@ impl Builder<'_> {
             .push(self.sheets[key].frame(col, row).unwrap());
         let sheet = &self.sheets[key];
         let size = [sheet.image.width, sheet.frame_height as u32];
-        if let Some(hd) = (self.hd_sheets.get(key))
-            .and_then(|h| h.frame(row * sheet.columns + col, size))
+        if let Some(hd) =
+            (self.hd_sheets.get(key)).and_then(|h| h.frame(row * sheet.columns + col, size))
         {
             self.out.hd.insert(id, hd);
         }
@@ -3253,6 +3305,38 @@ pub fn granted(relation: u32) -> u32 {
         relation & !6
     } else {
         relation
+    }
+}
+
+/// The bits of a relation word that hand something over: the vision (1), the
+/// resources (2) and the units (4).
+pub const SHARED: u32 = 7;
+/// Whether kingdom `from` may share anything with `to`: only within an
+/// alliance (0x40) that both hold. `mine` is the word `from` has toward `to`,
+/// which the diplomacy window may still be choosing; that of `to` is always
+/// the real one of `relations`.
+pub fn may_share(relations: &[u32], mine: u32, from: u8, to: u8) -> bool {
+    let ally = |d: u32| d & 0x70 == 0x40;
+    from != to
+        && (1..=8).contains(&from)
+        && (1..=8).contains(&to)
+        && ally(mine)
+        && (relations.get((to as usize - 1) * 8 + from as usize - 1)).is_some_and(|&d| ally(d))
+}
+/// After kingdoms chose the relations `next` where `was` stood: what is
+/// shared goes, both ways, wherever a changed word leaves no alliance. The
+/// words nobody touched stay as the scenario gave them.
+pub fn settle_shares(was: &[u32], next: &mut [u32]) {
+    if was.len() != 64 || next.len() != 64 {
+        return;
+    }
+    let changed: Vec<usize> = (0..64).filter(|&i| was[i] != next[i]).collect();
+    for i in changed {
+        let (a, b) = (i / 8, i % 8);
+        if a != b && !may_share(next, next[i], a as u8 + 1, b as u8 + 1) {
+            next[i] &= !SHARED;
+            next[b * 8 + a] &= !SHARED;
+        }
     }
 }
 

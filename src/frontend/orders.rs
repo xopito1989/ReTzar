@@ -63,6 +63,9 @@ impl Indicators {
     pub fn entity_count(&self) -> usize {
         self.entities.len()
     }
+    pub fn entities(&self) -> &[Entity] {
+        &self.entities
+    }
     pub fn rally_since(&self, i: usize) -> Option<([u16; 2], f32)> {
         self.rally.get(&i).copied()
     }
@@ -186,6 +189,20 @@ fn add_flag(
         color: Color::WHITE,
         z: OVER_FOG,
     });
+}
+/// The ground a bridge being built stands on, in map pixels: its picture grows
+/// with the work and is not the size of its cells, and it is these that the
+/// click takes and the peasants work at. `None` for any other object.
+fn site_bounds(scene: &super::scene::Scene, i: usize) -> Option<[f32; 4]> {
+    let o = scene.mission.objects.get(i)?;
+    if o.class != retzar::world::class::BRIDGE
+        || o.flags & retzar::world::FLAG_CONSTRUCTION == 0
+    {
+        return None;
+    }
+    let [w, h] = scene.library.cell_footprint(o).map(|n| n as f32 * 32.);
+    let [x, y] = [o.x, o.y].map(|n| n as f32 * 32.);
+    Some([x, -y - h, w, h])
 }
 /// 0x4f2528: a blinking object shows a one-pixel frame in its colour, one
 /// pixel inside the rectangle of its selection. `line` is the width of its
@@ -329,7 +346,16 @@ pub fn update(world: &mut World) {
                         .iter()
                         .find(|v| v.layer == Layer::Body && Some(v.object) == f.target)
                     {
-                        add_blink(&mut marks, v.bounds, f.color, line);
+                        let site = site_bounds(scene, v.object);
+                        // The marks of a bridge being built go with the
+                        // peasants who were sent there.
+                        let builds = ui.hud.selected.iter().any(|&i| {
+                            (scene.mission.objects.get(i))
+                                .is_some_and(|o| o.class == retzar::world::class::PEON)
+                        });
+                        if site.is_none() || builds {
+                            add_blink(&mut marks, site.unwrap_or(v.bounds), f.color, line);
+                        }
                     }
                     if let Some([x, y]) = f.tree.map(|c| c.map(|v| v as f32 * 32.)) {
                         add_blink(&mut marks, [x, -y - 32., 32., 32.], f.color, line);
@@ -432,14 +458,22 @@ pub fn update(world: &mut World) {
                             &scene.library,
                             &scene.visuals,
                             [p.x, p.y],
-                            |_, o| {
+                            |j, o| {
                                 !matches!(
                                     o.class,
                                     retzar::world::class::DEBRIS
                                         | retzar::world::class::CRUSADEANCHOR
-                                ) && sim.is_none_or(|s| s.at_hand(o))
+                                ) && !o.scenery()
+                                    && sim.is_none_or(|s| s.at_hand(&scene.mission, j))
                             },
                         );
+                        let bridge = retzar::selection::bridge_site(
+                            &scene.mission,
+                            &scene.library,
+                            [p.x, p.y],
+                            hovered,
+                        );
+                        let hovered = bridge.or(hovered);
                         let cell = (p.x >= 0. && p.y <= 0.)
                             .then(|| [(p.x / 32.) as usize, (-p.y / 32.) as usize])
                             .filter(|&[x, y]| x < scene.side && y < scene.side);
@@ -472,11 +506,26 @@ pub fn update(world: &mut World) {
                         }
                         if ui.target_order.is_none()
                             && !market
-                            && let Some(&i) = ui.hud.selected.first()
+                            // Over a bridge being built, who builds it speaks.
+                            && let Some(i) = ui
+                                .hud
+                                .selected
+                                .iter()
+                                .copied()
+                                .find(|&i| {
+                                    let peon = |o: &retzar::world::MapObject| {
+                                        o.class == retzar::world::class::PEON
+                                    };
+                                    bridge.is_some()
+                                        && scene.mission.objects.get(i).is_some_and(peon)
+                                })
+                                .or(ui.hud.selected.first().copied())
                             && scene.mission.commands_at(i)
                             && let Some(sim) = scene.mission.simulation.as_ref()
                             && let Some([x, y]) = cell
-                            && sim.fog.at(x, y).0
+                            // A bridge may reach over ground nobody has seen
+                            // yet, where the click builds it all the same.
+                            && (bridge.is_some() || sim.fog.at(x, y).0)
                             && !ui.hud.halted()
                         {
                             let keys = world.resource::<ButtonInput<KeyCode>>();

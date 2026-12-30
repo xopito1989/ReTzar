@@ -9,25 +9,25 @@ use super::*;
 
 /// How a march went.
 #[derive(Debug, Default)]
-struct March {
+pub(super) struct March {
     /// Seconds until the last one stopped, and until nine tenths had.
-    all: u64,
-    most: u64,
+    pub(super) all: u64,
+    pub(super) most: u64,
     /// The farthest from the point at the end.
-    worst: u16,
+    pub(super) worst: u16,
     /// Steps back to the cell just left, of all the steps.
-    back: usize,
-    steps: usize,
+    pub(super) back: usize,
+    pub(super) steps: usize,
     /// Ticks a unit under way stood still, of all those under way.
-    stood: usize,
-    under_way: usize,
+    pub(super) stood: usize,
+    pub(super) under_way: usize,
 }
 fn walking(f: &Field, k: usize) -> bool {
     f.sim.gameplay.actors[k].intent.is_some()
 }
 /// Plays until all stand, `seconds` at the most (`all` is then that), with
 /// the checks of [`Field::play`].
-fn march(f: &mut Field, units: &[usize], to: [u16; 2], seconds: u64) -> March {
+pub(super) fn march(f: &mut Field, units: &[usize], to: [u16; 2], seconds: u64) -> March {
     let mut out = March::default();
     let mut last: Vec<[[u16; 2]; 2]> = units.iter().map(|&k| [f.at(k); 2]).collect();
     out.all = seconds;

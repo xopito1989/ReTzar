@@ -40,8 +40,8 @@ pub use movement::{
     motion_offset, walk_progress,
 };
 pub use scripting::{
-    END_DELAY_MS, Hero, ScriptState, Show, Trace, answer, close_window, heroes, network_outcome, over,
-    resign, resigned, restore_heroes,
+    END_DELAY_MS, Hero, ScriptState, Show, Trace, answer, close_window, heroes, network_outcome,
+    over, resign, resigned, restore_heroes,
 };
 #[derive(Clone, Debug, Default)]
 pub struct Stats {
@@ -652,6 +652,10 @@ pub struct Actor {
     pub hold_fire: bool,
     pub frozen_until: u64,
     pub effect_until: u64,
+    /// The kingdoms, by bits from 1, whose spies see this invisible unit now
+    /// ([`look_out`]).
+    #[serde(default)]
+    pub spotted: u16,
     pub disguise: Option<Disguise>,
     #[serde(default)]
     pub path_cooldown: u32,
@@ -774,6 +778,11 @@ pub struct Actor {
     /// The object a Move was given on (0x503fa0 → 0x42dd00) and the rect
     /// it took from it at the start (vt+0x134, a field's vt+0x130).
     pub move_target: Option<(usize, [i32; 4])>,
+    /// A building of the nature «Capturar» (owner 9) nobody has taken yet:
+    /// it goes to the first unit that comes up to it, once ([`claim`]). It is
+    /// this, and not the owner or the banner, that tells it from one that
+    /// has already been taken.
+    pub unclaimed: bool,
     /// A gate's drawbridge on the move (op 0x1a, the picture row +0x154).
     pub gate_motion: Option<GateMotion>,
     /// 500 ms steps before a gate's automatism resumes after an order (+0x166).
@@ -1015,7 +1024,7 @@ fn discord(sim: &mut Simulation, m: &mut MissionWorld, lib: &ObjectLibrary, j: u
 /// The rules of a new game, numbered as the protocol that brought them. A
 /// replay runs by those it was recorded with: what changes how units move or
 /// what a spell costs asks [`Runtime::modern`] first.
-pub const RULES: u32 = 21;
+pub const RULES: u32 = 23;
 #[derive(Clone, Debug, Default, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(default)]
 pub struct Runtime {
@@ -1480,6 +1489,18 @@ impl Runtime {
     /// seconds.
     pub fn steady(&self) -> bool {
         self.rules >= 21
+    }
+    /// Gates on land, sharing among allies only, units nobody else perceives,
+    /// buildings taken by walking up to them, warships that trade, and groups
+    /// that end as one ball.
+    pub fn tuned(&self) -> bool {
+        self.rules >= 22
+    }
+    /// Buildings of a kingdom fall to the original's Capture alone, those of
+    /// nobody («Capturar») to the first unit beside them, once; and a bridge
+    /// clicked is ground to walk on.
+    pub fn restored(&self) -> bool {
+        self.rules >= 23
     }
     /// What an old snapshot without gameplay reads.
     pub fn missing() -> Self {
@@ -2041,13 +2062,24 @@ pub(super) fn lay_site(
         }
     };
     turn_gate(&mut m.objects[j], way);
+    if class == class::BRIDGE {
+        // Its cells are those of the way it lies now.
+        let state = crate::simulation::ObjectState::read(&m.objects[j], lib);
+        sim.objects[j].size = state.size;
+    }
     found_site(sim, m, lib, c, j);
     Ok(j)
 }
 /// A gate not yet built takes one of its four ways: across a wall that runs
 /// east and west (0, 1) or north and south (2, 3), the drawbridge falling on
-/// either side. The original builds them all with 0.
+/// either side. The original builds them all with 0, and the bridges too,
+/// which here lie east and west (0) or north and south (1): the original has
+/// both pictures and lets only its maps use the second.
 fn turn_gate(o: &mut MapObject, way: u8) {
+    if o.class == class::BRIDGE {
+        o.data.resize(o.data.len().max(64), 0);
+        o.data[56] = way & 1;
+    }
     if matches!(o.class, class::GATE_WOOD | class::GATE_STONE) && o.data.len() > 56 {
         o.data[56] = way & 3;
     }
@@ -2471,13 +2503,92 @@ fn faith_of(m: &MissionWorld, o: &MapObject) -> u8 {
         .sum::<u32>()
         .min(u8::MAX as u32) as u8
 }
+/// Whether unit `j`, invisible (effect 9), is hidden from kingdom `k`: from
+/// everyone but its own kingdom and those that kingdom holds for allies
+/// (relation 0x40), unless a spy finds it ([`look_out`]). The original hides
+/// it from its allies' orders too, and so do the games of before.
+pub fn hidden_from(sim: &Simulation, m: &MissionWorld, k: u8, j: usize) -> bool {
+    let (Some(a), Some(o)) = (sim.gameplay.actors.get(j), m.objects.get(j)) else {
+        return false;
+    };
+    a.effect_until > sim.ticks
+        && o.owner != k
+        && (!sim.gameplay.tuned()
+            || (relation(m, o.owner, k) & 0x40 == 0 && a.spotted & kingdom_bit(k) == 0))
+}
+/// 0x4def3e: the invisible unit `j`, whose kingdom does not share its view
+/// with that of `i`, ends a walk of `i` to it.
+fn lost_from_view(sim: &Simulation, m: &MissionWorld, i: usize, j: usize) -> bool {
+    let to = side(sim, m, i);
+    if sim.gameplay.tuned() {
+        return hidden_from(sim, m, to, j);
+    }
+    (sim.gameplay.actors.get(j)).is_some_and(|a| a.effect_until > sim.ticks)
+        && relation(m, side(sim, m, j), to) & 1 == 0
+}
+fn kingdom_bit(k: u8) -> u16 {
+    1u16.checked_shl(k as u32).unwrap_or(0)
+}
+/// The spies look for who is invisible, at every step: each spy, and each
+/// unit a spy hides in, finds every invisible unit within its sight, for its
+/// kingdom and those that share its view (relation 0x41). A spy inside a
+/// castle, an outpost, a caravan, a carpet, a ship or anything else looks
+/// from there, out of whatever holds it at last. Who is found stays
+/// invisible: it is hidden again as soon as no spy has it in sight.
+fn look_out(sim: &mut Simulation, m: &MissionWorld, lib: &ObjectLibrary) {
+    if !sim.gameplay.tuned() {
+        return;
+    }
+    let hidden: Vec<usize> = (0..m.objects.len())
+        .filter(|&j| {
+            let a = &mut sim.gameplay.actors[j];
+            a.spotted = 0;
+            a.effect_until > sim.ticks && alive(&m.objects[j])
+        })
+        .collect();
+    if hidden.is_empty() {
+        return;
+    }
+    // Who looks, from where, how far and for whom.
+    let mut spies: Vec<(usize, u32, u8)> = Vec::new();
+    for (k, o) in m.objects.iter().enumerate() {
+        let owner = match o.class {
+            _ if !alive(o) || o.flags & FLAG_DYING != 0 => continue,
+            class::SPY => o.owner,
+            _ if o.mole != 0 => o.mole,
+            _ => continue,
+        };
+        let mut from = k;
+        // Holders hold each other a few deep at the most.
+        for _ in 0..8 {
+            match sim.objects[from].holder {
+                Some(h) if h < m.objects.len() => from = h,
+                _ => break,
+            }
+        }
+        if (1..=8).contains(&owner) && m.objects[from].flags & FLAG_INACTIVE == 0 {
+            spies.push((from, sim.objects[k].sight as u32, owner));
+        }
+    }
+    for (from, sight, owner) in spies {
+        let mut eyes = kingdom_bit(owner);
+        for k in (1..=8).filter(|&k| relation(m, owner, k) & 0x41 == 0x41) {
+            eyes |= kingdom_bit(k);
+        }
+        for &j in &hidden {
+            if from != j && movement::in_range(sim, m, lib, from, j, sight) {
+                sim.gameplay.actors[j].spotted |= eyes;
+            }
+        }
+    }
+}
 fn target_known(sim: &Simulation, m: &MissionWorld, observer: u8, j: usize) -> bool {
     let Some(o) = m.objects.get(j) else {
         return false;
     };
     alive(o)
         && sim.objects[j].holder.is_none()
-        && (o.owner == observer || sim.gameplay.actors[j].effect_until <= sim.ticks)
+        && !hidden_from(sim, m, observer, j)
         && (!m.fog_bound(observer) || o.owner == observer || m.no_fog(observer) || sim.visible(o))
 }
 /// Native peon work procedures return the selected animation's cycle duration.
@@ -2825,7 +2936,7 @@ fn debit(
     if usize::from(owner) > m.kingdoms.len() {
         return Err("Regno non valido".into());
     }
-    let have = stock(m, owner);
+    let have = purse(m, owner);
     if let Some(r) = [0, 1, 3, 2].into_iter().find(|&r| have[r] < cost[r]) {
         return Err(c.notres[r].clone());
     }
@@ -2885,8 +2996,17 @@ pub(crate) fn spend(m: &mut MissionWorld, owner: u8, cost: [u32; 4]) {
 /// King of the Hill with «molte» resources (0x5cf808 = 1, 0x5877b4 = 2):
 /// what a kingdom gains or spends leaves its stock as it is (0x467640,
 /// 0x4676c0).
-fn unlimited(m: &MissionWorld) -> bool {
+pub fn unlimited(m: &MissionWorld) -> bool {
     m.game_rules.game_type == 1 && m.game_rules.resource_level == 2
+}
+/// What `owner` can pay with: its [`stock`], or anything at all where the
+/// resources are [`unlimited`]. There the original still refused what cost
+/// more than the stock a kingdom starts with; the recordings of then keep it.
+pub fn purse(m: &MissionWorld, owner: u8) -> [u32; 4] {
+    if unlimited(m) && !m.game_rules.dated && owner != 0 {
+        return [u32::MAX; 4];
+    }
+    stock(m, owner)
 }
 /// A script's write of a kingdom's resource (0x4678d0): its own, as
 /// given; nothing in King of the Hill with «molte» resources.
@@ -2966,7 +3086,7 @@ fn transfer(
     let amount = if from == 0 {
         amount
     } else {
-        amount.min(stock(m, from)[res])
+        amount.min(purse(m, from)[res])
     };
     if amount == 0 {
         return 0;
@@ -3531,6 +3651,18 @@ pub fn right_click(
             "move"
         };
     };
+    // This version: a bridge being built is only for the peasants who build
+    // it; nobody else walks onto it by a click.
+    if t.class == class::BRIDGE
+        && o.class != class::PEON
+        && sim.gameplay.tuned()
+        && site(m, o.owner, j)
+    {
+        return "wait";
+    }
+    if refitting(sim, m, i) {
+        return "wait";
+    }
     let loaded = sim.gameplay.actors[i].cargo.iter().any(|&n| n > 0);
     // 0x4e449e: an object with the item flag (0x400), resource items
     // included, is picked up (program 6); a peasant gathers resource items
@@ -3880,6 +4012,15 @@ fn issue_as(
             failure = Some("La torre non è ancora finita".into());
             continue;
         }
+        if refitting(sim, m, i)
+            && !matches!(
+                req.order.as_str(),
+                "cancel" | "cancel_job" | "cancel_unit" | "cancel_work" | "die"
+            )
+        {
+            failure = Some("La nave sta venendo migliorata".into());
+            continue;
+        }
         if improving(sim, m, i) && (contextual || action.starts_with("attack")) {
             failure = Some("La torre sta venendo migliorata".into());
             continue;
@@ -3906,6 +4047,8 @@ fn issue_as(
                     let p = point(req, g)?;
                     set_order(sim, i, Intent::Explore(p), req.append)?;
                 }
+                // What it does goes on.
+                "wait" => {}
                 "move" | "move_advance" | "move_sneak" => {
                     let p = point(req, g)?;
                     // Ctrl selects Move Advance (0x31), Alt move sneak (0x39).
@@ -3966,7 +4109,19 @@ fn issue_as(
                     // 0x503fa0: a click on an object gives the Move its
                     // rect, taken now (vt+0x134; a field's own cell,
                     // vt+0x130).
-                    if let Some(j) = req.target.filter(|&j| j != i && j < m.objects.len())
+                    // This version: a finished bridge is ground, and the
+                    // walk goes to the very cell clicked. Its rect starts a
+                    // cell before it: whoever was sent there by a click on it
+                    // stopped at the bridge's mouth, in everybody's way.
+                    let ground = |j: usize| {
+                        let t = &m.objects[j];
+                        !script
+                            && sim.gameplay.restored()
+                            && t.class == class::BRIDGE
+                            && t.flags & FLAG_CONSTRUCTION == 0
+                    };
+                    if let Some(j) =
+                        (req.target).filter(|&j| j != i && j < m.objects.len() && !ground(j))
                         && !req.append
                     {
                         let rect = if m.objects[j].class == class::FIELD {
@@ -4664,6 +4819,13 @@ fn issue_as(
                         .origin
                         .filter(|&k| market(k))
                         .ok_or("Scegli il mercato o porto di partenza")?;
+                    if warship(&o)
+                        && [origin, j]
+                            .iter()
+                            .any(|&k| m.objects[k].class != class::HARBOR)
+                    {
+                        return Err("Le navi commerciano solo tra i porti".into());
+                    }
                     // 0x4e8060: the load per trip (500, 300 or 100 by
                     // civilization, Asian peasants only), the Chebyshev
                     // distance between the centres (0 below 12) and the map size.
@@ -4743,7 +4905,7 @@ fn issue_as(
                     if stake < 50 || stake % 50 != 0 {
                         return Err("Scegli una puntata di almeno 50".into());
                     }
-                    if stake > stock(m, o.owner)[r] {
+                    if stake > purse(m, o.owner)[r] {
                         return Err("Risorse insufficienti per la puntata".into());
                     }
                     let (chance, pays) =
@@ -5089,6 +5251,7 @@ fn issue_as(
             .is_some_and(|x| matches!(x.class, 22..=25) && alive(x))
             && !selected.contains(&t)
             && combat::free(sim, m, t)
+            && !refitting(sim, m, t)
     }) {
         let ship = m.objects[t].class != 22;
         let meet = selected
@@ -5460,9 +5623,23 @@ fn site_test(
     if o.class == class::HARBOR {
         return placement(g, m, lib, o, None, true);
     }
-    let cells = movement::cells_now(sim, m, g, lib);
+    let mut cells = movement::cells_now(sim, m, g, lib);
+    if o.class == class::BRIDGE && cells.landings {
+        // The shore another bridge ends on is no part of it: one may still
+        // be laid from there.
+        let bridges = bridge_cells(g, m, lib);
+        let [w, h] = footprint(lib, o);
+        for p in movement::block([o.x, o.y], [w, h]) {
+            if cells.inside(p)
+                && !bridges[cells.index(p)]
+                && cells.at(p) & (pathing::KIND | pathing::BLOCKED) == pathing::SHORE
+            {
+                cells.set(p, pathing::BRIDGE, false);
+            }
+        }
+    }
     if matches!(o.class, class::GATE_WOOD | class::GATE_STONE) {
-        return gate_site(&cells, m, lib, o);
+        return gate_site(&cells, m, lib, o) && gate_ground(sim, &cells, lib, o);
     }
     let [w, h] = footprint(lib, o).map(|n| n as i32);
     let [x0, y0] = [o.x as i32, o.y as i32];
@@ -5535,6 +5712,31 @@ fn gate_site(cells: &pathing::Cells, m: &MissionWorld, lib: &ObjectLibrary, o: &
         }
     }
     true
+}
+/// This version: a wooden gate stands, with its passage, on land alone, as
+/// the walls it joins do; the original lets it lie on water.
+fn gate_ground(
+    sim: &Simulation,
+    cells: &pathing::Cells,
+    lib: &ObjectLibrary,
+    o: &MapObject,
+) -> bool {
+    if o.class != class::GATE_WOOD || !sim.gameplay.tuned() {
+        return true;
+    }
+    let [w, h] = footprint(lib, o).map(|n| n as i32);
+    let foot = [
+        o.x as i32,
+        o.y as i32,
+        o.x as i32 + w - 1,
+        o.y as i32 + h - 1,
+    ];
+    [foot, gate_passage(o)].iter().all(|r| {
+        (r[1]..=r[3]).all(|y| {
+            (r[0]..=r[2])
+                .all(|x| cells.inside([x, y]) && cells.at([x, y]) & pathing::KIND == pathing::LAND)
+        })
+    })
 }
 /// One cell of `gate_site`, with the cells of `gate_cover`.
 fn gate_cell(cells: &pathing::Cells, lib: &ObjectLibrary, cover: &[bool], p: [i32; 2]) -> bool {
@@ -5697,6 +5899,10 @@ pub fn builders(c: &Catalog, m: &MissionWorld, selected: &[usize], order: &str) 
 /// Whether `order` builds a gate, which Alt and Ctrl turn.
 pub fn gate_order(c: &Catalog, order: &str) -> bool {
     matches!(c.class_name(order).as_str(), "gate_stone" | "gate_wood")
+}
+/// Whether `order` builds a bridge, which Ctrl turns.
+pub fn bridge_order(c: &Catalog, order: &str) -> bool {
+    c.class_name(order) == "bridge"
 }
 /// A wall segment, placed by dragging a row (0x4fb0be).
 pub fn wall_order(c: &Catalog, order: &str) -> bool {
@@ -6156,7 +6362,8 @@ fn finish(sim: &mut Simulation, i: usize) {
     sim.objects[i].order = OrderState::Idle;
 }
 /// The scenario's objects as the loader starts them: every unit of owner 9
-/// begins the Rescue program (0x44092d); in the records' order each
+/// begins the Rescue program (0x44092d), and every building waits for who
+/// takes it ([`claim`]); in the records' order each
 /// training dummy draws its picture R(0, 3) from the game stream, 0 with
 /// the record's bit 4 (0x448090), and each gold or stone mine its look
 /// R(0, 2) (0x4afeae), both kept as the variant. The units get their
@@ -6172,7 +6379,16 @@ pub fn hold_prisoners(sim: &mut Simulation, m: &mut MissionWorld, lib: &ObjectLi
             if let Some(a) = sim.gameplay.actors.get_mut(i) {
                 a.intent = Some(Intent::Rescue(0));
             }
-        } else if o.class == class::DUMMY {
+        } else if o.owner == 9 && o.building() && sim.gameplay.restored() {
+            if let Some(a) = sim.gameplay.actors.get_mut(i) {
+                a.unclaimed = true;
+            }
+        }
+        let o = &m.objects[i];
+        if o.owner == 9 && crate::selection::unit(o) {
+            continue;
+        }
+        if o.class == class::DUMMY {
             m.objects[i].variant = if o.flags & 4 != 0 {
                 0
             } else {
@@ -6201,6 +6417,7 @@ fn transfer_owner(
     // 0x4e50cb, 0x41fb76: a unit or a building changing hands is followed by
     // the end test.
     sim.gameplay.script.end_due = true;
+    let restored = sim.gameplay.restored();
     let mut pending = vec![i];
     let mut visited = BTreeSet::new();
     while let Some(j) = pending.pop() {
@@ -6227,6 +6444,7 @@ fn transfer_owner(
         // Current resistance is preserved; the building clock restores it.
         let a = &mut sim.gameplay.actors[j];
         a.intent = None;
+        a.unclaimed = restored && owner == 9 && m.objects[j].building();
         a.queued.clear();
         halt(a);
         a.jobs.clear();
@@ -6534,9 +6752,7 @@ fn everlasting(sim: &Simulation, o: &MapObject) -> bool {
     o.class == class::FISHPATCH && sim.gameplay.brisk()
 }
 fn kill(sim: &mut Simulation, m: &mut MissionWorld, g: &MapGrid, lib: &ObjectLibrary, i: usize) {
-    if m.objects[i].flags & (FLAG_INACTIVE | FLAG_DYING) != 0
-        || everlasting(sim, &m.objects[i])
-    {
+    if m.objects[i].flags & (FLAG_INACTIVE | FLAG_DYING) != 0 || everlasting(sim, &m.objects[i]) {
         return;
     }
     // 0x4e9421, the ships' Die: with no land within 5 cells of the ship its
@@ -7290,7 +7506,10 @@ fn messiah_spell(
         return false;
     };
     let o = m.objects[i].clone();
-    let (range, cost) = spell_parameters(c, m, &o, key);
+    let (range, cost) = (
+        spell_range(sim, c, m, &o, key),
+        spell_parameters(c, m, &o, key).1,
+    );
     if cost > sim.objects[i].mana {
         return false;
     }
@@ -8244,7 +8463,14 @@ fn find_target(
 /// for the next one (Find enemy, op 0x23 with vt+0x2d0) and attacks it at
 /// priority 3000; with nobody around the program ends. An order queued
 /// with Shift comes first.
-fn next_target(sim: &mut Simulation, m: &MissionWorld, g: &MapGrid, lib: &ObjectLibrary, c: &Catalog, i: usize) {
+fn next_target(
+    sim: &mut Simulation,
+    m: &MissionWorld,
+    g: &MapGrid,
+    lib: &ObjectLibrary,
+    c: &Catalog,
+    i: usize,
+) {
     let a = &mut sim.gameplay.actors[i];
     a.action_image.clear();
     a.search_at = None;
@@ -8394,7 +8620,7 @@ fn hostile(sim: &Simulation, m: &MissionWorld, k: usize, t: usize) -> bool {
 /// owners 9, 10 and 11 fight the players and owners 10 and 11 are fought by
 /// everyone (0x10); between players the mission's diplomacy, hostile when
 /// it says nothing.
-fn relation(m: &MissionWorld, a: u8, b: u8) -> u32 {
+pub(crate) fn relation(m: &MissionWorld, a: u8, b: u8) -> u32 {
     world::granted(raw_relation(m, a, b))
 }
 /// The relation as it is written, with what an enemy would share if it were
@@ -8470,10 +8696,39 @@ fn military(sim: &Simulation, m: &MissionWorld, k: usize) -> bool {
 /// shoot until it is done, or the work is called off.
 pub fn improving(sim: &Simulation, m: &MissionWorld, i: usize) -> bool {
     sim.gameplay.settled()
-        && m.objects.get(i).is_some_and(|o| tower(o.class))
+        && (m.objects.get(i))
+            .is_some_and(|o| tower(o.class) || (sim.gameplay.tuned() && warship(o)))
         && (sim.gameplay.actors.get(i)).is_some_and(|a| {
-            a.jobs.iter().any(|j| matches!(j.kind, JobKind::Upgrade(..)))
+            a.jobs
+                .iter()
+                .any(|j| matches!(j.kind, JobKind::Upgrade(..)))
         })
+}
+/// The galleon, the hulk and the xebec, whose cannons improve.
+fn warship(o: &MapObject) -> bool {
+    matches!(o.class, 23..=25)
+}
+/// A ship whose cannons are being improved: until they are ready, or the
+/// work is called off, it neither moves nor shoots nor takes an order.
+pub fn refitting(sim: &Simulation, m: &MissionWorld, i: usize) -> bool {
+    m.objects.get(i).is_some_and(warship) && improving(sim, m, i)
+}
+/// All a ship was doing and what waited behind it is forgotten.
+fn moor(sim: &mut Simulation, i: usize) {
+    let a = &mut sim.gameplay.actors[i];
+    a.queued.clear();
+    a.resume = None;
+    a.automatic = false;
+    a.guarding = None;
+    a.guard_list.clear();
+    if a.intent.is_some() {
+        give_way(a);
+        a.intent = None;
+        a.group = None;
+        halt(a);
+        a.action_image.clear();
+        a.stab = None;
+    }
 }
 /// What it was shooting at is forgotten: it looks around anew afterwards.
 fn cease_fire(sim: &mut Simulation, i: usize) {
@@ -8700,7 +8955,10 @@ fn unmask(sim: &mut Simulation, m: &mut MissionWorld, lib: &ObjectLibrary, c: &C
             j != k
                 && alive(x)
                 && sim.objects[j].holder.is_none()
+                // This version's spies find it without ending its
+                // invisibility ([`look_out`]).
                 && ((x.class == class::NINJA
+                    && !(sim.gameplay.tuned() && m.objects[k].class == class::SPY)
                     && sim.gameplay.actors[j].effect_until > sim.ticks
                     && relation(m, owner, x.owner) & 0x40 == 0)
                     || (x.mole != 0 && x.mole != x.owner && relation(m, owner, x.mole) & 0x40 == 0))
@@ -9092,7 +9350,11 @@ fn scan(
     if m.objects[k].class == class::FISHING_BOAT {
         return ai_managed(sim, m, k) && m.objects[k].flags & FLAG_DYING == 0;
     }
-    if a.stance == 2 || !military(sim, m, k) || sim.objects[k].holder.is_some() {
+    if a.stance == 2
+        || !military(sim, m, k)
+        || sim.objects[k].holder.is_some()
+        || refitting(sim, m, k)
+    {
         return false;
     }
     if sim.gameplay.actors[k].guarding.is_some() {
@@ -10274,9 +10536,12 @@ fn way_out(
 }
 /// The buildings that answer message 0x2727 with 1 (0x41b460): castle,
 /// barracks, farm, church, harbour, workshop and mage tower, those that
-/// train units and keep a rally point.
+/// train units and keep a rally point; in this version the magic gateway too.
 pub fn rally_building(class: usize) -> bool {
-    matches!(class, 44 | 45 | 47 | 49 | 54 | 59 | 60)
+    matches!(
+        class,
+        44 | 45 | 47 | 49 | 54 | 59 | 60 | class::MAGIC_GATEWAY
+    )
 }
 /// A new unit leaves for its building's rally point (0x41f55d): with the
 /// default action of a right click there, worked out now (0x3e, 0x490770),
@@ -10774,7 +11039,7 @@ fn create_item(
     sim.objects[j] = ObjectState::read(&m.objects[j], lib);
     let mut cost = [0; 4];
     cost[0] = again;
-    if stock(m, o.owner)[0] >= again {
+    if purse(m, o.owner)[0] >= again {
         if debit(c, m, o.owner, cost).is_ok() {
             tally::spent(sim, o.owner, cost);
         }
@@ -10808,12 +11073,7 @@ fn work(
                 }
             };
             // 0x4def3e, as for any Move given an object.
-            let hidden = sim
-                .gameplay
-                .actors
-                .get(j)
-                .is_some_and(|a| a.effect_until > sim.ticks)
-                && relation(m, side(sim, m, j), side(sim, m, i)) & 1 == 0;
+            let hidden = lost_from_view(sim, m, i, j);
             let range = combat::max_range(m, c, i);
             if hidden
                 || movement::walk(sim, m, g, lib, i, rect, range, None) == Some(true)
@@ -10828,12 +11088,7 @@ fn work(
             if let Some((j, rect)) = sim.gameplay.actors[i].move_target {
                 // 0x4def3e: an invisible target whose kingdom does not
                 // share its view with the unit's ends the Move.
-                let hidden = sim
-                    .gameplay
-                    .actors
-                    .get(j)
-                    .is_some_and(|a| a.effect_until > sim.ticks)
-                    && relation(m, side(sim, m, j), side(sim, m, i)) & 1 == 0;
+                let hidden = lost_from_view(sim, m, i, j);
                 if hidden
                     || movement::walk(sim, m, g, lib, i, rect, 0, None) == Some(true)
                     || unreachable(sim, i)
@@ -10874,7 +11129,9 @@ fn work(
             cell,
             mut target,
         } => {
-            let heal = key == "spell_heal";
+            let teach = key == "spell_raiseexp" && sim.gameplay.tuned() && !ai_managed(sim, m, i);
+            // This version: a teacher goes on as a healer does.
+            let heal = key == "spell_heal" || teach;
             // 0x4e0173: after its last cast the caster keeps its picture to
             // the end of the animation, then the order goes on.
             if let Some(t) = sim.gameplay.actors[i].pose_until {
@@ -10899,8 +11156,15 @@ fn work(
             }
             // Op 0x51 of the Heal program (0x4e2dcb): the target while it is
             // alive and damaged, otherwise the nearest damaged friend.
-            if heal && target.is_none_or(|j| !wounded(sim, m, j)) {
-                target = damaged_near(sim, m, lib, i);
+            let needs = |sim: &Simulation, m: &MissionWorld, j: usize| match teach {
+                true => teachable(sim, m, i, j),
+                false => wounded(sim, m, j),
+            };
+            if heal && target.is_none_or(|j| !needs(sim, m, j)) {
+                target = match teach {
+                    true => pupil_near(sim, m, lib, i),
+                    false => damaged_near(sim, m, lib, i),
+                };
                 let Some(j) = target else {
                     finish(sim, i);
                     return;
@@ -10920,7 +11184,8 @@ fn work(
                 finish(sim, i);
                 return;
             }
-            let (range, cost) = spell_parameters(c, m, &o, &key);
+            let cost = spell_parameters(c, m, &o, &key).1;
+            let range = spell_range(sim, c, m, &o, &key);
             if sim.gameplay.actors[i].cooldown > 0 && sim.gameplay.actors[i].action_image.is_empty()
             {
                 // Waiting for mana (0x4e1d2e).
@@ -10930,7 +11195,13 @@ fn work(
             if o.x.abs_diff(p[0]).max(o.y.abs_diff(p[1])) as u32 > range {
                 sim.gameplay.actors[i].action_image.clear();
                 if !approach(sim, m, g, lib, i, p, range) && unreachable(sim, i) {
-                    if heal {
+                    if let Some(j) = target.filter(|_| teach) {
+                        // The next one, not the same again and again.
+                        let now = sim.ticks;
+                        let a = &mut sim.gameplay.actors[i];
+                        a.out_of_reach.retain(|&(k, until)| k != j && until > now);
+                        a.out_of_reach.push((j, now + OUT_OF_REACH_TICKS));
+                    } else if heal {
                         sim.gameplay.actors[i].search_at = Some(sim.ticks + 2000 / TICK_MS);
                     } else {
                         finish(sim, i);
@@ -12605,10 +12876,17 @@ fn spell_parameters(c: &Catalog, m: &MissionWorld, o: &MapObject, key: &str) -> 
         "spell_raiseexp" => 1,
         _ => 8,
     };
-    let mana = spell_mana(m, o, key, |class| {
-        c.stats(o, CLASSES[class], &[]).mana_cost
-    });
+    let mana = spell_mana(m, o, key, |class| c.stats(o, CLASSES[class], &[]).mana_cost);
     (range, mana)
+}
+/// The range of spell `key` for unit `o`. This version: who heals has to
+/// stand beside the wounded until its kingdom knows Medicine.
+fn spell_range(sim: &Simulation, c: &Catalog, m: &MissionWorld, o: &MapObject, key: &str) -> u32 {
+    let range = spell_parameters(c, m, o, key).0;
+    if key == "spell_heal" && sim.gameplay.tuned() && range < 5 {
+        return 1;
+    }
+    range
 }
 /// The mana spell `key` costs unit `o`.
 fn spell_mana(m: &MissionWorld, o: &MapObject, key: &str, summon: impl Fn(usize) -> u16) -> u16 {
@@ -12725,7 +13003,7 @@ fn can_pay_summon(
         return Ok(());
     };
     let cost = summon_cost(c, o, class);
-    let have = stock(m, o.owner);
+    let have = purse(m, o.owner);
     match [0, 1, 3, 2].into_iter().find(|&r| have[r] < cost[r]) {
         Some(r) => Err(c.notres[r].clone()),
         None => Ok(()),
@@ -12792,6 +13070,36 @@ fn damaged_near(
                 && sim.objects[k].holder.is_none()
                 && wounded(sim, m, k)
                 && relation(m, x.owner, o.owner) & 0x40 != 0
+        })
+        .min_by_key(|&k| distance(lib, o, &m.objects[k]))
+}
+/// Whether teacher `i` has something to give `j` ("Enseñar", 0x473bf0): an
+/// Asian peasant, monk, ninja or priest of an ally and of a lower level,
+/// which its kingdom's highest does not stop from learning.
+fn teachable(sim: &Simulation, m: &MissionWorld, i: usize, j: usize) -> bool {
+    let Some(x) = m.objects.get(j) else {
+        return false;
+    };
+    let now = sim.ticks;
+    i != j
+        && standing(m, j)
+        && sim.objects[j].holder.is_none()
+        && x.civilization == 3
+        && matches!(x.class, class::PEON | 12 | class::NINJA | class::PRIEST)
+        && sim.objects[j].level < sim.objects[i].level
+        && gains_experience(sim, m, j)
+        && relation(m, x.owner, m.objects[i].owner) & 0x40 != 0
+        && !(sim.gameplay.actors[i].out_of_reach.iter()).any(|&(k, until)| k == j && until > now)
+}
+/// The next pupil of teacher `i`: the nearest within its sight, as the
+/// healers look for the wounded ([`damaged_near`]).
+fn pupil_near(sim: &Simulation, m: &MissionWorld, lib: &ObjectLibrary, i: usize) -> Option<usize> {
+    let o = &m.objects[i];
+    let r = sim.objects[i].sight;
+    (0..m.objects.len())
+        .filter(|&k| {
+            let x = &m.objects[k];
+            x.x.abs_diff(o.x) <= r && x.y.abs_diff(o.y) <= r && teachable(sim, m, i, k)
         })
         .min_by_key(|&k| distance(lib, o, &m.objects[k]))
 }
@@ -12988,7 +13296,9 @@ fn learn(
     amount: u16,
 ) {
     let mut left = amount;
-    while left > 0 && let Some([has, needs]) = next_level(sim, m, i) {
+    while left > 0
+        && let Some([has, needs]) = next_level(sim, m, i)
+    {
         let part = needs.saturating_sub(has).clamp(1, left as u32) as u16;
         add_experience(sim, m, lib, c, i, part, true);
         left -= part;
@@ -13001,7 +13311,9 @@ fn wasted(sim: &Simulation, m: &MissionWorld, t: usize, j: usize) -> bool {
     sim.gameplay.settled()
         && item.class == class::ITEM_HEALTH
         && item.word(0x1c) > 0
-        && [0x12, 0x24, 0x16, 0x18].iter().all(|&at| item.word(at) == 0)
+        && [0x12, 0x24, 0x16, 0x18]
+            .iter()
+            .all(|&at| item.word(at) == 0)
         && !gains_experience(sim, m, t)
 }
 const WASTED: &str = "Questa unità non può ottenere altra esperienza";
@@ -13386,6 +13698,7 @@ pub fn spell_takes(
                     && casters.iter().any(|&i| {
                         (sim.objects.get(i)).is_some_and(|s| s.level > sim.objects[j].level)
                     })
+                    && (!sim.gameplay.tuned() || gains_experience(sim, m, j))
             });
         }
         "spell_lightning" => return target.is_some(),
@@ -13419,7 +13732,8 @@ fn cast(
     if p[0] as usize >= g.side || p[1] as usize >= g.side {
         return Err("Punto fuori mappa".into());
     }
-    let (range, cost) = spell_parameters(c, m, &o, key);
+    let cost = spell_parameters(c, m, &o, key).1;
+    let range = spell_range(sim, c, m, &o, key);
     if sim.objects[i].mana < cost {
         return Err(c.notmanna.clone());
     }
@@ -13666,6 +13980,7 @@ fn cast(
             }
             overlay(sim, m, lib, j, "convert_exp");
             add_experience(sim, m, lib, c, j, 1, false);
+            again = sim.gameplay.tuned() && !ai_managed(sim, m, i) && teachable(sim, m, i, j);
         }
         "spell_lightning" => {
             let j = target.ok_or("Seleziona un bersaglio per l'incantesimo")?;
@@ -14155,7 +14470,8 @@ fn automatic_gates(sim: &mut Simulation, m: &mut MissionWorld, g: &MapGrid, lib:
                 && standing(m, j)
                 && sim.objects[j].holder.is_none()
                 && lib.layer(x) == 1
-                && sim.gameplay.actors[j].effect_until <= sim.ticks
+                && (sim.gameplay.actors[j].effect_until <= sim.ticks
+                    || (sim.gameplay.tuned() && !hidden_from(sim, m, gate.owner, j)))
                 && (!watched || sim.visible(x))
                 && in_rect(x, passage, 4)
                 && (relation(m, x.owner, gate.owner) & 0x40 == 0
@@ -14288,6 +14604,7 @@ pub fn accept_diplomacy(m: &MissionWorld, relations: &[u32]) -> Vec<u32> {
             ai::reciprocate(sim, &mut next, a, b);
         }
     }
+    crate::world::settle_shares(&m.diplomacy, &mut next.diplomacy);
     next.diplomacy
 }
 /// A network game's change of diplomacy: kingdom `from` takes the
@@ -14308,6 +14625,9 @@ pub fn change_diplomacy(sim: &mut Simulation, m: &mut MissionWorld, from: u8, ro
             next.diplomacy[a * 8 + b] = word;
             ai::reciprocate(sim, &mut next, from, b as u8 + 1);
         }
+    }
+    if sim.gameplay.tuned() {
+        crate::world::settle_shares(&m.diplomacy, &mut next.diplomacy);
     }
     if next.diplomacy != m.diplomacy {
         m.diplomacy = next.diplomacy;
@@ -14440,6 +14760,9 @@ fn step(
     crumble(sim, m, lib);
     settle_down(sim, m, g, lib);
     arrive_in_sectors(sim, m);
+    look_out(sim, m, lib);
+    seize(sim, m, lib);
+    claim(sim, m, lib);
     ai::places::watch(sim, m, lib, c);
     ai::think::watch(sim, m, g, lib, c);
     fish_patches(sim, m, g, lib);
@@ -14569,7 +14892,9 @@ fn step(
         let unmasking = matches!(m.objects[i].class, class::NINJA | 14)
             && a.intent.is_none()
             && a.scan_due_ms.is_some_and(|due| sim.ticks * TICK_MS >= due);
-        if improving(sim, m, i) {
+        if refitting(sim, m, i) {
+            moor(sim, i);
+        } else if improving(sim, m, i) {
             cease_fire(sim, i);
         }
         let asks = watch(sim, m, lib, c, i);
@@ -14600,7 +14925,7 @@ fn step(
             let a = &sim.gameplay.actors[i];
             if a.intent.is_some() {
                 sim.gameplay.actors[i].scan_due_ms = None;
-            } else if a.scan_due_ms.is_none() {
+            } else if a.scan_due_ms.is_none() && !refitting(sim, m, i) {
                 idle(sim, m, lib, c, i);
             }
         }
@@ -14659,6 +14984,129 @@ fn add_score(sim: &mut Simulation, owner: u8, points: u64) {
         *s = s.saturating_add(points);
     }
 }
+/// The buildings of the nature «Capturar» (owner 9, the white banner). The
+/// original starts on them, as on its prisoners, the Rescue program (0x44092d,
+/// op 0x7e): it looks for somebody in the footprint grown by one cell
+/// (0x501bb0), gives them the building and ends, so that it happens once.
+/// This version: any unit of the kingdom that can move takes it, not only its
+/// fighters, and it is looked at every 200 ms and not every second. From then
+/// on it is a building like any other of that kingdom, which only the
+/// peasants' Capture takes. Of several beside it the first of the map's
+/// objects has it, as there.
+fn claim(sim: &mut Simulation, m: &mut MissionWorld, lib: &ObjectLibrary) {
+    if !sim.gameplay.restored() || sim.ticks % SEIZE_EVERY != 0 {
+        return;
+    }
+    let waiting: Vec<usize> = (0..m.objects.len())
+        .filter(|&j| {
+            let o = &m.objects[j];
+            sim.gameplay.actors[j].unclaimed
+                && o.building()
+                && alive(o)
+                && o.flags & FLAG_INACTIVE == 0
+        })
+        .collect();
+    for j in waiting {
+        let r = movement::footprint_rect(lib, &m.objects[j]);
+        let area = [r[0] - 1, r[1] - 1, r[2] + 1, r[3] + 1];
+        let taker = m.objects.iter().enumerate().position(|(k, u)| {
+            crate::selection::unit(u)
+                && mobile(u)
+                && standing(m, k)
+                && sim.objects[k].holder.is_none()
+                && rescuing_kingdom(sim, m, u.owner)
+                && {
+                    let b = movement::footprint_rect(lib, u);
+                    b[0] <= area[2] && area[0] <= b[2] && b[1] <= area[3] && area[1] <= b[3]
+                }
+        });
+        if let Some(k) = taker {
+            let owner = m.objects[k].owner;
+            transfer_owner(sim, m, lib, j, owner);
+        }
+    }
+}
+/// The units that take a building by walking up to it ([`seize`]). A rule of
+/// version 22 alone: the peasants, the only ones the original lets capture. To
+/// give it to others, name them here.
+fn takes_buildings(o: &MapObject) -> bool {
+    o.class == class::PEON
+}
+/// How often the approaches to the buildings are looked at: 200 ms.
+const SEIZE_EVERY: u64 = 4;
+/// Version 22 alone, for the games saved and recorded with it: a building that can be captured (its `type` says so) passes
+/// at once to the kingdom whose peasant stands a cell from it, by the rule of
+/// the right click ([`capturable`]). As with the ruins, not while somebody of
+/// its own side who could answer is there too: a fighter or a peasant beside
+/// it, or a fighter inside. Then the peasant has to work at it, as before.
+fn seize(sim: &mut Simulation, m: &mut MissionWorld, lib: &ObjectLibrary) {
+    if !sim.gameplay.tuned() || sim.gameplay.restored() || sim.ticks % SEIZE_EVERY != 0 {
+        return;
+    }
+    // The kingdoms with such a unit on each cell, as bits.
+    let mut beside = std::collections::HashMap::<[i32; 2], u16>::new();
+    for (k, o) in m.objects.iter().enumerate() {
+        if takes_buildings(o)
+            && standing(m, k)
+            && sim.objects[k].holder.is_none()
+            && sim.gameplay.actors[k].frozen_until <= sim.ticks
+            && (1..=8).contains(&o.owner)
+            && m.kingdoms
+                .get(o.owner as usize - 1)
+                .is_some_and(|k| k.active)
+        {
+            *beside.entry([o.x as i32, o.y as i32]).or_default() |= kingdom_bit(o.owner);
+        }
+    }
+    if beside.is_empty() {
+        return;
+    }
+    for j in 0..m.objects.len() {
+        let o = &m.objects[j];
+        if !o.building() || !alive(o) || o.flags & FLAG_INACTIVE != 0 {
+            continue;
+        }
+        let owner = o.owner;
+        let r = movement::footprint_rect(lib, o);
+        let area = [r[0] - 1, r[1] - 1, r[2] + 1, r[3] + 1];
+        let mut near = 0;
+        for y in area[1]..=area[3] {
+            for x in area[0]..=area[2] {
+                near |= beside.get(&[x, y]).copied().unwrap_or(0);
+            }
+        }
+        near &= !kingdom_bit(owner);
+        if near == 0 {
+            continue;
+        }
+        let takers: Vec<u8> = (1..=8)
+            .filter(|&k| near & kingdom_bit(k) != 0)
+            .filter(|&k| !allied(m, k, owner) && capturable(sim, m, lib, k, j))
+            .collect();
+        let Some(&taker) = takers.first() else {
+            continue;
+        };
+        if takers.iter().any(|&k| !allied(m, taker, k)) || defended(sim, m, j, area) {
+            continue;
+        }
+        transfer_owner(sim, m, lib, j, taker);
+    }
+}
+/// Whether somebody of building `j`'s own side keeps it from being taken by
+/// who only walks up to it.
+fn defended(sim: &Simulation, m: &MissionWorld, j: usize, area: [i32; 4]) -> bool {
+    let owner = m.objects[j].owner;
+    let inside = sim.objects[j].contents.iter();
+    inside.copied().any(|k| military(sim, m, k))
+        || m.objects.iter().enumerate().any(|(k, u)| {
+            crate::selection::unit(u)
+                && (u.owner == owner || allied(m, u.owner, owner))
+                && standing(m, k)
+                && sim.objects[k].holder.is_none()
+                && in_rect(u, area, 0)
+                && (takes_buildings(u) || military(sim, m, k))
+        })
+}
 /// Ruins (0x4b6760) and magic gateways (0x420fd0), every 1000 ms from their
 /// own coming into play (message 0x4210, 0x4b65bd, 0x420fad). A ruin of a
 /// kingdom gives it the `ruinpoints` of its picture (0x443430 type 6).
@@ -14672,10 +15120,13 @@ fn capture_points(sim: &mut Simulation, m: &mut MissionWorld, lib: &ObjectLibrar
             continue;
         }
         let born = sim.gameplay.actors[i].born;
-        if sim.ticks <= born || (sim.ticks - born) % 20 != 0 {
+        // Version 22 alone: who comes up to it takes it without that wait.
+        let second = sim.ticks > born && (sim.ticks - born) % 20 == 0;
+        let at_once = sim.gameplay.tuned() && !sim.gameplay.restored();
+        if !second && !(at_once && sim.ticks % SEIZE_EVERY == 0) {
             continue;
         }
-        if o.class == class::RUIN && (1..=8).contains(&o.owner) {
+        if second && o.class == class::RUIN && (1..=8).contains(&o.owner) {
             let points = lib
                 .images
                 .get(&o.custom_image, "ruinpoints")
@@ -16104,14 +16555,26 @@ mod cheats_tests;
 #[path = "gameplay/animation_tests.rs"]
 mod animation_tests;
 #[cfg(test)]
+#[path = "gameplay/bridge_tests.rs"]
+mod bridge_tests;
+#[cfg(test)]
+#[path = "gameplay/brisk_tests.rs"]
+mod brisk_tests;
+#[cfg(test)]
 #[path = "gameplay/button_tests.rs"]
 mod button_tests;
 #[cfg(test)]
 #[path = "gameplay/campaign_tests.rs"]
 mod campaign_tests;
 #[cfg(test)]
+#[path = "gameplay/claim_tests.rs"]
+mod claim_tests;
+#[cfg(test)]
 #[path = "gameplay/combat_tests.rs"]
 mod combat_tests;
+#[cfg(test)]
+#[path = "gameplay/crowd_tests.rs"]
+mod crowd_tests;
 #[cfg(test)]
 #[path = "gameplay/edition_tests.rs"]
 mod edition_tests;
@@ -16131,18 +16594,6 @@ mod mission_tests;
 #[path = "gameplay/movement_tests.rs"]
 mod movement_tests;
 #[cfg(test)]
-#[path = "gameplay/travel_tests.rs"]
-mod travel_tests;
-#[cfg(test)]
-#[path = "gameplay/settled_tests.rs"]
-mod settled_tests;
-#[cfg(test)]
-#[path = "gameplay/crowd_tests.rs"]
-mod crowd_tests;
-#[cfg(test)]
-#[path = "gameplay/brisk_tests.rs"]
-mod brisk_tests;
-#[cfg(test)]
 #[path = "gameplay/pathing_stress_tests.rs"]
 mod pathing_stress_tests;
 #[cfg(test)]
@@ -16158,6 +16609,29 @@ mod refined_tests;
 #[path = "gameplay/room_rules_tests.rs"]
 mod room_rules_tests;
 #[cfg(test)]
+#[path = "gameplay/settled_tests.rs"]
+mod settled_tests;
+#[cfg(test)]
+#[path = "gameplay/travel_tests.rs"]
+mod travel_tests;
+/// Whether unit `i` can get beside object `j` over what stands still.
+#[cfg(test)]
+pub(crate) fn walks_to(
+    sim: &mut Simulation,
+    m: &MissionWorld,
+    g: &MapGrid,
+    lib: &ObjectLibrary,
+    i: usize,
+    j: usize,
+) -> bool {
+    let rect = movement::target_rect(sim, m, lib, j);
+    movement::opens(sim, m, g, lib, i, rect, 0)
+}
+#[cfg(test)]
+#[path = "gameplay/tuned_tests.rs"]
+mod tuned_tests;
+
+#[cfg(test)]
 #[path = "gameplay/stall_tests.rs"]
 mod stall_tests;
 
@@ -16165,14 +16639,14 @@ mod stall_tests;
 #[path = "gameplay/save_stress_tests.rs"]
 mod save_stress_tests;
 #[cfg(test)]
+#[path = "gameplay/second_phase_tests.rs"]
+mod second_phase_tests;
+#[cfg(test)]
 #[path = "gameplay/stats_tests.rs"]
 mod stats_tests;
 #[cfg(test)]
 #[path = "gameplay/systemic_tests.rs"]
 mod systemic_tests;
-#[cfg(test)]
-#[path = "gameplay/second_phase_tests.rs"]
-mod second_phase_tests;
 #[cfg(test)]
 #[path = "gameplay/tally_tests.rs"]
 mod tally_tests;
@@ -19200,6 +19674,8 @@ mod tests {
         let (c, lib, mut m, mut g, mut sim) = setup(1);
         let priest = new_unit(&mut sim, &mut m, &lib, 18, 1, 1, [15, 15]).unwrap();
         m.rules[0].initial_researches.push("te_healing".into());
+        // From afar only with it, since the rules 22.
+        m.rules[0].initial_researches.push("te_medicine".into());
         m.objects[1].health = 1;
         position(&mut m.objects[1], [48, 15]);
         let before = sim.objects[priest].mana;

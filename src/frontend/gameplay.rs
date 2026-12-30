@@ -237,7 +237,7 @@ fn signature(s: &Scene, i: usize) -> Signature {
         key.push_str(t.mark());
     }
     if let Some(a) = actor {
-        if let Some(image) = s.library.carrying_image(o, a.cargo, a.cargo_source) {
+        if let Some(image) = s.library.load_image(o, a) {
             key.push_str(&format!(":carry:{image}"));
         }
     }
@@ -531,7 +531,7 @@ fn synchronize(
                             let actor = &s.mission.simulation.as_ref().unwrap().gameplay.actors[i];
                             let section = s
                                 .library
-                                .carrying_image(o, actor.cargo, actor.cargo_source)
+                                .load_image(o, actor)
                                 .or_else(|| s.library.runtime_image(o, Some(OrderState::Moving)))
                                 .unwrap_or_default();
                             (
@@ -1252,7 +1252,9 @@ pub fn update(world: &mut World) {
                 // 0x505610: heard only where the fog is lifted.
                 let seen = match (event.cell, object) {
                     (Some(c), _) => sim.fog.at(c[0] as usize, c[1] as usize).1,
-                    (None, Some(o)) => sim.visible(o),
+                    (None, Some(o)) => {
+                        sim.visible(o) && !sim.unseen(&scene.mission, event.object)
+                    }
                     _ => false,
                 };
                 let candidates = match (event.property.strip_prefix('@'), object) {
@@ -1882,6 +1884,9 @@ fn order_marker(
     if !world::class::is_unit(o.class) && !rally {
         return None;
     }
+    if retzar::gameplay::refitting(sim, mission, first) {
+        return None;
+    }
     let mut f = Feedback {
         cell,
         flag: request.append && !rally,
@@ -1927,6 +1932,36 @@ fn order_marker(
             f.cross = request.point;
         }
         return Some(f);
+    }
+    // A bridge being built is a site like the others, for the peasants who
+    // build it: it blinks by the cells it stands on. For anybody else the
+    // click on it is no order.
+    if let Some(t) = target
+        && let o = &mission.objects[t]
+        && o.class == world::class::BRIDGE
+        && o.flags & world::FLAG_CONSTRUCTION != 0
+        && sim.gameplay.restored()
+    {
+        let action = |i: usize| {
+            retzar::gameplay::right_click(
+                sim,
+                mission,
+                &scene.grid,
+                &scene.library,
+                catalog,
+                i,
+                target,
+                Some(cell),
+            )
+        };
+        let mut known = (request.selected.iter().copied()).filter(|&i| i < mission.objects.len());
+        if known.any(|i| action(i) == "repair") {
+            f.target = target;
+            return Some(f);
+        }
+        if action(first) == "wait" {
+            return None;
+        }
     }
     // What the click orders, not what the unit does: in a network game the
     // order is carried out at a later turn.

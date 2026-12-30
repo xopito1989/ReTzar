@@ -291,6 +291,13 @@ pub fn update(
                 });
             }
         }
+        // Nor is an enemy chosen any more that turned invisible.
+        let n = ui.hud.selected.len();
+        (ui.hud.selected).retain(|&i| !sim.unseen(&scene.mission, i));
+        if n != ui.hud.selected.len() {
+            ui.hud.selection_changed();
+            menu.dirty = true;
+        }
         if env.revision != sim.fog.revision {
             env.revision = sim.fog.revision;
             let n = ui.hud.selected.len();
