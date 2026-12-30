@@ -464,6 +464,10 @@ impl Downloads {
     pub fn fresh(&self) -> bool {
         self.fresh.swap(false, Ordering::Relaxed)
     }
+    /// Whether an update is in place, waiting for the next start.
+    pub fn updated(&self) -> bool {
+        self.lock().update == update::Update::Installed
+    }
     pub fn maps_changed(&self) -> bool {
         self.maps_changed.swap(false, Ordering::Relaxed)
     }

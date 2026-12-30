@@ -1034,6 +1034,9 @@ fn present(
     if menu.downloads.fresh() {
         menu.follow_downloads();
     }
+    if menu.update_to_tell() {
+        menu.tell_update();
+    }
     let layout = if mission {
         hud_layout(surface, &shown)
     } else {

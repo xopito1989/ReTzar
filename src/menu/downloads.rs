@@ -47,8 +47,21 @@ pub struct DownloadsMenu {
     picked: Option<String>,
     /// «ELIMINA» was pressed once: the next time it does it.
     sure: bool,
+    /// The page where the player was told of the installed update: once.
+    told: Option<Screen>,
+}
+/// What the window says once an update is in place.
+pub(super) fn updated_words() -> (String, String) {
+    (
+        t("AGGIORNAMENTO INSTALLATO").into(),
+        t("La nuova versione è pronta. Per usarla bisogna riavviare il gioco: riavviarlo ora?").into(),
+    )
 }
 impl DownloadsMenu {
+    /// Where «later» leads back to.
+    pub(super) fn told_from(&self) -> Screen {
+        self.told.unwrap_or(Screen::Main)
+    }
     /// Whether something changed since the last call.
     pub fn fresh(&self) -> bool {
         self.service.as_ref().is_some_and(|s| s.fresh())
@@ -83,6 +96,28 @@ impl Menu {
             self.dirty = true;
         }
         self.take_new_maps();
+    }
+    /// Whether to say now that the game must start again: an update ended,
+    /// and the player is on a page that loses nothing. Elsewhere it waits.
+    pub fn update_to_tell(&self) -> bool {
+        self.downloads.told.is_none()
+            && self.selection.is_none()
+            && matches!(self.screen, Screen::Main | Screen::Downloads)
+            && (self.downloads.service.as_ref()).is_some_and(|s| s.updated())
+    }
+    pub fn tell_update(&mut self) {
+        self.downloads.told = Some(self.screen);
+        self.open(Screen::Updated);
+    }
+    pub(super) fn updated_widgets(&self, c: &mut Controls) {
+        let (x, y) = self.dialog_at();
+        for (at, words, action) in [
+            (50, "RIAVVIA ORA", Action::Download(D::Update)),
+            (261, "PIÙ TARDI", Action::Back),
+        ] {
+            let style = Style::Button("D_MSGWND/BTN");
+            c.add(r(x + at, y + 258, 189, 27), t(words).into(), action, style);
+        }
     }
     /// The list of maps again, when some came or went. The open game and the
     /// screens about a map know theirs by its number: not while there is one.
@@ -221,6 +256,10 @@ impl Menu {
     }
 
     pub(super) fn download(&mut self, action: DownloadAction) -> Result<Effect> {
+        // Its window opens only once the update is in place.
+        if self.screen == Screen::Updated {
+            return Ok(Effect::StartAgain);
+        }
         let state = self.downloads.state();
         let sure = std::mem::take(&mut self.downloads.sure);
         let Some(service) = self.downloads.service.clone() else {

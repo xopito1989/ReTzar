@@ -3047,3 +3047,15 @@ es: El servidor está ocupado: prueba más tarde
 
 it: Il sito dei download non risponde: riprova più tardi
 es: No se ha podido conectar con el sitio de descargas: prueba más tarde
+
+it: AGGIORNAMENTO INSTALLATO
+es: ACTUALIZACIÓN INSTALADA
+
+it: La nuova versione è pronta. Per usarla bisogna riavviare il gioco: riavviarlo ora?
+es: La nueva versión está lista. Para usarla es necesario reiniciar el juego. ¿Reiniciar ahora?
+
+it: RIAVVIA ORA
+es: REINICIAR AHORA
+
+it: PIÙ TARDI
+es: MÁS TARDE

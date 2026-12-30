@@ -493,7 +493,7 @@ impl MenuSkin {
     fn screen_page(&self, menu: &Menu) -> Page {
         let widgets = menu.screen_widgets(menu.screen, &self.locale);
         let mut p = match menu.screen {
-            Screen::Main | Screen::Quit => self.main_page(menu, widgets),
+            Screen::Main | Screen::Quit | Screen::Updated => self.main_page(menu, widgets),
             Screen::Single => Self::single_page(widgets),
             Screen::Campaign => self.campaign_page(menu, widgets),
             Screen::Missions => self.missions_page(menu, widgets),
@@ -569,13 +569,14 @@ impl MenuSkin {
         p
     }
     fn main_page(&self, menu: &Menu, widgets: Vec<Widget>) -> Page {
-        if menu.screen == Screen::Quit && menu.windows {
+        let asks = matches!(menu.screen, Screen::Quit | Screen::Updated);
+        if asks && menu.windows {
             return self.question_page(menu, widgets, menu.texts(&self.locale));
         }
         let mut p = Page::new("principal", widgets);
-        if menu.screen == Screen::Quit {
-            let title = self.locale.label("q", "quit_title");
-            p.ask(title, &self.locale.label("q", "quit"));
+        if asks {
+            let texts = menu.texts(&self.locale);
+            p.ask(texts[0].text.clone(), &texts[1].text);
             return p;
         }
         let buttons = [485, 593, 700, 809, 916];
@@ -1937,6 +1938,7 @@ pub(super) mod tests {
         for screen in [
             Screen::Main,
             Screen::Quit,
+            Screen::Updated,
             Screen::Single,
             Screen::Campaign,
             Screen::Missions,

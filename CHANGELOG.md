@@ -5,6 +5,11 @@ más antiguo. La base es [ReTzar](https://github.com/ColCarlo/ReTzar), de
 ColCarlo, una recreación libre de *Tzar: El poder de la Corona*; aquí solo
 aparece lo que se ha añadido o cambiado sobre ella.
 
+## 30 de diciembre de 2026: aviso de reinicio
+
+- Al terminar de instalarse una actualización, una ventana avisa de que hay que
+  **reiniciar el juego**, con *Reiniciar ahora* y *Más tarde*.
+
 ## 30 de diciembre de 2026: captura original y puentes de piedra
 
 *Para jugar en red, todos los jugadores y el servidor necesitan esta versión

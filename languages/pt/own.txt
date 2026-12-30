@@ -3047,3 +3047,15 @@ pt: O servidor está ocupado: tenta mais tarde
 
 it: Il sito dei download non risponde: riprova più tardi
 pt: O sítio das transferências não responde: tenta mais tarde
+
+it: AGGIORNAMENTO INSTALLATO
+pt: ATUALIZAÇÃO INSTALADA
+
+it: La nuova versione è pronta. Per usarla bisogna riavviare il gioco: riavviarlo ora?
+pt: A nova versão está pronta. Para a usar é preciso reiniciar o jogo. Reiniciar agora?
+
+it: RIAVVIA ORA
+pt: REINICIAR AGORA
+
+it: PIÙ TARDI
+pt: MAIS TARDE

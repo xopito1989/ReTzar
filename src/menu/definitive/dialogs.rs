@@ -12,7 +12,7 @@ pub(super) fn window(menu: &Menu) -> (&'static str, Rect) {
     let (name, [w, h]) = match menu.screen {
         _ if menu.asking_keys => ("salir", [1247, 799]),
         Screen::Surrender => ("rendirse", [1246, 800]),
-        Screen::Quit | Screen::Resign => ("salir", [1247, 799]),
+        Screen::Quit | Screen::Updated | Screen::Resign => ("salir", [1247, 799]),
         // Who only looked on is told who won.
         _ if menu.spectated.is_some() || menu.ending.is_some_and(|e| e.0) => {
             ("ganado", [1248, 832])

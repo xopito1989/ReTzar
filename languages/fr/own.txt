@@ -3047,3 +3047,15 @@ fr: Le serveur est occupé : réessayez plus tard
 
 it: Il sito dei download non risponde: riprova più tardi
 fr: Le site de téléchargement ne répond pas : réessayez plus tard
+
+it: AGGIORNAMENTO INSTALLATO
+fr: MISE À JOUR INSTALLÉE
+
+it: La nuova versione è pronta. Per usarla bisogna riavviare il gioco: riavviarlo ora?
+fr: La nouvelle version est prête. Il faut redémarrer le jeu pour l'utiliser. Redémarrer maintenant ?
+
+it: RIAVVIA ORA
+fr: REDÉMARRER
+
+it: PIÙ TARDI
+fr: PLUS TARD

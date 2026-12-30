@@ -3047,3 +3047,15 @@ pl: Serwer jest zajęty: spróbuj później
 
 it: Il sito dei download non risponde: riprova più tardi
 pl: Strona pobierania nie odpowiada: spróbuj później
+
+it: AGGIORNAMENTO INSTALLATO
+pl: AKTUALIZACJA ZAINSTALOWANA
+
+it: La nuova versione è pronta. Per usarla bisogna riavviare il gioco: riavviarlo ora?
+pl: Nowa wersja jest gotowa. Aby z niej skorzystać, trzeba uruchomić grę ponownie. Uruchomić teraz?
+
+it: RIAVVIA ORA
+pl: URUCHOM PONOWNIE
+
+it: PIÙ TARDI
+pl: PÓŹNIEJ

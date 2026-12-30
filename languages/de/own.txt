@@ -3047,3 +3047,15 @@ de: Der Server ist ausgelastet: versuche es später noch einmal
 
 it: Il sito dei download non risponde: riprova più tardi
 de: Die Downloadseite antwortet nicht: versuche es später noch einmal
+
+it: AGGIORNAMENTO INSTALLATO
+de: UPDATE INSTALLIERT
+
+it: La nuova versione è pronta. Per usarla bisogna riavviare il gioco: riavviarlo ora?
+de: Die neue Version ist bereit. Dafür muss das Spiel neu gestartet werden. Jetzt neu starten?
+
+it: RIAVVIA ORA
+de: NEU STARTEN
+
+it: PIÙ TARDI
+de: SPÄTER
