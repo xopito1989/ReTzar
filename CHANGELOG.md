@@ -5,6 +5,13 @@ más antiguo. La base es [ReTzar](https://github.com/ColCarlo/ReTzar), de
 ColCarlo, una recreación libre de *Tzar: El poder de la Corona*; aquí solo
 aparece lo que se ha añadido o cambiado sobre ella.
 
+## 30 de diciembre de 2026: secciones de Descargas
+
+- Ya no están los botones **Todo** y **Mods de reglas**. La pantalla se abre en la
+  primera sección que tenga algo.
+- **Buscar actualizaciones** pasa al menú principal, abajo a la derecha, junto a
+  la versión.
+
 ## 30 de diciembre de 2026: aviso de reinicio
 
 - Al terminar de instalarse una actualización, una ventana avisa de que hay que

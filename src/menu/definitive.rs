@@ -586,7 +586,12 @@ impl MenuSkin {
         }
         let buttons = [485, 593, 700, 809, 916];
         for w in &mut p.widgets {
-            let Action::Open(to) = w.action else { continue };
+            let Action::Open(to) = w.action else {
+                if w.style == Style::Round {
+                    w.rect = r(1540, 962, 330, 52);
+                }
+                continue;
+            };
             let row = match to {
                 Screen::Single => 0,
                 Screen::Connection | Screen::Multiplayer => 1,
@@ -594,7 +599,7 @@ impl MenuSkin {
                 Screen::Options => 3,
                 Screen::Quit => 4,
                 _ => {
-                    w.rect = r(1610, 1000, 240, 34);
+                    w.rect = r(1610, 920, 240, 34);
                     continue;
                 }
             };
@@ -606,11 +611,14 @@ impl MenuSkin {
             }
         }
         let version = format!(
-            "{} {}",
+            "{} {} ({})",
             self.locale.label("general", "version"),
-            env!("CARGO_PKG_VERSION")
+            env!("CARGO_PKG_VERSION"),
+            crate::downloads::update::build()
         );
-        p.label(r(1450, 1036, 400, 26), version, 20., SOFT, Right);
+        let state = menu.downloads.state();
+        let (words, ink) = downloads::update_words(&state).unwrap_or((version, SOFT));
+        p.lines(r(1604, 1016, 290, 52), &words, 20., 25, ink);
         p
     }
     fn single_page(widgets: Vec<Widget>) -> Page {
