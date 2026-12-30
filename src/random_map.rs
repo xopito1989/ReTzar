@@ -16,7 +16,7 @@ use crate::{
     },
 };
 use serde::{Deserialize, Serialize};
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 
 pub const SIDES: [usize; 7] = [64, 96, 128, 192, 256, 384, 512];
 pub const TYPES: [&str; 6] = [
@@ -1466,12 +1466,44 @@ fn populate(
     let (others, low, high) =
         [(2, 2300, 3700), (2, 3700, 5200), (3, 5200, 7500)][opts.map_resources];
     let mut deposits = vec![Vec::new(); players];
+    // This version: in King of the Hill the mines follow the loader's rules
+    // for the other maps ([`MissionWorld::apply_loader_rules`]). None with
+    // «molte» resources; else one of each in every base, which never runs dry.
+    let hill = !standard && !mission.game_rules.dated;
+    let endless = hill && mission.game_rules.resource_level == 2;
+    let open = if hill { ground.regions() } else { Vec::new() };
     for (class, name) in [
         (class::RES_GOLD, "res_gold"),
         (class::RES_STONE, "res_stone"),
     ] {
+        if endless {
+            break;
+        }
         let size = cells(lib, name);
         for (p, shape) in shapes.iter().enumerate() {
+            if hill {
+                let at = ground
+                    .base_deposit(shape, &black[p], &green[p], &open, size, &mut rng)
+                    .ok_or_else(|| invalid("Spazio insufficiente per le miniere"))?;
+                // The room it takes, with the ring round it, is no longer
+                // for the trees.
+                for y in 0..size[1] + 2 {
+                    for x in 0..size[0] + 2 {
+                        let (Some(x), Some(y)) = (
+                            (at[0] + x).checked_sub(shape.x + 1),
+                            (at[1] + y).checked_sub(shape.y + 1),
+                        ) else {
+                            continue;
+                        };
+                        if x < shape.w && y < shape.h {
+                            black[p][y * shape.w + x] = false;
+                        }
+                    }
+                }
+                ground.take(at, size);
+                deposits[p].push((class, at, first));
+                continue;
+            }
             if let Some(at) = first_deposit(shape, &mut black[p], size, &mut rng) {
                 ground.take(at, size);
                 deposits[p].push((class, at, first));
@@ -1526,6 +1558,11 @@ fn populate(
                 ore
             };
             amount(&mut mission.objects[i], ore);
+            if hill {
+                let data = &mut mission.objects[i].data;
+                data.resize(data.len().max(64), 0);
+                data[0x3f] = 1;
+            }
         }
     }
     // 0x4b1c80: three peasants on random green cells left by the castle,
@@ -1726,6 +1763,104 @@ fn populate(
     Ok(())
 }
 impl Ground<'_> {
+    /// The stretches of open land one can walk between, by cell; 0 is no
+    /// open land.
+    fn regions(&self) -> Vec<u32> {
+        let side = self.side();
+        let open = |i: usize| {
+            let c = self.word(i % side, i / side);
+            self.land(c) && c & 0x108fc00 == 0
+        };
+        let mut out = vec![0; side * side];
+        let mut last = 0;
+        for start in 0..side * side {
+            if out[start] != 0 || !open(start) {
+                continue;
+            }
+            last += 1;
+            out[start] = last;
+            let mut todo = vec![start];
+            while let Some(i) = todo.pop() {
+                let (x, y) = (i % side, i / side);
+                for j in [
+                    (x > 0).then(|| i - 1),
+                    (x + 1 < side).then(|| i + 1),
+                    (y > 0).then(|| i - side),
+                    (y + 1 < side).then(|| i + side),
+                ]
+                .into_iter()
+                .flatten()
+                {
+                    if out[j] == 0 && open(j) {
+                        out[j] = last;
+                        todo.push(j);
+                    }
+                }
+            }
+        }
+        out
+    }
+    /// Where a kingdom's own mine lies when it is to live on it: with a free
+    /// ring round it, all of it on the stretch of land its castle will stand
+    /// on. A random one of its places for deposits; where a squeezed shape
+    /// has none, the free place nearest the middle of the base.
+    fn base_deposit(
+        &self,
+        shape: &StartShape,
+        black: &[bool],
+        green: &[bool],
+        regions: &[u32],
+        size: [usize; 2],
+        rng: &mut Rng,
+    ) -> Option<[usize; 2]> {
+        let side = self.side();
+        let mut home = BTreeMap::<u32, usize>::new();
+        for (i, _) in green.iter().enumerate().filter(|(_, g)| **g) {
+            let (x, y) = (shape.x + i % shape.w, shape.y + i / shape.w);
+            if x < side && y < side {
+                *home.entry(regions[y * side + x]).or_default() += 1;
+            }
+        }
+        home.remove(&0);
+        let home = home.into_iter().max_by_key(|&(_, n)| n)?.0;
+        let room = size.map(|n| n + 2);
+        let fits = |[x, y]: [usize; 2]| {
+            x + room[0] <= side
+                && y + room[1] <= side
+                && (y..y + room[1]).all(|y| {
+                    (x..x + room[0]).all(|x| {
+                        regions[y * side + x] == home && self.word(x, y) & (ON_LAND | TAKEN) == 0
+                    })
+                })
+        };
+        let list: Vec<[usize; 2]> = corners(black, shape.w, shape.h, room)
+            .into_iter()
+            .map(|[x, y]| [shape.x + x, shape.y + y])
+            .filter(|&p| fits(p))
+            .collect();
+        if !list.is_empty() {
+            return Some(list[rng.below(list.len())].map(|n| n + 1));
+        }
+        // Outside the green, which is the castle's.
+        let green_at = |x: usize, y: usize| {
+            x >= shape.x
+                && y >= shape.y
+                && x < shape.x + shape.w
+                && y < shape.y + shape.h
+                && green[(y - shape.y) * shape.w + x - shape.x]
+        };
+        let [cx, cy] = [shape.x + shape.w / 2, shape.y + shape.h / 2];
+        let far = |[x, y]: [usize; 2]| {
+            (x + room[0] / 2).abs_diff(cx).pow(2) + (y + room[1] / 2).abs_diff(cy).pow(2)
+        };
+        (0..side)
+            .flat_map(|y| (0..side).map(move |x| [x, y]))
+            .filter(|&[x, y]| {
+                fits([x, y]) && !(y..y + room[1]).any(|y| (x..x + room[0]).any(|x| green_at(x, y)))
+            })
+            .min_by_key(|&p| far(p))
+            .map(|p| p.map(|n| n + 1))
+    }
     /// 0x4b4460 for the other deposits: a random corner in the kingdom's
     /// sector, not touching its shape's rectangle, on land free of objects,
     /// trees and cliffs; up to 40 draws. No test of reach.
@@ -2348,6 +2483,118 @@ mod tests {
             .unwrap();
             assert!(!disabled.mission.objects.iter().any(|o| o.class == 72));
         }
+    }
+    /// King of the Hill: no mine with plenty of resources; with few or some,
+    /// one of gold and one of stone in every base, without end, that a
+    /// peasant can walk round.
+    #[test]
+    #[ignore = "Requires installed original archives"]
+    fn king_of_the_hill_has_the_mines_its_resources_call_for() {
+        let run = |part: usize| {
+            let assets = GameAssets::open(crate::vfs::test_root()).unwrap();
+            let lib = ObjectLibrary::load(&assets, "grass").unwrap();
+            let mut n = 0;
+            for case in (part..96).step_by(4) {
+                let side = [96, 128, 192][case % 3];
+                let players = [2, 4, 8, 5][case / 3 % 4];
+                let kind = case % 6;
+                let level = case / 12 % 3;
+                for game_type in [1, 0] {
+                    let setup = GameSetup {
+                        players: Some(players),
+                        random_biome: Some("grass".into()),
+                        random_generation: Some(Options {
+                            kind,
+                            ..Default::default()
+                        }),
+                        options: Some(crate::world::GameRules {
+                            game_type,
+                            resource_level: level,
+                            ..Default::default()
+                        }),
+                        ..Default::default()
+                    };
+                    let name = format!(
+                        "{side} {players} {kind} level {level} type {game_type} seed {case}"
+                    );
+                    let g = match generate(&assets, side, 7000 + case as u64, Some(&setup)) {
+                        Ok(g) => g,
+                        Err(e) => {
+                            // Too small a map for so many, with mines or not.
+                            assert!(e.to_string().contains("insufficiente"), "{name}: {e}");
+                            eprintln!("{name}: {e}");
+                            continue;
+                        }
+                    };
+                    n += 1;
+                    let m = &g.mission;
+                    let of = |c: usize| m.objects.iter().filter(move |o| o.class == c);
+                    let mines = [class::RES_GOLD, class::RES_STONE];
+                    if game_type == 0 {
+                        for c in mines {
+                            assert!(of(c).count() > players, "{name}");
+                            assert!(of(c).all(|o| o.byte(0x3f) == 0), "{name}");
+                        }
+                        continue;
+                    }
+                    if level == 2 {
+                        assert!(mines.iter().all(|&c| of(c).count() == 0), "{name}");
+                        continue;
+                    }
+                    let castles: Vec<_> = of(class::CASTLE).collect();
+                    assert_eq!(castles.len(), players, "{name}");
+                    for c in mines {
+                        assert_eq!(of(c).count(), players, "{name}");
+                        for o in of(c) {
+                            assert_eq!(o.byte(0x3f), 1, "{name}: has an end");
+                            assert!(!o.spent_mine());
+                        }
+                        // The nearest castle of each is a different one.
+                        let near: BTreeSet<u8> = of(c)
+                            .map(|o| {
+                                let d = |k: &&&MapObject| k.x.abs_diff(o.x).max(k.y.abs_diff(o.y));
+                                let k = castles.iter().min_by_key(d).unwrap();
+                                assert!(d(&k) <= 24, "{name}: {} cells away", d(&k));
+                                k.owner
+                            })
+                            .collect();
+                        assert_eq!(near.len(), players, "{name}");
+                    }
+                    // On foot from the castle's peasants to beside each mine.
+                    let mut sim = crate::simulation::Simulation::new(m, &lib, side, "grass");
+                    for k in &castles {
+                        let peon = (0..m.objects.len())
+                            .find(|&i| {
+                                m.objects[i].class == class::PEON && m.objects[i].owner == k.owner
+                            })
+                            .unwrap();
+                        for c in mines {
+                            let mine = (0..m.objects.len())
+                                .filter(|&i| m.objects[i].class == c)
+                                .min_by_key(|&i| {
+                                    m.objects[i]
+                                        .x
+                                        .abs_diff(k.x)
+                                        .max(m.objects[i].y.abs_diff(k.y))
+                                })
+                                .unwrap();
+                            assert!(
+                                crate::gameplay::walks_to(&mut sim, m, &g.grid, &lib, peon, mine),
+                                "{name}: no way to the mine of kingdom {}",
+                                k.owner
+                            );
+                        }
+                    }
+                }
+            }
+            n
+        };
+        let total: usize = std::thread::scope(|s| {
+            let runs: Vec<_> = (0..4).map(|k| s.spawn(move || run(k))).collect();
+            runs.into_iter().map(|r| r.join().unwrap()).sum()
+        });
+        eprintln!("{total} maps");
+        assert!(total > 150);
     }
     #[test]
     #[ignore = "Requires installed original archives"]

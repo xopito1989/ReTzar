@@ -2175,6 +2175,12 @@ zh: 探索
 it: La torre sta venendo migliorata
 zh: 塔楼正在升级
 
+it: La nave sta venendo migliorata
+zh: 船只正在升级
+
+it: Le navi commerciano solo tra i porti
+zh: 船只只能在港口之间贸易
+
 it: Questa unità non può ottenere altra esperienza
 zh: 该单位无法再获得经验
 

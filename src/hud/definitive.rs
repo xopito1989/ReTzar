@@ -105,7 +105,7 @@ fn controls(state: &HudState, mission: &MissionWorld, panel: Panel) -> Vec<Contr
                     out.push((toggle(x, row), hint, HudAction::Relation(owner, bit), false));
                 }
                 for (x, bit, hint, _) in SHARES {
-                    if bit != diplomacy::RESOURCES || shared {
+                    if share_offered(state, mission, owner, bit) {
                         out.push((toggle(x, row), hint, HudAction::Share(owner, bit), false));
                     }
                 }
@@ -381,7 +381,7 @@ fn draw(
                     half(p, name, on, toggle(x, i), light);
                 }
                 for (x, bit, _, name) in SHARES {
-                    let off = bit == diplomacy::RESOURCES && !mission.game_rules.share_resources;
+                    let off = !share_offered(state, mission, owner, bit);
                     let light = match off {
                         true => Light::Dim,
                         false => light(HudAction::Share(owner, bit)),

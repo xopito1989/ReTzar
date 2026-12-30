@@ -2844,6 +2844,12 @@ de: ERKUNDUNG
 it: La torre sta venendo migliorata
 de: Der Turm wird gerade ausgebaut
 
+it: La nave sta venendo migliorata
+de: Das Schiff wird gerade ausgebaut
+
+it: Le navi commerciano solo tra i porti
+de: Schiffe handeln nur zwischen Häfen
+
 it: Questa unità non può ottenere altra esperienza
 de: Diese Einheit kann keine weitere Erfahrung sammeln
 

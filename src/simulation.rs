@@ -476,6 +476,10 @@ pub struct Simulation {
     /// screen alone ([`Simulation::shown`]): never saved nor read by the game.
     #[serde(skip)]
     pub stood: Vec<Stood>,
+    /// Who watches a game sees all of the map, the invisible units of
+    /// everybody too. The screen's alone, never the game's.
+    #[serde(skip)]
+    pub unveiled: bool,
 }
 /// The cell of an object, and the one its picture was still leaving, when
 /// the fog was last looked at.
@@ -577,6 +581,7 @@ impl Simulation {
             flashes: Vec::new(),
             bolts: Vec::new(),
             stood: Vec::new(),
+            unveiled: false,
             memory: Default::default(),
             day_shift: 0,
             speed: NORMAL_SPEED,
@@ -929,8 +934,20 @@ impl Simulation {
     }
     /// Whether a click may take the object: one in sight, and a fish patch
     /// wherever it is drawn, which is on all the ground explored.
-    pub fn at_hand(&self, o: &MapObject) -> bool {
+    pub fn at_hand(&self, mission: &MissionWorld, i: usize) -> bool {
+        let o = &mission.objects[i];
+        if self.unseen(mission, i) {
+            return false;
+        }
         self.visible(o) || (o.class == class::FISHPATCH && self.known(o))
+    }
+    /// Whether object `i` is an invisible unit the player does not perceive:
+    /// for them it is not there, on the map nor on the minimap, for the
+    /// clicks nor for the ears.
+    pub fn unseen(&self, mission: &MissionWorld, i: usize) -> bool {
+        !self.unveiled
+            && self.gameplay.tuned()
+            && crate::gameplay::hidden_from(self, mission, mission.player(), i)
     }
     /// Whether the player sees object `i` drawn on the map now. The one rule
     /// for its body, its shadow and what goes with them, for every class the
@@ -940,6 +957,9 @@ impl Simulation {
         let Some(o) = mission.objects.get(i) else {
             return true;
         };
+        if self.unseen(mission, i) {
+            return false;
+        }
         let living = crate::selection::unit(o);
         let covered = living
             || o.building()
@@ -1378,6 +1398,7 @@ mod tests {
             flashes: Vec::new(),
             bolts: Vec::new(),
             stood: Vec::new(),
+            unveiled: false,
             memory: Default::default(),
             day_shift: 0,
             speed: NORMAL_SPEED,

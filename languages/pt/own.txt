@@ -2844,6 +2844,12 @@ pt: EXPLORAÇÃO
 it: La torre sta venendo migliorata
 pt: A torre está a ser melhorada
 
+it: La nave sta venendo migliorata
+pt: O navio está a ser melhorado
+
+it: Le navi commerciano solo tra i porti
+pt: Os navios só comerciam entre portos
+
 it: Questa unità non può ottenere altra esperienza
 pt: Esta unidade não pode ganhar mais experiência
 

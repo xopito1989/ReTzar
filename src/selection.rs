@@ -132,12 +132,12 @@ pub fn click(
             .all(|d| s.fog.vertex(cx as usize + d[0], cy as usize + d[1]).1)
     });
     // In the fog only the fish patches are taken, which are drawn there too.
-    let seen = |o: &MapObject| {
+    let seen = |i: usize, o: &MapObject| {
         o.selectable()
             && (lit || o.class == class::FISHPATCH)
-            && sim.is_none_or(|s| s.at_hand(o))
+            && sim.is_none_or(|s| s.at_hand(mission, i))
     };
-    if let Some(i) = pointed(mission, lib, visuals, p, |_, o| seen(o)) {
+    if let Some(i) = pointed(mission, lib, visuals, p, |i, o| seen(i, o)) {
         return Some(Pick::Object(i));
     }
     if !lit {
@@ -221,6 +221,40 @@ pub fn pointed(
         drawn.iter().rev().find_map(|(&i, v)| {
             (mission.objects[i].class == class::FISHPATCH && covers(v, p)).then_some(i)
         })
+    })
+}
+/// The bridge being built whose stretch holds the world point `p`, for a
+/// player of its kingdom or an ally: neither who works on it nor who passes
+/// by, `found` there, takes its place, only an enemy.
+pub fn bridge_site(
+    mission: &MissionWorld,
+    lib: &ObjectLibrary,
+    p: [f32; 2],
+    found: Option<usize>,
+) -> Option<usize> {
+    let friend = |o: &MapObject| {
+        let player = mission.player();
+        o.owner == player
+            || crate::gameplay::relation(mission, player, o.owner) & crate::hud::diplomacy::ALLY
+                != 0
+    };
+    if found.is_some_and(|j| !friend(&mission.objects[j])) {
+        return None;
+    }
+    let [cx, cy] = [(p[0] / 32.).floor(), (-p[1] / 32.).floor()];
+    if cx < 0. || cy < 0. {
+        return None;
+    }
+    let [cx, cy] = [cx as usize, cy as usize];
+    mission.objects.iter().rposition(|o| {
+        let gone = crate::world::FLAG_INACTIVE | crate::world::FLAG_DYING;
+        let [w, h] = lib.cell_footprint(o);
+        o.class == class::BRIDGE
+            && o.flags & crate::world::FLAG_CONSTRUCTION != 0
+            && o.flags & gone == 0
+            && friend(o)
+            && (o.x as usize..o.x as usize + w).contains(&cx)
+            && (o.y as usize..o.y as usize + h).contains(&cy)
     })
 }
 /// Whether the picture's box holds the world point `p`.

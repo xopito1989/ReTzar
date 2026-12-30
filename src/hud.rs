@@ -559,7 +559,11 @@ impl HudSkin {
     }
     /// The 1024×768 art of a side, as the original drew it.
     pub fn art_1024(&self, left: bool) -> &Bitmap {
-        if left { &self.left_tall } else { &self.right_tall }
+        if left {
+            &self.left_tall
+        } else {
+            &self.right_tall
+        }
     }
     /// The stone frame stretched to a window. It depends only on the size and
     /// side, so callers cache it instead of rebuilding it for every redraw.
@@ -1301,8 +1305,7 @@ impl HudState {
     /// or this one is out of it. Who watches a replay only stops the clock,
     /// and a spectator never gives any.
     pub fn halted(&self) -> bool {
-        self.spectator()
-            || (self.paused.is_some() || self.out || self.over) && self.watch.is_none()
+        self.spectator() || (self.paused.is_some() || self.out || self.over) && self.watch.is_none()
     }
     /// The game on the screen does not move: a window or a player stops it,
     /// or it ended, with its end window in view or not.
@@ -1502,7 +1505,7 @@ impl HudState {
         if res >= 4 {
             return;
         }
-        let stock = crate::gameplay::stock(mission, mission.player())[res] as i64;
+        let stock = crate::gameplay::purse(mission, mission.player())[res] as i64;
         let value = self.tribute[row][res] as i64 + delta;
         let others: i64 = (0..8)
             .filter(|&r| r != row)
@@ -1518,7 +1521,7 @@ impl HudState {
     /// What Send gives (0x447bd1): for each other kingdom and resource, the
     /// amount when it is not 0 and the player's stock covers it.
     pub fn tribute_sends(&self, mission: &MissionWorld) -> Vec<(u8, u8, u32)> {
-        let stock = crate::gameplay::stock(mission, mission.player());
+        let stock = crate::gameplay::purse(mission, mission.player());
         let amounts = self.tribute;
         other_kingdoms(mission)
             .into_iter()
@@ -1547,6 +1550,17 @@ pub fn diplomacy_word(d: &[u32], from: u8, to: u8) -> u32 {
         }
         _ => 0,
     }
+}
+/// Whether the diplomacy window offers the player to share `bit` with
+/// `owner`: only with a kingdom that is an ally on both sides, by the choice
+/// the window shows and by what that kingdom really holds, and the resources
+/// only where the game's rules let them be shared. The button is dim and
+/// takes no click otherwise.
+pub fn share_offered(state: &HudState, mission: &MissionWorld, owner: u8, bit: u32) -> bool {
+    let player = mission.player();
+    let mine = diplomacy_word(state.diplomacy(mission), player, owner);
+    (bit != diplomacy::RESOURCES || mission.game_rules.share_resources)
+        && crate::world::may_share(&mission.diplomacy, mine, player, owner)
 }
 /// The other kingdoms in the diplomacy and chat windows, at most seven.
 pub fn other_kingdoms(mission: &MissionWorld) -> Vec<u8> {
@@ -2424,6 +2438,12 @@ fn menu_commands(
     let mut result: Vec<Command> = menu_entries
         .iter()
         .filter(|(key, _)| !key.eq_ignore_ascii_case("default"))
+        // A ship being improved takes no order until it is done.
+        .filter(|_| {
+            !mission.simulation.as_ref().is_some_and(|sim| {
+                (state.selected.iter()).any(|&i| crate::gameplay::refitting(sim, mission, i))
+            })
+        })
         // A tower at work has one hand, the work's.
         .filter(|(key, _)| working == 0 || !key.eq_ignore_ascii_case("stop"))
         .filter(|(key, _)| {
@@ -2677,7 +2697,7 @@ fn menu_commands(
                 (
                     amount("retloan3", n, r),
                     unavailable
-                        .or_else(|| (crate::gameplay::stock(mission, owner)[r] < n).then(short)),
+                        .or_else(|| (crate::gameplay::purse(mission, owner)[r] < n).then(short)),
                 )
             } else {
                 (locale.label("orders_names", key), unavailable)
@@ -3382,7 +3402,7 @@ pub fn widgets_with(
                         (363, diplomacy::RESOURCES, "D_SHARED RESOURCES"),
                         (395, diplomacy::UNITS, "D_SHARED UNIT CONTROL"),
                     ] {
-                        if bit == diplomacy::RESOURCES && !mission.game_rules.share_resources {
+                        if !share_offered(state, mission, owner, bit) {
                             continue;
                         }
                         add(
@@ -3917,7 +3937,7 @@ fn draw_dialog(
     if let Some(back) = art("BACK_V") {
         blit(b, back, whole(back), origin);
     }
-    let available = crate::gameplay::stock(v.mission, v.mission.player());
+    let available = crate::gameplay::purse(v.mission, v.mission.player());
     let sheet = classic.icon_images.get("IMAGES/ICONS/ICONS.BMP");
     let resource_icon = |b: &mut Bitmap, r: u8, at: Rect| {
         if let Some((image, src)) = classic.icon(dialogs::RESOURCE_ICONS[r as usize & 3]) {
@@ -4366,7 +4386,9 @@ pub fn object_statistics(
                 _ => ["resgold", "resstone", "resfood", "reswood"][resource],
             };
             rows.push((icon, actor.cargo[resource].to_string()));
-        } else if o.class_name() == "trader" || actor.route.is_some() {
+        } else if o.class_name() == "trader"
+            || (actor.route.as_ref()).is_some_and(|r| r.cargo > 0 || !matches!(o.class, 23..=25))
+        {
             // The trade goods, at every moment: also while there are none.
             let (resource, cargo) = (actor.route.as_ref()).map_or((0, 0), |r| match r.cargo {
                 0 => (r.resources[0], 0),
@@ -4415,17 +4437,25 @@ pub fn render(skin: &MenuSkin, classic: &HudSkin, base: Bitmap, v: HudView<'_>) 
     let player = v.mission.player();
     // What the player may spend, shared resources included (0x480815 →
     // 0x4677d0).
-    let resources = crate::gameplay::stock(v.mission, player);
+    let stock = crate::gameplay::stock(v.mission, player);
+    // Resources without end have no number to show.
+    let endless = crate::gameplay::unlimited(v.mission);
+    let shown = |r: usize| match endless {
+        // The asterisk of a text is a speck up in the corner; this one, drawn
+        // for it (`languages/symbols.txt`), fills the line.
+        true => "\u{2217}".to_owned(),
+        false => stock[r].to_string(),
+    };
     let (population, housing) = crate::gameplay::population(v.mission, v.library, player);
     // The record holds gold, stone, food, wood (the engine's order, as its
     // cost fields 0xda–0xe6); the bar shows gold, wood, food, stone and
     // «population/limit» (0x480e31: "%d/%d", the limit being the smaller of
     // the housing and the game's maximum).
     for (r, value) in layout.resources().into_iter().zip([
-        resources[0].to_string(),
-        resources[3].to_string(),
-        resources[2].to_string(),
-        resources[1].to_string(),
+        shown(0),
+        shown(3),
+        shown(2),
+        shown(1),
         format!("{population}/{}", housing),
     ]) {
         text(font, &mut b, &value, r, TEXT, true);
@@ -5775,7 +5805,7 @@ fn window(
                     (395, "cmd_units", diplomacy::UNITS),
                 ] {
                     // Sharing frames: on, off, then the same under the pointer.
-                    let off = word & bit == 0;
+                    let off = word & bit == 0 || !share_offered(v.state, v.mission, owner, bit);
                     let lit = hovered(HudAction::Share(owner, bit)) as i32;
                     let image = art(key);
                     blit(
@@ -5784,7 +5814,7 @@ fn window(
                         column(image, 4, off as i32 + 2 * lit),
                         at(x, y, 28, 28),
                     );
-                    if key == "sh_res" && !v.mission.game_rules.share_resources {
+                    if !share_offered(v.state, v.mission, owner, bit) {
                         shade(b, at(x, y, 28, 28), 150);
                     }
                 }

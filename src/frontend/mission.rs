@@ -446,7 +446,17 @@ fn command_selection(ui: &MissionUi) -> Vec<usize> {
 }
 /// The visible (or remembered, for buildings) object at a map point, found
 /// as the original finds a click's (`selection::pointed`, 0x4e4280).
+///
+/// What only decorates the ground is no target: the click is the ground's.
+/// A bridge being built takes the clicks of its whole stretch.
 fn object_at(scene: &super::scene::Scene, world: Vec2) -> Option<usize> {
+    let p = [world.x, world.y];
+    let found = any_object_at(scene, world, true);
+    selection::bridge_site(&scene.mission, &scene.library, p, found).or(found)
+}
+/// [`object_at`] of the map editor, which takes the scenery too unless
+/// `lively`.
+fn any_object_at(scene: &super::scene::Scene, world: Vec2, lively: bool) -> Option<usize> {
     let sim = scene.mission.simulation.as_ref();
     selection::pointed(
         &scene.mission,
@@ -456,7 +466,9 @@ fn object_at(scene: &super::scene::Scene, world: Vec2) -> Option<usize> {
         |i, o| {
             // Rubble is never a target (no `selection`, 0x444aa0).
             !matches!(o.class, class::DEBRIS | class::CRUSADEANCHOR)
+                && !(lively && o.scenery())
                 && o.flags & (FLAG_INACTIVE | FLAG_DYING) == 0
+                && !sim.is_some_and(|s| s.unseen(&scene.mission, i))
                 && sim.is_none_or(|s| {
                     s.visible(o)
                         || (!selection::unit(o) && s.known(o) && s.appearance(i, o).is_some())
@@ -513,7 +525,7 @@ fn dialog_click(
     shift: bool,
 ) {
     let mission = &scene.mission;
-    let available = retzar::gameplay::stock(mission, mission.player());
+    let available = retzar::gameplay::purse(mission, mission.player());
     let Some(d) = ui.hud.dialog.as_mut() else {
         return;
     };
@@ -530,7 +542,11 @@ fn dialog_click(
         Outcome::Nothing => {}
         Outcome::Close => ui.hud.close_dialog(),
         Outcome::Message(text) => menu.notice = text,
-        Outcome::Send(req, close) => {
+        Outcome::Send(mut req, close) => {
+            // The ships' order has a name of its own in their menus.
+            if kind == Kind::Route && o.is_some_and(|o| matches!(o.class, 23..=25)) {
+                req.order = "trade_ship".into();
+            }
             if kind == Kind::Exchange {
                 ui.hud.exchanges.insert(object, choice);
             }
@@ -673,6 +689,45 @@ fn focus_selection(
         center += Vec2::new(
             v.footprint[0] + v.footprint[2] / 2.,
             v.footprint[1] + v.footprint[3] / 2.,
+        );
+        count += 1.;
+    }
+    if count > 0. {
+        center_on(view, surface, hud, settings, center / count);
+    }
+}
+
+/// The view on the middle of the chosen units, where they are drawn now, on
+/// their way between two cells too. Without any on the map it stays.
+fn follow_selection(
+    view: &mut MapView,
+    surface: Surface,
+    hud: &UiLayout,
+    settings: &Settings,
+    scene: &super::scene::Scene,
+    selected: &[usize],
+) {
+    let Some(sim) = scene.mission.simulation.as_ref() else {
+        return;
+    };
+    let mut center = Vec2::ZERO;
+    let mut count = 0.;
+    for &i in selected {
+        let Some(o) = scene.mission.objects.get(i) else {
+            continue;
+        };
+        if !selection::unit(o)
+            || o.health == 0
+            || sim.objects.get(i).is_none_or(|s| s.holder.is_some())
+        {
+            continue;
+        }
+        let at = o.location();
+        let walk = retzar::gameplay::motion_offset(sim, &scene.mission, i);
+        let half = sim.footprints.get(&o.id).copied().unwrap_or([1, 1]);
+        center += Vec2::new(
+            at[0] + walk[0] + half[0] as f32 * 16.,
+            at[1] + walk[1] - half[1] as f32 * 16.,
         );
         count += 1.;
     }
@@ -1266,7 +1321,7 @@ pub fn mission_input(
             ui.hud.close_dialog();
             menu.dirty = true;
         } else if let Some(d) = ui.hud.dialog.as_mut() {
-            let available = retzar::gameplay::stock(&scene.mission, scene.mission.player());
+            let available = retzar::gameplay::purse(&scene.mission, scene.mission.player());
             let before = (d.face, d.rolling);
             d.update(available, (time.delta_secs() * 1000.) as u32);
             if (d.face, d.rolling) != before {
@@ -1563,6 +1618,12 @@ pub fn mission_input(
             }
             if keys.any_just_pressed([KeyCode::ControlLeft, KeyCode::ControlRight]) {
                 ui.gate_way ^= 2;
+            }
+        }
+        // Ctrl turns the bridge too, which has two ways to lie.
+        Some(order) if retzar::gameplay::bridge_order(&game.gameplay, order) => {
+            if keys.any_just_pressed([KeyCode::ControlLeft, KeyCode::ControlRight]) {
+                ui.gate_way ^= 1;
             }
         }
         _ => ui.gate_way = 0,
@@ -1942,8 +2003,15 @@ pub fn mission_input(
         && over_map
         && let Some(p) = cursor
     {
+        // A ship trades from harbour to harbour.
+        let trader = ui.hud.dialog.as_ref().and_then(|d| scene.mission.objects.get(d.object));
+        let sails = trader.is_some_and(|o| matches!(o.class, 23..=25));
         if let Some(j) = object_at(scene, view.world(surface, p))
-            && matches!(scene.mission.objects[j].class, 53 | 54)
+            && match scene.mission.objects[j].class {
+                class::HARBOR => true,
+                class::MARKET => !sails,
+                _ => false,
+            }
             && let Some(d) = ui.hud.dialog.as_mut()
         {
             d.markets[k as usize] = Some(j);
@@ -2035,7 +2103,7 @@ pub fn mission_input(
             && over_map
             && mouse.just_pressed(MouseButton::Left)
             && let Some(p) = cursor
-            && let Some(j) = object_at(scene, view.world(surface, p))
+            && let Some(j) = any_object_at(scene, view.world(surface, p), false)
         {
             ui.editor_drag = Some(j);
             ui.select_start = None;
@@ -2104,7 +2172,7 @@ pub fn mission_input(
                     ui.editor_last = Some(at);
                 }
                 C::Erase if first => {
-                    if let Some(object) = object_at(scene, w) {
+                    if let Some(object) = any_object_at(scene, w, false) {
                         ui.editor_ops.push(EditOp::Erase(object));
                     }
                 }
@@ -2623,6 +2691,18 @@ pub fn mission_input(
             center_on(&mut view, surface, &hud, &settings, at);
         }
     }
+    if navigating
+        && !chatting
+        && ui.view_lock.is_none()
+        && ui.view_scroll.is_none()
+        && input::held(&keys, &typed_keys, &bound["center"])
+    {
+        // While the key stays down the view goes along with the chosen
+        // units, whichever they are now; it only moves the view.
+        let one = ui.hud.inspected_object();
+        let units = one.as_ref().map_or(&ui.hud.selected[..], std::slice::from_ref);
+        follow_selection(&mut view, surface, &hud, &settings, scene, units);
+    }
     // Backspace, on its release (key 8, 0x4f621e): the first selected
     // object's active item, else its last book, else its first potion
     // (0x4f625c), used as by a left click on it (0x4f62b4–0x4f62e7).
@@ -2957,13 +3037,21 @@ pub fn mission_input(
                     edit_diplomacy(&mut ui, &scene.mission, |d, player| {
                         let i = (player as usize - 1) * 8 + owner as usize - 1;
                         d[i] = (d[i] & !diplomacy::ATTITUDE) | bit;
+                        // Who is no ally keeps nothing shared.
+                        if bit != diplomacy::ALLY {
+                            d[i] &= !retzar::world::SHARED;
+                        }
                     });
                 }
-                HudAction::Share(owner, bit) => {
+                // Not toward who is no ally, however the button was reached.
+                HudAction::Share(owner, bit)
+                    if hud::share_offered(&ui.hud, &scene.mission, owner, bit) =>
+                {
                     edit_diplomacy(&mut ui, &scene.mission, |d, player| {
                         d[(player as usize - 1) * 8 + owner as usize - 1] ^= bit;
                     });
                 }
+                HudAction::Share(..) => {}
                 HudAction::SharedVictory => {
                     // 0x446fdf: the box flips; Accept writes it toward each
                     // other kingdom (0x447044).
@@ -3106,7 +3194,7 @@ fn finish_click(
                     .mission
                     .simulation
                     .as_ref()
-                    .is_none_or(|s| s.at_hand(&scene.mission.objects[v.object]))
+                    .is_none_or(|s| s.at_hand(&scene.mission, v.object))
         };
         let mut selected: Vec<usize> = if area {
             let (lo, hi) = (start.min(end), start.max(end));

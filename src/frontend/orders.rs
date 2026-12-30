@@ -432,14 +432,22 @@ pub fn update(world: &mut World) {
                             &scene.library,
                             &scene.visuals,
                             [p.x, p.y],
-                            |_, o| {
+                            |j, o| {
                                 !matches!(
                                     o.class,
                                     retzar::world::class::DEBRIS
                                         | retzar::world::class::CRUSADEANCHOR
-                                ) && sim.is_none_or(|s| s.at_hand(o))
+                                ) && !o.scenery()
+                                    && sim.is_none_or(|s| s.at_hand(&scene.mission, j))
                             },
                         );
+                        let bridge = retzar::selection::bridge_site(
+                            &scene.mission,
+                            &scene.library,
+                            [p.x, p.y],
+                            hovered,
+                        );
+                        let hovered = bridge.or(hovered);
                         let cell = (p.x >= 0. && p.y <= 0.)
                             .then(|| [(p.x / 32.) as usize, (-p.y / 32.) as usize])
                             .filter(|&[x, y]| x < scene.side && y < scene.side);
@@ -472,7 +480,20 @@ pub fn update(world: &mut World) {
                         }
                         if ui.target_order.is_none()
                             && !market
-                            && let Some(&i) = ui.hud.selected.first()
+                            // Over a bridge being built, who builds it speaks.
+                            && let Some(i) = ui
+                                .hud
+                                .selected
+                                .iter()
+                                .copied()
+                                .find(|&i| {
+                                    let peon = |o: &retzar::world::MapObject| {
+                                        o.class == retzar::world::class::PEON
+                                    };
+                                    bridge.is_some()
+                                        && scene.mission.objects.get(i).is_some_and(peon)
+                                })
+                                .or(ui.hud.selected.first().copied())
                             && scene.mission.commands_at(i)
                             && let Some(sim) = scene.mission.simulation.as_ref()
                             && let Some([x, y]) = cell

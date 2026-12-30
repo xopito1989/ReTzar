@@ -332,13 +332,17 @@ fn army(side: usize, seed: u64, count: usize) -> [Outcome; 2] {
                 to: map.sim.gameplay.actors[unit]
                     .movement
                     .as_ref()
+                    // In the ball of the rules 22 whoever comes takes the
+                    // next cell: it is the point all of them go to.
+                    .filter(|_| !map.sim.gameplay.tuned())
                     .map_or(to, |mv| [mv.rect[0] as u16, mv.rect[1] as u16]),
                 way: w,
                 arrived: None,
                 moved: (0, start),
             })
             .collect();
-        play(map, &mut walks, side as u64 * 4, 2)
+        let near = if map.sim.gameplay.tuned() { 6 } else { 2 };
+        play(map, &mut walks, side as u64 * 4, near)
     };
     let one = march(&mut map, first, camp);
     // The second march starts from where the army stands.

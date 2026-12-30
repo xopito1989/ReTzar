@@ -2844,6 +2844,12 @@ pl: ODKRYCIA
 it: La torre sta venendo migliorata
 pl: Wieża jest w trakcie ulepszania
 
+it: La nave sta venendo migliorata
+pl: Statek jest w trakcie ulepszania
+
+it: Le navi commerciano solo tra i porti
+pl: Statki handlują tylko między portami
+
 it: Questa unità non può ottenere altra esperienza
 pl: Ta jednostka nie może zdobyć więcej doświadczenia
 

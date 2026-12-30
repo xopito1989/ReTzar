@@ -2124,6 +2124,8 @@ pub const ENGLISH: &[(&str, &str)] = &[
     ("NEBBIA", "FOG"),
     ("ESPLORAZIONE", "EXPLORATION"),
     ("La torre sta venendo migliorata", "The tower is being upgraded"),
+    ("La nave sta venendo migliorata", "The ship is being upgraded"),
+    ("Le navi commerciano solo tra i porti", "Ships trade only between harbours"),
     (
         "Questa unità non può ottenere altra esperienza",
         "This unit cannot gain any more experience",

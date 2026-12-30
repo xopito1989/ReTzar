@@ -452,6 +452,7 @@ fn show(w: &mut Watching, sim: &mut Simulation, m: &MissionWorld, stash: &mut St
     swap(sim, stash);
     sim.fog = sight.fog;
     sim.memory = sight.memory;
+    sim.unveiled = w.explored && !w.fog;
     // Only in a network game: in one of one player the simulation reads
     // them, and they must be those of the recorded game.
     if m.network {

@@ -237,7 +237,7 @@ fn signature(s: &Scene, i: usize) -> Signature {
         key.push_str(t.mark());
     }
     if let Some(a) = actor {
-        if let Some(image) = s.library.carrying_image(o, a.cargo, a.cargo_source) {
+        if let Some(image) = s.library.load_image(o, a) {
             key.push_str(&format!(":carry:{image}"));
         }
     }
@@ -531,7 +531,7 @@ fn synchronize(
                             let actor = &s.mission.simulation.as_ref().unwrap().gameplay.actors[i];
                             let section = s
                                 .library
-                                .carrying_image(o, actor.cargo, actor.cargo_source)
+                                .load_image(o, actor)
                                 .or_else(|| s.library.runtime_image(o, Some(OrderState::Moving)))
                                 .unwrap_or_default();
                             (
@@ -1252,7 +1252,9 @@ pub fn update(world: &mut World) {
                 // 0x505610: heard only where the fog is lifted.
                 let seen = match (event.cell, object) {
                     (Some(c), _) => sim.fog.at(c[0] as usize, c[1] as usize).1,
-                    (None, Some(o)) => sim.visible(o),
+                    (None, Some(o)) => {
+                        sim.visible(o) && !sim.unseen(&scene.mission, event.object)
+                    }
                     _ => false,
                 };
                 let candidates = match (event.property.strip_prefix('@'), object) {
@@ -1880,6 +1882,9 @@ fn order_marker(
     let o = mission.objects.get(first)?;
     let rally = o.building() && retzar::gameplay::rally_building(o.class);
     if !world::class::is_unit(o.class) && !rally {
+        return None;
+    }
+    if retzar::gameplay::refitting(sim, mission, first) {
         return None;
     }
     let mut f = Feedback {
