@@ -477,6 +477,7 @@ pub fn run(locations: &Locations, launch: Launch) -> Result<()> {
     skin.definitive = definitive_menus(locations, &assets);
     menu.definitive = skin.definitive.is_some();
     menu.windows = skin.definitive.as_ref().is_some_and(|hd| hd.has_windows());
+    menu.stories = skin.definitive.as_ref().is_some_and(|hd| hd.has_stories());
     let mut window = Window {
         title: window_title(),
         #[cfg(all(unix, not(target_os = "macos")))]
@@ -1229,6 +1230,11 @@ fn present(
                     &ui.hud,
                     &s.mission,
                     &s.library,
+                    &hud::definitive::pages::Told {
+                        title: &s.title,
+                        description: &s.description,
+                        portraits: &s.portraits,
+                    },
                     layout_of,
                     layout.factor,
                 )

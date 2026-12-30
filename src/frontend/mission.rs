@@ -1309,6 +1309,7 @@ pub fn mission_input(
     let (width, height) = (hud.size.x as i32, hud.size.y as i32);
     if ui.hud.definitive != menu.shows_windows() {
         ui.hud.definitive = menu.shows_windows();
+        ui.hud.stories = menu.stories;
         menu.dirty = true;
     }
     // The command dialog belongs to its selected object; the dice roll on.
@@ -1854,7 +1855,7 @@ pub fn mission_input(
 
     // A conversation bubble follows the right button (0x4c08bc, 0x4c0949,
     // 0x4c092a); the topmost one under the pointer is taken.
-    if ui.hud.panel == Some(Panel::Say) {
+    if ui.hud.panel == Some(Panel::Say) && !(ui.hud.definitive && ui.hud.stories) {
         if let Some(p) = point {
             let at = [p.x.floor() as i32, p.y.floor() as i32];
             if mouse.just_pressed(MouseButton::Right) {
@@ -2957,6 +2958,12 @@ pub fn mission_input(
                 HudAction::Cheat(control) => cheat_control(&mut ui, scene, control, shift),
                 HudAction::Fit if settings.original_zoom && !ui.hud.editor.on => {}
                 HudAction::Fit => fit(&mut view, surface, &hud, &settings, side),
+                HudAction::LeaveGame => {
+                    // The question of the game's menu, on its way out.
+                    menu.open(Screen::Pause);
+                    menu.open(Screen::Resign);
+                    next.set(Mode::Menu);
+                }
                 HudAction::Answer(i) => {
                     ui.answer = Some(i);
                     ui.hud.set_panel(None);

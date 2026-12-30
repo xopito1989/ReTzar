@@ -154,6 +154,11 @@ impl Definitive {
     pub fn has_windows(&self) -> bool {
         self.windows.is_some()
     }
+    /// Whether it has those of a mission too: the book, the objectives, the
+    /// message, the conversations and the wait for the players.
+    pub fn has_stories(&self) -> bool {
+        self.windows.as_ref().is_some_and(|art| art.stories())
+    }
     /// Whether a picture asked for has arrived since the last call.
     pub fn fresh(&self) -> bool {
         self.fresh.swap(false, Ordering::Relaxed)

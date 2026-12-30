@@ -56,6 +56,9 @@ const SEARCH_EVERY: Duration = Duration::from_secs(8);
 /// How long a spectator goes on with the turns it has once the game is over
 /// for the others.
 const LAST_TURNS: Duration = Duration::from_secs(10);
+/// The wait for the others opens its window after this long: most are over
+/// before.
+const WAIT_SHOWN: Duration = Duration::from_millis(1200);
 
 #[derive(Resource, Default)]
 pub struct Net {
@@ -90,6 +93,12 @@ pub struct NetGame {
     pub ready: bool,
     /// Every player opened it: the turns run.
     go: bool,
+    /// Since when this computer waits for the others to open the map.
+    waits: Option<Instant>,
+    /// The players without a link that the game waits for, and until when.
+    awaited: Vec<(String, Instant)>,
+    /// Those who left the game.
+    gone: Vec<u32>,
     turns: VecDeque<(u64, Vec<(u32, serde_json::Value)>)>,
     received: u64,
     applied: u64,
@@ -312,6 +321,7 @@ pub fn update(world: &mut World) {
         watch_link(world, &mut net);
         end_watch(world, &mut net);
         leave_if_gone(world, &mut net);
+        show_wait(world, &mut net);
         search(world, &mut net);
         // On the search screen the list stays fresh.
         let menu = world.resource::<MenuState>();
@@ -654,7 +664,11 @@ fn messages(world: &mut World, net: &mut Net) {
                 };
                 post(world, net, Some(from), text);
             }
-            FromServer::Gone { name, .. } => {
+            FromServer::Gone { id, name } => {
+                if let Some(g) = net.game.as_mut() {
+                    g.awaited.retain(|(n, _)| *n != name);
+                    g.gone.push(id);
+                }
                 let line = retzar::lang::fill("{} ha lasciato la partita", &[&name]);
                 post(world, net, None, line);
             }
@@ -676,6 +690,13 @@ fn messages(world: &mut World, net: &mut Net) {
                 }
             }
             FromServer::Away { name, wait } => {
+                if let Some(g) = net.game.as_mut() {
+                    g.awaited.retain(|(n, _)| *n != name);
+                    if wait > 0 {
+                        let until = Instant::now() + Duration::from_secs(wait);
+                        g.awaited.push((name.clone(), until));
+                    }
+                }
                 let line = if wait > 0 {
                     retzar::lang::fill(
                         "{} ha perso la connessione: lo si aspetta per {} secondi",
@@ -690,6 +711,9 @@ fn messages(world: &mut World, net: &mut Net) {
                 post(world, net, None, line);
             }
             FromServer::Back { name } => {
+                if let Some(g) = net.game.as_mut() {
+                    g.awaited.retain(|(n, _)| *n != name);
+                }
                 let line = retzar::lang::fill("{} è tornato nella partita", &[&name]);
                 post(world, net, None, line);
             }
@@ -770,6 +794,61 @@ fn messages(world: &mut World, net: &mut Net) {
             FromServer::Relay { .. } | FromServer::Relays { .. } => {}
             FromServer::Pong => {}
         }
+    }
+}
+
+/// Whom the game waits for, for the window that says so (`D_WAIT4PLAYERS`):
+/// the others to open the map, one who lost the link, or this computer's
+/// own link.
+fn awaited(net: &mut Net, locale: &retzar::assets::Ini) -> Option<retzar::hud::Awaited> {
+    let returning = (net.link.as_ref()).is_some_and(|l| matches!(l.status(), Status::Returning(_)));
+    let g = net.game.as_mut()?;
+    if !g.ready || g.left || g.cut || g.over.is_some() {
+        return None;
+    }
+    let now = Instant::now();
+    g.awaited.retain(|(_, until)| *until > now);
+    if returning {
+        let title = "Connessione persa: si cerca di tornare alla partita…";
+        return Some(retzar::hud::Awaited {
+            title: retzar::lang::t(title).into(),
+            rows: Vec::new(),
+        });
+    }
+    if !g.go {
+        let since = *g.waits.get_or_insert(now);
+        return (since.elapsed() >= WAIT_SHOWN).then(|| retzar::hud::Awaited {
+            title: locale.label("viewmsg", "wait_players"),
+            rows: (g.seats.iter().filter(|s| !g.gone.contains(&s.0)))
+                .map(|(_, k, name)| (*k, name.clone(), String::new()))
+                .collect(),
+        });
+    }
+    let title = match &g.awaited[..] {
+        [] => return None,
+        [(name, _)] => (locale.label("viewmsg", "wait_response")).replace("%s", name),
+        _ => locale.label("viewmsg", "wait_players"),
+    };
+    let row = |(name, until): &(String, Instant)| {
+        let kingdom = g.seats.iter().find(|s| s.2 == *name).map_or(0, |s| s.1);
+        let left = until.saturating_duration_since(now).as_secs() + 1;
+        (kingdom, name.clone(), format!("{left} s"))
+    };
+    Some(retzar::hud::Awaited {
+        title,
+        rows: g.awaited.iter().map(row).collect(),
+    })
+}
+fn show_wait(world: &mut World, net: &mut Net) {
+    let wait = match world.get_resource::<Game>() {
+        Some(game) if net.game.is_some() => awaited(net, &game.skin.locale),
+        _ => None,
+    };
+    if let Some(mut ui) = world.get_resource_mut::<MissionUi>()
+        && ui.hud.awaited != wait
+    {
+        ui.hud.awaited = wait;
+        world.resource_mut::<MenuState>().dirty = true;
     }
 }
 
@@ -1171,6 +1250,9 @@ fn begin(world: &mut World, net: &mut Net, game: serde_json::Value, seats: Vec<n
         speed: start.speed,
         ready: false,
         go: false,
+        waits: None,
+        awaited: Vec::new(),
+        gone: Vec::new(),
         turns: VecDeque::new(),
         received: 0,
         applied: 0,

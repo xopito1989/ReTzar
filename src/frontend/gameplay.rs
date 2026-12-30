@@ -1578,6 +1578,7 @@ fn script_shows(
                     ui.hud.set_panel(None);
                 }
                 ui.hud.say.clear();
+                ui.hud.said = None;
                 hush(world);
             }
             Show::Note => {
@@ -2106,6 +2107,10 @@ fn say_bubbles(world: &mut World, scene: &Scene, sim: &retzar::simulation::Simul
     else {
         return;
     };
+    if talk.phrase.is_some() {
+        // It stays above the answers that follow.
+        world.resource_mut::<MissionUi>().hud.said = scene.mission.message.clone();
+    }
     // (speaker, lines with their answers, one line said)
     let mut groups: Vec<(u16, Vec<(usize, usize)>, bool)> = Vec::new();
     match talk.phrase {

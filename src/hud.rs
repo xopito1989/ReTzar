@@ -1030,9 +1030,18 @@ pub enum HudAction {
     /// The button of the command grid that opens the cheat panel, while
     /// nothing is selected and the game's options switch it on.
     OpenCheats,
+    /// The way out of the wait for the players ([`HudState::awaited`]).
+    LeaveGame,
     /// The small help ball of the diplomacy, tribute and chat windows
     /// (0x45c800 with 0): its mode shows their controls' hints.
     Help,
+}
+/// The wait of a network game: why, and for whom (a kingdom, its player's
+/// name and a word on it).
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Awaited {
+    pub title: String,
+    pub rows: Vec<(u8, String, String)>,
 }
 pub struct HudButton {
     pub rect: Rect,
@@ -1050,6 +1059,16 @@ pub struct HudState {
     /// menus ([`definitive`]).
     #[serde(skip)]
     pub definitive: bool,
+    /// The pictures of the windows of a mission are there too
+    /// ([`definitive::pages`]).
+    #[serde(skip)]
+    pub stories: bool,
+    /// Whom a network game waits for.
+    #[serde(skip)]
+    pub awaited: Option<Awaited>,
+    /// The last line said in the conversation on the screen.
+    #[serde(skip)]
+    pub said: Option<crate::script::Message>,
     /// The game stands still at a player's wish (the key «Pausa»), with the
     /// name of the key that takes it back.
     #[serde(skip)]
@@ -1339,6 +1358,7 @@ impl HudState {
                     | HudAction::Page(_)
                     | HudAction::SayEye(_)
                     | HudAction::SayVoices
+                    | HudAction::LeaveGame
                     | HudAction::Inert
             );
         }
@@ -1353,6 +1373,7 @@ impl HudState {
                     | HudAction::Scroll(_)
                     | HudAction::Fit
                     | HudAction::Help
+                    | HudAction::LeaveGame
                     | HudAction::Inert
             )
     }
@@ -1440,6 +1461,9 @@ impl HudState {
             self.scroll = 0;
             self.hover = None;
             self.press = None;
+            if panel != Some(Panel::Say) && self.panel != Some(Panel::Say) {
+                self.said = None;
+            }
             self.help = None;
             self.grab = None;
             // The diplomacy window stays where it was under the tributes.
@@ -1451,7 +1475,7 @@ impl HudState {
     /// or where the player dragged it.
     pub fn window(&self, layout: Layout, panel: Panel) -> Rect {
         let mut w = layout.window(panel);
-        if self.definitive
+        if definitive::on(self, panel)
             && let Some((wide, tall)) = definitive::size(layout, panel)
         {
             w = Rect {
@@ -3309,7 +3333,9 @@ pub fn widgets_with(
     if let Some(panel) = state.panel
         && definitive::on(state, panel)
     {
-        out.extend(definitive::widgets(skin, state, layout, mission, panel));
+        out.extend(definitive::widgets(
+            skin, locale, state, layout, mission, panel,
+        ));
     } else if let Some(panel) = state.panel {
         let w = state.window(layout, panel);
         let at = |x, y, wd, h| Rect {
@@ -3603,6 +3629,8 @@ pub fn widgets_with(
             );
         }
     }
+    // Over all of it.
+    out.extend(definitive::wait_button(state, layout));
     // The map editor's bar.
     if state.frame() == MapFrame::Editor {
         let bar = editor_bar::bar(layout);
@@ -3638,6 +3666,7 @@ pub fn widgets_with(
         };
         out.retain(|b| {
             window.is_some_and(|w| inside(b, w))
+                || b.action == HudAction::LeaveGame
                 || (editor
                     && (matches!(b.action, HudAction::Cheat(_))
                         && inside(b, editor_bar::bar(layout))))
@@ -3662,6 +3691,9 @@ pub fn scroll_limit(
 ) -> usize {
     match state.panel {
         Some(Panel::Quests) => mission.quests.len().div_ceil(2).saturating_sub(1),
+        Some(Panel::Story) if definitive::on(state, Panel::Story) => {
+            definitive::note_scroll(state, story).unwrap_or(0)
+        }
         Some(Panel::Story) => message_lines(&skin.font12b, story)
             .len()
             .saturating_sub(message_rows(&skin.font12b)),
@@ -3672,6 +3704,9 @@ pub fn scroll_limit(
 /// Scroll bar of the message window, inside its text box.
 pub fn scroll_track(state: &HudState, layout: Layout) -> Option<Rect> {
     let panel = state.panel.filter(|p| matches!(p, Panel::Story))?;
+    if let Some(track) = definitive::note_track(state, layout) {
+        return Some(track);
+    }
     let w = state.window(layout, panel);
     Some(Rect {
         // Right of the text box, where the original keeps its arrows.
@@ -3683,6 +3718,10 @@ pub fn scroll_track(state: &HudState, layout: Layout) -> Option<Rect> {
 }
 pub fn scroll_thumb(state: &HudState, layout: Layout) -> Option<Rect> {
     let r = scroll_track(state, layout)?;
+    if definitive::on(state, Panel::Story) {
+        let (y, h) = definitive::thumb(r.h, state.scroll, state.scroll_max);
+        return Some(Rect { y: r.y + y, h, ..r });
+    }
     let h = (r.h as f32 * 8. / (state.scroll_max + 8) as f32)
         .round()
         .max(16.) as i32;
@@ -3707,6 +3746,11 @@ pub fn under(
     layout: Layout,
     p: [f32; 2],
 ) -> Option<usize> {
+    if definitive::waiting(state, layout).is_some_and(|w| w.has(p[0], p[1])) {
+        return widgets
+            .iter()
+            .position(|b| b.action == HudAction::LeaveGame && b.rect.has(p[0], p[1]));
+    }
     if let Some(panel) = state.panel {
         let w = state.window(layout, panel);
         if w.has(p[0], p[1]) {

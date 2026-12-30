@@ -1335,6 +1335,8 @@ pub struct Menu {
     pub definitive: bool,
     /// And those of the windows of a game.
     pub windows: bool,
+    /// And those of the windows of a mission.
+    pub stories: bool,
     pub downloads: downloads::DownloadsMenu,
     pub root: PathBuf,
     /// The installation.
@@ -1565,6 +1567,7 @@ impl Menu {
             return_load: Screen::Single,
             definitive: false,
             windows: false,
+            stories: false,
             downloads: Default::default(),
             editing: false,
             root: root.to_path_buf(),
