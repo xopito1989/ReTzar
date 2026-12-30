@@ -32,6 +32,7 @@ use std::{
 };
 
 mod dialogs;
+mod downloads;
 mod game;
 pub mod paint;
 pub mod windows;
@@ -118,6 +119,9 @@ impl Definitive {
         for name in BACKGROUNDS {
             backgrounds.insert(name, file(&format!("{name}.jpg"))?);
         }
+        // A folder from before this page has no picture of its own for it.
+        let downloads = file("descargas.jpg").unwrap_or_else(|_| backgrounds["opciones"].clone());
+        backgrounds.insert("descargas", downloads);
         let mut pictures = BTreeMap::new();
         for name in PIECES {
             let data = file(&format!("piezas/{name}.png"))?;
@@ -273,6 +277,8 @@ enum View {
     Mission(usize),
     /// The parchment that stands for a map still to be made.
     Random,
+    /// The picture of something to download, by its hash.
+    Shown(String, Arc<Bitmap>),
 }
 /// Something drawn under the texts of a page.
 enum Mark {
@@ -511,6 +517,7 @@ impl MenuSkin {
             Screen::Stats => self.stats_page(menu, widgets),
             Screen::Options => self.options_page(menu, widgets),
             Screen::Credits => self.credits_page(menu, widgets),
+            Screen::Downloads => self.downloads_page(menu, widgets),
             _ => self.plain_page(menu, widgets),
         };
         for w in &mut p.widgets {
@@ -577,7 +584,7 @@ impl MenuSkin {
             let row = match to {
                 Screen::Single => 0,
                 Screen::Connection | Screen::Multiplayer => 1,
-                Screen::Load => 2,
+                Screen::Downloads => 2,
                 Screen::Options => 3,
                 Screen::Quit => 4,
                 _ => {
@@ -1388,6 +1395,7 @@ impl MenuSkin {
                     };
                     (format!("map {}", m.id), Some(shot))
                 }
+                View::Shown(name, picture) => (format!("download {name}"), Some(picture.clone())),
             };
             let framed = r(a.x - 5, a.y - 5, a.w + 10, a.h + 10);
             if let Some(shot) = &picture {
@@ -1704,6 +1712,16 @@ impl MenuSkin {
                 let cell = r(i32::from(lit) * fw, i32::from(!on) * fh, fw, fh);
                 self.old(p, "AIRESIGN", cell, a, Light::Plain);
             }
+            Style::Round => {
+                let ball = r(a.x, a.y + (a.h - 52) / 2, 52, 52);
+                let c = [44, 40, 34].map(|v| if lit { v + 26 } else { v });
+                p.disc(ball, c);
+                let icon = &hd.pictures["actualizar"];
+                let turn = r(ball.x + 8, ball.y + 8, 36, 36);
+                p.picture("actualizar", icon, turn, light);
+                let at = r(a.x + 64, a.y, a.w - 64, a.h);
+                p.text(Body, 24., &w.label, at, words(false), Left);
+            }
             Style::HelpBall(_) => {
                 let c = if on { [150, 34, 24] } else { [44, 40, 34] };
                 p.disc(a, if lit { c.map(|v| v + 26) } else { c });
@@ -1926,6 +1944,7 @@ pub(super) mod tests {
             Screen::Random,
             Screen::Load,
             Screen::Credits,
+            Screen::Downloads,
             Screen::Connection,
             Screen::Multiplayer,
             Screen::Online,

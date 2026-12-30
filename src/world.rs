@@ -3397,12 +3397,40 @@ impl TreeAtlas {
     }
     /// The HD pack's tree of a cell's image (1-based).
     fn hd_tree(&self, value: usize) -> Option<Bitmap> {
-        let hd = self.hd.as_ref()?;
+        let scale = crate::mods::trees();
+        let Some(hd) = self.hd.as_ref() else {
+            // A small tree keeps the original's pixels, drawn finer.
+            let [body, _] = self.own_pictures(value).ok()?;
+            return Some(crate::mods::shrink(&body, scale?, HD_SCALE, Self::foot(self.anchor)));
+        };
         let fw = hd.width / 31;
-        hd.crop((value as u32 - 1) * fw, 0, fw, hd.height).ok()
+        let tree = hd.crop((value as u32 - 1) * fw, 0, fw, hd.height).ok()?;
+        Some(match scale {
+            Some(s) => {
+                let foot = Self::foot(self.anchor).map(|n| n * HD_SCALE as f32);
+                crate::mods::shrink(&tree, s, 1, foot)
+            }
+            None => tree,
+        })
     }
-    /// The tree and the shadow of a cell's image (1-based).
+    /// The point of a picture that stands on the ground, in its cell.
+    fn foot(anchor: [f32; 2]) -> [f32; 2] {
+        [anchor[0] + 16., anchor[1] + 22.]
+    }
+    /// The tree and the shadow of a cell's image (1-based), as small as a mod
+    /// wants them: only their pixels change, not their places.
     fn pictures(&self, value: usize) -> Result<[Bitmap; 2]> {
+        let own = self.own_pictures(value)?;
+        let Some(s) = crate::mods::trees() else {
+            return Ok(own);
+        };
+        let [tree, shadow] = own;
+        Ok([
+            crate::mods::shrink(&tree, s, 1, Self::foot(self.anchor)),
+            crate::mods::shrink(&shadow, s, 1, Self::foot(self.shadow_anchor)),
+        ])
+    }
+    fn own_pictures(&self, value: usize) -> Result<[Bitmap; 2]> {
         let fw = self.tree.width as usize / 31;
         let mut image = Bitmap {
             width: fw as u32,

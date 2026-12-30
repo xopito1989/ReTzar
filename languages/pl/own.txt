@@ -2888,3 +2888,156 @@ pl: Czas rzeczywisty: {}
 
 it: Tempo della partita: {}
 pl: Czas gry: {}
+
+it: CONTENUTI
+pl: DO POBRANIA
+
+it: TUTTO
+pl: WSZYSTKO
+
+it: GRAFICA
+pl: GRAFIKA
+
+it: MAPPE
+pl: MAPY
+
+it: MUSICA
+pl: MUZYKA
+
+it: MOD DELLE REGOLE
+pl: MODY ZASAD
+
+it: RIPROVA
+pl: PONÓW
+
+it: ELIMINA
+pl: USUŃ
+
+it: ELIMINARE?
+pl: USUNĄĆ?
+
+it: CONTINUA IL DOWNLOAD
+pl: WZNÓW
+
+it: SCARICA
+pl: POBIERZ
+
+it: FERMA
+pl: ZATRZYMAJ
+
+it: INSTALLAZIONE…
+pl: INSTALOWANIE…
+
+it: ATTIVA
+pl: WŁĄCZ
+
+it: DISATTIVA
+pl: WYŁĄCZ
+
+it: VAI ALLA MAPPA
+pl: DO MAPY
+
+it: In attesa
+pl: Oczekuje
+
+it: Non riuscito
+pl: Nie powiodło się
+
+it: In pausa
+pl: Wstrzymane
+
+it: Aggiornamento disponibile
+pl: Dostępna aktualizacja
+
+it: Attivo
+pl: Włączone
+
+it: Installato
+pl: Zainstalowane
+
+it: Lettura dell'elenco…
+pl: Wczytywanie listy…
+
+it: In questa sezione non c'è ancora niente
+pl: W tej sekcji nic jeszcze nie ma
+
+it: Sezione
+pl: Sekcja
+
+it: Autore
+pl: Autor
+
+it: {} di {}  ·  {} al secondo
+pl: {} z {}  ·  {} na sekundę
+
+it: {} di {}
+pl: {} z {}
+
+it: Controllo dei file scaricati…
+pl: Sprawdzanie pobranych plików…
+
+it: Installazione in corso…
+pl: Trwa instalacja…
+
+it: Comincia quando finiscono gli altri
+pl: Rozpocznie się po zakończeniu pozostałych
+
+it: Il download riprende da dove si era fermato
+pl: Pobieranie zostanie wznowione od miejsca przerwania
+
+it: Attivo: si vede dalla prossima partita che cominci
+pl: Włączone: będzie widoczne od następnej gry
+
+it: Installato ma spento: attivalo per vederlo nella prossima partita
+pl: Zainstalowane, ale wyłączone: włącz, aby zobaczyć w następnej grze
+
+it: Installata: la trovi in Giocatore singolo e tra le mappe della rete
+pl: Zainstalowana: znajdziesz ją w grze jednoosobowej i wśród map sieciowych
+
+it: Riavvia per aggiornare
+pl: Uruchom ponownie, by zaktualizować
+
+it: Cerca aggiornamenti
+pl: Szukaj aktualizacji
+
+it: Versione {}
+pl: Wersja {}
+
+it: Ricerca in corso…
+pl: Wyszukiwanie…
+
+it: Hai l'ultima versione
+pl: Masz najnowszą wersję
+
+it: Nuova versione installata
+pl: Zainstalowano nową wersję
+
+it: Download dell'aggiornamento: {} %
+pl: Pobieranie aktualizacji: {} %
+
+it: Il file scaricato è danneggiato
+pl: Pobrany plik jest uszkodzony
+
+it: L'elenco dei contenuti non è leggibile
+pl: Nie można odczytać listy plików do pobrania
+
+it: Per questi contenuti serve una versione più nuova del gioco
+pl: Te pliki wymagają nowszej wersji gry
+
+it: Non c'è ancora niente da scaricare
+pl: Nie ma jeszcze nic do pobrania
+
+it: Indirizzo non valido: {}
+pl: Nieprawidłowy adres: {}
+
+it: Connessione non riuscita: {}
+pl: Połączenie nieudane: {}
+
+it: Il server ha risposto {}
+pl: Serwer odpowiedział {}
+
+it: Il server ha chiuso la connessione
+pl: Serwer zamknął połączenie
+
+it: «{}» esiste già e non viene da qui: spostalo o cambiagli nome
+pl: „{}” już istnieje i nie pochodzi stąd: przenieś lub zmień nazwę

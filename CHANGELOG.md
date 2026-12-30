@@ -5,6 +5,39 @@ más antiguo. La base es [ReTzar](https://github.com/ColCarlo/ReTzar), de
 ColCarlo, una recreación libre de *Tzar: El poder de la Corona*; aquí solo
 aparece lo que se ha añadido o cambiado sobre ella.
 
+## 30 de diciembre de 2026: captura original y puentes de piedra
+
+*Para jugar en red, todos los jugadores y el servidor necesitan esta versión
+(protocolo 23). Las repeticiones y las partidas guardadas anteriores siguen con
+las reglas con las que se jugaron.*
+
+- **Captura de edificios**: vuelve la del Tzar original. Un edificio que ya es de
+  un reino solo cambia de dueño con la orden de capturar de los campesinos, nunca
+  por acercarse. Los de naturaleza «Capturar» (banderín blanco) pasan al reino de
+  la primera unidad que llega a una casilla de ellos, una sola vez; después son
+  como los demás. Las ruinas y los portales mágicos vuelven a su regla original.
+- **Puentes de piedra**: se anda por toda su superficie, se puede parar en
+  cualquier casilla y se cruza en los dos sentidos a la vez. Quien está parado
+  encima deja pasar, también las máquinas y los aliados; nadie da media vuelta por
+  ver ocupada la salida ni se queda taponando el puente si va a otro sitio; y los
+  puentes que acababan en una orilla que parecía tierra ya se unen a ella.
+- **Puente en obras**: con campesinos elegidos, el puntero es el de construir en
+  todas sus casillas, también sobre terreno sin explorar, y el clic derecho marca
+  en verde las casillas que ocupa.
+
+## 30 de diciembre de 2026: descargas y actualizaciones
+
+- **Descargas** en la pantalla inicial, en lugar de *Cargar partida*, que sigue en
+  *Un jugador*. Pantalla nueva con secciones: Gráficos, Interfaz, Mapas, Música y
+  Mods de reglas (las dos últimas, vacías por ahora). Lo que se baja se instala
+  solo, y se puede detener, continuar, activar, actualizar y eliminar.
+- Primeros contenidos: el pack HD «Tzar HD – Medieval Remastered», los mapas
+  *Islas de hielo*, *Valle del otoño*, *Costas del desierto* y *Tierra de ocho
+  reyes*, **Árboles pequeños** y **Campesinos parados bien visibles**. Los dos
+  últimos solo cambian lo que se ve: valen también en red.
+- **Buscar actualizaciones**: el juego baja su versión nueva y la pone al
+  reiniciar, sin tocar `ReTzar.dat`, las partidas ni las opciones.
+
 ## 30 de diciembre de 2026: demos del Tzar original
 
 - **Cargar partida → Demos** muestra también las demos `.wdm` grabadas con el

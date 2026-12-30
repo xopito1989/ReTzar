@@ -468,6 +468,7 @@ fn definitive_menus(
 
 pub fn run(locations: &Locations, launch: Launch) -> Result<()> {
     journal::open(&locations.root);
+    retzar::downloads::update::sweep();
     // The menu reads the settings and with them the language.
     let mut menu = Menu::new(&locations.source, &locations.root)?;
     let assets = GameAssets::open_in(&locations.source, retzar::lang::current())?;
@@ -1029,6 +1030,9 @@ fn present(
         .filter(|_| menu.shows_definitive());
     if definitive.is_some_and(|hd| hd.fresh()) {
         menu.dirty = true;
+    }
+    if menu.downloads.fresh() {
+        menu.follow_downloads();
     }
     let layout = if mission {
         hud_layout(surface, &shown)

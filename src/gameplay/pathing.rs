@@ -58,7 +58,12 @@ pub(crate) struct Cells {
     /// The cells each standing object marks and the rect its changes pass
     /// to the regions (0x4aab20): its own, beside the door for a gate.
     pub marks: Vec<([i32; 4], [i32; 4])>,
+    /// Rules of version 23: the shore between a bridge and the land it leads
+    /// to is ground ([`Cells::landing`]).
+    pub landings: bool,
 }
+/// How many cells of shore may lie between a bridge's end and the land.
+pub(crate) const LANDING: i32 = 2;
 impl Cells {
     pub fn new(g: &MapGrid, trunks: u8) -> Self {
         Self {
@@ -66,7 +71,40 @@ impl Cells {
             word: g.cells.iter().map(|&t| t as u32 | kind(t)).collect(),
             trunks: trunks as u32,
             marks: Vec::new(),
+            landings: false,
         }
+    }
+    /// The cells of shore a finished bridge ends on: straight out of its
+    /// deck, one or two, as far as the land. The shore (kind 3) is drawn with
+    /// ground but closed to everybody, so that a bridge which to the eye
+    /// reached the bank led nowhere. `rect` is the bridge's footprint, and
+    /// `down` whether it is crossed from the top to the bottom of the map.
+    pub fn landing(&self, rect: [i32; 4], down: bool) -> Vec<[i32; 2]> {
+        let mut out = Vec::new();
+        if !self.landings {
+            return out;
+        }
+        let axis = usize::from(down);
+        let cell = |a: i32, c: i32| if down { [c, a] } else { [a, c] };
+        let kind = |p: [i32; 2]| if self.inside(p) { self.at(p) & KIND } else { 0 };
+        let shore =
+            |p: [i32; 2]| kind(p) == SHORE && !self.tree(self.at(p)) && self.at(p) & STATIC == 0;
+        let lanes = rect[1 - axis] + 1..=rect[3 - axis] - 1;
+        for (edge, d) in [(rect[axis], -1), (rect[axis + 2], 1)] {
+            for c in lanes.clone() {
+                let land = |k: i32| (c - 1..=c + 1).any(|c| kind(cell(edge + d * k, c)) == LAND);
+                for n in 1..=LANDING {
+                    if !shore(cell(edge + d * n, c)) {
+                        break;
+                    }
+                    if land(n + 1) {
+                        out.extend((1..=n).map(|k| cell(edge + d * k, c)));
+                        break;
+                    }
+                }
+            }
+        }
+        out
     }
     pub fn inside(&self, p: [i32; 2]) -> bool {
         p[0] >= 0 && p[1] >= 0 && (p[0] as usize) < self.side && (p[1] as usize) < self.side
@@ -1272,6 +1310,7 @@ mod tests {
             word: vec![0x90 | LAND; side * side],
             trunks: 3,
             marks: Vec::new(),
+            landings: false,
         }
     }
     fn query(start: [i32; 2], to: [i32; 2]) -> Query {

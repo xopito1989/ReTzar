@@ -561,6 +561,7 @@ fn select_hd_pack(world: &World) {
     let menu = world.resource::<MenuState>();
     let s = menu.current_settings();
     retzar::hd::select(&menu.root, &s.hd_pack, s.hd_terrain);
+    retzar::mods::select(&menu.root, &s.mods);
 }
 
 fn begin_load(
@@ -1067,6 +1068,15 @@ fn action(world: &mut World, a: Action) -> Result<()> {
     match effect {
         Effect::None => {}
         Effect::Exit => {
+            world.write_message(AppExit::Success);
+        }
+        Effect::StartAgain => {
+            let program = std::env::current_exe()?;
+            // The program that runs was renamed: Linux tells its new name.
+            let name = program.to_string_lossy();
+            let name = name.trim_end_matches(" (deleted)");
+            let name = name.trim_end_matches(".retzar-anterior");
+            std::process::Command::new(name).args(std::env::args_os().skip(1)).spawn()?;
             world.write_message(AppExit::Success);
         }
         Effect::SettingsChanged => {

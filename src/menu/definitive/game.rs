@@ -6,7 +6,11 @@ use super::*;
 use crate::{gameplay::tally::TallyRow, lang::fill};
 
 /// The pictures of these pages, drawn for them (`tools/icons.js`).
-pub(super) const ICONS: [(&str, &[u8]); 13] = [
+pub(super) const ICONS: [(&str, &[u8]); 14] = [
+    (
+        "actualizar",
+        include_bytes!("../../../assets/icons/actualizar.png"),
+    ),
     ("audio", include_bytes!("../../../assets/icons/audio.png")),
     ("corona", include_bytes!("../../../assets/icons/corona.png")),
     (

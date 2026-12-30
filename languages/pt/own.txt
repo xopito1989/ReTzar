@@ -2888,3 +2888,156 @@ pt: Tempo real: {}
 
 it: Tempo della partita: {}
 pt: Tempo de jogo: {}
+
+it: CONTENUTI
+pt: TRANSFERÊNCIAS
+
+it: TUTTO
+pt: TUDO
+
+it: GRAFICA
+pt: GRÁFICOS
+
+it: MAPPE
+pt: MAPAS
+
+it: MUSICA
+pt: MÚSICA
+
+it: MOD DELLE REGOLE
+pt: MODS DE REGRAS
+
+it: RIPROVA
+pt: TENTAR DE NOVO
+
+it: ELIMINA
+pt: ELIMINAR
+
+it: ELIMINARE?
+pt: ELIMINAR?
+
+it: CONTINUA IL DOWNLOAD
+pt: CONTINUAR
+
+it: SCARICA
+pt: TRANSFERIR
+
+it: FERMA
+pt: PARAR
+
+it: INSTALLAZIONE…
+pt: A INSTALAR…
+
+it: ATTIVA
+pt: ATIVAR
+
+it: DISATTIVA
+pt: DESATIVAR
+
+it: VAI ALLA MAPPA
+pt: IR PARA O MAPA
+
+it: In attesa
+pt: Em espera
+
+it: Non riuscito
+pt: Falhou
+
+it: In pausa
+pt: Em pausa
+
+it: Aggiornamento disponibile
+pt: Atualização disponível
+
+it: Attivo
+pt: Ativo
+
+it: Installato
+pt: Instalado
+
+it: Lettura dell'elenco…
+pt: A ler a lista…
+
+it: In questa sezione non c'è ancora niente
+pt: Ainda não há nada nesta secção
+
+it: Sezione
+pt: Secção
+
+it: Autore
+pt: Autor
+
+it: {} di {}  ·  {} al secondo
+pt: {} de {}  ·  {} por segundo
+
+it: {} di {}
+pt: {} de {}
+
+it: Controllo dei file scaricati…
+pt: A verificar os ficheiros transferidos…
+
+it: Installazione in corso…
+pt: A instalar…
+
+it: Comincia quando finiscono gli altri
+pt: Começa quando os outros terminarem
+
+it: Il download riprende da dove si era fermato
+pt: A transferência continua de onde parou
+
+it: Attivo: si vede dalla prossima partita che cominci
+pt: Ativo: vê-se a partir do próximo jogo que começares
+
+it: Installato ma spento: attivalo per vederlo nella prossima partita
+pt: Instalado mas desligado: ativa-o para o ver no próximo jogo
+
+it: Installata: la trovi in Giocatore singolo e tra le mappe della rete
+pt: Instalado: está em Um jogador e entre os mapas de rede
+
+it: Riavvia per aggiornare
+pt: Reiniciar para atualizar
+
+it: Cerca aggiornamenti
+pt: Procurar atualizações
+
+it: Versione {}
+pt: Versão {}
+
+it: Ricerca in corso…
+pt: A procurar…
+
+it: Hai l'ultima versione
+pt: Tens a versão mais recente
+
+it: Nuova versione installata
+pt: Nova versão instalada
+
+it: Download dell'aggiornamento: {} %
+pt: A transferir a atualização: {} %
+
+it: Il file scaricato è danneggiato
+pt: O ficheiro transferido está danificado
+
+it: L'elenco dei contenuti non è leggibile
+pt: A lista de transferências não pode ser lida
+
+it: Per questi contenuti serve una versione più nuova del gioco
+pt: Estas transferências precisam de uma versão mais recente do jogo
+
+it: Non c'è ancora niente da scaricare
+pt: Ainda não há nada para transferir
+
+it: Indirizzo non valido: {}
+pt: Endereço inválido: {}
+
+it: Connessione non riuscita: {}
+pt: Falha na ligação: {}
+
+it: Il server ha risposto {}
+pt: O servidor respondeu {}
+
+it: Il server ha chiuso la connessione
+pt: O servidor fechou a ligação
+
+it: «{}» esiste già e non viene da qui: spostalo o cambiagli nome
+pt: «{}» já existe e não vem daqui: move-o ou muda-lhe o nome

@@ -511,3 +511,145 @@ fn the_labels_of_the_potions_say_what_they_give() {
     assert!(labels.iter().any(|l| l.contains(&format!("{exp} 0/"))), "{labels:?}");
     let _ = std::fs::remove_dir_all(root);
 }
+
+/// The colour and the rectangle, in map pixels, of the frame that blinks.
+fn frame_shown(app: &App) -> Option<([u8; 3], [i32; 4])> {
+    let w = app.world();
+    let mut out: Option<([u8; 3], [i32; 4])> = None;
+    for &e in w.resource::<orders::Indicators>().entities() {
+        let (Some(s), Some(t)) = (w.get::<Sprite>(e), w.get::<Transform>(e)) else { continue };
+        let Some(size) = s.custom_size.filter(|v| v.x.min(v.y) < 4. && v.x.max(v.y) > 60.) else {
+            continue;
+        };
+        let (a, b) = (t.translation.truncate() - size / 2., t.translation.truncate() + size / 2.);
+        let r = [a.x, -b.y, b.x, -a.y].map(|n| n.round() as i32);
+        let c = s.color.to_srgba().to_u8_array_no_alpha();
+        out = Some(match out {
+            Some((_, o)) => (c, [o[0].min(r[0]), o[1].min(r[1]), o[2].max(r[2]), o[3].max(r[3])]),
+            None => (c, r),
+        });
+    }
+    out
+}
+
+/// A bridge being built, with the mouse: over each of its cells, whatever the
+/// work done and also where nobody has looked yet, the peasants' pointer is
+/// that of building and their right click builds it and leaves the green
+/// frame round the very cells it stands on. A soldier gets neither.
+#[test]
+#[ignore = "Requires original assets; the pointer without a window"]
+fn a_bridge_being_built_answers_the_peasants_on_all_its_cells() {
+    for way in [0u8, 1] {
+        let root = test_root(&format!("settled-bridge-{way}"));
+        let mut app = game(&root);
+        let me = with(&mut app, |_, _, _, player| player);
+        let man = spawn(&mut app, [26, 30], class::PEON, me);
+        let mate = spawn(&mut app, [25, 29], class::PEON, me);
+        let soldier = spawn(&mut app, [24, 31], class::FOOTMAN, me);
+        with(&mut app, |_, scene, _, _| {
+            for r in &mut scene.mission.rules {
+                r.initial_researches.push("te_architecture".into());
+            }
+            // Nobody comes to kill them meanwhile.
+            for o in &mut scene.mission.objects {
+                if (retzar::selection::unit(o) || o.building()) && o.owner != me {
+                    o.flags |= FLAG_INACTIVE;
+                }
+            }
+            for k in &mut scene.mission.kingdoms {
+                k.resources = [50_000; 4];
+            }
+        });
+        let bridge = with(&mut app, |sim, scene, catalog, _| {
+            for r in 0..14i32 {
+                for (dx, dy) in (-r..=r).flat_map(|x| (-r..=r).map(move |y| (x, y))) {
+                    if dx.abs().max(dy.abs()) != r {
+                        continue;
+                    }
+                    let request = retzar::gameplay::Request {
+                        order: "bridge".into(),
+                        selected: vec![man],
+                        cell: Some([(30 + dx) as u16, (29 + dy) as u16]),
+                        option: way,
+                        ..Default::default()
+                    };
+                    let m = &mut scene.mission;
+                    if retzar::gameplay::issue(sim, m, &scene.grid, &scene.library, catalog, &request).is_ok() {
+                        return m.objects.iter().position(|o| o.class == class::BRIDGE).unwrap();
+                    }
+                }
+            }
+            panic!("no place for a bridge");
+        });
+        let stop = |app: &mut App| {
+            with(app, |sim, scene, catalog, _| {
+                let r = retzar::gameplay::Request::command("stop", vec![man, mate]);
+                retzar::gameplay::issue(sim, &mut scene.mission, &scene.grid, &scene.library, catalog, &r).unwrap();
+            });
+        };
+        stop(&mut app);
+        run(&mut app, 2);
+        let (at, [w, h]) = with(&mut app, |_, scene, _, _| {
+            let o = &scene.mission.objects[bridge];
+            ([o.x, o.y], scene.library.cell_footprint(o).map(|n| n as u16))
+        });
+        assert!(if way == 0 { w > h } else { h > w }, "{w}x{h}");
+        let whole = {
+            let [x, y] = at.map(|n| n as i32 * 32);
+            [x + 1, y + 1, x + w as i32 * 32 - 1, y + h as i32 * 32 - 1]
+        };
+        // From the first stone to nearly done; then with its ground unseen.
+        for (done, seen) in [(1u16, true), (40, true), (95, true), (40, false)] {
+            with(&mut app, |sim, scene, _, _| {
+                let o = &mut scene.mission.objects[bridge];
+                o.health = (o.max_health / 100 * done).max(1);
+                sim.fog.visible.fill(seen);
+                sim.fog.explored.fill(seen);
+            });
+            for (x, y) in (0..w).flat_map(|x| (0..h).map(move |y| (x, y))) {
+                let what = format!("{way} {done}% {seen} cell {x},{y}");
+                let cell = [at[0] + x, at[1] + y];
+                let p = over_map(&mut app, cell);
+                select(&mut app, &[mate]);
+                point_at(&mut app, p);
+                assert_eq!(pointer(&app).0, "cs_harvest", "{what}");
+                // With a soldier first in the selection too.
+                select(&mut app, &[soldier, mate]);
+                point_at(&mut app, p);
+                assert_eq!(pointer(&app).0, "cs_harvest", "{what}");
+                select(&mut app, &[mate]);
+                click(&mut app, MouseButton::Right);
+                let (color, frame) = frame_shown(&app).unwrap_or_else(|| panic!("{what}: no frame"));
+                assert_eq!((color, frame), (orders::GREEN, whole), "{what}");
+                let f = app.world().resource::<MissionUi>().order_feedback.as_ref().unwrap();
+                assert!(f.cross.is_none() && f.target == Some(bridge), "{what}");
+                let does = with(&mut app, |sim, _, _, _| sim.gameplay.actors[mate].intent.clone());
+                assert!(format!("{does:?}").contains(&format!("({bridge}")), "{what}: {does:?}");
+                // Deselected, the frame goes with the peasant.
+                select(&mut app, &[]);
+                app.update();
+                assert_eq!(frame_shown(&app), None, "{what}");
+                assert_ne!(pointer(&app).0, "cs_harvest", "{what}");
+                app.world_mut().resource_mut::<MissionUi>().order_feedback = None;
+                stop(&mut app);
+                app.update();
+            }
+            // The cell beside it is not the bridge.
+            let p = over_map(&mut app, [at[0] - 1, at[1] - 1]);
+            select(&mut app, &[mate]);
+            point_at(&mut app, p);
+            click(&mut app, MouseButton::Right);
+            let f = app.world().resource::<MissionUi>().order_feedback.as_ref();
+            assert!(f.is_none_or(|f| f.target != Some(bridge)));
+            stop(&mut app);
+            // A soldier: no building, no green frame.
+            let p = over_map(&mut app, [at[0] + w / 2, at[1] + h / 2]);
+            select(&mut app, &[soldier]);
+            point_at(&mut app, p);
+            assert_ne!(pointer(&app).0, "cs_harvest");
+            click(&mut app, MouseButton::Right);
+            assert_eq!(frame_shown(&app), None);
+        }
+        let _ = std::fs::remove_dir_all(root);
+    }
+}
