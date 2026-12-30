@@ -689,6 +689,10 @@ pub struct SavedSession {
     /// `file` is its name there.
     #[serde(skip)]
     pub replay: Option<String>,
+    /// The replay is one of the original game's own, and `file` the whole
+    /// name of its file.
+    #[serde(skip)]
+    pub original: Option<std::sync::Arc<crate::vintage::theatre::Card>>,
 }
 /// The saves of `root`, then its replays, with their scenarios found again
 /// in the catalog.
@@ -709,7 +713,30 @@ fn list_saves(root: &Path, catalog: &ScenarioCatalog) -> Vec<SavedSession> {
                 camera: [0., 0., 1.],
                 setup: None,
                 missing: false,
+                original: None,
             }),
+    );
+    // The original's own demos after them, under the name of their files.
+    let folder = root.join(crate::replay::FOLDER);
+    saves.extend(
+        (crate::vintage::theatre::list(&folder).into_iter()).filter_map(|(path, card)| {
+            Some(SavedSession {
+                snapshot: false,
+                replay: Some(crate::replay::clock(std::time::Duration::from_millis(
+                    card.length,
+                ))),
+                title: String::new(),
+                name: String::new(),
+                file: path.file_name()?.to_str()?.to_owned(),
+                version: SAVE_VERSION,
+                scenario: None,
+                selection: Selection::Random { side: 0, seed: 0 },
+                camera: [0., 0., 1.],
+                setup: None,
+                missing: false,
+                original: Some(card),
+            })
+        }),
     );
     for saved in &mut saves {
         if let Some(id) = &saved.scenario {
@@ -1113,6 +1140,8 @@ pub enum Effect {
     Replay(String),
     /// Watch the replay of this file.
     ReplayFile(PathBuf),
+    /// Watch the original game's own demo in this file.
+    Original(PathBuf),
     /// Write the open game into `file` (a new one when `None`) under `name`.
     Save {
         file: Option<String>,
@@ -2553,6 +2582,16 @@ impl Menu {
             // A replay is no game to save.
             Action::SaveSlot | Action::QuickSave if self.watching => Effect::None,
             Action::LoadSlot => match self.save.and_then(|i| self.saves.get(i)).cloned() {
+                Some(SavedSession {
+                    original: Some(card),
+                    file,
+                    ..
+                }) => {
+                    if let Some(why) = card.refusal {
+                        return Err(why.into());
+                    }
+                    Effect::Original(self.root.join(crate::replay::FOLDER).join(file))
+                }
                 Some(s) if s.replay.is_some() => {
                     if s.missing {
                         return Err(crate::lang::fill(
@@ -2598,7 +2637,10 @@ impl Menu {
             },
             Action::DeleteSlot => {
                 if let Some(saved) = self.save.and_then(|i| self.saves.get(i)) {
-                    if saved.replay.is_some() {
+                    if saved.original.is_some() {
+                        let folder = self.root.join(crate::replay::FOLDER);
+                        std::fs::remove_file(folder.join(&saved.file))?;
+                    } else if saved.replay.is_some() {
                         crate::replay::delete(&self.root, &saved.file)?;
                     } else {
                         crate::save::delete(&self.root, &saved.file)?;
@@ -2967,6 +3009,16 @@ impl Menu {
     /// The name of a save in the load and save lists: the player's name, or
     /// for saves of earlier versions the title of the game.
     pub fn save_label(&self, s: &SavedSession) -> String {
+        if let Some(card) = &s.original {
+            let name = s.file.rsplit_once('.').map_or(s.file.as_str(), |n| n.0);
+            return match card.refusal {
+                Some(_) => format!("{name}  ·  Tzar  ·  ?"),
+                None => crate::lang::fill(
+                    "{}  ·  Tzar originale  ·  {} giocatori  ·  {}",
+                    &[&name, &card.players, &s.replay.as_deref().unwrap_or("")],
+                ),
+            };
+        }
         if let Some(length) = &s.replay {
             return format!("{}  ·  {}  ·  {length}", s.file, s.title);
         }
@@ -2997,6 +3049,10 @@ impl Menu {
                 let saved = &self.saves[i];
                 let replay = saved.replay.is_some();
                 if self.screen != Screen::Load {
+                    // The original's own are not this version's to write over.
+                    if saved.original.is_some() {
+                        return false;
+                    }
                     return replay == self.keeping.is_some()
                         && !(replay && saved.file.eq_ignore_ascii_case(crate::replay::LAST));
                 }
@@ -3021,9 +3077,11 @@ impl Menu {
     }
     /// Whether the last game's replay is there to be kept.
     fn last_replay(&self) -> bool {
-        self.saves
-            .iter()
-            .any(|s| s.replay.is_some() && s.file.eq_ignore_ascii_case(crate::replay::LAST))
+        self.saves.iter().any(|s| {
+            s.original.is_none()
+                && s.replay.is_some()
+                && s.file.eq_ignore_ascii_case(crate::replay::LAST)
+        })
     }
     /// The name proposed for a new save: the title of the open scenario.
     /// Empty for a random map, whose save then takes the game's title.
@@ -6188,7 +6246,8 @@ mod tests {
                         | Effect::Load(_)
                         | Effect::Restore(_)
                         | Effect::Replay(_)
-                        | Effect::ReplayFile(_),
+                        | Effect::ReplayFile(_)
+                        | Effect::Original(_),
                     ) => {}
                     Ok(
                         Effect::Save { .. }
@@ -6210,6 +6269,54 @@ mod tests {
         let _ = std::fs::remove_dir_all(&root);
         assert!(tried > 100, "{tried}");
         assert!(silent.is_empty(), "{}", silent.join("\n"));
+    }
+    #[test]
+    #[ignore = "Requires installed original data"]
+    fn the_demos_of_the_original_are_listed_opened_and_deleted_one_by_one() {
+        let root =
+            std::env::temp_dir().join(format!("retzar-menu-original-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        let folder = root.join(crate::replay::FOLDER);
+        std::fs::create_dir_all(&folder).unwrap();
+        let demo = crate::vintage::demo::tests::made(30);
+        let mut other = demo.clone();
+        other[4] = 9;
+        for (name, data) in [
+            ("Uno [clan].WDM", &demo),
+            ("dos.wdm", &demo),
+            ("x.wdm", &other),
+        ] {
+            std::fs::write(folder.join(name), data).unwrap();
+        }
+        let mut menu = Menu::new(crate::vfs::test_root(), italian(&root)).unwrap();
+        menu.open(Screen::Load);
+        menu.load_type = 2;
+        let place = |menu: &Menu, file: &str| {
+            let at = menu.saves.iter().position(|s| s.file == file).unwrap();
+            assert!(menu.listed_saves().contains(&at));
+            at
+        };
+        let at = place(&menu, "Uno [clan].WDM");
+        let label = menu.save_label(&menu.saves[at]);
+        assert!(
+            label.starts_with("Uno [clan]  ·") && label.ends_with("0:03"),
+            "{label}"
+        );
+        menu.save = Some(at);
+        match menu.activate(Action::LoadSlot).unwrap() {
+            Effect::Original(path) => assert_eq!(path, folder.join("Uno [clan].WDM")),
+            other => panic!("{other:?}"),
+        }
+        // A version not known says so, and no save page offers them.
+        menu.save = Some(place(&menu, "x.wdm"));
+        assert!(menu.activate(Action::LoadSlot).is_err());
+        menu.save = Some(place(&menu, "dos.wdm"));
+        menu.activate(Action::DeleteSlot).unwrap();
+        assert!(!folder.join("dos.wdm").exists());
+        assert_eq!(std::fs::read(folder.join("Uno [clan].WDM")).unwrap(), demo);
+        menu.activate(Action::KeepReplay).unwrap();
+        assert!(menu.listed_saves().is_empty());
+        std::fs::remove_dir_all(root).unwrap();
     }
     #[test]
     #[ignore = "Requires installed original data"]
@@ -6572,6 +6679,7 @@ mod tests {
         assert!(old.scenario.is_none() && !old.missing);
         let new = SavedSession {
             replay: None,
+            original: None,
             version: SAVE_VERSION,
             scenario: Some("mp1.wmp::maps/mp1".into()),
             ..old

@@ -2251,6 +2251,7 @@ fn save_game(
         .unwrap_or([0, 0]);
     let meta = crate::menu::SavedSession {
         replay: None,
+        original: None,
         version: crate::menu::SAVE_VERSION,
         snapshot: true,
         title: scenario.title.clone(),

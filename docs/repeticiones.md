@@ -71,5 +71,33 @@ usan el botón y la barra de arriba.
 - Una partida guardada y cargada sigue con su repetición desde el principio.
   Las guardadas con versiones anteriores a esta no la tienen, y al cargarlas
   no se graba nada.
-- Las demos `.wdm` del Tzar original usan otro formato y no aparecen en la
-  lista.
+
+## Las demos del Tzar original
+
+Las demos grabadas con el Tzar de siempre (1.11 y 1.13b) también se ven aquí.
+Copia los `.wdm` a la carpeta `Demos`, con el nombre que tengan, y salen en
+**Cargar partida → Demos** detrás de las de ReTzar, con los jugadores y la
+duración. Hace falta el archivo `ReTzar-original.dat` junto a `ReTzar.dat`.
+
+No se convierten: las reproduce el propio programa original, que ReTzar hace
+funcionar por dentro. Por eso cada orden se cumple como en su día. Las demos de
+partidas en red llevan además la huella del mundo de cada jugador en cada paso, y
+ReTzar la compara con la suya: si la partida se separa de la grabada, lo dice.
+La versión no está escrita en el archivo; ReTzar prueba con la 1.11 y, si las
+huellas no coinciden, sigue sola con la 1.13b.
+
+- **J** y **L** saltan 30 segundos atrás y adelante, **K** o la barra espaciadora
+  la detienen, **+** y **-** cambian la velocidad, de ×0,5 a ×32. Un clic en la
+  línea lleva a ese momento.
+- Volver atrás es casi inmediato en lo que ya se ha visto. Hacia delante hay que
+  jugar todo lo que hay en medio, y en una partida larga tarda.
+- **V** cambia entre la vista de quien grabó y la libre. Con la libre, el ratón
+  y las flechas mueven el mapa como en el Tzar original.
+- **Esc** sale.
+- No tienen sonido.
+- El archivo de la demo solo se lee, nunca se modifica. Si una demo original se
+  llama `tzar.wdm`, el nombre de la última partida de ReTzar, pasa a llamarse
+  `Tzar original.wdm` antes de grabar la siguiente.
+
+`ReTzar-original.dat` se crea con `retzar-tools --crea-originale` a partir de
+`Tzar.exe` y la carpeta `Packs` de cada versión. No está en este repositorio.

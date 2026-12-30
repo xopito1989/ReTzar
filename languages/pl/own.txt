@@ -1983,6 +1983,39 @@ pl: Wpisz nazwę powtórki
 it: Nome della replica non valido
 pl: Nieprawidłowa nazwa powtórki
 
+it: Per vedere le demo dello Tzar originale manca il file {}, accanto a ReTzar.dat
+pl: Aby oglądać dema oryginalnego Tzara, brakuje pliku {} obok ReTzar.dat
+
+it: Questa demo è di una versione di Tzar che ReTzar non conosce ({}, {})
+pl: To demo pochodzi z wersji Tzara, której ReTzar nie zna ({}, {})
+
+it: {}  ·  Tzar originale  ·  {} giocatori  ·  {}
+pl: {}  ·  Oryginalny Tzar  ·  gracze: {}  ·  {}
+
+it: Vista di chi registrò
+pl: Widok nagrywającego
+
+it: Vista libera
+pl: Wolny widok
+
+it: Esci
+pl: Wyjdź
+
+it: La demo non può continuare: {}
+pl: Demo nie może być kontynuowane: {}
+
+it: Caricamento della demo con lo Tzar originale… {}%
+pl: Wczytywanie dema w oryginalnym Tzarze… {}%
+
+it: Da {} la partita non è più quella registrata: la demo è di un'altra versione di Tzar
+pl: Od {} to już nie jest nagrana gra: demo pochodzi z innej wersji Tzara
+
+it: Il file della demo è incompleto: si vede fino a dove arriva
+pl: Plik dema jest niekompletny: odtwarza się tyle, ile jest
+
+it: Fine della demo
+pl: Koniec dema
+
 it: Replica danneggiata
 pl: Uszkodzona powtórka
 

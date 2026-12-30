@@ -94,6 +94,7 @@ pub fn prepare_state(
 ) -> Result<PreparedScene> {
     let metadata = retzar::menu::SavedSession {
         replay: None,
+        original: None,
         version: retzar::menu::SAVE_VERSION,
         snapshot: true,
         title: String::new(),

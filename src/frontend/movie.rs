@@ -136,8 +136,8 @@ impl Movie {
         !self.block_input && !self.active()
     }
 }
-pub fn inactive(movie: Res<Movie>) -> bool {
-    movie.inactive()
+pub fn inactive(movie: Res<Movie>, vintage: Res<vintage::Vintage>) -> bool {
+    movie.inactive() && vintage.inactive()
 }
 #[derive(Component)]
 pub(super) struct MovieCamera;

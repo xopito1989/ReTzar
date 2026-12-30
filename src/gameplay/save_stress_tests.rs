@@ -20,6 +20,7 @@ pub(crate) fn round_trip(
 ) -> std::result::Result<(MapGrid, MissionWorld, Simulation), String> {
     let meta = crate::menu::SavedSession {
         replay: None,
+        original: None,
         version: crate::menu::SAVE_VERSION,
         snapshot: true,
         title: "Prova".into(),

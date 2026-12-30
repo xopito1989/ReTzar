@@ -44,6 +44,7 @@ pub mod sprite;
 pub mod study;
 pub mod terrain;
 pub mod vfs;
+pub mod vintage;
 pub mod watching;
 pub mod world;
 

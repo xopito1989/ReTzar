@@ -31,6 +31,7 @@ mod replay;
 mod scene;
 mod soft_fog;
 mod view;
+mod vintage;
 
 use bevy::{
     asset::RenderAssetUsages,
@@ -637,10 +638,12 @@ impl Plugin for FrontendPlugin {
             .init_resource::<hd_text::HdText>()
             .init_resource::<WindowFit>()
             .init_resource::<movie::Movie>()
+            .init_resource::<vintage::Vintage>()
             .init_resource::<cover::Cover>()
             .init_resource::<input::AltCode>()
             .init_resource::<net::Net>()
             .add_systems(Startup, movie::setup)
+            .add_systems(Startup, vintage::setup)
             .add_systems(Startup, cover::setup)
             .add_systems(Startup, setup)
             .add_systems(Startup, filters::setup)
@@ -660,7 +663,7 @@ impl Plugin for FrontendPlugin {
                 Update,
                 (
                     (fit_window, remember_window).chain(),
-                    (movie::update, cover::update).chain(),
+                    (movie::update, vintage::update, cover::update).chain(),
                     mission::release_on_blur,
                     mission::confine_cursor,
                     menu_ui::menu_input

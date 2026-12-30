@@ -30,6 +30,7 @@ pub mod editor_bar;
 mod pause;
 pub mod props_panel;
 pub mod rules_panel;
+pub mod vintage_bar;
 mod watch_bar;
 use cheat_panel::{CheatChoices, CheatControl};
 pub use watch_bar::{Watch, track as replay_track};
