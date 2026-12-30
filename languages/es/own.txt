@@ -2470,7 +2470,7 @@ it: GIOCATORE SINGOLO
 es: UN JUGADOR
 
 it: MULTIGIOCATORE
-es: MULTIJUGADOR
+es: VARIOS JUGADORES
 
 it: GIOCATORI
 es: JUGADORES
@@ -3041,3 +3041,9 @@ es: El servidor ha cerrado la conexión
 
 it: «{}» esiste già e non viene da qui: spostalo o cambiagli nome
 es: «{}» ya existe y no viene de aquí: muévelo o cámbiale el nombre
+
+it: Il server è occupato: riprova più tardi
+es: El servidor está ocupado: prueba más tarde
+
+it: Il sito dei download non risponde: riprova più tardi
+es: No se ha podido conectar con el sitio de descargas: prueba más tarde

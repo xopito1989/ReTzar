@@ -2179,6 +2179,8 @@ pub const ENGLISH: &[(&str, &str)] = &[
     ("Indirizzo non valido: {}", "Invalid address: {}"),
     ("Connessione non riuscita: {}", "Connection failed: {}"),
     ("Il server ha risposto {}", "The server answered {}"),
+    ("Il server è occupato: riprova più tardi", "The server is busy: try again later"),
+    ("Il sito dei download non risponde: riprova più tardi", "The download site does not answer: try again later"),
     ("Il server ha chiuso la connessione", "The server closed the connection"),
     ("«{}» esiste già e non viene da qui: spostalo o cambiagli nome", "“{}” already exists and does not come from here: move it or rename it"),
 ];

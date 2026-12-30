@@ -53,7 +53,9 @@ ruta de un archivo de certificados PEM propio.
 `tools/descargas.py TRABAJO SALIDA` hace los ZIP, sus huellas y `catalogo.json`.
 `TRABAJO/descargas.json` describe los contenidos y `TRABAJO/ReTzar` los contiene
 en su sitio (`mods/…`, `Maps/….wmp`, `hd-packs/…`). Después se suben **todos** los
-archivos de `SALIDA` a la publicación, el `catalogo.json` el último.
+archivos de `SALIDA` al proyecto de GitLab, el `catalogo.json` el último. Desde la
+web no admite más de 100 MB por archivo, y la lista tarda un minuto en renovarse.
+Al lado de cada versión del juego va su código (`git archive`), como pide la GPL.
 
 - Para cambiar un contenido, sube su `version`: el juego ofrecerá *Actualizar*.
 - Con lo ya publicado: `--from` y la dirección de la lista. `TRABAJO` lleva entonces
@@ -63,7 +65,7 @@ archivos de `SALIDA` a la publicación, el `catalogo.json` el último.
 
   ```sh
   tools/descargas.py TRABAJO SALIDA \
-    --from https://github.com/xopito1989/retzar/releases/download/descargas/catalogo.json \
+    --from https://gitlab.com/xopiko/tzar-descargas/-/raw/main/catalogo.json \
     --game CARPETA_DEL_JUEGO --build N \
     --game-file ReTzar.exe --game-file retzar-server.exe --game-file CAMBIOS.txt
   ```

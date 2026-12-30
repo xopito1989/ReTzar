@@ -87,6 +87,10 @@ impl Server {
                     let _ = write!(c, "HTTP/1.1 302 Found\r\nLocation: {to}\r\n\r\n");
                     continue;
                 }
+                if path.contains("busy") {
+                    let _ = write!(c, "HTTP/1.1 429 Too Many Requests\r\nRetry-After: 3600\r\n\r\n");
+                    continue;
+                }
                 let Some(data) = files.lock().unwrap().get(&path).cloned() else {
                     let _ = write!(c, "HTTP/1.1 404 Not Found\r\nContent-Length: 0\r\n\r\n");
                     continue;
@@ -349,4 +353,19 @@ fn the_list_moves_and_is_found_again() {
     assert_eq!(moved_to(&place.0), [address(&old)]);
     let all = Source::all(&place.0).unwrap();
     assert_eq!(all.len(), 1 + LISTS.len());
+}
+
+#[test]
+fn a_busy_server_is_asked_only_once() {
+    let (server, place) = (Server::new(), Place::new("descargas-ocupado"));
+    let mut item = mod_item("1", b"zip");
+    item["files"][0]["url"] = "busy.zip".into();
+    server.put("/catalogo.json", list(vec![item]));
+    let d = place.service(&server);
+    d.refresh();
+    until("the list", || !d.state().standing.is_empty());
+    d.start("trees");
+    until("told", || d.state().errors.contains_key("trees"));
+    let seen = server.seen.lock().unwrap().clone();
+    assert_eq!(seen.iter().filter(|s| s.contains("busy")).count(), 1, "{seen:?}");
 }

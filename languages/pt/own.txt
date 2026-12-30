@@ -3041,3 +3041,9 @@ pt: O servidor fechou a ligação
 
 it: «{}» esiste già e non viene da qui: spostalo o cambiagli nome
 pt: «{}» já existe e não vem daqui: move-o ou muda-lhe o nome
+
+it: Il server è occupato: riprova più tardi
+pt: O servidor está ocupado: tenta mais tarde
+
+it: Il sito dei download non risponde: riprova più tardi
+pt: O sítio das transferências não responde: tenta mais tarde

@@ -3041,3 +3041,9 @@ de: Der Server hat die Verbindung geschlossen
 
 it: «{}» esiste già e non viene da qui: spostalo o cambiagli nome
 de: „{}“ existiert bereits und stammt nicht von hier: verschiebe es oder benenne es um
+
+it: Il server è occupato: riprova più tardi
+de: Der Server ist ausgelastet: versuche es später noch einmal
+
+it: Il sito dei download non risponde: riprova più tardi
+de: Die Downloadseite antwortet nicht: versuche es später noch einmal

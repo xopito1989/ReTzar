@@ -3041,3 +3041,9 @@ pl: Serwer zamknął połączenie
 
 it: «{}» esiste già e non viene da qui: spostalo o cambiagli nome
 pl: „{}” już istnieje i nie pochodzi stąd: przenieś lub zmień nazwę
+
+it: Il server è occupato: riprova più tardi
+pl: Serwer jest zajęty: spróbuj później
+
+it: Il sito dei download non risponde: riprova più tardi
+pl: Strona pobierania nie odpowiada: spróbuj później

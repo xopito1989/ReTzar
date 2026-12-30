@@ -37,8 +37,10 @@ use update::{GAME, Update};
 mod tests;
 
 /// Where the list is, after what [`FILE`] and [`MOVED`] name.
-pub const LISTS: &[&str] =
-    &["https://github.com/xopito1989/retzar/releases/download/descargas/catalogo.json"];
+pub const LISTS: &[&str] = &[
+    "https://gitlab.com/xopiko/tzar-descargas/-/raw/main/catalogo.json",
+    "https://github.com/xopito1989/retzar/releases/download/descargas/catalogo.json",
+];
 /// The addresses the last list gave for itself (`direcciones`).
 pub const MOVED: &str = "descargas-direcciones.json";
 /// The most addresses taken from a list.
@@ -385,7 +387,7 @@ impl Source {
     fn whole(&self, to: Option<&str>, limit: u64) -> Result<Vec<u8>> {
         let (_, body) = self.open(to, 0).map_err(|e| match e {
             fetch::Failure::Refused(404, _) if to.is_none() => {
-                invalid(t("Non c'è ancora niente da scaricare"))
+                invalid(t("Il sito dei download non risponde: riprova più tardi"))
             }
             e => invalid(e.text()),
         })?;
@@ -801,7 +803,7 @@ impl Downloads {
                         }
                     }
                 }
-                Err(e @ fetch::Failure::Refused(code, _)) if code < 500 && code != 429 => {
+                Err(e @ fetch::Failure::Refused(code, _)) if code < 500 => {
                     return Err(invalid(e.text()));
                 }
                 Err(e) => e.text(),

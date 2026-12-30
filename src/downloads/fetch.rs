@@ -2,7 +2,7 @@
 //! ([`crate::net::wire`]).
 use crate::{
     Result, invalid,
-    lang::fill,
+    lang::{fill, t},
     net::wire::{Reader, Wire},
 };
 use rustls::ClientConfig;
@@ -222,7 +222,11 @@ pub fn get(url: &str, from: u64, tls: &Arc<ClientConfig>) -> std::result::Result
             }
             200 | 206 => {}
             _ => {
-                let told = fill("Il server ha risposto {}", &[&code]);
+                // Its limits last minutes: asking again at once makes it worse.
+                let told = match code {
+                    429 => t("Il server è occupato: riprova più tardi").to_owned(),
+                    _ => fill("Il server ha risposto {}", &[&code]),
+                };
                 return Err(refused(code, told));
             }
         }
