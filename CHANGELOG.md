@@ -5,6 +5,20 @@ más antiguo. La base es [ReTzar](https://github.com/ColCarlo/ReTzar), de
 ColCarlo, una recreación libre de *Tzar: El poder de la Corona*; aquí solo
 aparece lo que se ha añadido o cambiado sobre ella.
 
+## 30 de diciembre de 2026: demos del Tzar original
+
+- **Cargar partida → Demos** muestra también las demos `.wdm` grabadas con el
+  Tzar original, 1.11 y 1.13b, y las reproduce con el propio programa original,
+  que ReTzar hace funcionar por dentro. Necesita `ReTzar-original.dat` junto a
+  `ReTzar.dat`.
+- Pausa, velocidad de ×0,5 a ×32, saltos de 30 segundos y a cualquier momento, y
+  vista libre o la de quien grabó.
+- Cada paso se compara con la huella que mandaron los jugadores; si la partida
+  se separa de la grabada, se avisa.
+- Los archivos de las demos nunca se modifican. Una demo original llamada
+  `tzar.wdm` ya no se pierde al grabar la siguiente partida.
+- Las repeticiones de ReTzar siguen igual.
+
 ## 29 de diciembre de 2026: ajustes de interfaz, estadísticas, tala y órdenes
 
 *Para jugar en red, todos los jugadores y el servidor necesitan esta versión.

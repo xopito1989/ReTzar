@@ -585,3 +585,19 @@ fn a_replay_jumps_to_any_moment() {
     assert_eq!(playback.ticks_of(Duration::from_secs(30)), 480);
     std::fs::remove_dir_all(root).unwrap();
 }
+
+#[test]
+fn a_demo_of_the_original_called_as_the_last_game_is_not_written_over() {
+    let root = folder("original");
+    std::fs::create_dir_all(root.join(FOLDER)).unwrap();
+    let theirs = crate::vintage::demo::tests::made(3);
+    std::fs::write(path(&root, LAST).unwrap(), &theirs).unwrap();
+    spare_original(&root).unwrap();
+    write(&path(&root, LAST).unwrap(), &recording(1200)).unwrap();
+    // Nor is one of this version moved away.
+    spare_original(&root).unwrap();
+    assert_eq!(list(&root).len(), 1);
+    let kept = std::fs::read(path(&root, "Tzar original").unwrap()).unwrap();
+    assert_eq!(kept, theirs);
+    std::fs::remove_dir_all(root).unwrap();
+}

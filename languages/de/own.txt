@@ -1983,6 +1983,39 @@ de: Gib einen Namen für das Replay ein
 it: Nome della replica non valido
 de: Ungültiger Name für das Replay
 
+it: Per vedere le demo dello Tzar originale manca il file {}, accanto a ReTzar.dat
+de: Für Demos des originalen Tzar fehlt die Datei {} neben ReTzar.dat
+
+it: Questa demo è di una versione di Tzar che ReTzar non conosce ({}, {})
+de: Diese Demo stammt aus einer Tzar-Version, die ReTzar nicht kennt ({}, {})
+
+it: {}  ·  Tzar originale  ·  {} giocatori  ·  {}
+de: {}  ·  Original-Tzar  ·  {} Spieler  ·  {}
+
+it: Vista di chi registrò
+de: Sicht des Aufnehmers
+
+it: Vista libera
+de: Freie Sicht
+
+it: Esci
+de: Beenden
+
+it: La demo non può continuare: {}
+de: Die Demo kann nicht fortgesetzt werden: {}
+
+it: Caricamento della demo con lo Tzar originale… {}%
+de: Demo wird mit dem originalen Tzar geladen… {}%
+
+it: Da {} la partita non è più quella registrata: la demo è di un'altra versione di Tzar
+de: Ab {} ist es nicht mehr das aufgezeichnete Spiel: Die Demo stammt aus einer anderen Tzar-Version
+
+it: Il file della demo è incompleto: si vede fino a dove arriva
+de: Die Demodatei ist unvollständig: Sie läuft, so weit sie reicht
+
+it: Fine della demo
+de: Ende der Demo
+
 it: Replica danneggiata
 de: Beschädigtes Replay
 

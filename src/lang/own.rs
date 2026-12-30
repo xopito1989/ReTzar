@@ -1411,6 +1411,51 @@ pub const ENGLISH: &[(&str, &str)] = &[
         "Type a name for the replay",
     ),
     ("Nome della replica non valido", "Invalid replay name"),
+    // The demos of the original (`vintage`).
+    (
+        "Per vedere le demo dello Tzar originale manca il file {}, accanto a ReTzar.dat",
+        "To watch demos of the original Tzar, the file {} is missing beside ReTzar.dat",
+    ),
+    (
+        "Questa demo è di una versione di Tzar che ReTzar non conosce ({}, {})",
+        "This demo is from a version of Tzar that ReTzar does not know ({}, {})",
+    ),
+    (
+        "{}  ·  Tzar originale  ·  {} giocatori  ·  {}",
+        "{}  ·  Original Tzar  ·  {} players  ·  {}",
+    ),
+    (
+        "Vista di chi registrò",
+        "Recorder's view",
+    ),
+    (
+        "Vista libera",
+        "Free view",
+    ),
+    (
+        "Esci",
+        "Exit",
+    ),
+    (
+        "La demo non può continuare: {}",
+        "The demo cannot go on: {}",
+    ),
+    (
+        "Caricamento della demo con lo Tzar originale… {}%",
+        "Loading the demo with the original Tzar… {}%",
+    ),
+    (
+        "Da {} la partita non è più quella registrata: la demo è di un'altra versione di Tzar",
+        "From {} on, this is no longer the recorded game: the demo is from another version of Tzar",
+    ),
+    (
+        "Il file della demo è incompleto: si vede fino a dove arriva",
+        "The demo file is incomplete: it plays as far as it goes",
+    ),
+    (
+        "Fine della demo",
+        "End of the demo",
+    ),
     ("Replica danneggiata", "Damaged replay"),
     ("Replica non riconosciuta", "Replay not recognized"),
     (

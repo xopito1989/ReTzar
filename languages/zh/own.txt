@@ -1311,6 +1311,39 @@ zh: 请输入录像名称
 it: Nome della replica non valido
 zh: 录像名称无效
 
+it: Per vedere le demo dello Tzar originale manca il file {}, accanto a ReTzar.dat
+zh: 要观看原版 Tzar 的录像，ReTzar.dat 旁缺少文件 {}
+
+it: Questa demo è di una versione di Tzar che ReTzar non conosce ({}, {})
+zh: 此录像来自 ReTzar 不认识的 Tzar 版本（{}，{}）
+
+it: {}  ·  Tzar originale  ·  {} giocatori  ·  {}
+zh: {}  ·  原版 Tzar  ·  {} 名玩家  ·  {}
+
+it: Vista di chi registrò
+zh: 录制者视角
+
+it: Vista libera
+zh: 自由视角
+
+it: Esci
+zh: 退出
+
+it: La demo non può continuare: {}
+zh: 录像无法继续：{}
+
+it: Caricamento della demo con lo Tzar originale… {}%
+zh: 正在用原版 Tzar 加载录像… {}%
+
+it: Da {} la partita non è più quella registrata: la demo è di un'altra versione di Tzar
+zh: 从 {} 起已不是录制的对局：此录像来自其他 Tzar 版本
+
+it: Il file della demo è incompleto: si vede fino a dove arriva
+zh: 录像文件不完整：只能播放到现有部分
+
+it: Fine della demo
+zh: 录像结束
+
 it: Replica danneggiata
 zh: 录像已损坏
 

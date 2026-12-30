@@ -385,6 +385,54 @@ pub fn build(
     Ok(summary)
 }
 
+/// Writes [`crate::vintage::engine::ORIGINAL`] at `out`, for the demos of
+/// the original: from each version's folder, its program and how to put its
+/// archives (`Packs`) together again with what the data at `source` has.
+pub fn original(
+    source: &Path,
+    from: &[(crate::vintage::engine::Version, &Path)],
+    out: &Path,
+    log: &mut dyn FnMut(String),
+) -> Result<Summary> {
+    use crate::vintage::engine::{Lender, RECIPES, Recipe};
+    let lender = Lender::new(source);
+    let mut summary = Summary::default();
+    let partial = out.with_extension("parziale");
+    let mut w = PackWriter::create(&partial)?;
+    for (version, dir) in from {
+        let version = version.name();
+        let exe = std::fs::read(dir.join("Tzar.exe"))?;
+        summary.original += exe.len() as u64;
+        let id = w.add("Tzar.exe", &exe)?;
+        w.file(&format!("{version}/Tzar.exe"), Node::File(id));
+        let mut recipes = std::collections::BTreeMap::new();
+        for entry in std::fs::read_dir(dir.join("Packs"))? {
+            let path = entry?.path();
+            let name = path.file_name().unwrap_or_default().to_string_lossy();
+            // The demos go without the sounds.
+            if ["sounds.wdt", "taunts.wdt"].contains(&name.to_ascii_lowercase().as_str()) {
+                continue;
+            }
+            let raw = std::fs::read(&path)?;
+            let whole = crate::archive::unpack(&raw).unwrap_or(raw);
+            let (mut recipe, rest) = Recipe::of(&whole, &lender)?;
+            if recipe.make(&rest, &lender)? != whole {
+                return Err(invalid(format!("{name}: byte diversi")));
+            }
+            log(format!("{version}: {name}, {} byte da portare", rest.len()));
+            recipe.rest = w.add("resto", &rest)?;
+            summary.files += 1;
+            summary.original += whole.len() as u64;
+            recipes.insert(name.into_owned(), recipe);
+        }
+        let id = w.add(RECIPES, &serde_json::to_vec(&recipes)?)?;
+        w.file(&format!("{version}/{RECIPES}"), Node::File(id));
+    }
+    summary.packed = w.finish()?;
+    std::fs::rename(&partial, out)?;
+    Ok(summary)
+}
+
 /// Every file of an archive of the players' own tools or of the game's: a
 /// container of files or one of the original's archives, packed or not.
 fn files_of(path: &Path) -> Result<Vec<(String, Vec<u8>)>> {

@@ -708,6 +708,7 @@ pub fn start_save(world: &mut World, file: Option<String>, name: String) -> Resu
     let ui = world.resource::<MissionUi>();
     let meta = retzar::menu::SavedSession {
         replay: None,
+        original: None,
         version: retzar::menu::SAVE_VERSION,
         snapshot: true,
         title: scene.title.clone(),
@@ -1099,6 +1100,12 @@ fn action(world: &mut World, a: Action) -> Result<()> {
         Effect::ReplayFile(path) => {
             let recording = retzar::replay::read_file(&path)?;
             start_replay(world, recording)?;
+        }
+        Effect::Original(path) => {
+            let source = world.resource::<MenuState>().source().to_path_buf();
+            world
+                .resource_mut::<super::vintage::Vintage>()
+                .open(&path, &source)?;
         }
         Effect::Resume => {
             if world.resource::<Loaded>().scene.is_some() {

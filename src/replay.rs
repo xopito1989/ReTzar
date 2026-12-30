@@ -1,6 +1,6 @@
 //! Replays of the games, the original's «demos» (an addition of this
-//! version: the original's own files are not read). The simulation is
-//! deterministic, so a replay keeps what opens the game and the orders its
+//! version; the original's own files are played by its own program, see
+//! [`crate::vintage`]). The simulation is deterministic, so a replay keeps what opens the game and the orders its
 //! players gave, each with the step it was carried out at; playing it back
 //! runs the game again with those orders.
 //!
@@ -230,6 +230,7 @@ impl Recorder {
             return Ok(());
         }
         let bytes = encode(&self.recording)?;
+        spare_original(&self.root)?;
         crate::write_atomic(&path(&self.root, LAST)?, &bytes)?;
         if let Some(own) = &self.kept_at {
             crate::write_atomic(own, &bytes)?;
@@ -620,6 +621,19 @@ pub fn proposed_name(root: &Path) -> String {
     let title: String = file_name(&title).chars().take(30).collect();
     free_name(root, &file_name(format!("{} {when}", title.trim()).trim()))
 }
+/// A demo of the original game under the name of [`LAST`] is not written
+/// over: it gets a name of its own.
+fn spare_original(root: &Path) -> Result<()> {
+    let last = path(root, LAST)?;
+    let mut head = [0; 4];
+    let original = std::fs::File::open(&last)
+        .and_then(|mut f| f.read_exact(&mut head))
+        .is_ok_and(|()| crate::vintage::demo::is(&head));
+    if original {
+        std::fs::rename(last, path(root, &free_name(root, "Tzar original"))?)?;
+    }
+    Ok(())
+}
 /// `name`, or the first of its numbers no replay has.
 fn free_name(root: &Path, name: &str) -> String {
     let taken = |n: &str| path(root, n).is_ok_and(|p| p.exists());
@@ -655,7 +669,8 @@ pub fn delete(root: &Path, name: &str) -> Result<()> {
     Ok(())
 }
 /// The replays of the folder, the newest first: their names and what they
-/// hold. Other files, the original's demos too, are left out.
+/// hold. Other files are left out; the original's demos have a list of their
+/// own ([`crate::vintage::theatre::list`]).
 pub fn list(root: &Path) -> Vec<(String, Meta)> {
     let mut out: Vec<_> = std::fs::read_dir(root.join(FOLDER))
         .into_iter()

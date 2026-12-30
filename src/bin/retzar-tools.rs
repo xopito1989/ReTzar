@@ -33,6 +33,10 @@ const HELP: &str = "retzar-tools — strumenti di sviluppo per i formati origina
   --crea-extra FILE [--terreni WDT] [--dati113 WDT] [--frasi WDT] [--suoni WDT]
                                 il file delle aggiunte (ReTzar-extra.dat): terreni,
                                 dati della 1.13b e suoni della chat
+  --crea-originale FILE [--motore111 CARTELLA] [--motore113 CARTELLA]
+                                il file per le demo dello Tzar originale
+                                (ReTzar-original.dat): Tzar.exe e Packs della 1.11
+                                e della 1.13b, senza ciò che è già in ReTzar.dat
   --verifica-pacchetto FILE [--americano CARTELLA] [--spagnolo CARTELLA]   lo stesso
                                 controllo da solo
 
@@ -100,6 +104,29 @@ fn run(source: &Path, args: &[String]) -> Result<()> {
         println!(
             "{out}: {} risorse, {:.1} MB in {:.1} MB",
             s.resources,
+            s.original as f64 / 1e6,
+            s.packed as f64 / 1e6
+        );
+        return Ok(());
+    }
+    if let Some(out) = value(args, "--crea-originale") {
+        use retzar::vintage::engine::Version;
+        let from: Vec<_> = [
+            (Version::Last, "--motore111"),
+            (Version::Revised, "--motore113"),
+        ]
+        .into_iter()
+        .filter_map(|(v, key)| Some((v, Path::new(value(args, key)?))))
+        .collect();
+        if from.is_empty() {
+            return Err(
+                "Usa --crea-originale FILE --motore111 CARTELLA --motore113 CARTELLA".into(),
+            );
+        }
+        let s = retzar::packing::original(source, &from, Path::new(out), &mut |m| println!("{m}"))?;
+        println!(
+            "{out}: {} archivi, {:.1} MB in {:.1} MB",
+            s.files,
             s.original as f64 / 1e6,
             s.packed as f64 / 1e6
         );

@@ -556,7 +556,7 @@ pub(super) fn draw(
         }
         match item.action {
             HudAction::ReplaySkip(_) | HudAction::ReplayStop => {
-                time_key(b, v, item, w.stopped, lit);
+                time_key(b, item, v.state.press == Some(item.action), w.stopped, lit);
                 continue;
             }
             HudAction::ReplaySeek => {
@@ -848,9 +848,8 @@ fn cut(b: &Bitmap, r: Rect) -> Bitmap {
     }
 }
 /// A button of the time, with its arrows or bars.
-fn time_key(b: &mut Bitmap, v: &HudView, item: &HudButton, stopped: bool, lit: bool) {
+pub(super) fn time_key(b: &mut Bitmap, item: &HudButton, down: bool, stopped: bool, lit: bool) {
     let r = item.rect;
-    let down = v.state.press == Some(item.action);
     fill(
         b,
         r,
@@ -900,7 +899,7 @@ fn time_key(b: &mut Bitmap, v: &HudView, item: &HudButton, stopped: bool, lit: b
     }
 }
 /// The line of the time: what was seen, and where the replay is or goes.
-fn time_line(b: &mut Bitmap, w: &Watch, r: Rect, lit: bool) {
+pub(super) fn time_line(b: &mut Bitmap, w: &Watch, r: Rect, lit: bool) {
     let line = Rect {
         y: r.y + r.h / 2 - 3,
         h: 6,

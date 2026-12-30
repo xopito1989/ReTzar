@@ -94,6 +94,7 @@ fn random_menu_options_players_preferences_and_full_snapshot_are_integrated() {
     let positions: Vec<_> = scene.mission.objects.iter().map(|o| (o.x, o.y)).collect();
     let metadata = retzar::menu::SavedSession {
         replay: None,
+        original: None,
         version: 3,
         snapshot: true,
         title: scene.title.clone(),
