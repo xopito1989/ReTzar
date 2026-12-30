@@ -5,6 +5,19 @@ más antiguo. La base es [ReTzar](https://github.com/ColCarlo/ReTzar), de
 ColCarlo, una recreación libre de *Tzar: El poder de la Corona*; aquí solo
 aparece lo que se ha añadido o cambiado sobre ella.
 
+## 30 de diciembre de 2026: las pantallas que faltaban en HD
+
+- **Relato**: el libro de la historia llena la pantalla, y su texto sube por la
+  página a la vez que la voz. Sin tiempo, la letra se ajusta para que quepa todo.
+- **Objetivos**, **mensajes** y **conversaciones** usan los nuevos dibujos. En las
+  conversaciones una ventana sustituye a los bocadillos: arriba, quien habla y lo
+  que dice; abajo, las respuestas. El altavoz calla las voces y un clic en el
+  retrato lleva la vista a quien habla.
+- **Esperar a los jugadores**: en una partida en red, una ventana dice a quién se
+  espera, y cuántos segundos quedan si perdió la conexión, con *Desconectar*.
+- Sin las imágenes nuevas en `Interfaz DE/ventanas`, esas pantallas son las
+  originales.
+
 ## 30 de diciembre de 2026: secciones de Descargas
 
 - Ya no están los botones **Todo** y **Mods de reglas**. La pantalla se abre en la

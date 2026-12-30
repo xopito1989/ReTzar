@@ -14,7 +14,7 @@ use std::{
 
 /// The number of this version, for the updates: one more in every version
 /// that is published.
-pub const BUILD: u32 = 4;
+pub const BUILD: u32 = 5;
 /// Its place in the queue, where no item can be called so.
 pub(super) const GAME: &str = "*";
 /// What a replaced file is called until the next start.
