@@ -37,6 +37,8 @@ las reglas con las que se jugaron.*
   últimos solo cambian lo que se ve: valen también en red.
 - **Buscar actualizaciones**: el juego baja su versión nueva y la pone al
   reiniciar, sin tocar `ReTzar.dat`, las partidas ni las opciones.
+- Las descargas y las actualizaciones pueden **cambiar de sitio** sin repartir el
+  juego otra vez: prueba varias direcciones y recuerda las nuevas que lea.
 
 ## 30 de diciembre de 2026: demos del Tzar original
 

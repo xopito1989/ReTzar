@@ -125,8 +125,8 @@ impl Downloads {
     /// Brings the game whose program this is from version `have` to that of
     /// the list; false when it needs nothing.
     pub(super) fn renew(&self, program: &Path, have: u32) -> Result<bool> {
-        let source = super::Source::choose(&self.root)?;
-        let list = serde_json::from_slice(&source.whole(None, super::LIST_LIMIT)?)
+        let (list, source) = self.list()?;
+        let list = serde_json::from_slice(&list)
             .map_err(|_| invalid(t("L'elenco dei contenuti non è leggibile")))?;
         let system = std::env::consts::OS;
         let Some(release) = releases(&list).remove(system).filter(|r| r.build > have) else {

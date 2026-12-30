@@ -27,14 +27,23 @@ no deja borrar un programa en marcha, así que el viejo queda como
 
 ## Dónde está la lista
 
-`https://github.com/xopito1989/retzar/releases/download/descargas/catalogo.json`:
-los adjuntos de la publicación (*release*) con la etiqueta `descargas`. Las
-direcciones de la lista son relativas a ella misma. Para probar otra lista, un
-archivo `descargas.json` junto al juego:
+El juego prueba varias direcciones, en este orden, y usa la primera que tenga una
+lista que se pueda leer:
 
-```json
-{"catalogo": "http://localhost:8000/catalogo.json"}
-```
+1. La de `descargas.json`, junto al juego, si existe:
+   `{"catalogo": "https://…/catalogo.json"}`. Las versiones 1 y 2 solo entienden
+   esta forma de cambiar de sitio.
+2. Las que dio la última lista leída (su campo `direcciones`). El juego las guarda
+   en `descargas-direcciones.json`.
+3. Las que lleva dentro el programa (`LISTS` en `src/downloads.rs`).
+
+Las direcciones de los archivos son relativas a la lista: para mudarse basta con
+copiarlo todo a otro sitio. Mientras el sitio viejo funcione, publica en él una
+lista con `--address NUEVA --address VIEJA` y todos pasarán solos al nuevo. No
+dejes en el viejo una lista anticuada: es la que verían si el nuevo falla.
+
+Para probar en este ordenador, `catalogo` puede ser una ruta o una dirección
+`http://localhost`; entonces no se usan las del programa.
 
 Solo se admite `https`, salvo en `localhost`. `autoridad` puede llevar la
 ruta de un archivo de certificados PEM propio.

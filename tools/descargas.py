@@ -14,6 +14,9 @@ in it only what WORK/descargas.json brings, by `id`, and the game's files
 given; the rest stays as it is, and OUT holds only what is to be uploaded.
 Without WORK/descargas.json only the game changes.
 
+--address says where the list will be from now on, its full address, the best
+first; repeat it for others to try when that one fails. Games remember them.
+
 --game adds the version of the game itself: the paths given with --game-file
 are read from FOLDER, a Windows build, each in a ZIP of its own. N is the
 number in src/downloads/update.rs, which must go up with every version."""
@@ -59,6 +62,7 @@ def main():
     a.add_argument("work", type=pathlib.Path)
     a.add_argument("out", type=pathlib.Path)
     a.add_argument("--from", dest="published")
+    a.add_argument("--address", action="append", default=[])
     a.add_argument("--game", type=pathlib.Path)
     a.add_argument("--game-file", action="append", default=[])
     a.add_argument("--build", type=int)
@@ -104,6 +108,10 @@ def main():
             to = pack(a.out / f"juego-{a.build}-{safe}.zip", a.game, [path])
             files.append({"path": path, "sha256": sha(a.game / path), "zip": described(to)})
         listed["game"][a.system] = {"build": a.build, "files": files}
+    if a.address:
+        if not all(x.startswith("https://") for x in a.address):
+            raise SystemExit("--address takes https:// addresses")
+        listed["direcciones"] = a.address
     (a.out / "catalogo.json").write_text(json.dumps(listed, ensure_ascii=False, indent=1) + "\n", "utf-8")
     for f in sorted(a.out.iterdir()):
         print(f"{f.stat().st_size:>12}  {f.name}")
