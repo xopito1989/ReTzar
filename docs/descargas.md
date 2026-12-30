@@ -2,8 +2,8 @@
 
 El botón **Descargas** de la pantalla inicial (en los menús HD) abre una pantalla
 con contenidos que el juego baja e instala solo, repartidos en secciones:
-**Gráficos**, **Interfaz**, **Mapas**, **Música** y **Mods de reglas**. Las dos
-últimas están ya en la pantalla, pero todavía no hay nada que poner en ellas. *Cargar partida* sigue en
+**Gráficos**, **Interfaz**, **Mapas** y **Música**. Se abre en la primera que tenga
+algo. En Música todavía no hay nada que poner. *Cargar partida* sigue en
 **Un jugador**.
 
 - Una descarga se puede detener y continuar, aunque se cierre el juego: sigue
@@ -17,7 +17,7 @@ con contenidos que el juego baja e instala solo, repartidos en secciones:
 
 ## Buscar actualizaciones
 
-El botón redondo de abajo a la derecha mira si hay una versión más nueva del
+El botón redondo de abajo a la derecha del menú principal mira si hay una versión más nueva del
 juego. Si la hay, baja solo los archivos que cambian y ofrece reiniciar. Solo
 puede cambiar los programas, los textos `.txt`, `ReTzar-extra.dat`,
 `ReTzar-original.dat` y las carpetas `Interfaz DE`, `Musica`, `Sonidos` y

@@ -16,8 +16,7 @@ pub const ROWS: usize = 6;
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum DownloadAction {
-    /// A section, or everything.
-    Section(Option<Kind>),
+    Section(Kind),
     /// An item of the section, by its place.
     Pick(usize),
     /// The large button: download, stop, use, play…
@@ -29,6 +28,9 @@ pub enum DownloadAction {
     Update,
 }
 use DownloadAction as D;
+
+/// The sections of the page. That of the rules stays out while it has nothing.
+const SECTIONS: [Kind; 4] = [Kind::Graphics, Kind::Interface, Kind::Maps, Kind::Music];
 
 /// What the large button does now.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -43,7 +45,8 @@ enum Next {
 #[derive(Default)]
 pub struct DownloadsMenu {
     service: Option<Arc<Downloads>>,
-    pub section: Option<Kind>,
+    /// The one the player chose, if any.
+    chosen: Option<Kind>,
     picked: Option<String>,
     /// «ELIMINA» was pressed once: the next time it does it.
     sure: bool,
@@ -69,10 +72,14 @@ impl DownloadsMenu {
     pub fn state(&self) -> State {
         self.service.as_ref().map_or_else(State::default, |s| s.state())
     }
+    /// The open section: at first, one that has something.
+    pub fn section(&self, state: &State) -> Kind {
+        let full = |k: &Kind| state.items.iter().any(|i| i.kind == *k);
+        (self.chosen).unwrap_or_else(|| SECTIONS.into_iter().find(full).unwrap_or(SECTIONS[0]))
+    }
     pub fn listed<'a>(&self, state: &'a State) -> Vec<&'a Item> {
-        (state.items.iter())
-            .filter(|i| self.section.is_none_or(|k| k == i.kind))
-            .collect()
+        let open = self.section(state);
+        state.items.iter().filter(|i| i.kind == open).collect()
     }
     pub fn picked<'a>(&self, state: &'a State) -> Option<&'a Item> {
         let listed = self.listed(state);
@@ -83,16 +90,18 @@ impl DownloadsMenu {
 }
 
 impl Menu {
-    pub(super) fn open_downloads(&mut self) {
+    fn downloads_service(&mut self) -> Arc<Downloads> {
         let (root, source) = (&self.root, &self.source);
-        let service = (self.downloads.service).get_or_insert_with(|| Downloads::new(root, source));
-        service.refresh();
+        (self.downloads.service).get_or_insert_with(|| Downloads::new(root, source)).clone()
+    }
+    pub(super) fn open_downloads(&mut self) {
+        self.downloads_service().refresh();
         self.downloads.sure = false;
     }
     /// Something changed in the downloads: the page shows it, and new maps
     /// join the list.
     pub fn follow_downloads(&mut self) {
-        if self.screen == Screen::Downloads {
+        if matches!(self.screen, Screen::Main | Screen::Downloads) {
             self.dirty = true;
         }
         self.take_new_maps();
@@ -172,17 +181,32 @@ impl Menu {
         }
     }
 
+    /// The round button of the first page.
+    pub(super) fn update_widget(&self, c: &mut Controls) {
+        let update = self.downloads.state().update;
+        let words = match update {
+            Update::Installed => "Riavvia per aggiornare",
+            _ => "Cerca aggiornamenti",
+        };
+        c.add(
+            r(590, 530, 180, 25),
+            t(words).into(),
+            Action::Download(D::Update),
+            Style::Round,
+        )
+        .enabled = !matches!(update, Update::Checking | Update::Fetching);
+    }
     pub(super) fn downloads_widgets(&self, locale: &Ini, c: &mut Controls) {
         let state = self.downloads.state();
         const BUTTON: Style = Style::Button("S_SINGLEPLAYER/BTN");
-        for (i, k) in std::iter::once(None).chain(Kind::ALL.map(Some)).enumerate() {
+        for (i, k) in SECTIONS.into_iter().enumerate() {
             c.add(
-                r(20 + 128 * i as i32, 20, 120, 24),
-                k.map_or(t("TUTTO"), Kind::name).into(),
+                r(20 + 192 * i as i32, 20, 184, 24),
+                k.name().into(),
                 Action::Download(D::Section(k)),
                 Style::Tab,
             )
-            .checked = Some(k == self.downloads.section);
+            .checked = Some(k == self.downloads.section(&state));
         }
         let picked = self.downloads.picked(&state);
         let first = self.scroll.max(0) as usize;
@@ -213,17 +237,6 @@ impl Menu {
                 BUTTON,
             );
         }
-        let words = match &state.update {
-            Update::Installed => "Riavvia per aggiornare",
-            _ => "Cerca aggiornamenti",
-        };
-        c.add(
-            r(590, 530, 180, 25),
-            t(words).into(),
-            Action::Download(D::Update),
-            Style::Round,
-        )
-        .enabled = !matches!(state.update, Update::Checking | Update::Fetching);
         let Some(item) = picked else { return };
         let next = self.next(&state, item);
         if matches!(state.standing(&item.id), Standing::Ready | Standing::Outdated) {
@@ -260,6 +273,14 @@ impl Menu {
         if self.screen == Screen::Updated {
             return Ok(Effect::StartAgain);
         }
+        if action == D::Update {
+            let service = self.downloads_service();
+            if service.updated() {
+                return Ok(Effect::StartAgain);
+            }
+            service.start_update();
+            return Ok(Effect::None);
+        }
         let state = self.downloads.state();
         let sure = std::mem::take(&mut self.downloads.sure);
         let Some(service) = self.downloads.service.clone() else {
@@ -268,7 +289,7 @@ impl Menu {
         let item = self.downloads.picked(&state).cloned();
         match action {
             D::Section(k) => {
-                self.downloads.section = k;
+                self.downloads.chosen = Some(k);
                 self.downloads.picked = None;
                 self.scroll = 0;
             }
@@ -277,8 +298,7 @@ impl Menu {
                 self.downloads.picked = listed.get(i).map(|i| i.id.clone());
             }
             D::Again => service.refresh(),
-            D::Update if state.update == Update::Installed => return Ok(Effect::StartAgain),
-            D::Update => service.start_update(),
+            D::Update => {}
             D::Remove => {
                 let Some(item) = item else { return Ok(Effect::None) };
                 if !sure {

@@ -3,7 +3,7 @@ use super::{super::downloads::ROWS, *};
 use crate::{
     downloads::{
         Item, Load, Phase, Standing, State,
-        update::{self, Update},
+        update::Update,
     },
     lang::fill,
     menu::DownloadAction as D,
@@ -50,6 +50,22 @@ fn state_words(menu: &Menu, state: &State, item: &Item) -> (String, Ink) {
     }
 }
 
+/// How the search for a new version goes; nothing before the first.
+pub(super) fn update_words(state: &State) -> Option<(String, Ink)> {
+    Some(match &state.update {
+        Update::Unknown => return None,
+        Update::Checking => (t("Ricerca in corso…").into(), TEXT),
+        Update::Current => (t("Hai l'ultima versione").into(), GREEN),
+        Update::Installed => (t("Nuova versione installata").into(), GREEN),
+        Update::Failed(why) => (why.clone(), RED),
+        Update::Fetching => {
+            let job = state.job.as_ref();
+            let part = job.map_or(0, |j| (j.done * 100).checked_div(j.total).unwrap_or(0));
+            (fill("Download dell'aggiornamento: {} %", &[&part.min(100)]), LIGHT)
+        }
+    })
+}
+
 impl MenuSkin {
     pub(super) fn downloads_page(&self, menu: &Menu, widgets: Vec<Widget>) -> Page {
         let mut p = Page::new("descargas", widgets);
@@ -58,7 +74,7 @@ impl MenuSkin {
         let mut tab = 0;
         for w in &mut p.widgets {
             if let Action::Download(D::Section(_)) = w.action {
-                w.rect = r(130 + 290 * tab, 172, 280, 50);
+                w.rect = r(130 + 435 * tab, 172, 425, 50);
                 tab += 1;
             }
         }
@@ -66,20 +82,6 @@ impl MenuSkin {
         p.place(r(490, 962, 320, 76), |a| *a == Action::Download(D::Again));
         p.place(r(830, 962, 290, 76), |a| *a == Action::Download(D::Remove));
         p.place(r(1140, 962, 380, 76), |a| *a == Action::Download(D::Main));
-        p.place(r(1560, 960, 330, 56), |a| *a == Action::Download(D::Update));
-        let (words, ink) = match &state.update {
-            Update::Unknown => (fill("Versione {}", &[&update::build()]), SOFT),
-            Update::Checking => (t("Ricerca in corso…").into(), TEXT),
-            Update::Current => (t("Hai l'ultima versione").into(), GREEN),
-            Update::Installed => (t("Nuova versione installata").into(), GREEN),
-            Update::Failed(why) => (why.clone(), RED),
-            Update::Fetching => {
-                let job = state.job.as_ref();
-                let part = job.map_or(0, |j| (j.done * 100).checked_div(j.total).unwrap_or(0));
-                (fill("Download dell'aggiornamento: {} %", &[&part.min(100)]), LIGHT)
-            }
-        };
-        p.lines(r(1560, 1016, 330, 48), &words, 20., 24, ink);
         p.rows(LIST, STEP, |w| w.style == Style::Item);
         p.areas.push((ScrollTarget::List, LIST));
         let listed = menu.downloads.listed(&state);

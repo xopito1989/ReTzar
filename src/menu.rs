@@ -3294,6 +3294,9 @@ impl Menu {
                         Style::Button("S_MAIN/BTN"),
                     );
                 }
+                if self.shows_definitive() {
+                    self.update_widget(&mut c);
+                }
             }
             Screen::Single => {
                 for (key, y, to) in [
