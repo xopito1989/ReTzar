@@ -36,8 +36,8 @@ archivo `descargas.json` junto al juego:
 {"catalogo": "http://localhost:8000/catalogo.json"}
 ```
 
-Solo se admite `https`, salvo en `localhost`. `autoridad` puede llevar un
-certificado PEM propio.
+Solo se admite `https`, salvo en `localhost`. `autoridad` puede llevar la
+ruta de un archivo de certificados PEM propio.
 
 ## Preparar una publicación
 
