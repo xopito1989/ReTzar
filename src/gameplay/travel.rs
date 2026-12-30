@@ -346,10 +346,74 @@ fn spans<'a>(m: &'a MissionWorld, lib: &'a ObjectLibrary) -> impl Iterator<Item 
             }
         })
 }
+/// The finished bridges with the ground about them where who has to cross
+/// waits its turn.
+pub(super) fn mouths(m: &MissionWorld, lib: &ObjectLibrary) -> Vec<[i32; 4]> {
+    spans(m, lib)
+        .map(|b| {
+            let mut r = [0; 4];
+            (r[b.axis], r[b.axis + 2]) = (b.along[0] - TRAFFIC, b.along[1] + TRAFFIC);
+            let c = 1 - b.axis;
+            (r[c], r[c + 2]) = (b.across[0] - TRAFFIC, b.across[1] + TRAFFIC);
+            r
+        })
+        .collect()
+}
 /// Whether who stands at `here` is on a bridge or at its ends, where it would
 /// shut the way of those behind if it stopped.
 fn on_the_way(m: &MissionWorld, lib: &ObjectLibrary, here: [i32; 2]) -> bool {
     spans(m, lib).any(|b| b.covers(here, RAMP, 2))
+}
+/// How far from its ends a bridge is kept clear of those sent to `point`:
+/// less when the point is near it, and `None` when it is on it.
+fn kept_clear(sim: &Simulation, b: &Deck, point: [i32; 2]) -> Option<i32> {
+    let near: &[i32] = if sim.gameplay.restored() { &[RAMP, 1, 0] } else { &[RAMP] };
+    near.iter().copied().find(|&r| !b.covers(point, r, 2))
+}
+/// The bridges, for the rules by which who steps aside keeps off them.
+fn kept_off(sim: &Simulation, m: &MissionWorld, lib: &ObjectLibrary) -> Vec<Deck> {
+    if sim.gameplay.restored() { spans(m, lib).collect() } else { Vec::new() }
+}
+/// Whether a step from `p` to `q` goes from the ground onto a bridge.
+fn boards(decks: &[Deck], p: [i32; 2], q: [i32; 2]) -> bool {
+    decks.iter().any(|b| b.covers(q, 0, 0) && !b.covers(p, 0, 0))
+}
+/// The bridge still to be crossed on the unit's way.
+fn to_cross(sim: &Simulation, m: &MissionWorld, lib: &ObjectLibrary, i: usize) -> Option<Deck> {
+    let way = &sim.gameplay.actors[i].movement.as_ref()?.way;
+    let end = at(*way.route.last()?);
+    if !sim.gameplay.restored() {
+        return None;
+    }
+    let ahead = &way.route[(way.along as usize).min(way.route.len())..];
+    spans(m, lib).find(|b| !b.covers(end, 0, 0) && ahead.iter().any(|&p| b.covers(at(p), 0, 0)))
+}
+/// What is near as the crow flies is on the other bank: there is nothing to
+/// settle for yet, or it would stay on this one.
+fn has_to_cross(sim: &Simulation, m: &MissionWorld, lib: &ObjectLibrary, i: usize) -> bool {
+    to_cross(sim, m, lib, i).is_some()
+}
+/// How long after its last step who is on a bridge still counts as crossing:
+/// a machine takes two seconds for one, and then waits for room.
+const AT_WORK_MS: u64 = 4000;
+/// Somebody is getting on over the bridge the unit has to cross: its turn
+/// comes, however many are before it.
+pub(super) fn bridge_at_work(
+    sim: &Simulation,
+    m: &MissionWorld,
+    lib: &ObjectLibrary,
+    i: usize,
+) -> bool {
+    let now = sim.ticks * TICK_MS;
+    to_cross(sim, m, lib, i).is_some_and(|b| {
+        (m.objects.iter().zip(&sim.gameplay.actors)).enumerate().any(|(k, (o, a))| {
+            k != i
+                && b.covers([o.x as i32, o.y as i32], 0, 0)
+                && a.walk.as_ref().is_some_and(|w| w.due_ms + AT_WORK_MS > now)
+                && mobile(o)
+                && alive(o)
+        })
+    })
 }
 /// The bridges with traffic both ways, looked at once a step.
 pub(super) fn decks(sim: &Simulation, m: &MissionWorld, lib: &ObjectLibrary) -> Vec<Deck> {
@@ -786,7 +850,7 @@ fn muster(
             }
         }
         let mut nest: Vec<[i32; 2]> = if ball {
-            nest(m, lib, trip, goal, &around, &used, members.len())
+            nest(sim, m, lib, trip, goal, &around, &used, members.len())
         } else {
             Vec::new()
         };
@@ -907,6 +971,7 @@ fn muster(
 /// blocks of cells side by side, the nearest to the point that nobody else
 /// has. A bridge and its ends stay clear, unless it is there they were sent.
 fn nest(
+    sim: &Simulation,
     m: &MissionWorld,
     lib: &ObjectLibrary,
     trip: &Trip,
@@ -915,7 +980,8 @@ fn nest(
     used: &BTreeSet<[i32; 2]>,
     count: usize,
 ) -> Vec<[i32; 2]> {
-    let decks: Vec<Deck> = spans(m, lib).filter(|b| !b.covers(goal, RAMP, 2)).collect();
+    let decks: Vec<(Deck, i32)> =
+        spans(m, lib).filter_map(|b| kept_clear(sim, &b, goal).map(|r| (b, r))).collect();
     let size = trip.size.map(|n| n as usize);
     let area = (trip.size[0] * trip.size[1]).max(1) as usize;
     // `around` goes by the length of the way, so that what is near only
@@ -933,7 +999,7 @@ fn nest(
                 return out;
             }
             if block(cell(q), size).all(|c| !used.contains(&c))
-                && !decks.iter().any(|b| b.covers(q, RAMP, 2))
+                && !decks.iter().any(|(b, r)| b.covers(q, *r, 2))
             {
                 used.extend(block(cell(q), size));
                 out.push(q);
@@ -978,16 +1044,23 @@ fn nest_in(
         }
     }
     let size = trip.size.map(|n| n as usize);
-    let decks: Vec<Deck> = spans(m, lib).filter(|b| !b.covers(point, RAMP, 2)).collect();
+    let decks: Vec<(Deck, i32)> =
+        spans(m, lib).filter_map(|b| kept_clear(sim, &b, point).map(|r| (b, r))).collect();
     let cells = &sim.gameplay.pathing.cells;
+    // On a bridge, what stands at its end for a moment is no reason to turn
+    // round and stop on the bank it comes from.
+    let crossing =
+        sim.gameplay.restored() && decks.iter().any(|(b, r)| b.covers(trip.here, *r, 2));
+    let onward = |q| !crossing || square(q, point) < square(trip.here, point);
     let root = |d: i32| (d * 100).isqrt();
     let weight = if mv.way.nests == 0 { 4 } else { 2 };
     let best = flood(trip, trip.here, 1200, |q| held(cells, trip, q) != Held::Standing)
         .into_iter()
         .filter(|&q| {
             held(cells, trip, q) == Held::Free
+                && onward(q)
                 && block(cell(q), size).all(|c| !taken.contains(&c))
-                && !decks.iter().any(|b| b.covers(q, RAMP, 2))
+                && !decks.iter().any(|(b, r)| b.covers(q, *r, 2))
         })
         // The near side of it for as much as a cell; and who has to look
         // again does not go all the way round.
@@ -1107,11 +1180,21 @@ fn back_from(trip: &Trip, goals: &[[i32; 2]], starts: &[[i32; 2]]) -> Vec<Vec<[u
 /// A cell `p` near the unit, where a walk to a point ends, is taken: the
 /// nearest free cell to it the unit can get to without crossing who stands
 /// there, if nearer than it already is.
-fn settle_near(sim: &Simulation, trip: &Trip, p: [i32; 2]) -> Option<[i32; 2]> {
+fn settle_near(
+    sim: &Simulation,
+    m: &MissionWorld,
+    lib: &ObjectLibrary,
+    trip: &Trip,
+    p: [i32; 2],
+) -> Option<[i32; 2]> {
     let cells = &sim.gameplay.pathing.cells;
+    // Never on a bridge, unless it is there it goes.
+    let mut decks = kept_off(sim, m, lib);
+    decks.retain(|b| !b.covers(p, 0, 0));
     flood(trip, trip.here, 900, |q| held(cells, trip, q) != Held::Standing)
         .into_iter()
         .filter(|&q| q != trip.here && held(cells, trip, q) == Held::Free)
+        .filter(|&q| !decks.iter().any(|b| b.covers(q, 0, 0)))
         .map(|q| (square(q, p), square(q, trip.here), q))
         .min()
         .filter(|&(d, ..)| d < square(trip.here, p))
@@ -1119,7 +1202,14 @@ fn settle_near(sim: &Simulation, trip: &Trip, p: [i32; 2]) -> Option<[i32; 2]> {
 }
 /// The walk to the taken point ends beside it: at a cell given by
 /// [`settle_near`], or here (`false`).
-fn settle(sim: &mut Simulation, i: usize, trip: &Trip, p: [i32; 2]) -> bool {
+fn settle(
+    sim: &mut Simulation,
+    m: &MissionWorld,
+    lib: &ObjectLibrary,
+    i: usize,
+    trip: &Trip,
+    p: [i32; 2],
+) -> bool {
     let settled = sim.gameplay.settled();
     // Always round the place it first made for: each one tried is nearer to
     // it than where the unit stands, and after a few it stays.
@@ -1131,7 +1221,7 @@ fn settle(sim: &mut Simulation, i: usize, trip: &Trip, p: [i32; 2]) -> bool {
         }
         mv.way.settles += 1;
     }
-    let Some(q) = settle_near(sim, trip, p) else {
+    let Some(q) = settle_near(sim, m, lib, trip, p) else {
         return false;
     };
     // Of a group only for a place worth the walk: a cell more or less is not.
@@ -1246,7 +1336,7 @@ fn set_out(
             if chebyshev(p, trip.here) <= AHEAD as i32
                 && held(&sim.gameplay.pathing.cells, trip, p) == Held::Standing
             {
-                if let Some(q) = settle_near(sim, trip, p) {
+                if let Some(q) = settle_near(sim, m, lib, trip, p) {
                     mv.way.place = Some(cell(q));
                     mv.rect = point(q);
                     mv.way.aim = mv.rect;
@@ -1411,8 +1501,34 @@ fn follow(way: &mut Way, here: [i32; 2], goal: &Goal) -> u32 {
     end as u32 + chebyshev(at(way.route[best]), here) as u32
 }
 
-/// One run of the Move op at time `t`.
+/// One run of the Move op at time `t`. A plain walk to somewhere else does not
+/// end on a bridge nor at its ends while there is room past them: those pushed
+/// back there by who comes the other way would stay, and shut it.
 pub(super) fn op(
+    sim: &mut Simulation,
+    m: &mut MissionWorld,
+    lib: &ObjectLibrary,
+    i: usize,
+    t: u64,
+) -> Op {
+    let end = run(sim, m, lib, i, t);
+    if matches!(end, Op::End(_)) && sim.gameplay.restored() {
+        let here = [m.objects[i].x, m.objects[i].y].map(i32::from);
+        let mv = sim.gameplay.actors[i].movement.as_ref();
+        let asked = mv.filter(|mv| strolls(sim, i, mv)).map(|mv| [mv.asked[0], mv.asked[1]]);
+        let shuts = |to| {
+            spans(m, lib).any(|b| kept_clear(sim, &b, to).is_some_and(|r| b.covers(here, r, 2)))
+        };
+        if asked.is_some_and(shuts) {
+            let trip = Trip::new(sim, m, lib, i);
+            if nest_in(sim, m, lib, i, &trip).is_some() {
+                return Op::Again(POLL_MS);
+            }
+        }
+    }
+    end
+}
+fn run(
     sim: &mut Simulation,
     m: &mut MissionWorld,
     lib: &ObjectLibrary,
@@ -1472,6 +1588,7 @@ pub(super) fn op(
     if sim.gameplay.tuned()
         && strolls
         && comes_in(sim, i, &trip)
+        && !has_to_cross(sim, m, lib, i)
         && nest_in(sim, m, lib, i, &trip).is_none()
         && !on_the_way(m, lib, trip.here)
     {
@@ -1527,9 +1644,9 @@ pub(super) fn op(
         // Walking to and fro without getting nearer: round a crowd the
         // place of a Move is as good as reached.
         let p = goal.place.unwrap_or([goal.rect[0], goal.rect[1]]);
-        let close = chebyshev(p, trip.here) <= AHEAD as i32;
         let tries = mv.way.tries;
         let slack = i32::from(mv.way.slack);
+        let close = chebyshev(p, trip.here) <= AHEAD as i32 && !has_to_cross(sim, m, lib, i);
         if strolls
             && slack > 0
             && chebyshev(p, trip.here) <= slack + 2
@@ -1540,10 +1657,10 @@ pub(super) fn op(
             }
             return Op::End(true);
         }
-        if strolls && close && queueing(sim, &trip, i, t, QUEUE_TRIES_NEAR) {
+        if strolls && close && queueing(sim, m, lib, &trip, i, t, QUEUE_TRIES_NEAR) {
             // Its turn has not come.
         } else if strolls && close {
-            if tries >= 2 || !settle(sim, i, &trip, p) {
+            if tries >= 2 || !settle(sim, m, lib, i, &trip, p) {
                 return Op::End(true);
             }
             if let Some(mv) = sim.gameplay.actors[i].movement.as_mut() {
@@ -1630,6 +1747,7 @@ fn blocked(
 ) -> Op {
     let tuned = sim.gameplay.tuned();
     let to_point = (sim.gameplay.actors[i].movement.as_ref()).is_some_and(|mv| strolls(sim, i, mv));
+    let cross = has_to_cross(sim, m, lib, i);
     let a = &mut sim.gameplay.actors[i];
     let next = a.path.front().copied();
     a.waiting_for = next;
@@ -1659,6 +1777,7 @@ fn blocked(
         let end = goal.place.unwrap_or([goal.rect[0], goal.rect[1]]);
         let lost = held(cells, trip, end) == Held::Standing;
         if near
+            && !cross
             && (who == Some(Held::Standing) || lost)
             && (polls == 1 || polls % HELD == 0)
             && chebyshev(end, trip.here) <= 2 * AHEAD as i32
@@ -1692,7 +1811,7 @@ fn blocked(
         return Op::End(true);
     }
     // The place it goes to was taken meanwhile: the nearest one free.
-    if to_point && near && !(tuned && slack > 0) && (polls == 1 || polls % HELD == 0) {
+    if to_point && near && !cross && !(tuned && slack > 0) && (polls == 1 || polls % HELD == 0) {
         let p = goal.place.unwrap_or([goal.rect[0], goal.rect[1]]);
         let queues = sim.gameplay.settled() && who == Some(Held::Moving)
             && (slack == 0 || on_the_way(m, lib, trip.here));
@@ -1701,7 +1820,7 @@ fn blocked(
             && (crowded || held(cells, trip, p) == Held::Standing)
         {
             // None nearer than where it stands: it has arrived.
-            if !settle(sim, i, trip, p) {
+            if !settle(sim, m, lib, i, trip, p) {
                 return Op::End(true);
             }
         }
@@ -1744,7 +1863,7 @@ fn blocked(
         if let Some(op) = change_places(sim, m, lib, i, trip, t) {
             return op;
         }
-        if polls % 5 == 0 {
+        if polls % 5 == 0 && !clear_deck(sim, m, lib, i, trip, t) {
             make_room(sim, m, lib, i, trip, t);
         }
     }
@@ -1770,9 +1889,23 @@ fn own_side(sim: &Simulation, i: usize, trip: &Trip) -> Option<[u16; 2]> {
 }
 /// Whether the unit held up stands among others on the move too: it waits
 /// its turn, `most` times at the most before it counts as stuck.
-fn queueing(sim: &mut Simulation, trip: &Trip, i: usize, t: u64, most: u8) -> bool {
+fn queueing(
+    sim: &mut Simulation,
+    m: &MissionWorld,
+    lib: &ObjectLibrary,
+    trip: &Trip,
+    i: usize,
+    t: u64,
+    most: u8,
+) -> bool {
     if !sim.gameplay.settled() {
         return false;
+    }
+    if bridge_at_work(sim, m, lib, i) {
+        if let Some(mv) = sim.gameplay.actors[i].movement.as_mut() {
+            mv.way.best_ms = t;
+        }
+        return true;
     }
     let cells = &sim.gameplay.pathing.cells;
     let [x, y] = trip.here;
@@ -1799,7 +1932,7 @@ fn again(
 ) -> bool {
     let tries = (sim.gameplay.actors[i].movement.as_ref()).map_or(TRIES, |mv| mv.way.tries);
     // In a queue another way is still looked for, without giving up.
-    if queueing(sim, trip, i, t, QUEUE_TRIES) {
+    if queueing(sim, m, lib, trip, i, t, QUEUE_TRIES) {
         set_out(sim, m, lib, i, trip, true);
         return true;
     }
@@ -1927,6 +2060,7 @@ fn make_room(
         return;
     };
     line.push((at(next), first, 0));
+    let decks = kept_off(sim, m, lib);
     let mut free: Option<([i32; 2], usize)> = None;
     let mut on_way: Option<([i32; 2], usize)> = None;
     let mut n = 0;
@@ -1938,7 +2072,7 @@ fn make_room(
                 continue;
             }
             match held(&sim.gameplay.pathing.cells, trip, q) {
-                Held::Free if route.contains(&q) => on_way = on_way.or(Some((q, n))),
+                Held::Free if route.contains(&q) || boards(&decks, p, q) => on_way = on_way.or(Some((q, n))),
                 Held::Free => {
                     free = Some((q, n));
                     break;
@@ -1966,6 +2100,199 @@ fn make_room(
             break;
         }
         (to, n) = (p, before);
+    }
+}
+
+/// How many idle units one look of [`clear_deck`] may have step aside.
+const DECK_LINE: usize = 160;
+/// Times the way may open before a unit that gets no nearer.
+const DECK_TURNS: u8 = 60;
+/// On a bridge there is no other way round: whoever stands there with
+/// nothing to do, of the kingdom or of an ally's and of any size, takes a step
+/// for who has to pass, and so do those in its way as far as there is room,
+/// onward before back. [`make_room`] only knows units of one cell and one
+/// kingdom, and a machine or an ally's guard shut a bridge for good. Who was
+/// told to hold its ground stays. `false` when nobody moved.
+fn clear_deck(
+    sim: &mut Simulation,
+    m: &mut MissionWorld,
+    lib: &ObjectLibrary,
+    i: usize,
+    trip: &Trip,
+    t: u64,
+) -> bool {
+    if !sim.gameplay.restored() || trip.layer != 1 || !on_the_way(m, lib, trip.here) {
+        return false;
+    }
+    let a = &sim.gameplay.actors[i];
+    let way = a.movement.as_ref().map(|mv| &mv.way);
+    // Toward the next cell of its way, or the one after it: in a group the way
+    // is another's, and may be a cell aside.
+    let along = way.into_iter().flat_map(|w| w.route.iter().skip(w.along as usize));
+    let next = (a.path.front().into_iter().chain(along)).map(|&p| at(p)).find(|&p| p != trip.here);
+    let Some(next) = next else {
+        return false;
+    };
+    let ahead = [0, 1].map(|c| (next[c] - trip.here[c]).signum());
+    let owner = m.objects[i].owner;
+    // Who may be asked, by the cells they stand on.
+    let mut idle = BTreeMap::new();
+    for (k, o) in m.objects.iter().enumerate() {
+        if k == i
+            || !mobile(o)
+            || !alive(o)
+            || lib.layer(o) != trip.layer
+            || chebyshev([o.x as i32, o.y as i32], trip.here) > 2 * TRAFFIC
+            || sim.objects.get(k).is_none_or(|s| s.holder.is_some())
+        {
+            continue;
+        }
+        let a = &sim.gameplay.actors[k];
+        let yields = allied(m, owner, o.owner)
+            && crate::selection::unit(o)
+            && matches!(a.intent, None | Some(Intent::Follow(_)))
+            && a.movement.is_none()
+            && (a.stance == 0 || a.temporary_hold)
+            && a.appearing_until == 0
+            && a.frozen_until <= sim.ticks
+            && !has_effect(sim, k, effect::STONE)
+            && !movement::stepping(sim, k)
+            && travels(sim, m, k);
+        let size = footprint(lib, o);
+        for c in block([o.x, o.y], size) {
+            idle.insert(c, yields.then_some((k, [o.x as i32, o.y as i32], size)));
+        }
+    }
+    let size = trip.size.map(|n| n as usize);
+    let own: BTreeSet<[i32; 2]> = block(cell(trip.here), size).collect();
+    // Where it goes next; or, that held by another who waits as well, any
+    // other step onward.
+    let mut tries: Vec<(i32, usize, [i32; 2])> = (AROUND.iter().enumerate())
+        .map(|(n, d)| (-(d[0] * ahead[0] + d[1] * ahead[1]), n, *d))
+        .filter(|&(along, _, d)| {
+            let q = [trip.here[0] + d[0], trip.here[1] + d[1]];
+            along < 0 && trip.label(q) == trip.home
+        })
+        .collect();
+    tries.sort_unstable();
+    let decks = kept_off(sim, m, lib);
+    let opens = |d: [i32; 2]| {
+        let to = cell([trip.here[0] + d[0], trip.here[1] + d[1]]);
+        let need: Vec<_> = block(to, size).filter(|c| !own.contains(c)).collect();
+        let mut line = Line {
+            cells: &sim.gameplay.pathing.cells,
+            decks: &decks,
+            idle: &idle,
+            onward: d,
+            kept: own.iter().chain(&need).copied().collect(),
+            asked: BTreeSet::new(),
+            steps: Vec::new(),
+            taken: Vec::new(),
+        };
+        (line.clear(&need) && !line.steps.is_empty()).then_some(line.steps)
+    };
+    let Some(steps) = tries.into_iter().find_map(|(.., d)| opens(d)) else {
+        return false;
+    };
+    for &(k, to) in &steps {
+        step(sim, m, lib, k, cell(to), t, false);
+        sim.objects[k].order = OrderState::Moving;
+    }
+    // The way is opening before it: that is getting on, though not without
+    // end if it never comes nearer.
+    let a = &mut sim.gameplay.actors[i];
+    if let Some(mv) = a.movement.as_mut().filter(|mv| mv.way.queued < DECK_TURNS) {
+        mv.way.queued += 1;
+        mv.way.best_ms = t;
+        if let Some(s) = a.stall.as_mut() {
+            s.still = 0;
+        }
+    }
+    true
+}
+/// Those who step aside on a bridge ([`clear_deck`]), whoever has room first.
+struct Line<'a> {
+    cells: &'a Cells,
+    decks: &'a [Deck],
+    idle: &'a BTreeMap<[i32; 2], Option<Idler>>,
+    onward: [i32; 2],
+    /// The cells nobody may step on: those of who passes, and those taken.
+    kept: BTreeSet<[i32; 2]>,
+    asked: BTreeSet<usize>,
+    /// Who goes where, the first to go first, and the size of each.
+    steps: Vec<(usize, [i32; 2])>,
+    taken: Vec<([i32; 2], [usize; 2])>,
+}
+/// A unit with nothing to do: where it stands and its size.
+type Idler = (usize, [i32; 2], [usize; 2]);
+impl Line<'_> {
+    fn goes(&self, k: usize) -> bool {
+        self.steps.iter().any(|s| s.0 == k)
+    }
+    /// Has everybody on the cells of `need` leave them.
+    fn clear(&mut self, need: &[[i32; 2]]) -> bool {
+        need.iter().all(|&c| match self.idle.get(&c) {
+            None => self.cells.at(c) & OCCUPIED[1] == 0,
+            Some(&None) => false,
+            Some(&Some(idler)) => self.goes(idler.0) || self.aside(idler),
+        })
+    }
+    /// Has one unit take a step, after those in the way of it.
+    fn aside(&mut self, (k, p, size): Idler) -> bool {
+        if self.asked.len() >= DECK_LINE || !self.asked.insert(k) {
+            return false;
+        }
+        let large = size != [1, 1];
+        let ground = |c: [i32; 2]| {
+            self.cells.inside(c) && self.cells.passable(c) && {
+                let w = self.cells.at(c);
+                w & GATEWAY == 0 && (large || w & super::pathing::STATIC == 0)
+            }
+        };
+        let own: Vec<[i32; 2]> = block(cell(p), size).collect();
+        let mut ways: Vec<(bool, bool, i32, usize, [i32; 2], Vec<[i32; 2]>)> = Vec::new();
+        for (n, d) in AROUND.into_iter().enumerate() {
+            let q = [p[0] + d[0], p[1] + d[1]];
+            if q[0] < 0 || q[1] < 0 {
+                continue;
+            }
+            let to: Vec<[i32; 2]> = block(cell(q), size).filter(|c| !own.contains(c)).collect();
+            if to.iter().any(|&c| !ground(c) || self.kept.contains(&c)) {
+                continue;
+            }
+            // Nor may it stay on a cell somebody needs.
+            if block(cell(q), size).any(|c| self.kept.contains(&c)) {
+                continue;
+            }
+            let taken = to.iter().any(|c| match self.idle.get(c) {
+                Some(&Some((k, ..))) => !self.goes(k),
+                Some(None) => true,
+                None => self.cells.at(*c) & OCCUPIED[1] != 0,
+            });
+            let onward = d[0] * self.onward[0] + d[1] * self.onward[1];
+            ways.push((boards(self.decks, p, q), taken, -onward, n, q, to));
+        }
+        ways.sort_unstable();
+        for (.., q, to) in ways {
+            let (kept, steps) = (self.kept.clone(), self.steps.len());
+            self.kept.extend(own.iter().copied());
+            self.kept.extend(to.iter().copied());
+            if self.clear(&to) {
+                // What they leave is free for the one they step aside for,
+                // where they go is not.
+                self.steps.push((k, q));
+                self.taken.push((q, size));
+                self.kept = kept;
+                for &(q, size) in &self.taken[steps..] {
+                    self.kept.extend(block(cell(q), size));
+                }
+                return true;
+            }
+            self.kept = kept;
+            self.steps.truncate(steps);
+            self.taken.truncate(steps);
+        }
+        false
     }
 }
 

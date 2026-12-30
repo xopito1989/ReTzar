@@ -313,6 +313,7 @@ fn mark_mover(
 /// vt+0x70), every object in turn.
 fn build(sim: &Simulation, m: &MissionWorld, g: &MapGrid, lib: &ObjectLibrary) -> Cells {
     let mut cells = Cells::new(g, lib.trunks);
+    cells.landings = sim.gameplay.restored();
     let t = now(sim);
     for (k, o) in m.objects.iter().enumerate() {
         if !on_map(sim, k, o) {
@@ -426,11 +427,13 @@ fn movers_and_prints(sim: &Simulation, m: &MissionWorld) -> (Vec<usize>, Vec<u64
     (movers, prints)
 }
 /// The cells `occupy` may write for a standing object: its footprint, the
-/// cells beside a gate's door, an anchor's own cell, a fish patch's 2×2.
+/// cells beside a gate's door, an anchor's own cell, a fish patch's 2×2, the
+/// shore at a bridge's ends.
 fn reach(lib: &ObjectLibrary, o: &MapObject) -> [i32; 4] {
     let [x, y] = [o.x as i32, o.y as i32];
     let [w, h] = lib.cell_footprint(o).map(|n| n as i32);
-    let mut r = [x, y, x + w - 1, y + h - 1];
+    let own = [x, y, x + w - 1, y + h - 1];
+    let mut r = own;
     let mut grow = |b: [i32; 4]| {
         r = [
             r[0].min(b[0]),
@@ -443,16 +446,27 @@ fn reach(lib: &ObjectLibrary, o: &MapObject) -> [i32; 4] {
         class::GATE_WOOD | class::GATE_STONE => grow(gate_beside(o)),
         class::CRUSADEANCHOR => grow([x, y, x, y]),
         class::FISHPATCH => grow(footprint_rect(lib, o)),
+        class::BRIDGE => grow(with_landings(o, own)),
         _ => {}
     }
+    r
+}
+/// A bridge's rect and the shore it may end on ([`Cells::landing`]).
+fn with_landings(o: &MapObject, mut r: [i32; 4]) -> [i32; 4] {
+    let axis = usize::from(o.data.get(56).copied().unwrap_or(0) != 0);
+    r[axis] -= pathing::LANDING;
+    r[axis + 2] += pathing::LANDING;
     r
 }
 fn overlap(a: [i32; 4], b: [i32; 4]) -> bool {
     a[0] <= b[2] && b[0] <= a[2] && a[1] <= b[3] && b[1] <= a[3]
 }
 /// The marks a standing object adds, without writing any cell.
-fn marks_alone(lib: &ObjectLibrary, o: &MapObject) -> Vec<([i32; 4], [i32; 4])> {
-    let mut nowhere = Cells::default();
+fn marks_alone(lib: &ObjectLibrary, o: &MapObject, landings: bool) -> Vec<([i32; 4], [i32; 4])> {
+    let mut nowhere = Cells {
+        landings,
+        ..Cells::default()
+    };
     occupy(&mut nowhere, lib, o, &mut Vec::new());
     nowhere.marks
 }
@@ -470,9 +484,16 @@ fn open_doors(
         }
     }
 }
-fn build_fixed(m: &MissionWorld, g: &MapGrid, lib: &ObjectLibrary, prints: Vec<u64>) -> Fixed {
+fn build_fixed(
+    m: &MissionWorld,
+    g: &MapGrid,
+    lib: &ObjectLibrary,
+    prints: Vec<u64>,
+    landings: bool,
+) -> Fixed {
     let n = m.objects.len();
     let mut cells = Cells::new(g, lib.trunks);
+    cells.landings = landings;
     let mut cleared = Vec::new();
     let mut reaches = vec![None; n];
     let mut marks = vec![Vec::new(); n];
@@ -537,7 +558,7 @@ fn update_fixed(
             let r = reach(lib, o);
             rects.push(r);
             f.reach[k] = Some(r);
-            f.marks[k] = marks_alone(lib, o);
+            f.marks[k] = marks_alone(lib, o, f.cells.landings);
         }
     }
     f.prints = prints;
@@ -657,7 +678,12 @@ fn occupy(cells: &mut Cells, lib: &ObjectLibrary, o: &MapObject, doors: &mut Vec
         ))
         && !matches!(o.class, class::FIELD | class::GATE_WOOD | class::GATE_STONE)
     {
-        cells.marks.push((own, own));
+        let passed = if cells.landings && o.class == class::BRIDGE {
+            with_landings(o, own)
+        } else {
+            own
+        };
+        cells.marks.push((own, passed));
     }
     match o.class {
         // 0x44c930: a field is walkable.
@@ -686,6 +712,11 @@ fn occupy(cells: &mut Cells, lib: &ObjectLibrary, o: &MapObject, doors: &mut Vec
                 c.set(p, BRIDGE, true);
                 c.set(p, BLOCKED, building || rail);
             });
+            if !building {
+                for p in cells.landing(own, vertical) {
+                    cells.set(p, BRIDGE, true);
+                }
+            }
         }
         // 0x456210 / 0x4576bc: an open gate frees only its door.
         class::GATE_WOOD | class::GATE_STONE => {
@@ -733,6 +764,11 @@ fn occupy(cells: &mut Cells, lib: &ObjectLibrary, o: &MapObject, doors: &mut Vec
                     return;
                 }
                 let water = c.at(p) & (3 << 17) == WATER;
+                // Nobody walks through it onto a bridge's landing.
+                if c.landings && c.at(p) & BLOCKED == 0 && c.at(p) & pathing::KIND == pathing::SHORE
+                {
+                    c.set(p, BRIDGE, false);
+                }
                 c.set(p, STATIC, true);
                 if water {
                     c.set(p, OCCUPIED[2], true);
@@ -839,10 +875,13 @@ fn with_movers(
 /// which the tests check every tick.
 pub(super) fn refresh(sim: &mut Simulation, m: &MissionWorld, g: &MapGrid, lib: &ObjectLibrary) {
     let (movers, prints) = movers_and_prints(sim, m);
+    let landings = sim.gameplay.restored();
     let fixed = &mut sim.gameplay.pathing.fixed;
-    let stale = fixed.cells.side != g.side || fixed.dirty.len() != g.side * g.side;
+    let stale = fixed.cells.side != g.side
+        || fixed.dirty.len() != g.side * g.side
+        || fixed.cells.landings != landings;
     let remade = if stale {
-        sim.gameplay.pathing.fixed = build_fixed(m, g, lib, prints);
+        sim.gameplay.pathing.fixed = build_fixed(m, g, lib, prints, landings);
         Vec::new()
     } else {
         update_fixed(fixed, m, g, lib, prints)

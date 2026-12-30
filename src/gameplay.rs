@@ -778,6 +778,11 @@ pub struct Actor {
     /// The object a Move was given on (0x503fa0 → 0x42dd00) and the rect
     /// it took from it at the start (vt+0x134, a field's vt+0x130).
     pub move_target: Option<(usize, [i32; 4])>,
+    /// A building of the nature «Capturar» (owner 9) nobody has taken yet:
+    /// it goes to the first unit that comes up to it, once ([`claim`]). It is
+    /// this, and not the owner or the banner, that tells it from one that
+    /// has already been taken.
+    pub unclaimed: bool,
     /// A gate's drawbridge on the move (op 0x1a, the picture row +0x154).
     pub gate_motion: Option<GateMotion>,
     /// 500 ms steps before a gate's automatism resumes after an order (+0x166).
@@ -1019,7 +1024,7 @@ fn discord(sim: &mut Simulation, m: &mut MissionWorld, lib: &ObjectLibrary, j: u
 /// The rules of a new game, numbered as the protocol that brought them. A
 /// replay runs by those it was recorded with: what changes how units move or
 /// what a spell costs asks [`Runtime::modern`] first.
-pub const RULES: u32 = 22;
+pub const RULES: u32 = 23;
 #[derive(Clone, Debug, Default, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(default)]
 pub struct Runtime {
@@ -1490,6 +1495,12 @@ impl Runtime {
     /// that end as one ball.
     pub fn tuned(&self) -> bool {
         self.rules >= 22
+    }
+    /// Buildings of a kingdom fall to the original's Capture alone, those of
+    /// nobody («Capturar») to the first unit beside them, once; and a bridge
+    /// clicked is ground to walk on.
+    pub fn restored(&self) -> bool {
+        self.rules >= 23
     }
     /// What an old snapshot without gameplay reads.
     pub fn missing() -> Self {
@@ -4098,7 +4109,19 @@ fn issue_as(
                     // 0x503fa0: a click on an object gives the Move its
                     // rect, taken now (vt+0x134; a field's own cell,
                     // vt+0x130).
-                    if let Some(j) = req.target.filter(|&j| j != i && j < m.objects.len())
+                    // This version: a finished bridge is ground, and the
+                    // walk goes to the very cell clicked. Its rect starts a
+                    // cell before it: whoever was sent there by a click on it
+                    // stopped at the bridge's mouth, in everybody's way.
+                    let ground = |j: usize| {
+                        let t = &m.objects[j];
+                        !script
+                            && sim.gameplay.restored()
+                            && t.class == class::BRIDGE
+                            && t.flags & FLAG_CONSTRUCTION == 0
+                    };
+                    if let Some(j) =
+                        (req.target).filter(|&j| j != i && j < m.objects.len() && !ground(j))
                         && !req.append
                     {
                         let rect = if m.objects[j].class == class::FIELD {
@@ -5600,7 +5623,21 @@ fn site_test(
     if o.class == class::HARBOR {
         return placement(g, m, lib, o, None, true);
     }
-    let cells = movement::cells_now(sim, m, g, lib);
+    let mut cells = movement::cells_now(sim, m, g, lib);
+    if o.class == class::BRIDGE && cells.landings {
+        // The shore another bridge ends on is no part of it: one may still
+        // be laid from there.
+        let bridges = bridge_cells(g, m, lib);
+        let [w, h] = footprint(lib, o);
+        for p in movement::block([o.x, o.y], [w, h]) {
+            if cells.inside(p)
+                && !bridges[cells.index(p)]
+                && cells.at(p) & (pathing::KIND | pathing::BLOCKED) == pathing::SHORE
+            {
+                cells.set(p, pathing::BRIDGE, false);
+            }
+        }
+    }
     if matches!(o.class, class::GATE_WOOD | class::GATE_STONE) {
         return gate_site(&cells, m, lib, o) && gate_ground(sim, &cells, lib, o);
     }
@@ -6325,7 +6362,8 @@ fn finish(sim: &mut Simulation, i: usize) {
     sim.objects[i].order = OrderState::Idle;
 }
 /// The scenario's objects as the loader starts them: every unit of owner 9
-/// begins the Rescue program (0x44092d); in the records' order each
+/// begins the Rescue program (0x44092d), and every building waits for who
+/// takes it ([`claim`]); in the records' order each
 /// training dummy draws its picture R(0, 3) from the game stream, 0 with
 /// the record's bit 4 (0x448090), and each gold or stone mine its look
 /// R(0, 2) (0x4afeae), both kept as the variant. The units get their
@@ -6341,7 +6379,16 @@ pub fn hold_prisoners(sim: &mut Simulation, m: &mut MissionWorld, lib: &ObjectLi
             if let Some(a) = sim.gameplay.actors.get_mut(i) {
                 a.intent = Some(Intent::Rescue(0));
             }
-        } else if o.class == class::DUMMY {
+        } else if o.owner == 9 && o.building() && sim.gameplay.restored() {
+            if let Some(a) = sim.gameplay.actors.get_mut(i) {
+                a.unclaimed = true;
+            }
+        }
+        let o = &m.objects[i];
+        if o.owner == 9 && crate::selection::unit(o) {
+            continue;
+        }
+        if o.class == class::DUMMY {
             m.objects[i].variant = if o.flags & 4 != 0 {
                 0
             } else {
@@ -6370,6 +6417,7 @@ fn transfer_owner(
     // 0x4e50cb, 0x41fb76: a unit or a building changing hands is followed by
     // the end test.
     sim.gameplay.script.end_due = true;
+    let restored = sim.gameplay.restored();
     let mut pending = vec![i];
     let mut visited = BTreeSet::new();
     while let Some(j) = pending.pop() {
@@ -6396,6 +6444,7 @@ fn transfer_owner(
         // Current resistance is preserved; the building clock restores it.
         let a = &mut sim.gameplay.actors[j];
         a.intent = None;
+        a.unclaimed = restored && owner == 9 && m.objects[j].building();
         a.queued.clear();
         halt(a);
         a.jobs.clear();
@@ -14713,6 +14762,7 @@ fn step(
     arrive_in_sectors(sim, m);
     look_out(sim, m, lib);
     seize(sim, m, lib);
+    claim(sim, m, lib);
     ai::places::watch(sim, m, lib, c);
     ai::think::watch(sim, m, g, lib, c);
     fish_patches(sim, m, g, lib);
@@ -14934,21 +14984,63 @@ fn add_score(sim: &mut Simulation, owner: u8, points: u64) {
         *s = s.saturating_add(points);
     }
 }
+/// The buildings of the nature «Capturar» (owner 9, the white banner). The
+/// original starts on them, as on its prisoners, the Rescue program (0x44092d,
+/// op 0x7e): it looks for somebody in the footprint grown by one cell
+/// (0x501bb0), gives them the building and ends, so that it happens once.
+/// This version: any unit of the kingdom that can move takes it, not only its
+/// fighters, and it is looked at every 200 ms and not every second. From then
+/// on it is a building like any other of that kingdom, which only the
+/// peasants' Capture takes. Of several beside it the first of the map's
+/// objects has it, as there.
+fn claim(sim: &mut Simulation, m: &mut MissionWorld, lib: &ObjectLibrary) {
+    if !sim.gameplay.restored() || sim.ticks % SEIZE_EVERY != 0 {
+        return;
+    }
+    let waiting: Vec<usize> = (0..m.objects.len())
+        .filter(|&j| {
+            let o = &m.objects[j];
+            sim.gameplay.actors[j].unclaimed
+                && o.building()
+                && alive(o)
+                && o.flags & FLAG_INACTIVE == 0
+        })
+        .collect();
+    for j in waiting {
+        let r = movement::footprint_rect(lib, &m.objects[j]);
+        let area = [r[0] - 1, r[1] - 1, r[2] + 1, r[3] + 1];
+        let taker = m.objects.iter().enumerate().position(|(k, u)| {
+            crate::selection::unit(u)
+                && mobile(u)
+                && standing(m, k)
+                && sim.objects[k].holder.is_none()
+                && rescuing_kingdom(sim, m, u.owner)
+                && {
+                    let b = movement::footprint_rect(lib, u);
+                    b[0] <= area[2] && area[0] <= b[2] && b[1] <= area[3] && area[1] <= b[3]
+                }
+        });
+        if let Some(k) = taker {
+            let owner = m.objects[k].owner;
+            transfer_owner(sim, m, lib, j, owner);
+        }
+    }
+}
 /// The units that take a building by walking up to it ([`seize`]). A rule of
-/// this version: the peasants, the only ones the original lets capture. To
+/// version 22 alone: the peasants, the only ones the original lets capture. To
 /// give it to others, name them here.
 fn takes_buildings(o: &MapObject) -> bool {
     o.class == class::PEON
 }
 /// How often the approaches to the buildings are looked at: 200 ms.
 const SEIZE_EVERY: u64 = 4;
-/// This version: a building that can be captured (its `type` says so) passes
+/// Version 22 alone, for the games saved and recorded with it: a building that can be captured (its `type` says so) passes
 /// at once to the kingdom whose peasant stands a cell from it, by the rule of
 /// the right click ([`capturable`]). As with the ruins, not while somebody of
 /// its own side who could answer is there too: a fighter or a peasant beside
 /// it, or a fighter inside. Then the peasant has to work at it, as before.
 fn seize(sim: &mut Simulation, m: &mut MissionWorld, lib: &ObjectLibrary) {
-    if !sim.gameplay.tuned() || sim.ticks % SEIZE_EVERY != 0 {
+    if !sim.gameplay.tuned() || sim.gameplay.restored() || sim.ticks % SEIZE_EVERY != 0 {
         return;
     }
     // The kingdoms with such a unit on each cell, as bits.
@@ -15028,9 +15120,10 @@ fn capture_points(sim: &mut Simulation, m: &mut MissionWorld, lib: &ObjectLibrar
             continue;
         }
         let born = sim.gameplay.actors[i].born;
-        // This version: who comes up to it takes it without that wait.
+        // Version 22 alone: who comes up to it takes it without that wait.
         let second = sim.ticks > born && (sim.ticks - born) % 20 == 0;
-        if !second && !(sim.gameplay.tuned() && sim.ticks % SEIZE_EVERY == 0) {
+        let at_once = sim.gameplay.tuned() && !sim.gameplay.restored();
+        if !second && !(at_once && sim.ticks % SEIZE_EVERY == 0) {
             continue;
         }
         if second && o.class == class::RUIN && (1..=8).contains(&o.owner) {
@@ -16462,6 +16555,9 @@ mod cheats_tests;
 #[path = "gameplay/animation_tests.rs"]
 mod animation_tests;
 #[cfg(test)]
+#[path = "gameplay/bridge_tests.rs"]
+mod bridge_tests;
+#[cfg(test)]
 #[path = "gameplay/brisk_tests.rs"]
 mod brisk_tests;
 #[cfg(test)]
@@ -16470,6 +16566,9 @@ mod button_tests;
 #[cfg(test)]
 #[path = "gameplay/campaign_tests.rs"]
 mod campaign_tests;
+#[cfg(test)]
+#[path = "gameplay/claim_tests.rs"]
+mod claim_tests;
 #[cfg(test)]
 #[path = "gameplay/combat_tests.rs"]
 mod combat_tests;

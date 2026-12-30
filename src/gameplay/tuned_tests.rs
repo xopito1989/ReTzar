@@ -268,13 +268,19 @@ fn a_spy_finds_them_from_wherever_it_is() {
 
 #[test]
 #[ignore = "Requires the installed original game archives"]
-fn a_peasant_beside_a_building_takes_it() {
+fn in_the_games_of_version_22_a_peasant_beside_a_building_takes_it() {
+    // The rule is gone, but a game saved or recorded with it goes on with it.
+    let old = || {
+        let mut t = Table::new(1);
+        t.sim.gameplay.rules = 22;
+        t
+    };
     let house = class_of("house");
     for (what, class, takes) in [
         ("house", house, true),
         ("wall", class_of("wall_stone"), false),
     ] {
-        let mut t = Table::new(1);
+        let mut t = old();
         let b = t.put(class, 2, 1, [30, 30]);
         let [w, _] = footprint(&t.lib, &t.m.objects[b]);
         let edge = 30 + w as u16;
@@ -301,7 +307,7 @@ fn a_peasant_beside_a_building_takes_it() {
     }
     // Its own soldier or peasant beside it keeps it from being taken so.
     for class in [class::FOOTMAN, class::PEON] {
-        let mut t = Table::new(1);
+        let mut t = old();
         let b = t.put(house, 2, 1, [30, 30]);
         let guard = t.put(class, 2, 1, [29, 29]);
         t.sim.gameplay.actors[guard].stance = 2;
@@ -313,7 +319,7 @@ fn a_peasant_beside_a_building_takes_it() {
         assert_eq!(t.m.objects[b].owner, 1);
     }
     // An ally takes nothing.
-    let mut t = Table::new(1);
+    let mut t = old();
     t.ally(0);
     let b = t.put(house, 2, 1, [30, 30]);
     t.put(class::PEON, 1, 1, [29, 31]);

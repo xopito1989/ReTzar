@@ -14,15 +14,15 @@ fn chosen(side: usize, seed: u64) -> bool {
     std::env::var("RETZAR_MAP").map_or(true, |s| s == format!("{side}/{seed}"))
 }
 
-struct Map {
-    c: Catalog,
-    lib: ObjectLibrary,
-    m: MissionWorld,
-    g: MapGrid,
-    sim: Simulation,
+pub(super) struct Map {
+    pub(super) c: Catalog,
+    pub(super) lib: ObjectLibrary,
+    pub(super) m: MissionWorld,
+    pub(super) g: MapGrid,
+    pub(super) sim: Simulation,
 }
 
-fn open_random(side: usize, seed: u64) -> Map {
+pub(super) fn open_random(side: usize, seed: u64) -> Map {
     let assets = crate::assets::GameAssets::open(crate::vfs::test_root()).unwrap();
     let selection = crate::menu::Selection::Random { side, seed };
     let opened = crate::game::open(&assets, &selection, None, None).unwrap();
