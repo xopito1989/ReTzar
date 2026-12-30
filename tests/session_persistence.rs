@@ -36,6 +36,7 @@ fn snapshot() -> (SavedSession, Snapshot) {
     states[0].contents = vec![1];
     states[1].holder = Some(0);
     let meta = SavedSession {
+        original: None,
         replay: None,
         version: 3,
         snapshot: true,
@@ -83,6 +84,7 @@ fn snapshot() -> (SavedSession, Snapshot) {
             day_shift: 0,
             speed: retzar::simulation::NORMAL_SPEED,
             footprints: Default::default(),
+            unveiled: false,
         },
         source_entries: BTreeMap::from([(
             "unknown.extension".into(),
