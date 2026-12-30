@@ -681,6 +681,15 @@ fn regression_systemic_partial_busy_group_keeps_technology_and_order_flags_relea
     let reach = (view - Vec2::new(x as f32 * 32., -(y as f32 * 32.))).abs();
     assert!(reach.x < 400. && reach.y < 400., "{view:?} for {x},{y}");
 }
+/// An alliance both ways: only allies share.
+pub(super) fn regression_ally(app: &mut App, owner: u8) {
+    let mut loaded = app.world_mut().resource_mut::<Loaded>();
+    let m = &mut loaded.scene.as_mut().unwrap().mission;
+    let (a, b) = (m.player() as usize - 1, owner as usize - 1);
+    m.diplomacy.resize(64, 0x10);
+    m.diplomacy[a * 8 + b] = 0x40;
+    m.diplomacy[b * 8 + a] = 0x40;
+}
 pub(super) fn regression_hud_click(app: &mut App, window: Entity, action: hud::HudAction) {
     let s = surface(app, window);
     let rect = {
@@ -1013,6 +1022,7 @@ fn regression_diplomacy_draft_is_discarded_on_toolbar_close() {
         let s = app.world().resource::<Loaded>().scene.as_ref().unwrap();
         hud::other_kingdoms(&s.mission)[0]
     };
+    regression_ally(&mut app, owner);
     regression_hud_click(
         &mut app,
         window,
@@ -1137,6 +1147,7 @@ fn regression_tributes_open_over_diplomacy_and_send_the_chosen_amounts() {
         let before = s.mission.kingdoms[owner as usize - 1].resources[0];
         (owner, player, before)
     };
+    regression_ally(&mut app, owner);
     let hud = |app: &App| app.world().resource::<MissionUi>().hud.clone();
     regression_hud_click(&mut app, window, hud::HudAction::Panel(Panel::Diplomacy));
     regression_hud_click(

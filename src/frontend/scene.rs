@@ -687,18 +687,10 @@ pub fn install(world: &mut World, p: PreparedScene) -> Scene {
                     let o = p.mission.objects.get(v.object)?;
                     (sim.objects[v.object].order == retzar::simulation::OrderState::Moving)
                         .then(|| {
-                            p.library
-                                .carrying_image(
-                                    o,
-                                    sim.gameplay
-                                        .actors
-                                        .get(v.object)
-                                        .map_or([0; 4], |a| a.cargo),
-                                    sim.gameplay
-                                        .actors
-                                        .get(v.object)
-                                        .map_or(0, |a| a.cargo_source),
-                                )
+                            sim.gameplay
+                                .actors
+                                .get(v.object)
+                                .and_then(|a| p.library.load_image(o, a))
                                 .or_else(|| {
                                     p.library.runtime_image(
                                         o,

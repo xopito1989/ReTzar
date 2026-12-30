@@ -95,6 +95,9 @@ Los controles del juego original siguen igual. Esta versión añade:
   marco verde.
 - **Puertas**: antes de colocarlas, Ctrl las gira y Alt invierte el lado al que se
   abren.
+- **Puentes**: antes de colocarlos, Ctrl los gira.
+- **Seguir con la cámara** (Espacio): mientras se mantiene pulsado, la cámara
+  sigue a lo seleccionado; con varias unidades, al centro del grupo.
 - **Guarnición**: sobre los castillos y puestos de guardia se ve cuántas unidades
   tienes dentro.
 - **Torres**: no atacan hasta estar terminadas.

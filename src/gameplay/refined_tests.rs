@@ -563,7 +563,8 @@ fn exploring_a_real_map_is_not_worse_than_before() {
             for step in 1..=1800u64 {
                 ticks(&mut w.sim, &mut w.m, &mut w.grid, &w.lib, &c, 10);
                 let now = [w.m.objects[units[0]].x, w.m.objects[units[0]].y];
-                let busy = w.sim.gameplay.actors[units[0]].intent.is_some();
+                // Once all is seen it may stop to fight a building it met.
+                let busy = matches!(w.sim.gameplay.actors[units[0]].intent, Some(Intent::Explore(_)));
                 still = if now == at && busy { still + 10 } else { 0 };
                 longest = longest.max(still);
                 at = now;

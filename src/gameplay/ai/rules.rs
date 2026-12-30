@@ -581,6 +581,10 @@ pub(super) fn release(p: &mut Player, cost: [i32; 4]) {
 }
 /// 0x40b090: the kingdom's resources less what the player committed.
 pub(super) fn spendable(m: &MissionWorld, p: &Player) -> [i32; 4] {
+    // Resources without end are always there, whatever is committed.
+    if unlimited(m) && !m.game_rules.dated {
+        return [0x1fff_ffff; 4];
+    }
     let have = resources_of(m, p.kingdom);
     std::array::from_fn(|r| (have[r].min(i32::MAX as u32) as i32).wrapping_sub(p.committed[r]))
 }

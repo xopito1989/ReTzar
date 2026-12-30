@@ -104,6 +104,7 @@ impl Eyes {
         fog.changed.clear();
         sim.fog = sight.fog;
         sim.memory = sight.memory;
+        sim.unveiled = look.whole();
         sim.measure(m);
     }
 }

@@ -5,6 +5,50 @@ más antiguo. La base es [ReTzar](https://github.com/ColCarlo/ReTzar), de
 ColCarlo, una recreación libre de *Tzar: El poder de la Corona*; aquí solo
 aparece lo que se ha añadido o cambiado sobre ella.
 
+## 30 de diciembre de 2026: jugabilidad, diplomacia, economía, unidades y construcción
+
+*Para jugar en red, todos los jugadores y el servidor necesitan esta versión.
+Las repeticiones y las partidas guardadas anteriores siguen con las reglas con
+las que se jugaron.*
+
+**Mapas y economía**
+- **Lucha a muerte en mapas aleatorios**: con recursos «Alto», los cuatro
+  recursos son infinitos, se muestran con un «*» y no hay minas. Con «Pocos» y
+  «Normal», cada base tiene una mina de oro y otra de piedra, las dos infinitas y
+  a su alcance, y no hay más en el resto del mapa.
+- **Barcos comerciantes**: todos menos los pesqueros comercian entre puertos,
+  igual que los campesinos entre mercados. El oro que llevan se ve en su panel.
+- **Campesinos asiáticos**: al comerciar llevan la carga de la animación original.
+
+**Diplomacia**
+- Compartir la visión, los recursos o el control de las unidades exige una alianza
+  de los dos reinos. Con los demás, los botones están en gris y la orden no vale.
+  Si la alianza se rompe, lo compartido se corta al momento.
+
+**Unidades**
+- **Invisibles**: el enemigo no las ve en el mapa ni en el minimapa, y no puede
+  elegirlas ni atacarlas. Su dueño y los aliados sí las ven.
+- **Espías**: descubren a la vez todas las unidades invisibles enemigas que están
+  a su vista, también desde dentro de un edificio, un barco o una máquina.
+- **Sacerdote asiático**: «Enseñar» sigue solo, como la curación, mientras tenga
+  maná y haya a quién enseñar.
+- **Curar**: sin «Medicina», los sacerdotes curan solo a una casilla.
+- **Agrupaciones**: los grupos acaban en un círculo compacto, sin huecos.
+- **Barcos en mejora**: no se mueven, no disparan ni aceptan órdenes hasta acabar.
+  Cada nivel dispara más deprisa que el anterior.
+
+**Edificios**
+- **Puertas de madera**: ya no se pueden poner en el agua.
+- **Captura**: un edificio que se puede capturar cambia de dueño en cuanto un
+  campesino enemigo llega a una casilla de él, salvo que alguien lo defienda.
+- **Portales mágicos**: tienen punto de reunión.
+- **Puentes**: Ctrl los gira antes de colocarlos. Sobre un puente en obras, los
+  campesinos solo muestran el puntero de construir.
+
+**Manejo**
+- **Espacio**: mientras se mantiene pulsado, la cámara sigue a lo seleccionado.
+- La decoración del suelo no se puede seleccionar ni recibe órdenes.
+
 ## 29 de diciembre de 2026: ajustes de interfaz, estadísticas, tala y órdenes
 
 *Para jugar en red, todos los jugadores y el servidor necesitan esta versión.

@@ -264,6 +264,8 @@ fn a_faster_unit_waits_behind_a_slower_one_in_a_corridor() {
 #[ignore = "Requires the installed original game archives"]
 fn a_group_keeps_its_formation_along_one_shifted_path() {
     let (c, lib, mut m, mut g, mut sim) = setup(1);
+    // From the rules 22 on it gathers in a ball (`tuned_tests`).
+    sim.gameplay.rules = 21;
     let mut block = Vec::new();
     for y in 30..33 {
         for x in 20..23 {

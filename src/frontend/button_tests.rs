@@ -1338,3 +1338,299 @@ fn f12_lays_the_map_over_the_screen_and_alt_enter_switches_the_window() {
     ));
     let _ = std::fs::remove_dir_all(root);
 }
+
+/// Puts the pointer over a map cell, the view on it.
+fn point_at(app: &mut App, window: Entity, cell: [u16; 2]) {
+    let at = Vec2::new(cell[0] as f32 * 32. + 16., -(cell[1] as f32 * 32. + 16.));
+    app.world_mut().resource_mut::<MapView>().center = at;
+    app.update();
+    let view = app.world().resource::<MapView>().clone();
+    let s = surface(app, window);
+    let p = s.physical / s.dpi / 2.
+        + Vec2::new(at.x - view.center.x, view.center.y - at.y) / view.scale;
+    move_to(app, window, p);
+    app.update();
+}
+fn wait(app: &mut App, steps: usize) {
+    for _ in 0..steps {
+        let mut time = app.world_mut().resource_mut::<Time>();
+        time.advance_by(Duration::from_millis(50));
+        app.update();
+    }
+    app.world_mut()
+        .resource_mut::<Time>()
+        .advance_by(Duration::ZERO);
+}
+fn mission_of(app: &App) -> &retzar::world::MissionWorld {
+    let loaded = app.world().resource::<Loaded>();
+    &loaded.scene.as_ref().unwrap().mission
+}
+
+#[test]
+#[ignore = "Requires this installation's original game data; still creates no window"]
+fn the_view_goes_along_with_the_units_while_space_is_held() {
+    use retzar::world::class;
+    let root = test_root("space-follow");
+    let (mut app, window, castle, peon, _) = game(&root);
+    let near = place_of(&app, castle.unwrap());
+    let soldier = spawn(&mut app, near, class::FOOTMAN, 1);
+    let peon = peon.unwrap();
+    let start = place_of(&app, soldier);
+    let to = [
+        if start[0] > 32 { 12 } else { 52 },
+        if start[1] > 32 { 12 } else { 52 },
+    ];
+    // Where the middle of the free map lies from the centre of the window.
+    let select = |app: &mut App, units: Vec<usize>| {
+        app.world_mut().resource_mut::<MissionUi>().hud.selected = units;
+        app.update();
+    };
+    let center = |app: &App| app.world().resource::<MapView>().center;
+    let gap = |app: &App, i: usize| {
+        let m = mission_of(app);
+        let o = &m.objects[i];
+        let walk = retzar::gameplay::motion_offset(m.simulation.as_ref().unwrap(), m, i);
+        center(app)
+            - Vec2::new(
+                o.x as f32 * 32. + 16. + walk[0],
+                -(o.y as f32 * 32. + 16.) + walk[1],
+            )
+    };
+    app.world_mut()
+        .resource_mut::<MissionUi>()
+        .requests
+        .push(retzar::gameplay::Request {
+            order: "move".into(),
+            selected: vec![soldier],
+            cell: Some(to),
+            ..Default::default()
+        });
+    select(&mut app, vec![soldier]);
+    wait(&mut app, 5);
+    // Close by, so that the edges of the map never hold the view.
+    app.world_mut().resource_mut::<MapView>().scale = 0.25;
+    move_to(&mut app, window, Vec2::new(900., 600.));
+    let order = mission_of(&app)
+        .simulation
+        .as_ref()
+        .unwrap()
+        .gameplay
+        .actors[soldier]
+        .intent
+        .clone();
+    assert!(order.is_some());
+    app.world_mut()
+        .resource_mut::<ButtonInput<KeyCode>>()
+        .press(KeyCode::Space);
+    app.update();
+    app.world_mut()
+        .resource_mut::<ButtonInput<KeyCode>>()
+        .clear();
+    wait(&mut app, 2);
+    let (still, first) = (gap(&app, soldier), center(&app));
+    for _ in 0..40 {
+        wait(&mut app, 2);
+        assert!(
+            (gap(&app, soldier) - still).length() < 10.,
+            "{} {still}",
+            gap(&app, soldier)
+        );
+    }
+    assert!((center(&app) - first).length() > 64., "it went along");
+    // It gave no order.
+    let now = mission_of(&app)
+        .simulation
+        .as_ref()
+        .unwrap()
+        .gameplay
+        .actors[soldier]
+        .intent
+        .clone();
+    assert!(now == order || now.is_none());
+    // Another selection: the view goes to it; the middle of a group.
+    select(&mut app, vec![peon]);
+    wait(&mut app, 2);
+    assert!((gap(&app, peon) - still).length() < 20.);
+    select(&mut app, vec![peon, soldier]);
+    wait(&mut app, 2);
+    let middle = (gap(&app, peon) + gap(&app, soldier)) / 2.;
+    assert!((middle - still).length() < 20.);
+    // Nothing chosen, or the key up: the view stays where it is.
+    select(&mut app, vec![]);
+    let at = center(&app);
+    wait(&mut app, 10);
+    assert_eq!(center(&app), at);
+    select(&mut app, vec![soldier]);
+    wait(&mut app, 2);
+    app.world_mut()
+        .resource_mut::<ButtonInput<KeyCode>>()
+        .release(KeyCode::Space);
+    app.world_mut()
+        .resource_mut::<ButtonInput<KeyCode>>()
+        .clear();
+    app.update();
+    let at = center(&app);
+    wait(&mut app, 20);
+    assert_eq!(center(&app), at);
+}
+
+#[test]
+#[ignore = "Requires this installation's original game data; still creates no window"]
+fn ctrl_turns_the_bridge_being_placed() {
+    let root = test_root("bridge-turn");
+    let (mut app, _, _, peon, _) = game(&root);
+    app.world_mut().resource_mut::<MissionUi>().hud.selected = vec![peon.unwrap()];
+    app.update();
+    app.world_mut().resource_mut::<MissionUi>().target_order = Some("bridge".into());
+    app.update();
+    let way = |app: &App| app.world().resource::<MissionUi>().gate_way;
+    assert_eq!(way(&app), 0);
+    for turn in [1, 0, 1] {
+        tap(&mut app, KeyCode::ControlLeft);
+        assert_eq!(way(&app), turn);
+        app.update();
+        assert_eq!(way(&app), turn, "a press turns it once");
+    }
+    // Alt is the gates' other way.
+    tap(&mut app, KeyCode::AltLeft);
+    assert_eq!(way(&app), 1);
+}
+
+#[test]
+#[ignore = "Requires this installation's original game data; still creates no window"]
+fn scenery_takes_no_click() {
+    use retzar::world::class;
+    let root = test_root("scenery");
+    let (mut app, window, _, peon, _) = game(&root);
+    let peon = peon.unwrap();
+    // Something that only decorates, seen and with nothing else on it.
+    let found: Vec<[u16; 2]> = {
+        let m = mission_of(&app);
+        (m.objects.iter())
+            .filter(|o| o.scenery() && o.class == class::GROUND_OBJECT)
+            .filter(|o| (6..58).contains(&o.x) && (6..58).contains(&o.y))
+            .map(|o| [o.x, o.y])
+            .collect()
+    };
+    assert!(!found.is_empty());
+    let mut clicked = 0;
+    for cell in found.into_iter().take(12) {
+        app.world_mut().resource_mut::<MissionUi>().hud.selected = vec![peon];
+        point_at(&mut app, window, cell);
+        app.world_mut().resource_mut::<MissionUi>().requests.clear();
+        press(&mut app, MouseButton::Right);
+        app.world_mut().run_schedule(Update);
+        let requests = app.world().resource::<MissionUi>().requests.clone();
+        release(&mut app, MouseButton::Right);
+        app.update();
+        for r in requests.iter().filter(|r| r.order == "context") {
+            clicked += 1;
+            if let Some(j) = r.target {
+                assert!(!mission_of(&app).objects[j].scenery(), "{cell:?}");
+            }
+        }
+        // Nor the left button.
+        press(&mut app, MouseButton::Left);
+        app.update();
+        release(&mut app, MouseButton::Left);
+        app.update();
+        for &j in &app.world().resource::<MissionUi>().hud.selected {
+            assert!(!mission_of(&app).objects[j].scenery(), "{cell:?}");
+        }
+    }
+    eprintln!("{clicked} clicks seen on their way");
+}
+
+#[test]
+#[ignore = "Requires this installation's original game data; still creates no window"]
+fn a_ship_starts_its_route_from_the_trade_window() {
+    use retzar::world::class;
+    let root = test_root("ship-trade");
+    let (mut app, window, castle, ..) = game(&root);
+    {
+        let mut loaded = app.world_mut().resource_mut::<Loaded>();
+        let scene = loaded.scene.as_mut().unwrap();
+        // A sea of its own at the end of the map.
+        let side = scene.grid.side;
+        for cell in &mut scene.grid.cells[..22 * side] {
+            *cell = 0;
+        }
+        let player = scene.mission.player() as usize;
+        (scene.mission.rules[player - 1].initial_researches).push("te_traderoutes".into());
+        for o in &mut scene.mission.objects {
+            if o.y < 26 {
+                o.flags |= retzar::world::FLAG_INACTIVE;
+            }
+        }
+    }
+    // Two markets of the castle's, as harbours: where they stand is no
+    // matter here.
+    let near = place_of(&app, castle.unwrap());
+    let markets = [0, 1].map(|_| spawn(&mut app, near, class::MARKET, 1));
+    assert_ne!(markets[0], markets[1]);
+    for i in markets {
+        let mut loaded = app.world_mut().resource_mut::<Loaded>();
+        loaded.scene.as_mut().unwrap().mission.objects[i].class = class::HARBOR;
+    }
+    let ship = spawn(&mut app, [24, 4], 23, 1);
+    app.world_mut().resource_mut::<MissionUi>().hud.selected = vec![ship];
+    app.update();
+    app.world_mut().resource_mut::<MissionUi>().hud.dialog =
+        Some(Dialog::route(ship, markets.map(Some), [0, 0], Some(100)));
+    app.update();
+    super::regressions::regression_hud_click(
+        &mut app,
+        window,
+        HudAction::Dialog(retzar::dialogs::Control::Accept),
+    );
+    wait(&mut app, 2);
+    let a = &mission_of(&app)
+        .simulation
+        .as_ref()
+        .unwrap()
+        .gameplay
+        .actors[ship];
+    let intent = a.intent.clone();
+    assert_eq!(
+        a.trade_origin,
+        Some(markets[0]),
+        "{intent:?} {}",
+        app.world().resource::<MenuState>().notice
+    );
+    assert!(
+        matches!(intent, Some(retzar::gameplay::Intent::Trade(_))),
+        "{intent:?}"
+    );
+}
+
+#[test]
+#[ignore = "Requires this installation's original game data; still creates no window"]
+fn only_allies_have_buttons_to_share() {
+    let root = test_root("share-allies");
+    let (mut app, window, ..) = game(&root);
+    let owner = hud::other_kingdoms(mission_of(&app))[0];
+    let player = mission_of(&app).player();
+    super::regressions::regression_hud_click(&mut app, window, HudAction::Panel(Panel::Diplomacy));
+    let offers = |app: &App| {
+        (shown(app, window).iter())
+            .filter(|b| matches!(b.action, HudAction::Share(o, _) if o == owner))
+            .count()
+    };
+    assert_eq!(offers(&app), 0, "an enemy");
+    super::regressions::regression_ally(&mut app, owner);
+    app.update();
+    assert_eq!(offers(&app), 3, "an ally");
+    super::regressions::regression_hud_click(
+        &mut app,
+        window,
+        HudAction::Share(owner, hud::diplomacy::VISION),
+    );
+    // The other breaks the alliance with the window open: they go off.
+    {
+        let mut loaded = app.world_mut().resource_mut::<Loaded>();
+        let m = &mut loaded.scene.as_mut().unwrap().mission;
+        m.diplomacy[(owner as usize - 1) * 8 + player as usize - 1] = 0x10;
+    }
+    app.update();
+    assert_eq!(offers(&app), 0, "no ally any more");
+}
