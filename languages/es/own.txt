@@ -2888,3 +2888,156 @@ es: Tiempo real: {}
 
 it: Tempo della partita: {}
 es: Tiempo de partida: {}
+
+it: CONTENUTI
+es: DESCARGAS
+
+it: TUTTO
+es: TODO
+
+it: GRAFICA
+es: GRÁFICOS
+
+it: MAPPE
+es: MAPAS
+
+it: MUSICA
+es: MÚSICA
+
+it: MOD DELLE REGOLE
+es: MODS DE REGLAS
+
+it: RIPROVA
+es: REINTENTAR
+
+it: ELIMINA
+es: ELIMINAR
+
+it: ELIMINARE?
+es: ¿ELIMINAR?
+
+it: CONTINUA IL DOWNLOAD
+es: CONTINUAR
+
+it: SCARICA
+es: DESCARGAR
+
+it: FERMA
+es: DETENER
+
+it: INSTALLAZIONE…
+es: INSTALANDO…
+
+it: ATTIVA
+es: ACTIVAR
+
+it: DISATTIVA
+es: DESACTIVAR
+
+it: VAI ALLA MAPPA
+es: IR AL MAPA
+
+it: In attesa
+es: En espera
+
+it: Non riuscito
+es: Ha fallado
+
+it: In pausa
+es: En pausa
+
+it: Aggiornamento disponibile
+es: Hay una actualización
+
+it: Attivo
+es: Activo
+
+it: Installato
+es: Instalado
+
+it: Lettura dell'elenco…
+es: Leyendo la lista…
+
+it: In questa sezione non c'è ancora niente
+es: Todavía no hay nada en esta sección
+
+it: Sezione
+es: Sección
+
+it: Autore
+es: Autor
+
+it: {} di {}  ·  {} al secondo
+es: {} de {}  ·  {} por segundo
+
+it: {} di {}
+es: {} de {}
+
+it: Controllo dei file scaricati…
+es: Comprobando los archivos descargados…
+
+it: Installazione in corso…
+es: Instalando…
+
+it: Comincia quando finiscono gli altri
+es: Empieza cuando terminen las demás
+
+it: Il download riprende da dove si era fermato
+es: La descarga sigue desde donde se quedó
+
+it: Attivo: si vede dalla prossima partita che cominci
+es: Activo: se verá en la próxima partida que empieces
+
+it: Installato ma spento: attivalo per vederlo nella prossima partita
+es: Instalado pero apagado: actívalo para verlo en la próxima partida
+
+it: Installata: la trovi in Giocatore singolo e tra le mappe della rete
+es: Instalado: lo tienes en Un jugador y entre los mapas de red
+
+it: Riavvia per aggiornare
+es: Reiniciar para actualizar
+
+it: Cerca aggiornamenti
+es: Buscar actualizaciones
+
+it: Versione {}
+es: Versión {}
+
+it: Ricerca in corso…
+es: Buscando…
+
+it: Hai l'ultima versione
+es: Tienes la última versión
+
+it: Nuova versione installata
+es: Nueva versión instalada
+
+it: Download dell'aggiornamento: {} %
+es: Descargando la actualización: {} %
+
+it: Il file scaricato è danneggiato
+es: El archivo descargado está dañado
+
+it: L'elenco dei contenuti non è leggibile
+es: La lista de descargas no se puede leer
+
+it: Per questi contenuti serve una versione più nuova del gioco
+es: Estas descargas necesitan una versión más nueva del juego
+
+it: Non c'è ancora niente da scaricare
+es: Todavía no hay nada que descargar
+
+it: Indirizzo non valido: {}
+es: Dirección no válida: {}
+
+it: Connessione non riuscita: {}
+es: No se pudo conectar: {}
+
+it: Il server ha risposto {}
+es: El servidor ha respondido {}
+
+it: Il server ha chiuso la connessione
+es: El servidor ha cerrado la conexión
+
+it: «{}» esiste già e non viene da qui: spostalo o cambiagli nome
+es: «{}» ya existe y no viene de aquí: muévelo o cámbiale el nombre

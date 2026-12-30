@@ -3828,6 +3828,10 @@ pub struct Overlay {
     /// Group numbers beside the selected objects and what they show.
     digits: Vec<Entity>,
     digit_marks: Vec<(u8, [f32; 4])>,
+    /// The marks over the peasants without work, of a mod
+    /// ([`retzar::mods::idle_mark`]), and their picture.
+    idle: Vec<Entity>,
+    idle_picture: Option<(std::path::PathBuf, Handle<Image>, Vec2)>,
 }
 impl Overlay {
     /// Keep the health bars shown, as Ctrl + the health key does.
@@ -3870,6 +3874,7 @@ impl Overlay {
             .chain(self.digits.drain(..))
             .chain(self.active.drain(..))
             .chain(self.inside.drain(..))
+            .chain(self.idle.drain(..))
         {
             commands.entity(e).despawn();
         }
@@ -4034,7 +4039,12 @@ pub fn update_overlay(
     loaded: Res<Loaded>,
     ui: Res<MissionUi>,
     view: Res<MapView>,
-    (keys, typed, menu): (Res<ButtonInput<KeyCode>>, Res<TypedKeys>, Res<MenuState>),
+    (keys, typed, menu, time): (
+        Res<ButtonInput<KeyCode>>,
+        Res<TypedKeys>,
+        Res<MenuState>,
+        Res<Time>,
+    ),
     mode: Res<State<Mode>>,
     window: Single<&Window, With<PrimaryWindow>>,
     mut places: Query<&mut Transform>,
@@ -4293,6 +4303,56 @@ pub fn update_overlay(
         }
         overlay.inside = out;
         overlay.inside_marks = inside;
+    }
+
+    // The peasants without work, when a mod marks them.
+    let mark = retzar::mods::idle_mark();
+    if overlay.idle_picture.as_ref().map(|p| &p.0) != mark.as_ref() {
+        overlay.idle_picture = mark.and_then(|path| {
+            let picture = Bitmap::decode_png(&std::fs::read(&path).ok()?).ok()?;
+            let k = retzar::world::HD_SCALE as f32;
+            let size = Vec2::new(picture.width as f32, picture.height as f32) / k;
+            Some((path, images.add(super::gpu_image(picture)), size))
+        });
+    }
+    if let Some((_, image, size)) = overlay.idle_picture.clone() {
+        let idle = hud::idle_peasants(&scene.mission);
+        // A slow nod, as many pixels up as down.
+        let nod = (time.elapsed_secs() * 4.).sin() * 2.;
+        let places_of: Vec<Vec3> = body_bounds(&scene.visuals, &idle)
+            .into_iter()
+            .flatten()
+            .map(|[l, b, w, h]| {
+                Vec3::new(l + w / 2., (b + h + size.y / 2. + 14. + nod).round(), 419.)
+            })
+            .collect();
+        while overlay.idle.len() > places_of.len() {
+            if let Some(e) = overlay.idle.pop() {
+                commands.entity(e).despawn();
+            }
+        }
+        for (k, &at) in places_of.iter().enumerate() {
+            let at = Transform::from_translation(at);
+            match overlay.idle.get(k) {
+                Some(&e) => {
+                    if let Ok(mut t) = places.get_mut(e) {
+                        t.set_if_neq(at);
+                    }
+                }
+                None => {
+                    let sprite = Sprite {
+                        custom_size: Some(size),
+                        ..Sprite::from_image(image.clone())
+                    };
+                    let e = commands.spawn((sprite, at, RenderLayers::layer(1))).id();
+                    overlay.idle.push(e);
+                }
+            }
+        }
+    } else if !overlay.idle.is_empty() {
+        for e in overlay.idle.drain(..) {
+            commands.entity(e).despawn();
+        }
     }
 
     // Health bars: see `HealthKey`.

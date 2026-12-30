@@ -2888,3 +2888,156 @@ fr: Temps réel : {}
 
 it: Tempo della partita: {}
 fr: Temps de jeu : {}
+
+it: CONTENUTI
+fr: TÉLÉCHARGEMENTS
+
+it: TUTTO
+fr: TOUT
+
+it: GRAFICA
+fr: GRAPHISMES
+
+it: MAPPE
+fr: CARTES
+
+it: MUSICA
+fr: MUSIQUE
+
+it: MOD DELLE REGOLE
+fr: MODS DE RÈGLES
+
+it: RIPROVA
+fr: RÉESSAYER
+
+it: ELIMINA
+fr: SUPPRIMER
+
+it: ELIMINARE?
+fr: SUPPRIMER ?
+
+it: CONTINUA IL DOWNLOAD
+fr: REPRENDRE
+
+it: SCARICA
+fr: TÉLÉCHARGER
+
+it: FERMA
+fr: ARRÊTER
+
+it: INSTALLAZIONE…
+fr: INSTALLATION…
+
+it: ATTIVA
+fr: ACTIVER
+
+it: DISATTIVA
+fr: DÉSACTIVER
+
+it: VAI ALLA MAPPA
+fr: VOIR LA CARTE
+
+it: In attesa
+fr: En attente
+
+it: Non riuscito
+fr: Échec
+
+it: In pausa
+fr: En pause
+
+it: Aggiornamento disponibile
+fr: Mise à jour disponible
+
+it: Attivo
+fr: Actif
+
+it: Installato
+fr: Installé
+
+it: Lettura dell'elenco…
+fr: Lecture de la liste…
+
+it: In questa sezione non c'è ancora niente
+fr: Cette section est encore vide
+
+it: Sezione
+fr: Section
+
+it: Autore
+fr: Auteur
+
+it: {} di {}  ·  {} al secondo
+fr: {} sur {}  ·  {} par seconde
+
+it: {} di {}
+fr: {} sur {}
+
+it: Controllo dei file scaricati…
+fr: Vérification des fichiers téléchargés…
+
+it: Installazione in corso…
+fr: Installation en cours…
+
+it: Comincia quando finiscono gli altri
+fr: Commence quand les autres seront finis
+
+it: Il download riprende da dove si era fermato
+fr: Le téléchargement reprend là où il s'est arrêté
+
+it: Attivo: si vede dalla prossima partita che cominci
+fr: Actif : visible dès la prochaine partie
+
+it: Installato ma spento: attivalo per vederlo nella prossima partita
+fr: Installé mais inactif : activez-le pour la prochaine partie
+
+it: Installata: la trovi in Giocatore singolo e tra le mappe della rete
+fr: Installée : elle est dans Un joueur et parmi les cartes réseau
+
+it: Riavvia per aggiornare
+fr: Redémarrer pour mettre à jour
+
+it: Cerca aggiornamenti
+fr: Rechercher des mises à jour
+
+it: Versione {}
+fr: Version {}
+
+it: Ricerca in corso…
+fr: Recherche en cours…
+
+it: Hai l'ultima versione
+fr: Vous avez la dernière version
+
+it: Nuova versione installata
+fr: Nouvelle version installée
+
+it: Download dell'aggiornamento: {} %
+fr: Téléchargement de la mise à jour : {} %
+
+it: Il file scaricato è danneggiato
+fr: Le fichier téléchargé est endommagé
+
+it: L'elenco dei contenuti non è leggibile
+fr: La liste des téléchargements est illisible
+
+it: Per questi contenuti serve una versione più nuova del gioco
+fr: Ces téléchargements demandent une version plus récente du jeu
+
+it: Non c'è ancora niente da scaricare
+fr: Il n'y a encore rien à télécharger
+
+it: Indirizzo non valido: {}
+fr: Adresse invalide : {}
+
+it: Connessione non riuscita: {}
+fr: Échec de la connexion : {}
+
+it: Il server ha risposto {}
+fr: Le serveur a répondu {}
+
+it: Il server ha chiuso la connessione
+fr: Le serveur a fermé la connexion
+
+it: «{}» esiste già e non viene da qui: spostalo o cambiagli nome
+fr: « {} » existe déjà et ne vient pas d'ici : déplacez-le ou renommez-le

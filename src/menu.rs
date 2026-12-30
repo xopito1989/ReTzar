@@ -18,6 +18,7 @@ use std::{
 };
 
 pub mod definitive;
+mod downloads;
 mod flags;
 mod history;
 mod network;
@@ -26,6 +27,7 @@ mod ranking;
 mod room;
 mod settings;
 mod stats;
+pub use downloads::DownloadAction;
 pub use network::{KeptTicket, NetAction, NetField, NetMenu, NetRequest};
 pub use room::{ChatLine, RoomDraft, RoomOption, RoomStart};
 pub use settings::{KeySection, SettingsTab};
@@ -107,6 +109,8 @@ pub struct Settings {
     /// none when empty; «Terreno HD»: its ground too, if it has one.
     pub hd_pack: String,
     pub hd_terrain: bool,
+    /// The folders of the small mods in use ([`crate::mods`]).
+    pub mods: Vec<String>,
     /// The open game's cheat panel (`HudState::cheats`), an addition of
     /// this version: the «ALTRO» page offers it only when opened from a
     /// game, which keeps it; this file does not.
@@ -268,6 +272,7 @@ impl Default for Settings {
             hd_text: false,
             hd_pack: String::new(),
             hd_terrain: true,
+            mods: Vec::new(),
             cheats: false,
             ui_mode: 0,
             original_menus: false,
@@ -429,9 +434,11 @@ pub enum Screen {
     End,
     /// The statistics of the game, from the end window.
     Stats,
+    /// HD packs, mods and maps from the Internet (`downloads.rs`).
+    Downloads,
 }
 impl Screen {
-    pub const ALL: [Screen; 25] = [
+    pub const ALL: [Screen; 26] = [
         Self::Main,
         Self::Single,
         Self::Campaign,
@@ -457,6 +464,7 @@ impl Screen {
         Self::Surrender,
         Self::End,
         Self::Stats,
+        Self::Downloads,
     ];
     pub fn is_settings(self) -> bool {
         self == Self::Options
@@ -551,6 +559,8 @@ pub enum Action {
     /// «CONTINUA»: the map the script chose.
     NextMap,
     Exit,
+    /// The page of the downloads.
+    Download(DownloadAction),
     /// The map editor: a new map made on the random map screen (true), or
     /// one of the list of maps (false).
     Editor(bool),
@@ -875,6 +885,9 @@ pub enum Style {
     },
     /// The title of a group of rows, with its line.
     Heading,
+    /// A small round button with its words beside it (the search for a new
+    /// version of the game).
+    Round,
     /// A line of information under the rows.
     Note,
     /// On or off, as a switch; `checked` when on.
@@ -1154,6 +1167,8 @@ pub enum Effect {
     /// Who is out of a network game stops watching it.
     Disconnect,
     NextMap,
+    /// The game closes and its new version starts.
+    StartAgain,
 }
 
 /// A kingdom of the setup screen.
@@ -1316,6 +1331,7 @@ pub struct Menu {
     pub definitive: bool,
     /// And those of the windows of a game.
     pub windows: bool,
+    pub downloads: downloads::DownloadsMenu,
     pub root: PathBuf,
     /// The installation.
     pub source: PathBuf,
@@ -1545,6 +1561,7 @@ impl Menu {
             return_load: Screen::Single,
             definitive: false,
             windows: false,
+            downloads: Default::default(),
             editing: false,
             root: root.to_path_buf(),
             source: source.to_path_buf(),
@@ -1962,6 +1979,9 @@ impl Menu {
             self.mission = self.campaign_missions().first().copied().unwrap_or(0);
         }
         self.screen = screen;
+        if screen == Screen::Downloads {
+            self.open_downloads();
+        }
         if screen == Screen::Load && self.save.is_none() {
             self.save = self.listed_saves().first().copied();
         }
@@ -2198,9 +2218,11 @@ impl Menu {
                         self.net.draft = None;
                         self.settled_screen()
                     }
-                    Screen::Single | Screen::Credits | Screen::Connection | Screen::Quit => {
-                        Screen::Main
-                    }
+                    Screen::Single
+                    | Screen::Credits
+                    | Screen::Connection
+                    | Screen::Quit
+                    | Screen::Downloads => Screen::Main,
                     Screen::Options => self.return_options,
                     Screen::Pause | Screen::End => return Ok(Effect::Resume),
                     Screen::Save | Screen::Help | Screen::Resign | Screen::Surrender => {
@@ -2825,6 +2847,7 @@ impl Menu {
                 }
                 Effect::None
             }
+            Action::Download(a) => self.download(a)?,
             Action::Scroll { target, delta, max } => {
                 let offset = match target {
                     ScrollTarget::List => self.scroll.max(0) as usize,
@@ -3245,24 +3268,23 @@ impl Menu {
                 for (i, (key, to)) in [
                     ("single", Screen::Single),
                     ("multi", Screen::Connection),
-                    ("load", Screen::Load),
+                    ("downloads", Screen::Downloads),
                     ("pref", Screen::Options),
                     ("credits", Screen::Credits),
                     ("quit", Screen::Quit),
                 ]
                 .into_iter()
-                // The original's page has no button to load a game.
-                .filter(|&(_, to)| to != Screen::Load || self.shows_definitive())
+                // The original's page has no room for another button.
+                .filter(|&(_, to)| to != Screen::Downloads || self.shows_definitive())
                 .enumerate()
                 {
-                    let section = if to == Screen::Load {
-                        "singlescr"
-                    } else {
-                        "mainscr"
-                    };
                     c.add(
                         r(270, 277 + 60 * i as i32, 235, 25),
-                        locale.label(section, key),
+                        if to == Screen::Downloads {
+                            crate::lang::t("CONTENUTI").into()
+                        } else {
+                            locale.label("mainscr", key)
+                        },
                         Action::Open(to),
                         Style::Button("S_MAIN/BTN"),
                     );
@@ -3992,6 +4014,7 @@ impl Menu {
             }
             Screen::Ranking | Screen::Player => self.ranking_widgets(screen, locale, &mut c),
             Screen::History => self.history_widgets(locale, &mut c),
+            Screen::Downloads => self.downloads_widgets(locale, &mut c),
             Screen::Multiplayer | Screen::Lobby | Screen::RoomSetup => {
                 self.net_widgets(screen, locale, &mut c)
             }
@@ -5395,6 +5418,7 @@ impl MenuSkin {
             Style::Tab
             | Style::Row { .. }
             | Style::Heading
+            | Style::Round
             | Style::Note
             | Style::Switch
             | Style::Segment
@@ -6253,6 +6277,7 @@ mod tests {
                         Effect::Save { .. }
                         | Effect::Resume
                         | Effect::Restart
+                        | Effect::StartAgain
                         | Effect::Surrender
                         | Effect::Disconnect,
                     ) => {}

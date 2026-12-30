@@ -4191,6 +4191,7 @@ dependencies = [
  "lewton",
  "png",
  "rcgen",
+ "ring",
  "rustls",
  "rustysynth",
  "serde",

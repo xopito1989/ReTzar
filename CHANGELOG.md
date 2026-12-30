@@ -5,6 +5,19 @@ más antiguo. La base es [ReTzar](https://github.com/ColCarlo/ReTzar), de
 ColCarlo, una recreación libre de *Tzar: El poder de la Corona*; aquí solo
 aparece lo que se ha añadido o cambiado sobre ella.
 
+## 30 de diciembre de 2026: descargas y actualizaciones
+
+- **Descargas** en la pantalla inicial, en lugar de *Cargar partida*, que sigue en
+  *Un jugador*. Pantalla nueva con secciones: Gráficos, Interfaz, Mapas, Música y
+  Mods de reglas (las dos últimas, vacías por ahora). Lo que se baja se instala
+  solo, y se puede detener, continuar, activar, actualizar y eliminar.
+- Primeros contenidos: el pack HD «Tzar HD – Medieval Remastered», los mapas
+  *Islas de hielo*, *Valle del otoño*, *Costas del desierto* y *Tierra de ocho
+  reyes*, **Árboles pequeños** y **Campesinos parados bien visibles**. Los dos
+  últimos solo cambian lo que se ve: valen también en red.
+- **Buscar actualizaciones**: el juego baja su versión nueva y la pone al
+  reiniciar, sin tocar `ReTzar.dat`, las partidas ni las opciones.
+
 ## 30 de diciembre de 2026: demos del Tzar original
 
 - **Cargar partida → Demos** muestra también las demos `.wdm` grabadas con el

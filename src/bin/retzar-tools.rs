@@ -18,6 +18,9 @@ const HELP: &str = "retzar-tools — strumenti di sviluppo per i formati origina
                                 da ridisegnare per un pacchetto HD (docs/hd-packs.md)
   --hd-compact PACCHETTO --to CARTELLA   lo stesso pacchetto HD con i fogli animati compatti,
                                 letti fotogramma per fotogramma durante la partita
+  --crea-mappa FILE.wmp --lato N --seme S [--titolo T] [--testo T] [--terreno T] [--tipo 0-5]
+                                [--regni N]   una mappa del generatore da distribuire, con il
+                                suo disegno in FILE.bmp
   --hpfs FILE [--nested N] [--entry E [--to FILE]]   voci di un contenitore
   --mission ID                  oggetti, proprietari e regni di uno scenario
   --records CLASSE [--scenario ID]   dati grezzi degli oggetti di una classe
@@ -212,6 +215,9 @@ fn run(source: &Path, args: &[String]) -> Result<()> {
         std::fs::write(target, image.to_bmp([255, 0, 255]))?;
         println!("{name}: {} × {} → {target}", image.width, image.height);
         return Ok(());
+    }
+    if let Some(out) = value(args, "--crea-mappa") {
+        return make_map(source, args, Path::new(out));
     }
     if let Some(out) = value(args, "--hd-export") {
         return hd_export(source, Path::new(out));
@@ -740,5 +746,57 @@ fn hd_export(source: &Path, out: &Path) -> Result<()> {
         "{written} fogli ({kingdom} con i colori dei regni), {pixels} pixel → {}",
         out.display()
     );
+    Ok(())
+}
+
+/// A map of the generator as a file of its own, and a picture of it with the
+/// kingdoms' starting places.
+fn make_map(source: &Path, args: &[String], out: &Path) -> Result<()> {
+    let number = |key: &str, otherwise: u64| -> Result<u64> {
+        Ok(value(args, key).map_or(Ok(otherwise), str::parse)?)
+    };
+    let assets = GameAssets::open(source)?;
+    let stem = out.file_stem().and_then(|s| s.to_str()).unwrap_or("mapa");
+    let title = value(args, "--titolo").unwrap_or(stem);
+    let setup = retzar::world::GameSetup {
+        players: Some(number("--regni", 2)? as usize),
+        random_biome: Some(value(args, "--terreno").unwrap_or("grass").into()),
+        random_generation: Some(retzar::random_map::Options {
+            kind: number("--tipo", 0)? as usize,
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    let side = number("--lato", 128)? as usize;
+    let made = retzar::random_map::generate(&assets, side, number("--seme", 1)?, Some(&setup))?;
+    let bytes = retzar::editor::write(&retzar::editor::MapFile {
+        stem,
+        title,
+        description: value(args, "--testo").unwrap_or(""),
+        biome: &made.biome,
+        grid: &made.grid,
+        mission: &made.mission,
+        deleted: &Default::default(),
+        source: None,
+        script_edited: false,
+    })?;
+    std::fs::write(out, bytes)?;
+    let atlas = retzar::terrain::Terrain::load(&assets, &made.biome)?;
+    let mut picture = atlas.minimap(&made.grid)?;
+    let mut kinds = std::collections::BTreeMap::<_, usize>::new();
+    for o in &made.mission.objects {
+        *kinds.entry((o.owner, o.class)).or_default() += 1;
+        if o.owner != 0 && o.class == 44 {
+            let (x, y) = (o.x as usize, o.y as usize);
+            for (x, y) in [(x, y), (x + 1, y), (x, y + 1), (x + 1, y + 1)] {
+                if x < side && y < side {
+                    let at = (y * side + x) * 4;
+                    picture.rgba[at..at + 3].copy_from_slice(&[255, 220, 60]);
+                }
+            }
+        }
+    }
+    std::fs::write(out.with_extension("bmp"), picture.to_bmp([0, 0, 0]))?;
+    println!("{title}: {} oggetti {kinds:?}", made.mission.objects.len());
     Ok(())
 }
