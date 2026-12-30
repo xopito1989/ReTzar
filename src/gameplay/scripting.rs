@@ -928,6 +928,10 @@ impl Ctx<'_> {
                             if let Some(a) = self.sim.gameplay.actors.get_mut(i) {
                                 a.intent = Some(Intent::Rescue(now));
                             }
+                        } else if o.owner == 9 && o.building() && self.sim.gameplay.restored() {
+                            if let Some(a) = self.sim.gameplay.actors.get_mut(i) {
+                                a.unclaimed = true;
+                            }
                         }
                     }
                 }

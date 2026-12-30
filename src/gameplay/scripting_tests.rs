@@ -644,9 +644,17 @@ fn a_unit_of_owner_9_brought_in_by_the_script_waits_to_be_freed() {
     let lady_id = lady.id;
     m.objects.push(lady);
     let lady = m.objects.len() - 1;
+    // And a house of the same nature, far from everybody.
+    let house = class::HOUSE;
+    let mut home =
+        world::starting::new_object(&mut used, 201, house, 9, 1, [50, 10], &lib).unwrap();
+    home.flags = FLAG_INACTIVE;
+    let home_id = home.id;
+    m.objects.push(home);
+    let home = m.objects.len() - 1;
     let mut sim = Simulation::new(&m, &lib, 64, "grass");
     m.script = Script {
-        actions: vec![named("dama", Action::Appear(ids(&[lady_id])))],
+        actions: vec![named("dama", Action::Appear(ids(&[lady_id, home_id])))],
         rules: vec![rule("appare", "1", &["dama"])],
         ..Default::default()
     };
@@ -661,6 +669,8 @@ fn a_unit_of_owner_9_brought_in_by_the_script_waits_to_be_freed() {
     ));
     assert_eq!(m.objects[peon].health, health);
     assert_eq!(m.objects[lady].owner, 9);
+    assert_eq!(m.objects[home].flags & FLAG_INACTIVE, 0);
+    assert!(sim.gameplay.actors[home].unclaimed && m.objects[home].owner == 9);
 }
 
 #[test]

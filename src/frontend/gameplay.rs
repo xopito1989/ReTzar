@@ -1933,6 +1933,36 @@ fn order_marker(
         }
         return Some(f);
     }
+    // A bridge being built is a site like the others, for the peasants who
+    // build it: it blinks by the cells it stands on. For anybody else the
+    // click on it is no order.
+    if let Some(t) = target
+        && let o = &mission.objects[t]
+        && o.class == world::class::BRIDGE
+        && o.flags & world::FLAG_CONSTRUCTION != 0
+        && sim.gameplay.restored()
+    {
+        let action = |i: usize| {
+            retzar::gameplay::right_click(
+                sim,
+                mission,
+                &scene.grid,
+                &scene.library,
+                catalog,
+                i,
+                target,
+                Some(cell),
+            )
+        };
+        let mut known = (request.selected.iter().copied()).filter(|&i| i < mission.objects.len());
+        if known.any(|i| action(i) == "repair") {
+            f.target = target;
+            return Some(f);
+        }
+        if action(first) == "wait" {
+            return None;
+        }
+    }
     // What the click orders, not what the unit does: in a network game the
     // order is carried out at a later turn.
     let hostile = target.is_some()

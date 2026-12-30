@@ -341,8 +341,9 @@ fn judge(sim: &mut Simulation, m: &MissionWorld, g: &MapGrid, lib: &ObjectLibrar
     // place there is no turn to wait for.
     let ashore = (sim.gameplay.actors[i].movement.as_ref())
         .is_some_and(|mv| mv.way.short && line(mv, here) <= SHORE);
-    let most = match queues(sim, m, i) {
+    let most = match queues(sim, m, lib, i) {
         _ if ashore => 0,
+        _ if super::travel::bridge_at_work(sim, m, lib, i) => LONG,
         Turn::Near => LONG,
         Turn::Beside => QUEUE,
         Turn::None => 0,
@@ -440,7 +441,7 @@ enum Turn {
 
 /// Whether the unit stands among others of its kingdom held up like it, one
 /// of whom gets on: a queue.
-fn queues(sim: &mut Simulation, m: &MissionWorld, i: usize) -> Turn {
+fn queues(sim: &mut Simulation, m: &MissionWorld, lib: &ObjectLibrary, i: usize) -> Turn {
     let now = sim.ticks;
     if sim
         .gameplay
@@ -455,6 +456,21 @@ fn queues(sim: &mut Simulation, m: &MissionWorld, i: usize) -> Turn {
                 spots.entry([o.x, o.y]).or_default().push(k);
             }
         }
+        // At a bridge everybody waits for one machine at the front, which
+        // takes as long as [`LEADS`] for a single cell.
+        let decks = if sim.gameplay.restored() {
+            super::travel::mouths(m, lib)
+        } else {
+            Vec::new()
+        };
+        let leads_for = |o: &MapObject| {
+            let here = [o.x as i32, o.y as i32];
+            if decks.iter().any(|&r| gap(here, r) == 0) {
+                LIMIT
+            } else {
+                LEADS
+            }
+        };
         let mut q = Queues {
             tick: now,
             ..Queues::default()
@@ -470,7 +486,7 @@ fn queues(sim: &mut Simulation, m: &MissionWorld, i: usize) -> Turn {
             while let Some(k) = line.pop() {
                 let (o, a) = (&m.objects[k], &sim.gameplay.actors[k]);
                 if let (Some(s), Some(mv)) = (&a.stall, &a.movement)
-                    && s.still < LEADS
+                    && s.still < leads_for(o)
                     && !mv.failed
                 {
                     leads.push(s.seen);
