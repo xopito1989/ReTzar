@@ -80,11 +80,11 @@ fn snapshot() -> (SavedSession, Snapshot) {
             flashes: Vec::new(),
             bolts: Vec::new(),
             stood: Vec::new(),
+            unveiled: false,
             memory: Default::default(),
             day_shift: 0,
             speed: retzar::simulation::NORMAL_SPEED,
             footprints: Default::default(),
-            unveiled: false,
         },
         source_entries: BTreeMap::from([(
             "unknown.extension".into(),
