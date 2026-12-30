@@ -497,6 +497,25 @@ mod tests {
             println!("{name}: Tzar {}, {to} ms", s.version.unwrap().name());
             assert_eq!(s.strayed, None, "{name}");
             assert!(t.picture().is_some());
+            // At its own pace, a second of the demo is a second.
+            t.ask(Ask::Seek(to / 2));
+            let s = until(&t, &name, |s| s.phase == Phase::Playing && s.time < to);
+            t.ask(Ask::Pace(1.));
+            std::thread::sleep(Duration::from_secs(4));
+            let passed = t.state().time - s.time;
+            assert!((3500..4500).contains(&passed), "{name}: {passed} ms");
+            // A short one, to its end.
+            if t.length < 1_200_000 {
+                t.ask(Ask::Seek(t.length));
+                let s = until(&t, &name, |s| s.phase == Phase::Ended);
+                assert_eq!(s.strayed, None, "{name}");
+                assert!(
+                    s.time + 3000 > t.length,
+                    "{name}: {} of {}",
+                    s.time,
+                    t.length
+                );
+            }
             drop(t);
             assert_eq!(std::fs::read(&path).unwrap(), before, "{name}");
         }

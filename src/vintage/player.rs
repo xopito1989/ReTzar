@@ -47,7 +47,6 @@ mod at {
 const STEPS: usize = 0;
 const MARK: usize = 1;
 const BLIND: usize = 2;
-const WITHIN: usize = 3;
 
 /// The demo by the name the program is given.
 pub const DEMO: &str = "DEMOS\\DEMO.WDM";
@@ -87,16 +86,7 @@ fn note(m: &mut Machine, at: u32) -> bool {
             m.noted[MARK] = m.cpu.mem.r32(at::MARK).unwrap_or(0);
             false
         }
-        at::LOOP => {
-            // The program asks how much of the step has passed since it
-            // began by its clock; that is for whoever watches to say.
-            if m.noted[STEPS] >= 2 {
-                let began = m.cpu.mem.r32(m.cpu.regs.r[ECX] + at::BEGAN).unwrap_or(0);
-                let now = began.wrapping_add(m.noted[WITHIN]);
-                let _ = m.cpu.mem.w32(m.cpu.regs.r[ESP] + 4, now);
-            }
-            true
-        }
+        at::LOOP => true,
         at::DRAW => {
             if m.noted[BLIND] != 0 && m.cpu.mem.r32(m.cpu.regs.r[ESP]) == Some(at::DRAWN) {
                 let _ = m.leave(1);
@@ -168,7 +158,7 @@ impl Player {
         let mut machine = Machine::new(exe, COMMAND, files)?;
         machine.cpu.watch = vec![at::LOOP, at::STEP, at::DRAW, at::FIND, at::ALIKE, at::SHAKE];
         machine.on_watch = note;
-        machine.noted = vec![0; 4];
+        machine.noted = vec![0; 3];
         // Away from the borders, where the view would move.
         machine.point([512, 384]);
         Ok(Self {
@@ -238,8 +228,15 @@ impl Player {
     pub fn turn(&mut self, clock: u64, micros: u64, draw: bool) -> Result<(), String> {
         self.within += micros;
         self.machine.noted[BLIND] = !draw as u32;
-        self.machine.noted[WITHIN] = self.within.div_ceil(1000) as u32;
         self.machine.advance(clock);
+        // The program waits where it asks how much of the step has passed
+        // since it began, by its clock; that is for whoever watches to say.
+        let cpu = &mut self.machine.cpu;
+        if self.machine.noted[STEPS] >= 2 && cpu.regs.eip == at::LOOP {
+            let began = cpu.mem.r32(cpu.regs.r[ECX] + at::BEGAN).unwrap_or(0);
+            let now = began.wrapping_add(self.within.div_ceil(1000) as u32);
+            let _ = cpu.mem.w32(cpu.regs.r[ESP] + 4, now);
+        }
         let before = self.read();
         match self.machine.run(LONGEST)? {
             Pause::Watched => {}
