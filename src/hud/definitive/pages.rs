@@ -32,6 +32,7 @@ const BOOK_DESIGN: i32 = 1152;
 
 const INK: [u8; 3] = [44, 27, 14];
 const PORTRAIT: Rect = at(120, 125, 222, 222);
+const SPEAKER_ICON: Rect = at(161, 166, 140, 140);
 const NAME: Rect = at(114, 404, 236, 64);
 const QUEST_PORTRAITS: [Rect; 2] = [at(113, 143, 209, 209), at(113, 448, 209, 209)];
 const QUEST_TEXTS: [Rect; 2] = [at(414, 128, 634, 240), at(414, 454, 634, 200)];
@@ -258,6 +259,7 @@ pub(super) fn draw(
     art: &Art,
     state: &HudState,
     mission: &MissionWorld,
+    library: &ObjectLibrary,
     told: &Told,
     panel: Panel,
     light: Lights,
@@ -330,7 +332,7 @@ pub(super) fn draw(
             let look = light(HudAction::Close);
             button(p, art, "boton_dialogo", STORY_CLOSE, &text, look);
         }
-        Panel::Say => talk(p, skin, classic, state, mission, told, light),
+        Panel::Say => talk(p, skin, classic, state, mission, library, told, light),
         _ => {}
     }
 }
@@ -373,24 +375,51 @@ fn story(p: &mut Painter, text: &str, crawl: Option<[u64; 2]>) {
         );
     }
 }
+#[allow(clippy::too_many_arguments)]
 fn talk(
     p: &mut Painter,
     skin: &MenuSkin,
     classic: &HudSkin,
     state: &HudState,
     mission: &MissionWorld,
+    library: &ObjectLibrary,
     told: &Told,
     light: Lights,
 ) {
     // While the answers are offered, what was said last stays above them.
     let single = state.say.iter().any(|b| b.single);
-    let message = match &state.said {
-        Some(said) if !single => Some(said),
-        _ => mission.message.as_ref(),
+    let (message, by) = match &state.said {
+        Some((said, by)) if !single => (Some(said), *by),
+        _ => {
+            let first = state.say.first();
+            (mission.message.as_ref(), first.and_then(|b| b.object))
+        }
     };
     if let Some(m) = message {
-        portrait(p, told, &m.portrait, PORTRAIT);
-        p.text(Type::Head, 27., &m.title, NAME, GOLD, Align::Centre);
+        // Without a portrait, the small one of the speaker or the icon of
+        // its class.
+        let speaker = by.and_then(|i| mission.objects.get(i));
+        let small = speaker.map_or("", |o| o.portrait.as_str());
+        if told.portrait(&m.portrait).is_some() {
+            portrait(p, told, &m.portrait, PORTRAIT);
+        } else if told.portrait(small).is_some() {
+            portrait(p, told, small, SPEAKER_ICON);
+        } else if let Some(o) = speaker
+            && let Some(key) = library.icon_for(o)
+            && let Some((image, r)) = classic.icon_for_color(key, mission.color_slot(o.owner))
+            && let Ok(cut) = image.crop(r.x as u32, r.y as u32, r.w as u32, r.h as u32)
+        {
+            let name = format!("icono {key} {:?}", mission.color_slot(o.owner));
+            p.picture(&name, &cut, SPEAKER_ICON, Light::Plain);
+        }
+        // Lines without a speaker are the player's own.
+        let own = match speaker {
+            Some(o) => library.label(o),
+            None => (mission.kingdoms.get(mission.player() as usize - 1))
+                .map_or_else(String::new, |k| k.name.clone()),
+        };
+        let name = if m.title.is_empty() { &own } else { &m.title };
+        p.text(Type::Head, 27., name, NAME, GOLD, Align::Centre);
         paragraph(p, TALK_TEXT, &m.text, 30.);
     }
     if state.say.iter().any(|b| b.voiced) {
@@ -710,7 +739,7 @@ mod tests {
                 HudState {
                     panel: Some(Panel::Say),
                     say: vec![bubble(false, many)],
-                    said,
+                    said: said.map(|m| (m, None)),
                     ..base.clone()
                 },
             ),

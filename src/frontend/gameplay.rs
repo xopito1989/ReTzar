@@ -2107,10 +2107,6 @@ fn say_bubbles(world: &mut World, scene: &Scene, sim: &retzar::simulation::Simul
     else {
         return;
     };
-    if talk.phrase.is_some() {
-        // It stays above the answers that follow.
-        world.resource_mut::<MissionUi>().hud.said = scene.mission.message.clone();
-    }
     // (speaker, lines with their answers, one line said)
     let mut groups: Vec<(u16, Vec<(usize, usize)>, bool)> = Vec::new();
     match talk.phrase {
@@ -2163,7 +2159,7 @@ fn say_bubbles(world: &mut World, scene: &Scene, sim: &retzar::simulation::Simul
         seen = rects(world);
     }
     let mut used = [false; 6];
-    let bubbles = groups
+    let bubbles: Vec<_> = groups
         .iter()
         .zip(&objects)
         .zip(&seen)
@@ -2197,5 +2193,11 @@ fn say_bubbles(world: &mut World, scene: &Scene, sim: &retzar::simulation::Simul
             }
         })
         .collect();
-    world.resource_mut::<MissionUi>().hud.say = bubbles;
+    let mut ui = world.resource_mut::<MissionUi>();
+    if talk.phrase.is_some() {
+        // It stays above the answers that follow.
+        let by = bubbles.first().and_then(|b| b.object);
+        ui.hud.said = scene.mission.message.clone().map(|m| (m, by));
+    }
+    ui.hud.say = bubbles;
 }

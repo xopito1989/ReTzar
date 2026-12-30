@@ -1066,9 +1066,9 @@ pub struct HudState {
     /// Whom a network game waits for.
     #[serde(skip)]
     pub awaited: Option<Awaited>,
-    /// The last line said in the conversation on the screen.
+    /// The last line said in the conversation on the screen, and by whom.
     #[serde(skip)]
-    pub said: Option<crate::script::Message>,
+    pub said: Option<(crate::script::Message, Option<usize>)>,
     /// The game stands still at a player's wish (the key «Pausa»), with the
     /// name of the key that takes it back.
     #[serde(skip)]

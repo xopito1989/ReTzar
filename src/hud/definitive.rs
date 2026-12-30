@@ -326,7 +326,7 @@ pub fn render(
         let f = w.w as f32 * factor / wide as f32;
         let mut p = Painter::onto(out, f, origin(w.x, w.y), cache);
         draw(
-            &mut p, skin, classic, hd, state, mission, told, panel, live, &buttons,
+            &mut p, skin, classic, hd, state, mission, library, told, panel, live, &buttons,
         );
         out = p.out;
     }
@@ -382,6 +382,7 @@ fn draw(
     hd: &Definitive,
     state: &HudState,
     mission: &MissionWorld,
+    library: &ObjectLibrary,
     told: &Told,
     panel: Panel,
     live: bool,
@@ -397,7 +398,9 @@ fn draw(
     });
     let light = lights(state, buttons, live);
     if pages::is(panel) {
-        pages::draw(p, skin, classic, art, state, mission, told, panel, &light);
+        pages::draw(
+            p, skin, classic, art, state, mission, library, told, panel, &light,
+        );
         return;
     }
     // One of the two states of a piece, side by side: on and off.
