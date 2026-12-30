@@ -47,10 +47,20 @@ en su sitio (`mods/…`, `Maps/….wmp`, `hd-packs/…`). Después se suben **to
 archivos de `SALIDA` a la publicación, el `catalogo.json` el último.
 
 - Para cambiar un contenido, sube su `version`: el juego ofrecerá *Actualizar*.
-- **Versión del juego**: sube `BUILD` en `src/downloads/update.rs`, compila y añade
-  `--game CARPETA --build N --game-file ReTzar.exe --game-file CAMBIOS.txt …` con
-  los archivos que hayan cambiado respecto a **cualquier** versión anterior. El
-  repositorio es público: lo que se suba lo puede bajar cualquiera.
+- Con lo ya publicado: `--from` y la dirección de la lista. `TRABAJO` lleva entonces
+  solo lo nuevo o cambiado y `SALIDA` solo lo que hay que subir.
+- **Versión del juego**: sube `BUILD` en `src/downloads/update.rs`, compila para
+  Windows y, con una carpeta `TRABAJO` vacía:
+
+  ```sh
+  tools/descargas.py TRABAJO SALIDA \
+    --from https://github.com/xopito1989/retzar/releases/download/descargas/catalogo.json \
+    --game CARPETA_DEL_JUEGO --build N \
+    --game-file ReTzar.exe --game-file retzar-server.exe --game-file CAMBIOS.txt
+  ```
+
+  con un `--game-file` por cada archivo que cambie. El repositorio es público: lo
+  que se suba lo puede bajar cualquiera.
 - `retzar-tools --crea-mappa FILE.wmp …` hace un mapa del generador para repartir.
 
 ## Mods pequeños
