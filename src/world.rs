@@ -1645,11 +1645,27 @@ pub fn descent(lift: [f32; 2], rows: usize, row: usize) -> [f32; 2] {
     }
     off.map(|n| n as f32)
 }
+/// A frame of a sheet: its file and the colours it is in, the grid it is cut
+/// with, its size, its column and its row.
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
+pub struct PictureName {
+    pub file: String,
+    pub slot: Option<usize>,
+    pub grid: [usize; 2],
+    pub size: [u32; 2],
+    pub at: [usize; 2],
+}
 pub struct VisualScene {
     pub images: Vec<Bitmap>,
     /// The HD pack ([`crate::hd`]): for an image of `images`, the same picture at
     /// [`HD_SCALE`] times its size, drawn in its place at the original size.
     pub hd: std::collections::HashMap<usize, Bitmap>,
+    /// Those of `hd` already compressed for the graphics card, in a quarter
+    /// of the memory; the original in `images` keeps its size alone.
+    pub packed: std::collections::HashMap<usize, crate::bc7::Blocks>,
+    /// Where a picture of `images` comes from: two scenes with the same name
+    /// show the same picture, which the graphics card can hold once.
+    pub names: std::collections::HashMap<usize, PictureName>,
     pub visuals: Vec<ObjectVisual>,
     pub missing: Vec<String>,
     pub animations: Vec<SpriteAnimation>,
@@ -2189,7 +2205,11 @@ impl ObjectLibrary {
         mission: &MissionWorld,
         side: usize,
     ) -> Result<VisualScene> {
-        self.build_indices(a, mission, side, None)
+        let mut out = self.build_indices(a, mission, side, None)?;
+        for i in out.packed.keys() {
+            out.images[*i].rgba = Vec::new();
+        }
+        Ok(out)
     }
     /// A picture of IMAGES.INI as separate frames for the effects layer:
     /// the frames row by row, its columns and rows, its own frame rate
@@ -2203,6 +2223,8 @@ impl ObjectLibrary {
             out: VisualScene {
                 images: Vec::new(),
                 hd: Default::default(),
+                packed: Default::default(),
+                names: Default::default(),
                 visuals: Vec::new(),
                 missing: Vec::new(),
                 animations: Vec::new(),
@@ -2213,6 +2235,7 @@ impl ObjectLibrary {
             shared: Default::default(),
             frames: BTreeMap::new(),
             animations: Default::default(),
+            pack: false,
         };
         let key = b.sheet(section, None)?;
         let sheet = &b.sheets[&key];
@@ -2258,6 +2281,8 @@ impl ObjectLibrary {
             out: VisualScene {
                 images: Vec::new(),
                 hd: Default::default(),
+                packed: Default::default(),
+                names: Default::default(),
                 visuals: Vec::new(),
                 missing: Vec::new(),
                 animations: Vec::new(),
@@ -2268,6 +2293,8 @@ impl ObjectLibrary {
             shared: Default::default(),
             frames: BTreeMap::new(),
             animations: Default::default(),
+            // A whole map's pictures are not held uncompressed all at once.
+            pack: indices.is_none() && crate::bc7::readable(),
         };
         for (index, o) in mission.objects.iter().enumerate() {
             if indices.is_some_and(|set| !set.contains(&index)) {
@@ -2686,6 +2713,8 @@ struct Builder<'a> {
     shared: std::collections::BTreeSet<String>,
     frames: BTreeMap<((String, Option<usize>), usize, usize), usize>,
     animations: std::collections::HashMap<((String, Option<usize>), usize, Vec<u64>), usize>,
+    /// Whether the HD pictures are compressed as they are made.
+    pack: bool,
 }
 type SheetKey = (String, Option<usize>);
 /// How many times larger an HD pack's pictures are ([`crate::hd`]).
@@ -3194,8 +3223,25 @@ impl Builder<'_> {
         if let Some(hd) =
             (self.hd_sheets.get(key)).and_then(|h| h.frame(row * sheet.columns + col, size))
         {
-            self.out.hd.insert(id, hd);
+            match self.pack.then(|| crate::bc7::Blocks::of(&hd)).flatten() {
+                Some(blocks) => {
+                    self.out.packed.insert(id, blocks);
+                }
+                None => {
+                    self.out.hd.insert(id, hd);
+                }
+            }
         }
+        self.out.names.insert(
+            id,
+            PictureName {
+                file: key.0.clone(),
+                slot: key.1,
+                grid: [sheet.columns, sheet.rows],
+                size,
+                at: [col, row],
+            },
+        );
         self.frames.insert((key.clone(), col, row), id);
         id
     }

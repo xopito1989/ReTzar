@@ -107,7 +107,9 @@ fn water_and_coast_frames_use_original_pixel_pages_without_animating_land() {
         cells: vec![0, 1 << 4, (2 << 7) | (2 << 4), (2 << 7) | (2 << 4)],
     };
     t.prepare(&grid).unwrap();
-    assert_eq!(t.animated_tiles(grid.cells[1], 1, 0).unwrap().len(), 20);
+    // Four waves of its own, over the five turns of the sea.
+    assert_eq!(t.animated_tiles(grid.cells[1], 1, 0).unwrap().len(), 4);
+    assert_eq!(t.cycle(grid.cells[1], 1, 0), 20);
     assert!(t.animated_tiles(grid.cells[2], 0, 1).is_none());
     let animation = t.animated_tiles(grid.cells[1], 1, 0).unwrap();
     assert!(
@@ -392,9 +394,12 @@ fn original_menu_fonts_campaigns_and_terrain_are_readable() {
         let minimap = terrain.minimap(&grid).unwrap();
         assert_eq!(minimap.width as usize, grid.side);
         let batches = retzar::scene::batches(&grid, &terrain).unwrap();
+        let under = (grid.cells.iter().enumerate())
+            .filter(|(i, c)| terrain.under(**c, i % grid.side, i / grid.side).is_some())
+            .count();
         assert_eq!(
             batches.iter().map(|b| b.positions.len() / 4).sum::<usize>(),
-            grid.cells.len()
+            grid.cells.len() + under
         );
         for b in &batches {
             assert_eq!(b.positions.len(), b.uv.len());

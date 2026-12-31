@@ -13,12 +13,18 @@ pub struct Batch {
 pub struct WaterTile {
     pub vertex: usize,
     pub cell: [usize; 2],
+    /// The turns of the water with the sea under the tile; `uv` has those of
+    /// the tile alone, which go round within them.
+    pub cycle: usize,
     pub uv: Vec<[[f32; 2]; 4]>,
 }
 impl WaterTile {
     pub fn frame(&self, tick: u64) -> usize {
-        if self.uv.len() != 20 {
-            return tick as usize % self.uv.len();
+        self.turn(tick) % self.uv.len()
+    }
+    fn turn(&self, tick: u64) -> usize {
+        if self.cycle != 20 {
+            return tick as usize % self.cycle.max(1);
         }
         // Native 0x4f1aa0: localized coast waves, at half the water tick.
         // The legacy random table was generated at startup. A stable hash
@@ -41,49 +47,55 @@ pub fn batches(grid: &MapGrid, terrain: &Terrain) -> Result<Vec<Batch>> {
             let mut parts = BTreeMap::<usize, Batch>::new();
             for y in cy..(cy + 32).min(grid.side) {
                 for x in cx..(cx + 32).min(grid.side) {
-                    let tile = terrain.tile(grid.cells[y * grid.side + x], x, y)?;
-                    let image = &terrain.sheets[tile.sheet].image;
-                    let b = parts.entry(tile.sheet).or_insert_with(|| Batch {
-                        origin: [cx as f32 * 32., -(cy as f32) * 32.],
-                        sheet: tile.sheet,
-                        positions: Vec::new(),
-                        uv: Vec::new(),
-                        indices: Vec::new(),
-                        animations: Vec::new(),
-                    });
-                    let n = b.positions.len() as u32;
-                    let px = (x - cx) as f32 * 32.;
-                    let py = -((y - cy) as f32) * 32.;
-                    b.positions.extend([
-                        [px, py, 0.],
-                        [px, py - 32., 0.],
-                        [px + 32., py - 32., 0.],
-                        [px + 32., py, 0.],
-                    ]);
-                    let u = tile.x as f32 / image.width as f32;
-                    let v = tile.y as f32 / image.height as f32;
-                    let u1 = (tile.x + 32) as f32 / image.width as f32;
-                    let v1 = (tile.y + 32) as f32 / image.height as f32;
-                    b.uv.extend([[u, v], [u, v1], [u1, v1], [u1, v]]);
-                    if let Some(frames) =
-                        terrain.animated_tiles(grid.cells[y * grid.side + x], x, y)
-                    {
-                        b.animations.push(WaterTile {
-                            vertex: n as usize,
-                            cell: [x, y],
-                            uv: frames
-                                .iter()
-                                .map(|t| {
-                                    let u = t.x as f32 / image.width as f32;
-                                    let v = t.y as f32 / image.height as f32;
-                                    let u1 = (t.x + 32) as f32 / image.width as f32;
-                                    let v1 = (t.y + 32) as f32 / image.height as f32;
-                                    [[u, v], [u, v1], [u1, v1], [u1, v]]
-                                })
-                                .collect(),
+                    let cell = grid.cells[y * grid.side + x];
+                    let tile = terrain.tile(cell, x, y)?;
+                    // The sea of a coast lies in the mesh of the sea.
+                    let tiles = [Some(tile), terrain.under(cell, x, y)];
+                    for (above, tile) in tiles.into_iter().flatten().enumerate() {
+                        let image = &terrain.sheets[tile.sheet].image;
+                        let b = parts.entry(tile.sheet).or_insert_with(|| Batch {
+                            origin: [cx as f32 * 32., -(cy as f32) * 32.],
+                            sheet: tile.sheet,
+                            positions: Vec::new(),
+                            uv: Vec::new(),
+                            indices: Vec::new(),
+                            animations: Vec::new(),
                         });
+                        let n = b.positions.len() as u32;
+                        let px = (x - cx) as f32 * 32.;
+                        let py = -((y - cy) as f32) * 32.;
+                        b.positions.extend([
+                            [px, py, 0.],
+                            [px, py - 32., 0.],
+                            [px + 32., py - 32., 0.],
+                            [px + 32., py, 0.],
+                        ]);
+                        let u = tile.x as f32 / image.width as f32;
+                        let v = tile.y as f32 / image.height as f32;
+                        let u1 = (tile.x + 32) as f32 / image.width as f32;
+                        let v1 = (tile.y + 32) as f32 / image.height as f32;
+                        b.uv.extend([[u, v], [u, v1], [u1, v1], [u1, v]]);
+                        if above == 0
+                            && let Some(frames) = terrain.animated_tiles(cell, x, y)
+                        {
+                            b.animations.push(WaterTile {
+                                vertex: n as usize,
+                                cell: [x, y],
+                                cycle: terrain.cycle(cell, x, y),
+                                uv: frames
+                                    .iter()
+                                    .map(|t| {
+                                        let u = t.x as f32 / image.width as f32;
+                                        let v = t.y as f32 / image.height as f32;
+                                        let u1 = (t.x + 32) as f32 / image.width as f32;
+                                        let v1 = (t.y + 32) as f32 / image.height as f32;
+                                        [[u, v], [u, v1], [u1, v1], [u1, v]]
+                                    })
+                                    .collect(),
+                            });
+                        }
+                        b.indices.extend([n, n + 1, n + 2, n, n + 2, n + 3]);
                     }
-                    b.indices.extend([n, n + 1, n + 2, n, n + 2, n + 3]);
                 }
             }
             result.extend(parts.into_values());

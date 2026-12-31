@@ -2990,3 +2990,18 @@ fr: Impossible de modifier {}
 
 it: Windows non lo permette
 fr: Windows ne le permet pas
+
+it: Non c'è abbastanza memoria libera per aprire questa mappa: servono altri {} MB. Chiudi altri programmi, come il browser, e riprova.
+fr: Il n'y a pas assez de mémoire libre pour ouvrir cette carte : il faut encore {} Mo. Ferme d'autres programmes, comme le navigateur, et réessaie.
+
+it: Attenzione: al computer restano solo {} MB di memoria. Chiudi altri programmi o il gioco potrebbe chiudersi.
+fr: Attention : il ne reste que {} Mo de mémoire à l'ordinateur. Ferme d'autres programmes ou le jeu pourrait se fermer.
+
+it: ReTzar si è chiuso perché il computer ha finito la memoria.\n\nChiudi altri programmi, come il browser, e riapri il gioco. In Windows conviene che il file di paging sia gestito dal sistema.
+fr: ReTzar s'est fermé parce que l'ordinateur n'a plus de mémoire.\n\nFerme d'autres programmes, comme le navigateur, et rouvre le jeu. Sous Windows, il vaut mieux laisser le système gérer le fichier d'échange.
+
+it: La scheda video o il computer ha finito la memoria. Chiudi altri programmi, come il browser, e riapri il gioco.
+fr: La carte graphique ou l'ordinateur n'a plus de mémoire. Ferme d'autres programmes, comme le navigateur, et rouvre le jeu.
+
+it: La scheda video ha dato un errore. I dettagli sono in retzar.log.
+fr: La carte graphique a signalé une erreur. Les détails sont dans retzar.log.

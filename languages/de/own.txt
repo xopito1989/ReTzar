@@ -2990,3 +2990,18 @@ de: {} kann nicht geändert werden
 
 it: Windows non lo permette
 de: Windows erlaubt es nicht
+
+it: Non c'è abbastanza memoria libera per aprire questa mappa: servono altri {} MB. Chiudi altri programmi, come il browser, e riprova.
+de: Es ist nicht genug Speicher frei, um diese Karte zu öffnen: Es fehlen weitere {} MB. Schließe andere Programme, etwa den Browser, und versuche es erneut.
+
+it: Attenzione: al computer restano solo {} MB di memoria. Chiudi altri programmi o il gioco potrebbe chiudersi.
+de: Achtung: Der Computer hat nur noch {} MB Speicher frei. Schließe andere Programme, sonst könnte sich das Spiel beenden.
+
+it: ReTzar si è chiuso perché il computer ha finito la memoria.\n\nChiudi altri programmi, come il browser, e riapri il gioco. In Windows conviene che il file di paging sia gestito dal sistema.
+de: ReTzar wurde beendet, weil der Computer keinen Speicher mehr hat.\n\nSchließe andere Programme, etwa den Browser, und öffne das Spiel erneut. Unter Windows sollte das System die Auslagerungsdatei verwalten.
+
+it: La scheda video o il computer ha finito la memoria. Chiudi altri programmi, come il browser, e riapri il gioco.
+de: Der Grafikkarte oder dem Computer ist der Speicher ausgegangen. Schließe andere Programme, etwa den Browser, und öffne das Spiel erneut.
+
+it: La scheda video ha dato un errore. I dettagli sono in retzar.log.
+de: Die Grafikkarte hat einen Fehler gemeldet. Einzelheiten stehen in retzar.log.

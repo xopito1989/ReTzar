@@ -2990,3 +2990,18 @@ pl: Nie można zmienić {}
 
 it: Windows non lo permette
 pl: Windows na to nie pozwala
+
+it: Non c'è abbastanza memoria libera per aprire questa mappa: servono altri {} MB. Chiudi altri programmi, come il browser, e riprova.
+pl: Za mało wolnej pamięci, aby otworzyć tę mapę: potrzeba jeszcze {} MB. Zamknij inne programy, na przykład przeglądarkę, i spróbuj ponownie.
+
+it: Attenzione: al computer restano solo {} MB di memoria. Chiudi altri programmi o il gioco potrebbe chiudersi.
+pl: Uwaga: komputerowi zostało tylko {} MB pamięci. Zamknij inne programy, bo gra może się zamknąć.
+
+it: ReTzar si è chiuso perché il computer ha finito la memoria.\n\nChiudi altri programmi, come il browser, e riapri il gioco. In Windows conviene che il file di paging sia gestito dal sistema.
+pl: ReTzar zamknął się, ponieważ komputerowi zabrakło pamięci.\n\nZamknij inne programy, na przykład przeglądarkę, i otwórz grę ponownie. W systemie Windows najlepiej, aby plikiem stronicowania zarządzał system.
+
+it: La scheda video o il computer ha finito la memoria. Chiudi altri programmi, come il browser, e riapri il gioco.
+pl: Karcie graficznej lub komputerowi zabrakło pamięci. Zamknij inne programy, na przykład przeglądarkę, i otwórz grę ponownie.
+
+it: La scheda video ha dato un errore. I dettagli sono in retzar.log.
+pl: Karta graficzna zgłosiła błąd. Szczegóły są w retzar.log.

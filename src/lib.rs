@@ -26,6 +26,7 @@ pub mod keys;
 pub mod lang;
 pub mod map;
 pub mod media;
+pub mod memory;
 pub mod menu;
 pub mod mods;
 pub mod net;

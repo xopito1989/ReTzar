@@ -2138,3 +2138,18 @@ zh: 真实时间：{}
 
 it: Tempo della partita: {}
 zh: 游戏时间：{}
+
+it: Non c'è abbastanza memoria libera per aprire questa mappa: servono altri {} MB. Chiudi altri programmi, come il browser, e riprova.
+zh: 可用内存不足，无法打开此地图：还需要 {} MB。请关闭浏览器等其他程序后重试。
+
+it: Attenzione: al computer restano solo {} MB di memoria. Chiudi altri programmi o il gioco potrebbe chiudersi.
+zh: 注意：电脑只剩 {} MB 内存。请关闭其他程序，否则游戏可能会关闭。
+
+it: ReTzar si è chiuso perché il computer ha finito la memoria.\n\nChiudi altri programmi, come il browser, e riapri il gioco. In Windows conviene che il file di paging sia gestito dal sistema.
+zh: 由于电脑内存耗尽，ReTzar 已关闭。\n\n请关闭浏览器等其他程序，然后重新打开游戏。在 Windows 中，建议由系统管理分页文件。
+
+it: La scheda video o il computer ha finito la memoria. Chiudi altri programmi, come il browser, e riapri il gioco.
+zh: 显卡或电脑内存耗尽。请关闭浏览器等其他程序，然后重新打开游戏。
+
+it: La scheda video ha dato un errore. I dettagli sono in retzar.log.
+zh: 显卡报告了错误。详情见 retzar.log。

@@ -809,6 +809,26 @@ pub const ENGLISH: &[(&str, &str)] = &[
         "Tzar installation not found near {}. Use --source FOLDER.",
     ),
     (
+        "Non c'è abbastanza memoria libera per aprire questa mappa: servono altri {} MB. Chiudi altri programmi, come il browser, e riprova.",
+        "There is not enough free memory to open this map: {} MB more are needed. Close other programs, such as the browser, and try again.",
+    ),
+    (
+        "Attenzione: al computer restano solo {} MB di memoria. Chiudi altri programmi o il gioco potrebbe chiudersi.",
+        "Warning: the computer has only {} MB of memory left. Close other programs or the game may close.",
+    ),
+    (
+        "ReTzar si è chiuso perché il computer ha finito la memoria.\n\nChiudi altri programmi, come il browser, e riapri il gioco. In Windows conviene che il file di paging sia gestito dal sistema.",
+        "ReTzar has closed because the computer ran out of memory.\n\nClose other programs, such as the browser, and open the game again. In Windows it is best to let the system manage the paging file.",
+    ),
+    (
+        "La scheda video o il computer ha finito la memoria. Chiudi altri programmi, come il browser, e riapri il gioco.",
+        "The graphics card or the computer ran out of memory. Close other programs, such as the browser, and open the game again.",
+    ),
+    (
+        "La scheda video ha dato un errore. I dettagli sono in retzar.log.",
+        "The graphics card reported an error. The details are in retzar.log.",
+    ),
+    (
         "ReTzar non può continuare:\n\n{}",
         "ReTzar cannot continue:\n\n{}",
     ),

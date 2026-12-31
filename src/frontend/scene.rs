@@ -1,12 +1,13 @@
 //! Mission scenes. `prepare` does every CPU step (decoding, composing atlases,
 //! building meshes) and runs on a loading thread; `install` only hands the
 //! results to Bevy, so the window stays responsive while a mission opens.
-use super::{gpu_image, hd_image, picture_images};
+use super::{Pictures, gpu_image, hd_image, packed_image, picture_images};
 use bevy::{
     asset::RenderAssetUsages,
     camera::visibility::RenderLayers,
     mesh::{Indices, PrimitiveTopology},
     prelude::*,
+    sprite_render::AlphaMode2d,
 };
 use retzar::{
     Result,
@@ -77,6 +78,37 @@ fn reached(hundredths: u32) {
 /// The same as a part of one, for the bar of the loading screen.
 pub fn progress() -> f32 {
     PROGRESS.load(std::sync::atomic::Ordering::Relaxed) as f32 / 100.
+}
+
+/// The pictures of a map go to the graphics card all at once: they need their
+/// own size again there and once more on the way. Without that memory the map
+/// is not opened, which leaves the player in the menu and not without a game.
+fn fits(sheets: &[Sheet], objects: &VisualScene) -> Result<()> {
+    let of = |b: &Bitmap| b.rgba.len();
+    let ground: usize = (sheets.iter())
+        .map(|s| {
+            let hd: usize = s.hd.iter().chain(&s.hd_frames).map(of).sum();
+            let packed = s.packed.as_ref().map_or(0, |b| b.data.len());
+            hd + packed + of(&s.image) + s.frames.iter().map(of).sum::<usize>()
+        })
+        .sum();
+    let figures = objects.images.iter().chain(objects.hd.values()).map(of).sum::<usize>()
+        + (objects.packed.values()).map(|b| b.data.len()).sum::<usize>();
+    let needed = 2 * (ground + figures) as u64 / (1 << 20) + 128;
+    super::journal::note(&format!(
+        "map ready: {} MB of ground, {} MB of pictures",
+        ground >> 20,
+        figures >> 20
+    ));
+    if retzar::memory::room_for(needed) {
+        return Ok(());
+    }
+    super::journal::note(&format!("map not opened: {needed} MB more needed"));
+    Err(retzar::lang::fill(
+        "Non c'è abbastanza memoria libera per aprire questa mappa: servono altri {} MB. Chiudi altri programmi, come il browser, e riprova.",
+        &[&needed],
+    )
+    .into())
 }
 
 /// Rebuild only derived rendering resources. Do not reimport or restart a saved world.
@@ -150,6 +182,7 @@ fn from_snapshot(
     {
         return Err("Stato delle animazioni di volo non valido".into());
     }
+    fits(&terrain.sheets, &objects)?;
     Ok(PreparedScene {
         environment: super::environment::Art::load(assets)?,
         selection: metadata.selection.clone(),
@@ -258,6 +291,7 @@ pub fn prepare(
         )
         .into());
     }
+    fits(&terrain.sheets, &objects)?;
     Ok(PreparedScene {
         source_entries,
         restored: None,
@@ -409,6 +443,8 @@ pub struct Scene {
     pub cells: Bitmap,
     pub entities: Vec<Entity>,
     pub images: Vec<Handle<Image>>,
+    /// Those of `images` that new sprites can show again.
+    pub pictures: Pictures,
     pub meshes: Vec<Handle<Mesh>>,
     pub materials: Vec<Handle<ColorMaterial>>,
     pub visual_time: Duration,
@@ -475,18 +511,35 @@ pub struct Ground {
 /// Upload the terrain's pages and meshes.
 pub fn install_ground(
     world: &mut World,
-    sheets: Vec<Sheet>,
+    mut sheets: Vec<Sheet>,
     batches: Vec<scene::Batch>,
 ) -> (Ground, Vec<TerrainFrames>, Vec<WaterMesh>) {
     let mut textures = Vec::new();
     let mut materials = Vec::new();
     let mut terrain_frames = Vec::new();
+    // The coasts with holes lie over the sea they show.
+    let height: Vec<f32> = (sheets.iter())
+        .map(|s| if s.over { 0.5 } else { 0. })
+        .collect();
+    // Before the HD pack's pages, whose originals are not drawn, are taken.
+    for sheet in &mut sheets {
+        if sheet.packed.is_some() || sheet.hd.is_some() && sheet.hd_frames.len() == sheet.frames.len()
+        {
+            sheet.image.rgba = Vec::new();
+        }
+    }
     for sheet in sheets {
         // The HD pack's pages, when it has the page and every frame.
         let hd = sheet
             .hd
             .filter(|_| sheet.hd_frames.len() == sheet.frames.len());
+        let smooth = hd.is_some() || sheet.packed.is_some();
         let frames: Vec<_> = match hd {
+            None if sheet.packed.is_some() => sheet
+                .packed
+                .map(|b| world.resource_mut::<Assets<Image>>().add(packed_image(b)))
+                .into_iter()
+                .collect(),
             Some(hd) => std::iter::once(hd)
                 .chain(sheet.hd_frames)
                 .map(|b| world.resource_mut::<Assets<Image>>().add(hd_image(b)))
@@ -500,6 +553,13 @@ pub fn install_ground(
             .resource_mut::<Assets<ColorMaterial>>()
             .add(ColorMaterial {
                 texture: Some(frames[0].clone()),
+                // The original's pixels are there or not; the HD pack's have
+                // a smooth edge.
+                alpha_mode: match (sheet.over, smooth) {
+                    (false, _) => AlphaMode2d::Opaque,
+                    (true, false) => AlphaMode2d::Mask(0.5),
+                    (true, true) => AlphaMode2d::Blend,
+                },
                 ..default()
             });
         textures.extend(frames.iter().cloned());
@@ -533,7 +593,7 @@ pub fn install_ground(
                 .spawn((
                     Mesh2d(h.clone()),
                     MeshMaterial2d(materials[b.sheet].clone()),
-                    Transform::from_xyz(b.origin[0], b.origin[1], 0.),
+                    Transform::from_xyz(b.origin[0], b.origin[1], height[b.sheet]),
                     RenderLayers::layer(1),
                 ))
                 .id(),
@@ -567,6 +627,8 @@ pub fn redraw_ground(world: &mut World, scene: &mut Scene, terrain: &mut Terrain
             frames: s.frames.clone(),
             hd: s.hd.clone(),
             hd_frames: s.hd_frames.clone(),
+            packed: s.packed.clone(),
+            over: s.over,
         })
         .collect();
     let old = std::mem::take(&mut scene.ground);
@@ -603,7 +665,7 @@ pub fn redraw_ground(world: &mut World, scene: &mut Scene, terrain: &mut Terrain
     Ok(())
 }
 
-pub fn install(world: &mut World, p: PreparedScene) -> Scene {
+pub fn install(world: &mut World, mut p: PreparedScene) -> Scene {
     let (ground, terrain_frames, water_meshes) = install_ground(world, p.sheets, p.batches);
     let mut textures = ground.images.clone();
     let mut entities = ground.entities.clone();
@@ -615,7 +677,9 @@ pub fn install(world: &mut World, p: PreparedScene) -> Scene {
         .iter()
         .map(|b| Vec2::new(b.width as f32, b.height as f32))
         .collect();
-    let object_textures = picture_images(world, p.objects.images, p.objects.hd);
+    let mut pictures = Pictures::default();
+    let (object_textures, fresh) =
+        picture_images(world, &mut p.objects, &mut pictures, &Default::default());
     let mut sprite_animations = Vec::new();
     let mut entities_by_visual = Vec::with_capacity(p.objects.visuals.len());
     let painter = painter_depths(&p.objects.visuals, &p.mission, p.side);
@@ -764,7 +828,7 @@ pub fn install(world: &mut World, p: PreparedScene) -> Scene {
             }
         })
         .collect();
-    textures.extend(object_textures);
+    textures.extend(fresh);
     let (visuals, entities_by_visual, fixed) = apart(p.objects.visuals, entities_by_visual);
     let mut scene = Scene {
         grid: p.grid,
@@ -785,6 +849,7 @@ pub fn install(world: &mut World, p: PreparedScene) -> Scene {
         cells: p.cells,
         entities,
         images: textures,
+        pictures,
         meshes,
         materials,
         visual_time: Duration::ZERO,

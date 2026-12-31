@@ -23,6 +23,10 @@ Senza argomenti: apre il menu
   --source CARTELLA      installazione originale (oppure TZAR_DATA_ROOT)
   --root CARTELLA        impostazioni e salvataggi (oppure RETZAR_HOME)";
 
+/// An allocation that fails is told to the player, not only a sudden end.
+#[global_allocator]
+static MEMORY: retzar::memory::Careful = retzar::memory::Careful;
+
 fn main() {
     #[cfg(all(windows, not(debug_assertions)))]
     attach_parent_console();

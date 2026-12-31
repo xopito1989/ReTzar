@@ -5,6 +5,21 @@ más antiguo. La base es [ReTzar](https://github.com/ColCarlo/ReTzar), de
 ColCarlo, una recreación libre de *Tzar: El poder de la Corona*; aquí solo
 aparece lo que se ha añadido o cambiado sobre ella.
 
+## 31 de diciembre de 2026: menos memoria y aviso cuando falta
+
+- El juego gasta **mucha menos memoria** en los mapas grandes: un mapa con cuatro
+  jugadores y muchas unidades baja de 2,7 a 1,4 GB. Cada dibujo va una sola vez a
+  la tarjeta gráfica, y el agua de las costas se dibuja debajo de la orilla en
+  vez de repetirse dentro de cada casilla.
+- Elegir un mapa en el menú ya no prepara todo su suelo para hacer la miniatura.
+- Con el paquete HD, los dibujos se comprimen según se cargan.
+- **Aviso cuando queda poca memoria**, en el menú y durante la partida, para
+  poder cerrar otros programas a tiempo.
+- Si no hay memoria para abrir un mapa, el juego lo dice y se queda en el menú.
+- Si la memoria se acaba del todo, el juego espera un momento por si vuelve; si
+  no, explica por qué se cierra y lo deja escrito en `retzar.log`. Lo mismo con
+  los errores de la tarjeta gráfica, que antes cerraban el juego sin decir nada.
+
 ## 31 de diciembre de 2026: «Acceso denegado» al actualizar
 
 - Si el juego está en una carpeta protegida, como *Archivos de programa*, **Buscar

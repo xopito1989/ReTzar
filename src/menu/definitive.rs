@@ -178,8 +178,9 @@ impl Definitive {
             let draw = || -> Result<Bitmap> {
                 let c = m.container()?;
                 let grid = MapGrid::read(&c, &m.header)?;
-                let mut terrain = Terrain::load(&assets, &biome_of(&c.get(&m.header)?)?)?;
-                terrain.prepare(&grid)?;
+                // Its colours alone: the coasts composed for the screen would
+                // take hundreds of MB for a picture of the size of a stamp.
+                let terrain = Terrain::load(&assets, &biome_of(&c.get(&m.header)?)?)?;
                 terrain.minimap(&grid)
             };
             let shot = draw().map_or(Shot::Missing, |b| Shot::Ready(Arc::new(b)));
