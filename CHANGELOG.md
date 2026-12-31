@@ -5,6 +5,36 @@ más antiguo. La base es [ReTzar](https://github.com/ColCarlo/ReTzar), de
 ColCarlo, una recreación libre de *Tzar: El poder de la Corona*; aquí solo
 aparece lo que se ha añadido o cambiado sobre ella.
 
+## 31 de diciembre de 2026: panel inferior, avisos, atajos y asiáticos
+
+- **Panel inferior** del original (`SCREEN 800.BMP` y `SCREEN 1024.BMP`), que
+  faltaba: Opciones, *Panel de mando*, **Abajo**. Vale para todas las
+  resoluciones y para la interfaz clásica.
+- **F12** quita solo la piedra de los paneles: los botones, el minimapa, los
+  recursos y la población siguen en su sitio y funcionando.
+- **Avisos del juego original** abajo a la izquierda: unidades creadas, edificios
+  construidos, tecnologías descubiertas, mejoras, hechizos aprendidos y ataques.
+  Si llegan muchos, se turnan y ninguno desaparece antes de poder leerlo.
+- **Ctrl + clic derecho en pociones y libros**: la unidad se queda en la casilla de
+  al lado y los usa desde ahí. Si desaparecen o no hay por dónde llegar, la orden
+  se cancela.
+- **Atajos de los edificios desde cualquier categoría** del menú de construir.
+- **Las vacas se quedan quietas mientras las ordeñan**, aunque se les mande moverse;
+  después cumplen la orden.
+- **Esclavitud**: el campesino árabe cuesta 32 de comida y el botón lo dice (antes
+  mostraba 40, aunque se cobraban 32). Ya no abarata a los campesinos de otras
+  civilizaciones.
+- **Texturas HD**: desaparece el borde cuadrado del fuego y de los demás efectos de
+  luz.
+- **Asiáticos en 1.13b**: la población llega a 300, de 10 en 10 desde 21. Sus dos
+  tecnologías de población ya no se pueden pagar ni contar dos veces.
+- **Almacén de provisiones** en la granja y en la Cámara de Comercio de los asiáticos
+  en 1.13b: es la misma tecnología en los dos.
+- En las partidas 1.13b los botones enseñan los menús, precios y requisitos de esa
+  versión; antes enseñaban los de 1.11.
+- Cambia el protocolo de red (25): todos los jugadores y el servidor deben actualizar.
+  Las partidas guardadas y repeticiones anteriores siguen con sus reglas.
+
 ## 31 de diciembre de 2026: volver a una partida en red tras un cierre
 
 - Si el juego se cerró durante una partida en red, al abrirlo **pregunta si

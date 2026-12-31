@@ -145,7 +145,13 @@ fn picture<'a>(
             // The HD pack's frames in their place, drawn at the same size.
             let hd = p.hd.take();
             let is_hd = hd.is_some();
-            if let Some(hd) = hd {
+            if let Some(mut hd) = hd {
+                // Added to the map, they must be black round their light.
+                if key.1 > 0 {
+                    for (b, original) in hd.iter_mut().zip(&p.frames) {
+                        retzar::hd::keep_dark(b, original);
+                    }
+                }
                 p.frames = hd;
             }
             if key.1 > 0 {

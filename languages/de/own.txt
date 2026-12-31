@@ -156,6 +156,9 @@ de: Rechts
 it: A sinistra
 de: Links
 
+it: In basso
+de: Unten
+
 it: Del gioco
 de: Vom Spiel
 

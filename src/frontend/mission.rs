@@ -152,6 +152,8 @@ pub struct MissionUi {
     /// lines, oldest first, and when it last changed (+0x1672).
     pub messages: Vec<String>,
     pub messages_at: f32,
+    /// The notices at the bottom left of the map.
+    pub bulletins: hud::Bulletins,
     /// The menu's line last taken into the list.
     pub posted: String,
     /// The status line at the bottom of the map (0x4f8350) and when it
@@ -592,7 +594,7 @@ fn play_area(
     let r = hud::play_rect(
         hud.size.x as i32,
         hud.size.y as i32,
-        settings.layout == 1,
+        settings.layout.into(),
         frame,
     );
     let to_logical = hud.factor / surface.dpi;
@@ -981,12 +983,12 @@ fn alert_cell(
     };
     let frame = ui.hud.frame();
     let [width, height] = [hud.size.x as i32, hud.size.y as i32];
-    let left = settings.layout == 1;
+    let panel = retzar::hud::PanelSide::from(settings.layout);
     window
         .cursor_position()
         .and_then(|c| {
             let p = hud.point(surface, c);
-            let r = hud::map_rect(width, height, left, frame);
+            let r = hud::map_rect(width, height, panel, frame);
             if frame.minimap() && r.has(p.x, p.y) {
                 let edge = side as f32 * 32.;
                 return cell(Vec2::new(
@@ -1305,6 +1307,9 @@ pub fn mission_input(
         post(&mut ui, text, now);
         menu.dirty = true;
     }
+    if ui.bulletins.update(now) {
+        menu.dirty = true;
+    }
     if !ui.messages.is_empty() && now - ui.messages_at > MESSAGE_SECONDS {
         ui.messages.remove(0);
         ui.messages_at = now;
@@ -1318,7 +1323,7 @@ pub fn mission_input(
         ui.status = None;
         menu.dirty = true;
     }
-    let left = settings.layout == 1;
+    let panel = retzar::hud::PanelSide::from(settings.layout);
     let (width, height) = (hud.size.x as i32, hud.size.y as i32);
     if ui.hud.definitive != menu.shows_windows() {
         ui.hud.definitive = menu.shows_windows();
@@ -1351,7 +1356,7 @@ pub fn mission_input(
         let layout = hud::Layout {
             width,
             height,
-            left,
+            panel,
         };
         let point = window.cursor_position().map(|c| hud.point(surface, c));
         if let Some(p) = point {
@@ -1766,7 +1771,8 @@ pub fn mission_input(
                 && !bound.values().any(|k| *k == key)
                 && input::hit(&keys, &typed_keys, &key)
         };
-        // The keys of the building submenus work from «Costruisci» itself.
+        // The keys of every building work from «Costruisci» and from any of
+        // its categories.
         let captured = if keys.get_just_pressed().next().is_some() {
             hud::captured_commands(
                 &game.classic,
@@ -1778,11 +1784,17 @@ pub fn mission_input(
         } else {
             Vec::new()
         };
-        if let Some(command) = commands
-            .iter()
-            .chain(&captured)
-            .find(|c| pressed(&c.hotkey))
-        {
+        let here = commands.iter().find(|c| pressed(&c.hotkey));
+        let elsewhere = captured.iter().find(|c| pressed(&c.command.hotkey));
+        if let Some(command) = here.or(elsewhere.map(|c| &c.command)) {
+            // A building of another category: its page opens first, also when
+            // it can't be built yet, and says there what it needs.
+            if here.is_none()
+                && !ui.hud.halted()
+                && let Some(c) = elsewhere
+            {
+                c.open(&mut ui.hud);
+            }
             ui.held_key = Some(retzar::keys::command_key(&command.hotkey));
             ui.hud.keyed = Some(command.order.clone());
             run_command(
@@ -1815,7 +1827,7 @@ pub fn mission_input(
     let layout = hud::Layout {
         width,
         height,
-        left,
+        panel,
     };
     let widgets = hud::widgets_with(
         &game.classic,
@@ -1913,7 +1925,7 @@ pub fn mission_input(
     if !mouse.pressed(MouseButton::Left) {
         ui.minimap_order = false;
     }
-    let minimap = hud::map_rect(width, height, left, ui.hud.frame());
+    let minimap = hud::map_rect(width, height, panel, ui.hud.frame());
     if let Some(p) = on_minimap
         && ui.hud.frame().minimap()
         && minimap.has(p.x, p.y)
@@ -2027,7 +2039,11 @@ pub fn mission_input(
         && let Some(p) = cursor
     {
         // A ship trades from harbour to harbour.
-        let trader = ui.hud.dialog.as_ref().and_then(|d| scene.mission.objects.get(d.object));
+        let trader = ui
+            .hud
+            .dialog
+            .as_ref()
+            .and_then(|d| scene.mission.objects.get(d.object));
         let sails = trader.is_some_and(|o| matches!(o.class, 23..=25));
         if let Some(j) = object_at(scene, view.world(surface, p))
             && match scene.mission.objects[j].class {
@@ -2316,9 +2332,7 @@ pub fn mission_input(
             ];
             if cell[0] >= 0 && cell[1] >= 0 && cell[0] < side as i32 && cell[1] < side as i32 {
                 let picked = object_at(scene, world);
-                if mouse.just_pressed(MouseButton::Right)
-                    && ui.target_order.is_some()
-                    && !dropping
+                if mouse.just_pressed(MouseButton::Right) && ui.target_order.is_some() && !dropping
                 {
                     ui.target_order = None;
                     menu.notice.clear();
@@ -2535,6 +2549,11 @@ pub fn mission_input(
             }
             .min(events.len() - 1);
             let e = events[ui.event_cursor];
+            // Its notice again (0x4935d0).
+            if let Some(b) = e.bulletin(&scene.mission) {
+                let text = hud::bulletin_text(&game.skin.locale, &scene.library, &b);
+                ui.bulletins.post(text, true, time.elapsed_secs());
+            }
             let center = Vec2::new(
                 e.cell[0] as f32 * 32. + 16.,
                 -(e.cell[1] as f32 * 32. + 16.),
@@ -2740,7 +2759,9 @@ pub fn mission_input(
         // While the key stays down the view goes along with the chosen
         // units, whichever they are now; it only moves the view.
         let one = ui.hud.inspected_object();
-        let units = one.as_ref().map_or(&ui.hud.selected[..], std::slice::from_ref);
+        let units = one
+            .as_ref()
+            .map_or(&ui.hud.selected[..], std::slice::from_ref);
         follow_selection(&mut view, surface, &hud, &settings, scene, units);
     }
     // Backspace, on its release (key 8, 0x4f621e): the first selected
@@ -4650,7 +4671,8 @@ impl Routes {
                 // An object's place, if the player can see it.
                 let o = m.objects.get(retzar::gameplay::order_object(intent)?)?;
                 let sim = m.simulation.as_ref()?;
-                (m.controls(o.owner) || sim.visible(o)).then(|| minimap_center(scene, o))
+                (m.controls(o.owner) || sim.visible(o))
+                    .then(|| minimap_center(scene, o))
                     .map(|c| c.map(|n| n as u16))
             })
         };
@@ -4709,7 +4731,11 @@ fn route_dot(b: &mut Bitmap, [x, y]: [i32; 2], grown: f32) {
     for (dx, dy) in (-far..=far).flat_map(|dy| (-far..=far).map(move |dx| (dx, dy))) {
         let from = ((dx * dx + dy * dy) as f32).sqrt() / grown;
         if from <= 2.1 {
-            let color = if from < 1.25 { ROUTE_DOT } else { [0, 0, 0, 255] };
+            let color = if from < 1.25 {
+                ROUTE_DOT
+            } else {
+                [0, 0, 0, 255]
+            };
             put_pixel(b, [x + dx, y + dy], color);
         }
     }
@@ -4720,7 +4746,11 @@ fn mine_mark(b: &mut Bitmap, [x, y]: [i32; 2], grown: f32, color: [u8; 4]) {
     let side = (MINE_DOT as f32 * grown).round() as i32;
     for (dx, dy) in (0..side).flat_map(|dy| (0..side).map(move |dx| (dx, dy))) {
         let inner = |d: i32| (edge..side - edge).contains(&d);
-        let color = if inner(dx) && inner(dy) { color } else { [0, 0, 0, 255] };
+        let color = if inner(dx) && inner(dy) {
+            color
+        } else {
+            [0, 0, 0, 255]
+        };
         put_pixel(b, [x - side / 2 + dx, y - side / 2 + dy], color);
     }
 }
@@ -4933,7 +4963,7 @@ pub fn update_minimap(
     let r = hud::map_rect(
         hud.size.x as i32,
         hud.size.y as i32,
-        settings.layout == 1,
+        settings.layout.into(),
         ui.hud.frame(),
     );
     let size = (r.w as f32 * hud.factor).round().max(1.) as u32;

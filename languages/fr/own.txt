@@ -156,6 +156,9 @@ fr: À droite
 it: A sinistra
 fr: À gauche
 
+it: In basso
+fr: En bas
+
 it: Del gioco
 fr: Celui du jeu
 

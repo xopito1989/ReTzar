@@ -186,7 +186,7 @@ pub fn update(
         let map = hud::map_rect(
             layout.size.x as i32,
             layout.size.y as i32,
-            settings.layout == 1,
+            settings.layout.into(),
             ui.hud.frame(),
         );
         let side = scene.side as f32;
@@ -226,7 +226,7 @@ pub fn update(
         let map = hud::map_rect(
             layout.size.x as i32,
             layout.size.y as i32,
-            settings.layout == 1,
+            settings.layout.into(),
             ui.hud.frame(),
         );
         let side = scene.side as f32;
@@ -282,11 +282,23 @@ mod tests {
         let blows = [([10, 10], 5), ([14, 12], 8), ([60, 60], 9)];
         gather(&mut marks, blows.into_iter(), 10);
         assert_eq!(marks.len(), 2);
-        assert_eq!(marks[0], Attack { cell: [10, 10], last: 8 });
+        assert_eq!(
+            marks[0],
+            Attack {
+                cell: [10, 10],
+                last: 8
+            }
+        );
         assert_eq!(strength(&marks[0], 10), 1.);
         // The fight goes on: the mark stays where it was.
         gather(&mut marks, [([12, 11], 70)].into_iter(), 70);
-        assert_eq!(marks[0], Attack { cell: [10, 10], last: 70 });
+        assert_eq!(
+            marks[0],
+            Attack {
+                cell: [10, 10],
+                last: 70
+            }
+        );
         assert_eq!(marks.len(), 2);
         let late = strength(&marks[0], 70 + ATTACK_TICKS - FADE_TICKS / 2);
         assert!((late - 0.5).abs() < 0.01, "{late}");

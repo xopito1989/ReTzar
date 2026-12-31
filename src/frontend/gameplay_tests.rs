@@ -149,7 +149,7 @@ fn click_gameplay_button(app: &mut App, window: Entity, order: &str) {
             retzar::hud::Layout {
                 width: layout.size.x as i32,
                 height: layout.size.y as i32,
-                left: settings.layout == 1,
+                panel: settings.layout.into(),
             },
             &scene.mission,
             &scene.library,

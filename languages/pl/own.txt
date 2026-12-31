@@ -156,6 +156,9 @@ pl: Po prawej
 it: A sinistra
 pl: Po lewej
 
+it: In basso
+pl: Na dole
+
 it: Del gioco
 pl: Z gry
 

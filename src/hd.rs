@@ -326,8 +326,7 @@ impl Art {
                         for row in 0..p.height as i64 {
                             let to = origin[1] + row - y as i64;
                             if (0..h as i64).contains(&to) {
-                                let from =
-                                    ((row * p.width as i64 + left - origin[0]) * 4) as usize;
+                                let from = ((row * p.width as i64 + left - origin[0]) * 4) as usize;
                                 let to = ((to * w as i64 + left - x as i64) * 4) as usize;
                                 out.rgba[to..to + len].copy_from_slice(&p.rgba[from..from + len]);
                             }
@@ -415,6 +414,68 @@ pub fn dye(picture: &mut Bitmap, mask: &Bitmap, shades: &Shades) {
     }
 }
 
+/// A picture of light (a fire, an explosion) is drawn by adding it to the
+/// map, so what it doesn't light must be black to the last pixel. The network
+/// that repainted the packs' pictures left there what it leaves at the edges
+/// of any picture: a grey line round the sheet, ripples round the flames and
+/// a fall in the transparency, which added to the ground show as a square.
+/// The original tells where there is light and how much: the repainted pixel
+/// keeps its own drawing and colour and gives no more light than the original
+/// ones it stands for, with a quarter of margin for its finer detail.
+pub fn keep_dark(hd: &mut Bitmap, original: &Bitmap) {
+    /// In 256ths of the original's light.
+    const MARGIN: u32 = 320;
+    let (w, h) = (original.width as usize, original.height as usize);
+    if w < 3 || h < 3 || hd.width as usize % w != 0 || hd.height as usize % h != 0 {
+        return;
+    }
+    let light: Vec<u32> = original
+        .rgba
+        .chunks_exact(4)
+        .enumerate()
+        .map(|(k, p)| {
+            let (x, y) = (k % w, k / w);
+            let (low, high) = (p[..3].iter().min(), p[..3].iter().max());
+            let (low, high) = (low.map_or(0, |v| *v), high.map_or(0, |v| *v));
+            // The faint grey frame of the cells of some of the sheets is no
+            // light of the fire.
+            let edge = x == 0 || y == 0 || x == w - 1 || y == h - 1;
+            if p[3] == 0 || edge && high - low < 12 {
+                0
+            } else {
+                high.into()
+            }
+        })
+        .collect();
+    let [sx, sy] = [hd.width as usize / w, hd.height as usize / h];
+    let width = hd.width as usize;
+    // The two originals a repainted pixel lies between, on each axis.
+    let near = |v: usize, scale: usize, size: usize| {
+        let at = v / scale;
+        let other = if 2 * (v % scale) + 1 < scale {
+            at.saturating_sub(1)
+        } else {
+            (at + 1).min(size - 1)
+        };
+        [at, other]
+    };
+    for (k, p) in hd.rgba.chunks_exact_mut(4).enumerate() {
+        let (xs, ys) = (near(k % width, sx, w), near(k / width, sy, h));
+        let most = (ys.iter())
+            .flat_map(|y| xs.iter().map(move |x| y * w + x))
+            .map(|at| light[at])
+            .max()
+            .unwrap_or(0);
+        let limit = (most * MARGIN / 256).min(255);
+        let has = p[..3].iter().copied().max().unwrap_or(0) as u32;
+        if has > limit {
+            for c in &mut p[..3] {
+                *c = (*c as u32 * limit / has) as u8;
+            }
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -476,5 +537,53 @@ mod tests {
         assert!(dir().is_some_and(|d| d.ends_with("b")) || std::env::var_os("RETZAR_HD").is_some());
         select(&root, "", true);
         let _ = std::fs::remove_dir_all(&root);
+    }
+    #[test]
+    fn a_repainted_light_shows_no_square() {
+        // An original cell: its faint grey frame, black, and a flame.
+        let (w, h) = (8, 8);
+        let mut original = Bitmap {
+            width: w,
+            height: h,
+            rgba: [0, 0, 0, 255].repeat((w * h) as usize),
+        };
+        for y in 0..h {
+            for x in 0..w {
+                let at = ((y * w + x) * 4) as usize;
+                if x == 0 || y == 0 || x == w - 1 || y == h - 1 {
+                    original.rgba[at..at + 3].fill(24);
+                } else if (3..5).contains(&x) && (3..5).contains(&y) {
+                    original.rgba[at..at + 3].copy_from_slice(&[200, 120, 40]);
+                }
+            }
+        }
+        // Repainted: grey at the edges, less opaque there, a halo inside.
+        let mut hd = Bitmap {
+            width: 2 * w,
+            height: 2 * h,
+            rgba: [20, 18, 18, 255].repeat((4 * w * h) as usize),
+        };
+        for y in 0..16usize {
+            for x in 0..16usize {
+                let at = (y * 16 + x) * 4;
+                if x == 0 || y == 0 || x == 15 || y == 15 {
+                    hd.rgba[at..at + 4].copy_from_slice(&[156, 156, 156, 135]);
+                } else if (6..10).contains(&x) && (6..10).contains(&y) {
+                    hd.rgba[at..at + 4].copy_from_slice(&[220, 110, 30, 255]);
+                }
+            }
+        }
+        keep_dark(&mut hd, &original);
+        for y in 0..16usize {
+            for x in 0..16usize {
+                let at = (y * 16 + x) * 4;
+                let p = &hd.rgba[at..at + 3];
+                if (6..10).contains(&x) && (6..10).contains(&y) {
+                    assert_eq!(p, [220, 110, 30], "the flame stays");
+                } else if !(5..11).contains(&x) || !(5..11).contains(&y) {
+                    assert_eq!(p, [0, 0, 0], "{x},{y}");
+                }
+            }
+        }
     }
 }

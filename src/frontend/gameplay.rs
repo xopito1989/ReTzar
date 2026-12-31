@@ -1,8 +1,8 @@
 //! Input requests, CPU simulation and incremental sprite synchronization.
 use super::{
     Game, MenuState, SoundPlayer, gpu_image, heard,
-    picture_image, picture_images,
     mission::MissionUi,
+    picture_image, picture_images,
     scene::{Loaded, Scene, VisualAnimation},
     voice,
 };
@@ -368,7 +368,12 @@ impl Places {
         10. + (rank + 1) as f32 * 380. / (self.still.len() + 2) as f32
     }
     /// Learns the still pictures and gives them their depths.
-    fn learn(&mut self, visuals: &[ObjectVisual], mission: &world::MissionWorld, side: usize) -> Vec<f32> {
+    fn learn(
+        &mut self,
+        visuals: &[ObjectVisual],
+        mission: &world::MissionWorld,
+        side: usize,
+    ) -> Vec<f32> {
         let mut order: Vec<(world::Place, usize)> = (visuals.iter().enumerate())
             .map(|(i, v)| (world::painter_place(v, mission, side), i))
             .collect();
@@ -382,7 +387,12 @@ impl Places {
         out
     }
     /// The depths of the pictures of the objects.
-    fn among(&self, visuals: &[ObjectVisual], mission: &world::MissionWorld, side: usize) -> Vec<f32> {
+    fn among(
+        &self,
+        visuals: &[ObjectVisual],
+        mission: &world::MissionWorld,
+        side: usize,
+    ) -> Vec<f32> {
         let mut order: Vec<(world::Place, usize)> = (visuals.iter().enumerate())
             .map(|(i, v)| (world::painter_place(v, mission, side), i))
             .collect();
@@ -457,8 +467,7 @@ fn launch_flyers(
         let sizes: Vec<_> = (built.images.iter())
             .map(|b| Vec2::new(b.width as f32, b.height as f32))
             .collect();
-        let (images, fresh) =
-            picture_images(world, &mut built, &mut s.pictures, &BTreeSet::new());
+        let (images, fresh) = picture_images(world, &mut built, &mut s.pictures, &BTreeSet::new());
         s.images.extend(fresh);
         let mut entities = Vec::new();
         for v in &built.visuals {
@@ -899,7 +908,11 @@ fn synchronize(
         let p = o.location();
         let dx = p[0] - v.footprint[0];
         let dy = p[1] - (v.footprint[1] + v.footprint[3]);
-        let old = renderer.offsets.get(v.object).copied().unwrap_or(Vec2::ZERO);
+        let old = renderer
+            .offsets
+            .get(v.object)
+            .copied()
+            .unwrap_or(Vec2::ZERO);
         let offset = offsets[v.object];
         v.top_left[0] += dx;
         v.top_left[1] += dy;
@@ -908,9 +921,7 @@ fn synchronize(
         v.footprint[0] += dx;
         v.footprint[1] += dy;
     }
-    let depths = changed.then(|| {
-        (renderer.places).among(&s.visuals[fixed..], &s.mission, s.side)
-    });
+    let depths = changed.then(|| (renderer.places).among(&s.visuals[fixed..], &s.mission, s.side));
     for (k, (v, &e)) in (s.visuals[fixed..].iter())
         .zip(&s.visual_entities[fixed..])
         .enumerate()
@@ -1085,7 +1096,7 @@ pub fn update(world: &mut World) {
             let r = retzar::hud::play_rect(
                 layout.size.x as i32,
                 layout.size.y as i32,
-                settings.layout == 1,
+                settings.layout.into(),
                 view.frame,
             );
             let factor = layout.factor / surface.dpi;
@@ -1133,7 +1144,12 @@ pub fn update(world: &mut World) {
     let editing = world.contains_resource::<super::editor::EditorSession>();
     look_on(world, network);
     let over = (world.resource::<Loaded>().scene.as_ref())
-        .and_then(|s| Some(retzar::gameplay::over(s.mission.simulation.as_ref()?, &s.mission)))
+        .and_then(|s| {
+            Some(retzar::gameplay::over(
+                s.mission.simulation.as_ref()?,
+                &s.mission,
+            ))
+        })
         .unwrap_or(false);
     if world.resource::<MissionUi>().hud.over != over {
         world.resource_mut::<MissionUi>().hud.over = over;
@@ -1193,8 +1209,7 @@ pub fn update(world: &mut World) {
     let mut diplomacy = world.resource::<MissionUi>().hud.diplomacy.clone();
     let mut requests = std::mem::take(&mut world.resource_mut::<MissionUi>().requests);
     let mut said = std::mem::take(&mut world.resource_mut::<MissionUi>().said);
-    let resign = std::mem::take(&mut world.resource_mut::<MissionUi>().resign)
-        && !watching;
+    let resign = std::mem::take(&mut world.resource_mut::<MissionUi>().resign) && !watching;
     if let Some(cell) = world.resource_mut::<MissionUi>().alert.take()
         && !watching
     {
@@ -1360,8 +1375,7 @@ pub fn update(world: &mut World) {
                     world.resource_mut::<MenuState>().dirty = true;
                 }
             }
-            if !halted
-                && let Some(answer) = script_reply(world, scene, &sim) {
+            if !halted && let Some(answer) = script_reply(world, scene, &sim) {
                 let order = retzar::net::Order::Reply(answer);
                 let _ = carry_out(&mut sim, scene, &mut recorder, &game, &order);
             }
@@ -1442,9 +1456,7 @@ pub fn update(world: &mut World) {
                 // 0x505610: heard only where the fog is lifted.
                 let seen = match (event.cell, object) {
                     (Some(c), _) => sim.fog.at(c[0] as usize, c[1] as usize).1,
-                    (None, Some(o)) => {
-                        sim.visible(o) && !sim.unseen(&scene.mission, event.object)
-                    }
+                    (None, Some(o)) => sim.visible(o) && !sim.unseen(&scene.mission, event.object),
                     _ => false,
                 };
                 let candidates = match (event.property.strip_prefix('@'), object) {
@@ -1521,6 +1533,25 @@ pub fn update(world: &mut World) {
             // line for the status line stays its time (0x4f8350).
             let notices = std::mem::take(&mut sim.gameplay.notices);
             let status = sim.gameplay.status.take();
+            // What happened to the kingdom on the screen, in words.
+            let bulletins = std::mem::take(&mut sim.gameplay.bulletins);
+            let bulletins: Vec<_> = (bulletins.iter())
+                .filter(|b| b.owner == scene.mission.player())
+                .map(|b| {
+                    use retzar::world::class::{FIELD, WALL_STONE, WALL_WOOD};
+                    let text = retzar::hud::bulletin_text(&game.skin.locale, &scene.library, b);
+                    let row = matches!(b.object.class, FIELD | WALL_STONE | WALL_WOOD);
+                    (text, row)
+                })
+                .collect();
+            if !bulletins.is_empty() {
+                let now = world.resource::<Time>().elapsed_secs();
+                let mut ui = world.resource_mut::<MissionUi>();
+                for (text, row) in bulletins {
+                    ui.bulletins.post(text, row, now);
+                }
+                world.resource_mut::<MenuState>().dirty = true;
+            }
             if !notices.is_empty() || status.is_some() {
                 let now = world.resource::<Time>().elapsed_secs();
                 let mut ui = world.resource_mut::<MissionUi>();

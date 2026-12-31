@@ -483,6 +483,7 @@ impl Playback {
             sim.bolts.clear();
             sim.gameplay.notices.clear();
             sim.gameplay.others_notices.clear();
+            sim.gameplay.bulletins.clear();
             sim.gameplay.script.outbox.0.clear();
         }
         true

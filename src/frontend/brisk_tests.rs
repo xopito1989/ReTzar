@@ -17,7 +17,9 @@ fn click(app: &mut App, button: MouseButton) {
     app.update();
     release(app, button);
     app.update();
-    app.world_mut().resource_mut::<ButtonInput<MouseButton>>().clear();
+    app.world_mut()
+        .resource_mut::<ButtonInput<MouseButton>>()
+        .clear();
     app.world_mut().resource_mut::<MissionUi>().last_click = None;
 }
 /// Puts the pointer over the map point `p`, the view near it.
@@ -37,7 +39,9 @@ fn point_at(app: &mut App, p: Vec2, scale: f32) {
 }
 fn scroll(app: &mut App, lines: f32) {
     let set = |app: &mut App, y| {
-        app.world_mut().resource_mut::<AccumulatedMouseScroll>().delta = Vec2::new(0., y);
+        app.world_mut()
+            .resource_mut::<AccumulatedMouseScroll>()
+            .delta = Vec2::new(0., y);
     };
     set(app, lines);
     app.update();
@@ -88,7 +92,11 @@ fn a_fish_patch_is_taken_by_any_part_of_its_picture() {
                 x + 1. + (w - 2.) * i as f32 / 4.,
                 y + 1. + (h - 2.) * j as f32 / 4.,
             );
-            app.world_mut().resource_mut::<MissionUi>().hud.selected.clear();
+            app.world_mut()
+                .resource_mut::<MissionUi>()
+                .hud
+                .selected
+                .clear();
             point_at(&mut app, p, scale);
             click(&mut app, MouseButton::Left);
             let chosen = app.world().resource::<MissionUi>().hud.selected.clone();
@@ -127,7 +135,10 @@ fn an_allys_units_take_no_orders_and_show_none() {
     let theirs = spawn(&mut app, home, class::FOOTMAN, friend);
     let mine = spawn(&mut app, home, class::FOOTMAN, me);
     app.update();
-    let to = Vec2::new((home[0] + 4) as f32 * 32. + 16., -((home[1] + 4) as f32) * 32. - 16.);
+    let to = Vec2::new(
+        (home[0] + 4) as f32 * 32. + 16.,
+        -((home[1] + 4) as f32) * 32. - 16.,
+    );
     // A network game answers at once, before the order is carried out: there
     // the voice and the cross came for anybody's units.
     let right_click = |app: &mut App, who: usize, shift: bool| {
@@ -142,9 +153,13 @@ fn an_allys_units_take_no_orders_and_show_none() {
         app.update();
         let flags = app.world().resource::<MissionUi>().waypoints.len();
         release(app, MouseButton::Right);
-        app.world_mut().resource_mut::<ButtonInput<KeyCode>>().release(KeyCode::ShiftLeft);
+        app.world_mut()
+            .resource_mut::<ButtonInput<KeyCode>>()
+            .release(KeyCode::ShiftLeft);
         app.update();
-        app.world_mut().resource_mut::<ButtonInput<MouseButton>>().clear();
+        app.world_mut()
+            .resource_mut::<ButtonInput<MouseButton>>()
+            .clear();
         let shown = app.world().resource::<MissionUi>().order_feedback.is_some();
         let ordered = with(app, |sim, _, _, _| {
             sim.gameplay.actors[who].intent.take().is_some()
@@ -212,7 +227,10 @@ fn the_original_zoom_stays_whatever_is_done() {
 #[test]
 #[ignore = "Requires original assets; the classic interface, without a window"]
 fn the_classic_interface_keeps_its_proportions_and_its_controls() {
-    let on = Settings { classic_interface: true, ..Settings::default() };
+    let on = Settings {
+        classic_interface: true,
+        ..Settings::default()
+    };
     for (w, h, factor) in [
         (1024., 768., 1.),
         (1280., 720., 0.9375),
@@ -221,7 +239,10 @@ fn the_classic_interface_keeps_its_proportions_and_its_controls() {
         (1280., 1024., 1.25),
         (2048., 1536., 2.),
     ] {
-        let s = Surface { physical: Vec2::new(w, h), dpi: 1. };
+        let s = Surface {
+            physical: Vec2::new(w, h),
+            dpi: 1.,
+        };
         let hud = hud_layout(s, &on);
         assert_eq!(hud.factor, factor, "{w}x{h}");
         assert_eq!(hud.crisp, factor.fract() == 0.);
@@ -241,7 +262,9 @@ fn the_classic_interface_keeps_its_proportions_and_its_controls() {
         let (w, h) = (hud.size.x as i32, hud.size.y as i32);
         let game = app.world().resource::<Game>();
         // At its own size it is the original's picture, point by point.
-        let art = game.classic.background(1024, 768, side == 1, true);
+        let art = game
+            .classic
+            .background(1024, 768, retzar::hud::PanelSide::from(side), true);
         let name = ["SCREEN 1024 RIGHT", "SCREEN 1024 LEFT"][side];
         let picture = game.classic.art_1024(side == 1);
         assert_eq!((picture.width, picture.height), (1024, 768));
@@ -254,13 +277,26 @@ fn the_classic_interface_keeps_its_proportions_and_its_controls() {
         assert!(off <= 10, "{name}: {off}");
         // The menu, diplomacy and chat buttons answer where they are.
         for (action, panel) in [
-            (hud::HudAction::Panel(hud::Panel::Diplomacy), Some(hud::Panel::Diplomacy)),
+            (
+                hud::HudAction::Panel(hud::Panel::Diplomacy),
+                Some(hud::Panel::Diplomacy),
+            ),
             (hud::HudAction::Chat, Some(hud::Panel::Chat(false))),
         ] {
-            app.world_mut().resource_mut::<MissionUi>().hud.set_panel(None);
+            app.world_mut()
+                .resource_mut::<MissionUi>()
+                .hud
+                .set_panel(None);
             regressions::regression_hud_click(&mut app, window, action);
-            assert_eq!(app.world().resource::<MissionUi>().hud.panel, panel, "{w}x{h}");
-            app.world_mut().resource_mut::<MissionUi>().hud.set_panel(None);
+            assert_eq!(
+                app.world().resource::<MissionUi>().hud.panel,
+                panel,
+                "{w}x{h}"
+            );
+            app.world_mut()
+                .resource_mut::<MissionUi>()
+                .hud
+                .set_panel(None);
         }
     }
 }
@@ -273,7 +309,9 @@ fn the_arrows_walk_the_chat_lines_sent() {
     let root = test_root("brisk-chat");
     let mut app = game(&root);
     let key = |app: &mut App, code: KeyCode, logical: Key, text: Option<&str>| {
-        app.world_mut().resource_mut::<ButtonInput<KeyCode>>().press(code);
+        app.world_mut()
+            .resource_mut::<ButtonInput<KeyCode>>()
+            .press(code);
         app.world_mut().write_message(KeyboardInput {
             key_code: code,
             logical_key: logical,
@@ -290,14 +328,22 @@ fn the_arrows_walk_the_chat_lines_sent() {
         app.update();
     };
     let open = |app: &mut App| {
-        app.world_mut().resource_mut::<MissionUi>().hud.set_panel(Some(hud::Panel::Chat(false)));
+        app.world_mut()
+            .resource_mut::<MissionUi>()
+            .hud
+            .set_panel(Some(hud::Panel::Chat(false)));
         app.update();
     };
     let typed = |app: &App| app.world().resource::<MissionUi>().hud.chat.text.clone();
     let say = |app: &mut App, line: &str| {
         for c in line.chars() {
             let c = c.to_string();
-            key(app, KeyCode::KeyA, Key::Character(c.as_str().into()), Some(&c));
+            key(
+                app,
+                KeyCode::KeyA,
+                Key::Character(c.as_str().into()),
+                Some(&c),
+            );
         }
     };
     open(&mut app);
@@ -312,7 +358,11 @@ fn the_arrows_walk_the_chat_lines_sent() {
     let center = app.world().resource::<MapView>().center;
     key(&mut app, KeyCode::ArrowDown, Key::ArrowDown, None);
     assert_eq!(typed(&app), "ola");
-    assert_eq!(app.world().resource::<MapView>().center, center, "the map scrolled");
+    assert_eq!(
+        app.world().resource::<MapView>().center,
+        center,
+        "the map scrolled"
+    );
     // It can be corrected and sent, and an empty line does not lose it.
     say(&mut app, "s");
     key(&mut app, KeyCode::Enter, Key::Enter, None);
@@ -324,19 +374,42 @@ fn the_arrows_walk_the_chat_lines_sent() {
     let up = |app: &mut App| key(app, KeyCode::ArrowUp, Key::ArrowUp, None);
     let down = |app: &mut App| key(app, KeyCode::ArrowDown, Key::ArrowDown, None);
     // Up goes back to the first and stops; Down comes to the last and stops.
-    for (back, line) in [(true, "ola"), (true, "ola"), (false, "olas"), (false, "olas")] {
-        if back { up(&mut app) } else { down(&mut app) }
+    for (back, line) in [
+        (true, "ola"),
+        (true, "ola"),
+        (false, "olas"),
+        (false, "olas"),
+    ] {
+        if back {
+            up(&mut app)
+        } else {
+            down(&mut app)
+        }
         assert_eq!(typed(&app), line);
     }
     key(&mut app, KeyCode::Enter, Key::Enter, None);
     // Up opens on the last one too; what was being written is not lost.
     open(&mut app);
     say(&mut app, "eh");
-    for (back, line) in [(true, "olas"), (true, "ola"), (false, "olas"), (false, "eh"), (false, "olas")] {
-        if back { up(&mut app) } else { down(&mut app) }
+    for (back, line) in [
+        (true, "olas"),
+        (true, "ola"),
+        (false, "olas"),
+        (false, "eh"),
+        (false, "olas"),
+    ] {
+        if back {
+            up(&mut app)
+        } else {
+            down(&mut app)
+        }
         assert_eq!(typed(&app), line);
     }
-    assert_eq!(app.world().resource::<MapView>().center, center, "the map scrolled");
+    assert_eq!(
+        app.world().resource::<MapView>().center,
+        center,
+        "the map scrolled"
+    );
     let _ = std::fs::remove_dir_all(root);
 }
 
@@ -359,7 +432,11 @@ fn the_classic_interface_leaves_the_menus_as_they_are() {
             let c = view::canvas_layout(s, &menu);
             out.push(format!(
                 "{screen:?} {} {} {:?} {:?} {}",
-                menu.shows_definitive(), c.factor, c.size, c.origin, c.crisp
+                menu.shows_definitive(),
+                c.factor,
+                c.size,
+                c.origin,
+                c.crisp
             ));
         }
         menu.screen = before;
@@ -381,7 +458,10 @@ fn the_new_options_are_kept_after_a_restart() {
     let file = root.join("settings.json");
     for on in [true, false] {
         let act = |app: &mut App, a: Action| {
-            app.world_mut().resource_mut::<MenuState>().activate(a).unwrap();
+            app.world_mut()
+                .resource_mut::<MenuState>()
+                .activate(a)
+                .unwrap();
             app.update();
         };
         act(&mut app, Action::Open(Screen::Options));

@@ -633,11 +633,14 @@ mod tests {
         for shared in [true, false] {
             w.m.game_rules.share_resources = shared;
             for (width, height) in [(800, 600), (1067, 600), (1600, 900), (1920, 1080)] {
-                let left = width != 1067;
                 let layout = Layout {
                     width,
                     height,
-                    left,
+                    panel: match width {
+                        1067 => PanelSide::Right,
+                        1600 => PanelSide::Bottom,
+                        _ => PanelSide::Left,
+                    },
                 };
                 for panel in [
                     Panel::Diplomacy,

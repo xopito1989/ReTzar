@@ -159,6 +159,9 @@ zh: 右侧
 it: A sinistra
 zh: 左侧
 
+it: In basso
+zh: 底部
+
 it: Del gioco
 zh: 游戏自带
 

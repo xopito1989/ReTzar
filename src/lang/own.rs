@@ -53,13 +53,22 @@ pub const ENGLISH: &[(&str, &str)] = &[
     ("Nebbia morbida", "Soft fog"),
     ("Ambiente vivo", "Living world"),
     ("Zoom fluido", "Smooth zoom"),
-    ("Menu originali grandi quanto lo schermo", "Original menus as large as the screen"),
+    (
+        "Menu originali grandi quanto lo schermo",
+        "Original menus as large as the screen",
+    ),
     (
         "I menu originali ingranditi fino all'altezza dello schermo, senza deformarli. Se no, solo di un fattore intero: a 1920x1080 restano di 800x600.",
         "The original menus enlarged to the height of the screen, without distortion. Otherwise only by a whole factor: at 1920x1080 they stay at 800x600.",
     ),
-    ("Interfaccia classica di Tzar (1024x768)", "Classic Tzar interface (1024x768)"),
-    ("Zoom originale di Tzar (bloccato)", "Original Tzar zoom (locked)"),
+    (
+        "Interfaccia classica di Tzar (1024x768)",
+        "Classic Tzar interface (1024x768)",
+    ),
+    (
+        "Zoom originale di Tzar (bloccato)",
+        "Original Tzar zoom (locked)",
+    ),
     (
         "L'interfaccia della partita come nel gioco originale a 1024x768, ingrandita fino allo schermo senza deformarla.",
         "The game's interface as in the original at 1024x768, enlarged to the screen without distortion.",
@@ -73,6 +82,7 @@ pub const ENGLISH: &[(&str, &str)] = &[
     ("Adatta allo schermo", "Fit to screen"),
     ("A destra", "On the right"),
     ("A sinistra", "On the left"),
+    ("In basso", "At the bottom"),
     ("Del gioco", "The game's"),
     ("Di Windows", "Windows'"),
     ("Originali", "Original"),
@@ -1449,18 +1459,9 @@ pub const ENGLISH: &[(&str, &str)] = &[
         "{}  ·  Tzar originale  ·  {} giocatori  ·  {}",
         "{}  ·  Original Tzar  ·  {} players  ·  {}",
     ),
-    (
-        "Vista di chi registrò",
-        "Recorder's view",
-    ),
-    (
-        "Vista libera",
-        "Free view",
-    ),
-    (
-        "Esci",
-        "Exit",
-    ),
+    ("Vista di chi registrò", "Recorder's view"),
+    ("Vista libera", "Free view"),
+    ("Esci", "Exit"),
     (
         "La demo non può continuare: {}",
         "The demo cannot go on: {}",
@@ -1477,10 +1478,7 @@ pub const ENGLISH: &[(&str, &str)] = &[
         "Il file della demo è incompleto: si vede fino a dove arriva",
         "The demo file is incomplete: it plays as far as it goes",
     ),
-    (
-        "Fine della demo",
-        "End of the demo",
-    ),
+    ("Fine della demo", "End of the demo"),
     ("Replica danneggiata", "Damaged replay"),
     ("Replica non riconosciuta", "Replay not recognized"),
     (
@@ -1764,7 +1762,10 @@ pub const ENGLISH: &[(&str, &str)] = &[
     ("ONLINE", "ONLINE"),
     ("TCP/IP", "TCP/IP"),
     ("TORNA ALLA PARTITA", "BACK TO THE GAME"),
-    ("Nuova versione disponibile: {}. Premi il pulsante per aggiornare.", "New version available: {}. Press the button to update."),
+    (
+        "Nuova versione disponibile: {}. Premi il pulsante per aggiornare.",
+        "New version available: {}. Press the button to update.",
+    ),
     ("PARTITA INTERROTTA", "INTERRUPTED GAME"),
     (
         "Crea una partita o entra in quelle degli altri con un clic. Senza indirizzi IP, porte, Hamachi o Radmin VPN.",
@@ -2035,7 +2036,10 @@ pub const ENGLISH: &[(&str, &str)] = &[
         "Pause and resume the replay (K)",
     ),
     ("Avanti di 30 secondi (L)", "Forward 30 seconds (L)"),
-    ("Esplorazione: mostra tutto il territorio", "Explored: show the whole land"),
+    (
+        "Esplorazione: mostra tutto il territorio",
+        "Explored: show the whole land",
+    ),
     (
         "Esplorazione: solo quello che ha esplorato il giocatore",
         "Explored: only what the player explored",
@@ -2084,10 +2088,22 @@ pub const ENGLISH: &[(&str, &str)] = &[
         "Looking for games on the local network…",
     ),
     ("Partita disponibile per giocare", "Game open to play"),
-    ("Trovata nella rete locale: {}", "Found on the local network: {}"),
-    ("La torre sta venendo migliorata", "The tower is being upgraded"),
-    ("La nave sta venendo migliorata", "The ship is being upgraded"),
-    ("Le navi commerciano solo tra i porti", "Ships trade only between harbours"),
+    (
+        "Trovata nella rete locale: {}",
+        "Found on the local network: {}",
+    ),
+    (
+        "La torre sta venendo migliorata",
+        "The tower is being upgraded",
+    ),
+    (
+        "La nave sta venendo migliorata",
+        "The ship is being upgraded",
+    ),
+    (
+        "Le navi commerciano solo tra i porti",
+        "Ships trade only between harbours",
+    ),
     (
         "Questa unità non può ottenere altra esperienza",
         "This unit cannot gain any more experience",
@@ -2115,18 +2131,39 @@ pub const ENGLISH: &[(&str, &str)] = &[
     ("Attivo", "On"),
     ("Installato", "Installed"),
     ("Lettura dell'elenco…", "Reading the list…"),
-    ("In questa sezione non c'è ancora niente", "There is nothing in this section yet"),
+    (
+        "In questa sezione non c'è ancora niente",
+        "There is nothing in this section yet",
+    ),
     ("Sezione", "Section"),
     ("Autore", "Author"),
     ("{} di {}  ·  {} al secondo", "{} of {}  ·  {} per second"),
     ("{} di {}", "{} of {}"),
-    ("Controllo dei file scaricati…", "Checking the downloaded files…"),
+    (
+        "Controllo dei file scaricati…",
+        "Checking the downloaded files…",
+    ),
     ("Installazione in corso…", "Installing…"),
-    ("Comincia quando finiscono gli altri", "It starts when the others finish"),
-    ("Il download riprende da dove si era fermato", "The download goes on from where it stopped"),
-    ("Attivo: si vede dalla prossima partita che cominci", "On: you will see it from the next game you start"),
-    ("Installato ma spento: attivalo per vederlo nella prossima partita", "Installed but off: turn it on to see it in the next game"),
-    ("Installata: la trovi in Giocatore singolo e tra le mappe della rete", "Installed: you will find it in Single player and among the network maps"),
+    (
+        "Comincia quando finiscono gli altri",
+        "It starts when the others finish",
+    ),
+    (
+        "Il download riprende da dove si era fermato",
+        "The download goes on from where it stopped",
+    ),
+    (
+        "Attivo: si vede dalla prossima partita che cominci",
+        "On: you will see it from the next game you start",
+    ),
+    (
+        "Installato ma spento: attivalo per vederlo nella prossima partita",
+        "Installed but off: turn it on to see it in the next game",
+    ),
+    (
+        "Installata: la trovi in Giocatore singolo e tra le mappe della rete",
+        "Installed: you will find it in Single player and among the network maps",
+    ),
     ("Riavvia per aggiornare", "Restart to update"),
     ("Cerca aggiornamenti", "Check for updates"),
     ("Versione {}", "Version {}"),
@@ -2135,24 +2172,57 @@ pub const ENGLISH: &[(&str, &str)] = &[
     ("Nuova versione installata", "New version installed"),
     ("AGGIORNAMENTO INSTALLATO", "UPDATE INSTALLED"),
     ("AGGIORNAMENTO NON INSTALLATO", "UPDATE NOT INSTALLED"),
-    ("Windows non permette di cambiare i file del gioco in {}. Chiudi le altre copie del gioco e il server. Se non basta, sposta la cartella del gioco in un altro posto, per esempio C:\\Giochi, e riprova.", "Windows does not let the game's files in {} be changed. Close other copies of the game and the server. If that is not enough, move the game's folder elsewhere, for example to C:\\Games, and try again."),
+    (
+        "Windows non permette di cambiare i file del gioco in {}. Chiudi le altre copie del gioco e il server. Se non basta, sposta la cartella del gioco in un altro posto, per esempio C:\\Giochi, e riprova.",
+        "Windows does not let the game's files in {} be changed. Close other copies of the game and the server. If that is not enough, move the game's folder elsewhere, for example to C:\\Games, and try again.",
+    ),
     ("{} non può essere modificata", "{} cannot be changed"),
     ("Windows non lo permette", "Windows does not allow it"),
-    ("La nuova versione è pronta. Per usarla bisogna riavviare il gioco: riavviarlo ora?", "The new version is ready. The game must be restarted to use it: restart now?"),
+    (
+        "La nuova versione è pronta. Per usarla bisogna riavviare il gioco: riavviarlo ora?",
+        "The new version is ready. The game must be restarted to use it: restart now?",
+    ),
     ("RIAVVIA ORA", "RESTART NOW"),
     ("PIÙ TARDI", "LATER"),
-    ("Download dell'aggiornamento: {} %", "Downloading the update: {} %"),
-    ("Il file scaricato è danneggiato", "The downloaded file is damaged"),
-    ("L'elenco dei contenuti non è leggibile", "The list of downloads cannot be read"),
-    ("Per questi contenuti serve una versione più nuova del gioco", "These downloads need a newer version of the game"),
-    ("Non c'è ancora niente da scaricare", "There is nothing to download yet"),
+    (
+        "Download dell'aggiornamento: {} %",
+        "Downloading the update: {} %",
+    ),
+    (
+        "Il file scaricato è danneggiato",
+        "The downloaded file is damaged",
+    ),
+    (
+        "L'elenco dei contenuti non è leggibile",
+        "The list of downloads cannot be read",
+    ),
+    (
+        "Per questi contenuti serve una versione più nuova del gioco",
+        "These downloads need a newer version of the game",
+    ),
+    (
+        "Non c'è ancora niente da scaricare",
+        "There is nothing to download yet",
+    ),
     ("Indirizzo non valido: {}", "Invalid address: {}"),
     ("Connessione non riuscita: {}", "Connection failed: {}"),
     ("Il server ha risposto {}", "The server answered {}"),
-    ("Il server è occupato: riprova più tardi", "The server is busy: try again later"),
-    ("Il sito dei download non risponde: riprova più tardi", "The download site does not answer: try again later"),
-    ("Il server ha chiuso la connessione", "The server closed the connection"),
-    ("«{}» esiste già e non viene da qui: spostalo o cambiagli nome", "“{}” already exists and does not come from here: move it or rename it"),
+    (
+        "Il server è occupato: riprova più tardi",
+        "The server is busy: try again later",
+    ),
+    (
+        "Il sito dei download non risponde: riprova più tardi",
+        "The download site does not answer: try again later",
+    ),
+    (
+        "Il server ha chiuso la connessione",
+        "The server closed the connection",
+    ),
+    (
+        "«{}» esiste già e non viene da qui: spostalo o cambiagli nome",
+        "“{}” already exists and does not come from here: move it or rename it",
+    ),
 ];
 
 /// The catalog of ReTzar's own texts in a language translated by this

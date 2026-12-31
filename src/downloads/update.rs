@@ -14,7 +14,7 @@ use std::{
 
 /// The number of this version, for the updates: one more in every version
 /// that is published.
-pub const BUILD: u32 = 7;
+pub const BUILD: u32 = 8;
 /// Its place in the queue, where no item can be called so.
 pub(super) const GAME: &str = "*";
 /// What a replaced file is called until the next start.
@@ -55,7 +55,10 @@ pub enum Update {
 pub(super) struct Denied(PathBuf);
 impl std::fmt::Display for Denied {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.write_str(&crate::lang::fill("{} non può essere modificata", &[&self.0.display()]))
+        f.write_str(&crate::lang::fill(
+            "{} non può essere modificata",
+            &[&self.0.display()],
+        ))
     }
 }
 impl std::error::Error for Denied {}
@@ -119,8 +122,16 @@ fn install_as_administrator(program: &Path, root: &Path) -> bool {
     let mut words = std::ffi::OsString::from(format!("{INSTALL} --root \""));
     words.push(root);
     // A backslash before the quote would hide it.
-    words.push(if root.to_string_lossy().ends_with('\\') { "\\\"" } else { "\"" });
-    let (verb, file, words) = (wide("runas".as_ref()), wide(program.as_os_str()), wide(&words));
+    words.push(if root.to_string_lossy().ends_with('\\') {
+        "\\\""
+    } else {
+        "\""
+    });
+    let (verb, file, words) = (
+        wide("runas".as_ref()),
+        wide(program.as_os_str()),
+        wide(&words),
+    );
     let mut info = Execute {
         size: size_of::<Execute>() as u32,
         // SEE_MASK_NOCLOSEPROCESS, SEE_MASK_NOASYNC, SEE_MASK_FLAG_NO_UI
@@ -184,7 +195,8 @@ fn allowed(path: &str) -> bool {
 }
 pub(super) fn releases(list: &serde_json::Value) -> BTreeMap<String, Release> {
     let game = list.get("game").cloned();
-    game.and_then(|g| serde_json::from_value(g).ok()).unwrap_or_default()
+    game.and_then(|g| serde_json::from_value(g).ok())
+        .unwrap_or_default()
 }
 /// Where a replaced file goes. One of an earlier update may still be there,
 /// in use by another copy of the game or by the server: then another name.
@@ -225,9 +237,18 @@ pub fn sweep() {
             }
         }
     }
-    if let Some(dir) = std::env::current_exe().ok().as_deref().and_then(Path::parent) {
+    if let Some(dir) = std::env::current_exe()
+        .ok()
+        .as_deref()
+        .and_then(Path::parent)
+    {
         within(dir, 0);
-        for folder in [crate::menu::definitive::FOLDER, "Musica", "Sonidos", "Campaign"] {
+        for folder in [
+            crate::menu::definitive::FOLDER,
+            "Musica",
+            "Sonidos",
+            "Campaign",
+        ] {
             within(&dir.join(folder), 2);
         }
     }

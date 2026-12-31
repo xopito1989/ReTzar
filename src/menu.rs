@@ -70,7 +70,8 @@ pub struct Settings {
     pub day_night: bool,
     /// Original HWCURSOR: H_DEF instead of S_DEF, both with hotspot (2, 0).
     pub system_cursor: bool,
-    /// 0: panel on the right, 1: panel on the left.
+    /// 0: panel on the right, 1: on the left, 2: across the bottom
+    /// ([`crate::hud::PanelSide`]).
     pub layout: usize,
     pub edge_scroll: bool,
     /// How the texts over the map (messages, hints, F4) are drawn: an index
@@ -347,7 +348,7 @@ impl Settings {
         }
         self.map_text %= MAP_TEXTS.len();
         self.pixel_filter %= PIXEL_FILTERS.len();
-        self.layout %= 2;
+        self.layout %= crate::hud::PANEL_SIDES;
         if let Some(i) = self.frame_limit.take() {
             self.max_fps = FRAME_LIMITS[i % FRAME_LIMITS.len()];
         }
@@ -2307,7 +2308,7 @@ impl Menu {
                         s.max_fps = slider_fps(v as u8);
                     }
                     OptionKey::Vsync => s.vsync = !s.vsync,
-                    OptionKey::Layout => cycle(&mut s.layout, 2),
+                    OptionKey::Layout => cycle(&mut s.layout, crate::hud::PANEL_SIDES),
                     OptionKey::HdPack => {
                         let packs = crate::hd::packs(&self.root);
                         let mut at = packs
@@ -4770,9 +4771,7 @@ impl MenuSkin {
             | Screen::Return
             | Screen::Resign
             | Screen::Surrender
-            | Screen::Help => {
-                Some(("D_MSGWND/BACK", menu.dialog_at()))
-            }
+            | Screen::Help => Some(("D_MSGWND/BACK", menu.dialog_at())),
             Screen::End if menu.ending_text.is_empty() => {
                 Some(("D_ENDGAME/BACK", menu.dialog_at()))
             }
@@ -6689,7 +6688,7 @@ mod tests {
         assert_eq!(s.sound, 100);
         // The game speed belongs to the game: an old file's is ignored.
         assert_eq!(s.speed, crate::simulation::NORMAL_SPEED);
-        assert!(s.layout < 2);
+        assert!(s.layout < crate::hud::PANEL_SIDES);
         assert_eq!((s.resolution, s.frame_limit, s.max_fps), (None, None, 0));
         // The original on/off boxes silence a group without losing its level.
         s.sound_on = false;

@@ -113,12 +113,7 @@ pub(in crate::hud) fn waiting(state: &HudState, layout: Layout) -> Option<Rect> 
         true => layout.play().y + 8,
         false => (layout.height - tall) / 2,
     };
-    Some(at(
-        (layout.width - wide) / 2,
-        y,
-        wide,
-        tall,
-    ))
+    Some(at((layout.width - wide) / 2, y, wide, tall))
 }
 /// The button of the wait, on the interface.
 pub(in crate::hud) fn wait_button(state: &HudState, layout: Layout) -> Option<HudButton> {
@@ -540,7 +535,7 @@ mod tests {
             let layout = Layout {
                 width,
                 height,
-                left: true,
+                panel: crate::hud::PanelSide::Left,
             };
             let mut state = HudState::default();
             let w = whole(&state, layout, Panel::Narration).unwrap();
@@ -557,7 +552,7 @@ mod tests {
         let layout = Layout {
             width: 720,
             height: 600,
-            left: true,
+            panel: crate::hud::PanelSide::Left,
         };
         let w = whole(&HudState::default(), layout, Panel::Narration).unwrap();
         assert!(w.y > 0 && w.h < 600);
@@ -768,7 +763,7 @@ mod tests {
             let layout = Layout {
                 width,
                 height,
-                left: true,
+                panel: crate::hud::PanelSide::Left,
             };
             for (name, state) in &shots {
                 let hd = skin.definitive.as_deref().unwrap();

@@ -2,9 +2,7 @@
 //! the screen with the player the game is watched as, and the list of the
 //! players it opens.
 use super::*;
-use crate::{
-    lang::{fill as say, t},
-};
+use crate::lang::{fill as say, t};
 
 /// The bar while a replay is watched.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -55,6 +53,10 @@ struct Side {
 const GLYPH: i32 = 27;
 fn side(layout: Layout) -> Option<Side> {
     // The column of the command grid.
+    // The bottom panel has no room to spare: its own bar has the buttons.
+    if layout.panel == PanelSide::Bottom {
+        return None;
+    }
     let x = layout.dialog().x;
     let at = |x, y, w, h| Rect { x, y, w, h };
     if layout.height >= 1000 {
@@ -109,8 +111,8 @@ fn glyph(frame: Rect, [dx, dy, step]: [i32; 3], i: i32) -> Rect {
 /// The controls of the time: back, stop, forward, the line and the clock.
 fn time(layout: Layout) -> Rect {
     let p = layout.play();
-    let corner = layout.corner().w;
-    let from = p.x + if layout.left { corner } else { 0 };
+    let corner = layout.beside();
+    let from = p.x + layout.clear()[0];
     let room = p.w - corner;
     let w = (room - 16).min(560);
     let b = button(layout);
@@ -149,7 +151,7 @@ pub fn track(layout: Layout) -> Rect {
 /// The button: in the free part of the top bar when it fits, else under the
 /// bar, over the map.
 fn button(layout: Layout) -> Rect {
-    let (from, to) = if layout.left {
+    let (from, to) = if layout.panel != PanelSide::Right {
         (800, layout.width)
     } else {
         (460, layout.chat_button().x)
@@ -162,8 +164,8 @@ fn button(layout: Layout) -> Rect {
     };
     if to - from < WIDTH + 16 {
         // Clear of the ornament beside the minimap.
-        let (p, corner) = (layout.play(), layout.corner().w);
-        let from = p.x + if layout.left { corner } else { 0 };
+        let (p, corner) = (layout.play(), layout.beside());
+        let from = p.x + layout.clear()[0];
         r.x = from + (p.w - corner - WIDTH) / 2;
         r.y = p.y + 2;
     }
@@ -182,7 +184,7 @@ fn list(layout: Layout, w: &Watch) -> Rect {
 fn shown(state: &HudState) -> Option<(&Watch, bool)> {
     let w = state.watch.as_ref()?;
     let whole = matches!(state.panel, Some(Panel::Narration | Panel::Say));
-    (state.frame().panels() && !whole).then_some((w, w.open && state.panel.is_none()))
+    (state.frame().controls() && !whole).then_some((w, w.open && state.panel.is_none()))
 }
 
 pub(super) fn items(
@@ -508,8 +510,8 @@ fn side_button(
                 h: r.h - 6,
             };
             let order = FOOTMEN[v.mission.civilization(k).min(2)];
-            if let Some(index) = (classic.orders.get(order, "img"))
-                .and_then(|i| i.trim().parse::<i32>().ok())
+            if let Some(index) =
+                (classic.orders.get(order, "img")).and_then(|i| i.trim().parse::<i32>().ok())
             {
                 let icons = &classic.commands;
                 let icon = column(icons, icons.height as i32 / 48, index);

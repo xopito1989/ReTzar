@@ -1,9 +1,10 @@
 //! Building preview uses the same original sheets and footprint as construction.
 use super::{
-    Game, MenuState, picture_images,
+    Game, MenuState,
     grid::{self, Grid},
     journal,
     mission::MissionUi,
+    picture_images,
     scene::Loaded,
     view::{MapView, Surface, hud_layout},
 };
@@ -106,7 +107,7 @@ pub fn update(world: &mut World) {
             hud::Layout {
                 width: layout.size.x as i32,
                 height: layout.size.y as i32,
-                left: settings.layout == 1,
+                panel: settings.layout.into(),
             },
         )
     });

@@ -249,7 +249,11 @@ fn a_battle_in_the_fog_shows_nothing_in_any_frame() {
     }
     assert!(seen.fallen > 0, "nobody fell: {seen:?}");
     assert!(seen.effects > 0, "no missile flew: {seen:?}");
-    assert!(seen.drawn.iter().all(|(i, &n)| !one.contains(i) && !two.contains(i) || n == 0));
+    assert!(
+        seen.drawn
+            .iter()
+            .all(|(i, &n)| !one.contains(i) && !two.contains(i) || n == 0)
+    );
     let _ = std::fs::remove_dir_all(root);
 }
 
@@ -269,16 +273,25 @@ fn units_come_out_of_the_fog_and_go_back_without_flickering() {
     let (at, from) = with(&mut app, |sim, scene, _, _| {
         let o = &scene.mission.objects[scout];
         let side = scene.side as i32;
-        let from = [(1, 0), (-1, 0), (0, 1), (0, -1), (1, 1), (-1, 1), (1, -1), (-1, -1)]
-            .map(|(dx, dy)| [o.x as i32 + dx * 14, o.y as i32 + dy * 14])
-            .into_iter()
-            .find(|p| {
-                p.iter().all(|v| (6..side - 6).contains(v))
-                    && (-5..=5).all(|dy| {
-                        (-5..=5).all(|dx| !sim.fog.at((p[0] + dx) as usize, (p[1] + dy) as usize).1)
-                    })
-            })
-            .expect("a dark place by the light");
+        let from = [
+            (1, 0),
+            (-1, 0),
+            (0, 1),
+            (0, -1),
+            (1, 1),
+            (-1, 1),
+            (1, -1),
+            (-1, -1),
+        ]
+        .map(|(dx, dy)| [o.x as i32 + dx * 14, o.y as i32 + dy * 14])
+        .into_iter()
+        .find(|p| {
+            p.iter().all(|v| (6..side - 6).contains(v))
+                && (-5..=5).all(|dy| {
+                    (-5..=5).all(|dx| !sim.fog.at((p[0] + dx) as usize, (p[1] + dy) as usize).1)
+                })
+        })
+        .expect("a dark place by the light");
         ([o.x, o.y], from.map(|v| v as u16))
     });
     let enemy = spawn(&mut app, from, class::PEON, 2);
@@ -286,7 +299,13 @@ fn units_come_out_of_the_fog_and_go_back_without_flickering() {
         look(&mut app, &mut seen);
     }
     assert_eq!(seen.drawn[&enemy], 0);
-    order(&mut app, &[enemy], "move", Some([at[0] + 1, at[1] + 1]), None);
+    order(
+        &mut app,
+        &[enemy],
+        "move",
+        Some([at[0] + 1, at[1] + 1]),
+        None,
+    );
     for _ in 0..60 * 25 {
         look(&mut app, &mut seen);
     }
@@ -407,15 +426,15 @@ fn a_replay_is_watched_from_the_side_panel() {
             let scene = w.resource::<Loaded>().scene.as_ref().unwrap();
             let size = hud_layout(surface(app, window), &menu.settings).size;
             let (width, height) = (size.x as i32, size.y as i32);
-            let left = menu.settings.layout == 1;
+            let panel = retzar::hud::PanelSide::from(menu.settings.layout);
             let b = hud::render(
                 &game.skin,
                 &game.classic,
-                game.classic.background(width, height, left, false),
+                game.classic.background(width, height, panel, false),
                 hud::HudView {
                     width,
                     height,
-                    left,
+                    panel,
                     title: "",
                     description: "",
                     state: &w.resource::<MissionUi>().hud,
@@ -426,13 +445,18 @@ fn a_replay_is_watched_from_the_side_panel() {
                     pixels: [size.x, size.y],
                     portraits: &scene.portraits,
                     messages: &[],
+                    bulletins: Vec::new(),
                     status: "",
                     player_name: "",
                     selection: scene.selection_color,
                     map_text: 0,
                 },
             );
-            let mut out = format!("P7\nWIDTH {}\nHEIGHT {}\nDEPTH 4\nMAXVAL 255\nTUPLTYPE RGB_ALPHA\nENDHDR\n", b.width, b.height).into_bytes();
+            let mut out = format!(
+                "P7\nWIDTH {}\nHEIGHT {}\nDEPTH 4\nMAXVAL 255\nTUPLTYPE RGB_ALPHA\nENDHDR\n",
+                b.width, b.height
+            )
+            .into_bytes();
             out.extend(&b.rgba);
             std::fs::write(format!("{to}/{name}-{height}.pam"), out).unwrap();
         };
@@ -457,7 +481,11 @@ fn a_replay_is_watched_from_the_side_panel() {
         };
         // One button a player, with the list of the top bar still there.
         let kingdoms = with(&mut app, |_, scene, _, _| {
-            scene.mission.active_kingdoms().map(|(k, _)| k).collect::<Vec<_>>()
+            scene
+                .mission
+                .active_kingdoms()
+                .map(|(k, _)| k)
+                .collect::<Vec<_>>()
         });
         assert_eq!(kingdoms.len(), 8);
         let shown = buttons::shown(&app, window);
@@ -530,7 +558,10 @@ fn a_replay_is_watched_from_the_side_panel() {
         assert!(hash(&mut app) >= before, "forward");
         // Nothing strayed from the recorded game.
         let said = format!("{:?}", app.world().resource::<MissionUi>().messages);
-        assert!(!said.contains("si allontana") && !said.contains("aleja"), "{said}");
+        assert!(
+            !said.contains("si allontana") && !said.contains("aleja"),
+            "{said}"
+        );
     }
     let _ = std::fs::remove_dir_all(root);
 }

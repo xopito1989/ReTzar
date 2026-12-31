@@ -156,6 +156,9 @@ pt: À direita
 it: A sinistra
 pt: À esquerda
 
+it: In basso
+pt: Em baixo
+
 it: Del gioco
 pt: Do jogo
 

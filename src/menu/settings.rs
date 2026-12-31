@@ -428,7 +428,11 @@ impl Menu {
                 lines.push(row(
                     "Pannello dei comandi",
                     "ST_LAYOUT",
-                    Control::Choice(K::Layout, vec!["A destra", "A sinistra"], s.layout),
+                    Control::Choice(
+                        K::Layout,
+                        vec!["A destra", "A sinistra", "In basso"],
+                        s.layout,
+                    ),
                 ));
                 lines.push(row(
                     "Puntatore",

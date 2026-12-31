@@ -29,8 +29,8 @@ mod orders;
 mod placement;
 mod replay;
 mod scene;
-mod tiles;
 mod soft_fog;
+mod tiles;
 mod view;
 mod vintage;
 
@@ -98,7 +98,11 @@ impl Game {
     pub fn play(&mut self, edition: retzar::assets::Edition) -> Result<()> {
         if self.assets.edition() != edition {
             let assets = self.assets.of_edition(edition)?;
-            self.gameplay = retzar::gameplay::Catalog::load(&assets)?;
+            let gameplay = retzar::gameplay::Catalog::load(&assets)?;
+            // The buttons, prices and requirements the player sees are those
+            // of the same version the game is played by.
+            self.classic.play(&assets)?;
+            self.gameplay = gameplay;
             self.assets = Arc::new(assets);
         }
         Ok(())
@@ -240,7 +244,7 @@ impl Default for WindowFit {
 struct Presented {
     menu_key: Option<(Vec2, bool, bool)>,
     hud_key: Option<(Vec2, bool)>,
-    hud_background: Option<(((i32, i32, bool), bool), Bitmap)>,
+    hud_background: Option<(((i32, i32, hud::PanelSide), bool), Bitmap)>,
     hud: tiles::Tiles,
     /// A window is open on the pictures of the new menus.
     windows: bool,
@@ -317,7 +321,8 @@ pub fn gpu_image(b: Bitmap) -> Image {
 fn find_bc7(device: Option<Res<bevy::render::renderer::RenderDevice>>) {
     if let Some(device) = device {
         retzar::bc7::set_readable(
-            (device.features()).contains(bevy::render::settings::WgpuFeatures::TEXTURE_COMPRESSION_BC),
+            (device.features())
+                .contains(bevy::render::settings::WgpuFeatures::TEXTURE_COMPRESSION_BC),
         );
     }
 }
@@ -658,11 +663,7 @@ pub fn run(locations: &Locations, launch: Launch) -> Result<()> {
 static FAILED: std::sync::OnceLock<&'static str> = std::sync::OnceLock::new();
 /// An error of the graphics card. Bevy's own answer closes the window with
 /// no word; here the journal keeps what happened and the player is told.
-fn graphics_failed(
-    error: &RenderError,
-    main: &mut World,
-    _: &mut World,
-) -> RenderErrorPolicy {
+fn graphics_failed(error: &RenderError, main: &mut World, _: &mut World) -> RenderErrorPolicy {
     let first = FAILED.set(match error.ty {
         ErrorType::OutOfMemory => {
             "La scheda video o il computer ha finito la memoria. Chiudi altri programmi, come il browser, e riapri il gioco."
@@ -933,13 +934,18 @@ fn animate(
     mut sprites: Query<(&mut Sprite, &mut Transform)>,
 ) {
     // Like the original, the scene stands still while the game is in the background.
-    if (!window.focused && background.is_none())
-        || ui.hud.still()
-    {
+    if (!window.focused && background.is_none()) || ui.hud.still() {
         return;
     }
     if let Some(scene) = loaded.scene.as_mut() {
-        scene::animate(&time, scene, view.seen(&window), &mut materials, &mut meshes, &mut sprites);
+        scene::animate(
+            &time,
+            scene,
+            view.seen(&window),
+            &mut materials,
+            &mut meshes,
+            &mut sprites,
+        );
     }
 }
 
@@ -1226,8 +1232,8 @@ fn present(
     }
     if !mission {
     } else if let Some(s) = &loaded.scene {
-        let left = shown.layout == 1;
-        let size = (layout.size.x as i32, layout.size.y as i32, left);
+        let panel = retzar::hud::PanelSide::from(shown.layout);
+        let size = (layout.size.x as i32, layout.size.y as i32, panel);
         let art = (size, layout.classic);
         if dirty || presented.hud_key != key {
             if presented
@@ -1235,7 +1241,7 @@ fn present(
                 .as_ref()
                 .is_none_or(|(k, _)| *k != art)
             {
-                let base = (game.classic).background(size.0, size.1, left, layout.classic);
+                let base = (game.classic).background(size.0, size.1, panel, layout.classic);
                 presented.hud_background = Some((art, base));
             }
             let base = presented.hud_background.as_ref().unwrap().1.clone();
@@ -1256,7 +1262,7 @@ fn present(
                     hud::HudView {
                         width: size.0,
                         height: size.1,
-                        left,
+                        panel,
                         title: &s.title,
                         description: &s.description,
                         state: &ui.hud,
@@ -1267,6 +1273,7 @@ fn present(
                         pixels: [surface.physical.x, surface.physical.y],
                         portraits: &s.portraits,
                         messages: &ui.messages,
+                        bulletins: ui.bulletins.lines(),
                         status: ui
                             .status
                             .as_ref()
@@ -1298,7 +1305,7 @@ fn present(
             let layout_of = hud::Layout {
                 width: size.0,
                 height: size.1,
-                left,
+                panel,
             };
             let windows = game.skin.definitive.as_deref().and_then(|hd| {
                 hud::definitive::render(

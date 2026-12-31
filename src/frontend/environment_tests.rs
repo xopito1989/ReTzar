@@ -347,7 +347,7 @@ fn submenus_inventory_items_and_mission_prohibitions_are_inspectable_without_ord
             hud::Layout {
                 width: 800,
                 height: 600,
-                left: false,
+                panel: retzar::hud::PanelSide::Right,
             },
             &s.mission,
             &s.library,
@@ -394,7 +394,7 @@ fn submenus_inventory_items_and_mission_prohibitions_are_inspectable_without_ord
             hud::Layout {
                 width: 800,
                 height: 600,
-                left: false,
+                panel: retzar::hud::PanelSide::Right,
             },
             &s.mission,
             &s.library,
@@ -511,7 +511,7 @@ fn the_inventory_panel_lists_occupants_alone_and_a_click_lets_one_out() {
             hud::Layout {
                 width: 800,
                 height: 600,
-                left: false,
+                panel: retzar::hud::PanelSide::Right,
             },
             &s.mission,
             &s.library,
@@ -626,7 +626,7 @@ fn a_locked_view_is_a_film_without_panels_the_player_cannot_move() {
             hud::Layout {
                 width: 800,
                 height: 600,
-                left: false,
+                panel: retzar::hud::PanelSide::Right,
             },
             &s.mission,
             &s.library,
