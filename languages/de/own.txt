@@ -2978,3 +2978,15 @@ de: NEU STARTEN
 
 it: PIÙ TARDI
 de: SPÄTER
+
+it: AGGIORNAMENTO NON INSTALLATO
+de: UPDATE NICHT INSTALLIERT
+
+it: Windows non permette di cambiare i file del gioco in {}. Chiudi le altre copie del gioco e il server. Se non basta, sposta la cartella del gioco in un altro posto, per esempio C:\\Giochi, e riprova.
+de: Windows lässt die Dateien des Spiels in {} nicht ändern. Schließe andere Kopien des Spiels und den Server. Reicht das nicht, verschiebe den Ordner des Spiels, zum Beispiel nach C:\\Spiele, und versuche es erneut.
+
+it: {} non può essere modificata
+de: {} kann nicht geändert werden
+
+it: Windows non lo permette
+de: Windows erlaubt es nicht

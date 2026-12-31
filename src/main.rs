@@ -31,6 +31,10 @@ fn main() {
         println!("ReTzar {} — {HELP}", env!("CARGO_PKG_VERSION"));
         return;
     }
+    if args.iter().any(|a| a == retzar::downloads::update::INSTALL) {
+        let root = value(&args, "--root").unwrap_or(".");
+        std::process::exit(retzar::downloads::update::install(root.as_ref()));
+    }
     let mut locations = Locations::resolve(&args);
     // An executable without its data, as built from the sources: they are
     // made at the first start from the player's own Tzar.

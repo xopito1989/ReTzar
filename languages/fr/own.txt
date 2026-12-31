@@ -2978,3 +2978,15 @@ fr: REDÉMARRER
 
 it: PIÙ TARDI
 fr: PLUS TARD
+
+it: AGGIORNAMENTO NON INSTALLATO
+fr: MISE À JOUR NON INSTALLÉE
+
+it: Windows non permette di cambiare i file del gioco in {}. Chiudi le altre copie del gioco e il server. Se non basta, sposta la cartella del gioco in un altro posto, per esempio C:\\Giochi, e riprova.
+fr: Windows ne permet pas de modifier les fichiers du jeu dans {}. Fermez les autres copies du jeu et le serveur. Si cela ne suffit pas, déplacez le dossier du jeu, par exemple dans C:\\Jeux, et réessayez.
+
+it: {} non può essere modificata
+fr: Impossible de modifier {}
+
+it: Windows non lo permette
+fr: Windows ne le permet pas

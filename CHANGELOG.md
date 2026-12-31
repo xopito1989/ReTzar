@@ -5,6 +5,14 @@ más antiguo. La base es [ReTzar](https://github.com/ColCarlo/ReTzar), de
 ColCarlo, una recreación libre de *Tzar: El poder de la Corona*; aquí solo
 aparece lo que se ha añadido o cambiado sobre ella.
 
+## 31 de diciembre de 2026: «Acceso denegado» al actualizar
+
+- Si el juego está en una carpeta protegida, como *Archivos de programa*, **Buscar
+  actualizaciones** pide permiso de administrador a Windows y se instala igual.
+- Si aun así no se puede, una ventana explica qué hacer.
+- Actualizar ya no falla cuando otra copia del juego o el servidor siguen abiertos
+  desde la actualización anterior.
+
 ## 30 de diciembre de 2026: 18 correcciones y rendimiento
 
 *Para jugar en red, todos los jugadores y el servidor necesitan esta versión

@@ -2978,3 +2978,15 @@ pl: URUCHOM PONOWNIE
 
 it: PIÙ TARDI
 pl: PÓŹNIEJ
+
+it: AGGIORNAMENTO NON INSTALLATO
+pl: AKTUALIZACJA NIEZAINSTALOWANA
+
+it: Windows non permette di cambiare i file del gioco in {}. Chiudi le altre copie del gioco e il server. Se non basta, sposta la cartella del gioco in un altro posto, per esempio C:\\Giochi, e riprova.
+pl: Windows nie pozwala zmienić plików gry w {}. Zamknij inne kopie gry i serwer. Jeśli to nie pomoże, przenieś folder gry w inne miejsce, na przykład do C:\\Gry, i spróbuj ponownie.
+
+it: {} non può essere modificata
+pl: Nie można zmienić {}
+
+it: Windows non lo permette
+pl: Windows na to nie pozwala

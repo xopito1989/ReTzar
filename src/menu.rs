@@ -4311,7 +4311,7 @@ impl Menu {
                 let (x, y) = self.dialog_at();
                 let (title, body) = match self.screen {
                     Screen::Quit => (locale.label("q", "quit_title"), locale.label("q", "quit")),
-                    Screen::Updated => downloads::updated_words(),
+                    Screen::Updated => downloads::updated_words(self.update_denied()),
                     Screen::Resign => (locale.label("menu", "quit"), locale.label("q", "resign")),
                     Screen::Surrender => (
                         locale.label("menu", "surr"),

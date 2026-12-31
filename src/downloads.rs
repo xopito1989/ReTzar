@@ -464,6 +464,13 @@ impl Downloads {
     pub fn fresh(&self) -> bool {
         self.fresh.swap(false, Ordering::Relaxed)
     }
+    /// The folder an update could not change.
+    pub fn denied(&self) -> Option<PathBuf> {
+        match &self.lock().update {
+            update::Update::Denied(folder) => Some(folder.clone()),
+            _ => None,
+        }
+    }
     /// Whether an update is in place, waiting for the next start.
     pub fn updated(&self) -> bool {
         self.lock().update == update::Update::Installed

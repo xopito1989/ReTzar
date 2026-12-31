@@ -57,6 +57,7 @@ pub(super) fn update_words(state: &State) -> Option<(String, Ink)> {
         Update::Checking => (t("Ricerca in corso…").into(), TEXT),
         Update::Current => (t("Hai l'ultima versione").into(), GREEN),
         Update::Installed => (t("Nuova versione installata").into(), GREEN),
+        Update::Denied(_) => (t("Windows non lo permette").into(), RED),
         Update::Failed(why) => (why.clone(), RED),
         Update::Fetching => {
             let job = state.job.as_ref();

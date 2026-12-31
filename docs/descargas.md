@@ -23,7 +23,9 @@ puede cambiar los programas, los textos `.txt`, `ReTzar-extra.dat`,
 `ReTzar-original.dat` y las carpetas `Interfaz DE`, `Musica`, `Sonidos` y
 `Campaign`: nunca `ReTzar.dat`, las partidas guardadas ni las opciones. Windows
 no deja borrar un programa en marcha, así que el viejo queda como
-`*.retzar-anterior` y se borra al arrancar de nuevo.
+`*.retzar-anterior` y se borra al arrancar de nuevo. Si la carpeta está protegida, el
+juego se abre a sí mismo como administrador (`--install-update --root CARPETA`),
+solo para poner los archivos en su sitio.
 
 ## Dónde está la lista
 

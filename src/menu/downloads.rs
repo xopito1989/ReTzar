@@ -7,9 +7,9 @@ use crate::{
     Result,
     assets::Ini,
     downloads::{Downloads, Item, Kind, Phase, Standing, State, update::Update},
-    lang::t,
+    lang::{fill, t},
 };
-use std::sync::Arc;
+use std::{path::PathBuf, sync::Arc};
 
 /// Rows of the list.
 pub const ROWS: usize = 6;
@@ -53,8 +53,18 @@ pub struct DownloadsMenu {
     /// The page where the player was told of the installed update: once.
     told: Option<Screen>,
 }
-/// What the window says once an update is in place.
-pub(super) fn updated_words() -> (String, String) {
+/// What the window says once an update is in place, or could not be put
+/// `denied` there.
+pub(super) fn updated_words(denied: Option<PathBuf>) -> (String, String) {
+    if let Some(folder) = denied {
+        return (
+            t("AGGIORNAMENTO NON INSTALLATO").into(),
+            fill(
+                "Windows non permette di cambiare i file del gioco in {}. Chiudi le altre copie del gioco e il server. Se non basta, sposta la cartella del gioco in un altro posto, per esempio C:\\Giochi, e riprova.",
+                &[&folder.display()],
+            ),
+        );
+    }
     (
         t("AGGIORNAMENTO INSTALLATO").into(),
         t("La nuova versione è pronta. Per usarla bisogna riavviare il gioco: riavviarlo ora?").into(),
@@ -112,7 +122,10 @@ impl Menu {
         self.downloads.told.is_none()
             && self.selection.is_none()
             && matches!(self.screen, Screen::Main | Screen::Downloads)
-            && (self.downloads.service.as_ref()).is_some_and(|s| s.updated())
+            && (self.downloads.service.as_ref()).is_some_and(|s| s.updated() || s.denied().is_some())
+    }
+    pub fn update_denied(&self) -> Option<PathBuf> {
+        self.downloads.service.as_ref()?.denied()
     }
     pub fn tell_update(&mut self) {
         self.downloads.told = Some(self.screen);
@@ -120,9 +133,13 @@ impl Menu {
     }
     pub(super) fn updated_widgets(&self, c: &mut Controls) {
         let (x, y) = self.dialog_at();
+        let words = match self.update_denied() {
+            Some(_) => ["RIPROVA", "CHIUDI"],
+            None => ["RIAVVIA ORA", "PIÙ TARDI"],
+        };
         for (at, words, action) in [
-            (50, "RIAVVIA ORA", Action::Download(D::Update)),
-            (261, "PIÙ TARDI", Action::Back),
+            (50, words[0], Action::Download(D::Update)),
+            (261, words[1], Action::Back),
         ] {
             let style = Style::Button("D_MSGWND/BTN");
             c.add(r(x + at, y + 258, 189, 27), t(words).into(), action, style);
@@ -269,15 +286,18 @@ impl Menu {
     }
 
     pub(super) fn download(&mut self, action: DownloadAction) -> Result<Effect> {
-        // Its window opens only once the update is in place.
         if self.screen == Screen::Updated {
-            return Ok(Effect::StartAgain);
+            if self.update_denied().is_none() {
+                return Ok(Effect::StartAgain);
+            }
+            self.open(self.downloads.told_from());
         }
         if action == D::Update {
             let service = self.downloads_service();
             if service.updated() {
                 return Ok(Effect::StartAgain);
             }
+            self.downloads.told = None;
             service.start_update();
             return Ok(Effect::None);
         }

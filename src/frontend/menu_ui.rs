@@ -1074,7 +1074,7 @@ fn action(world: &mut World, a: Action) -> Result<()> {
             // The program that runs was renamed: Linux tells its new name.
             let name = program.to_string_lossy();
             let name = name.trim_end_matches(" (deleted)");
-            let name = name.trim_end_matches(".retzar-anterior");
+            let name = retzar::downloads::update::first_name(name);
             std::process::Command::new(name).args(std::env::args_os().skip(1)).spawn()?;
             world.write_message(AppExit::Success);
         }

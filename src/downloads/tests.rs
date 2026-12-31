@@ -369,3 +369,57 @@ fn a_busy_server_is_asked_only_once() {
     let seen = server.seen.lock().unwrap().clone();
     assert_eq!(seen.iter().filter(|s| s.contains("busy")).count(), 1, "{seen:?}");
 }
+
+#[test]
+#[cfg(unix)]
+fn a_closed_folder_is_told() {
+    use std::os::unix::fs::PermissionsExt;
+    let (server, place) = (Server::new(), Place::new("carpeta-cerrada"));
+    let folder = place.0.join("Programas");
+    std::fs::create_dir_all(&folder).unwrap();
+    let program = folder.join("Juego");
+    std::fs::write(&program, b"old").unwrap();
+    let zip = zipped(&[("ReTzar.exe", b"new")]);
+    server.put("/0.zip", zip.clone());
+    let files = [serde_json::json!({"path": "ReTzar.exe", "sha256": sha(b"new"), "zip": part("0.zip", &zip)})];
+    let game = serde_json::json!({std::env::consts::OS: {"build": 5, "files": files}});
+    let all = serde_json::json!({"format": 1, "items": [], "game": game});
+    server.put("/catalogo.json", all.to_string().into());
+    let d = place.service(&server);
+    let close = |mode| std::fs::set_permissions(&folder, std::fs::Permissions::from_mode(mode)).unwrap();
+    close(0o555);
+    // Nothing is closed to an administrator.
+    let closed = std::fs::write(folder.join("x"), b"x").is_err();
+    let done = d.renew(&program, 4);
+    close(0o755);
+    if closed {
+        assert!(done.unwrap_err().is::<update::Denied>());
+        assert_eq!(std::fs::read(&program).unwrap(), b"old");
+        assert!(d.renew(&program, 4).unwrap());
+    }
+    assert_eq!(std::fs::read(&program).unwrap(), b"new");
+}
+
+#[test]
+fn a_replaced_file_in_use_keeps_its_name() {
+    let (server, place) = (Server::new(), Place::new("copia-en-uso"));
+    let program = place.0.join("Juego");
+    std::fs::write(&program, b"old").unwrap();
+    // A folder there, like a program that runs, cannot be taken away.
+    std::fs::create_dir_all(place.0.join("Juego.retzar-anterior/x")).unwrap();
+    let zip = zipped(&[("ReTzar.exe", b"new")]);
+    server.put("/0.zip", zip.clone());
+    let files = [serde_json::json!({"path": "ReTzar.exe", "sha256": sha(b"new"), "zip": part("0.zip", &zip)})];
+    let game = serde_json::json!({std::env::consts::OS: {"build": 5, "files": files}});
+    let all = serde_json::json!({"format": 1, "items": [], "game": game});
+    server.put("/catalogo.json", all.to_string().into());
+    assert!(place.service(&server).renew(&program, 4).unwrap());
+    assert_eq!(std::fs::read(place.0.join("Juego.2.retzar-anterior")).unwrap(), b"old");
+    for (now, first) in [
+        ("/a/ReTzar.2.retzar-anterior", "/a/ReTzar"),
+        ("/a/ReTzar.exe.retzar-anterior", "/a/ReTzar.exe"),
+        ("/a/ReTzar.2", "/a/ReTzar.2"),
+    ] {
+        assert_eq!(update::first_name(now), first);
+    }
+}

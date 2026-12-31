@@ -2978,3 +2978,15 @@ es: REINICIAR AHORA
 
 it: PIÙ TARDI
 es: MÁS TARDE
+
+it: AGGIORNAMENTO NON INSTALLATO
+es: ACTUALIZACIÓN NO INSTALADA
+
+it: Windows non permette di cambiare i file del gioco in {}. Chiudi le altre copie del gioco e il server. Se non basta, sposta la cartella del gioco in un altro posto, per esempio C:\\Giochi, e riprova.
+es: Windows no deja cambiar los archivos del juego en {}. Cierra las otras copias del juego y el servidor. Si no basta, mueve la carpeta del juego a otro sitio, por ejemplo C:\\Juegos, y prueba otra vez.
+
+it: {} non può essere modificata
+es: No se puede cambiar {}
+
+it: Windows non lo permette
+es: Windows no lo permite

@@ -2978,3 +2978,15 @@ pt: REINICIAR AGORA
 
 it: PIÙ TARDI
 pt: MAIS TARDE
+
+it: AGGIORNAMENTO NON INSTALLATO
+pt: ATUALIZAÇÃO NÃO INSTALADA
+
+it: Windows non permette di cambiare i file del gioco in {}. Chiudi le altre copie del gioco e il server. Se non basta, sposta la cartella del gioco in un altro posto, per esempio C:\\Giochi, e riprova.
+pt: O Windows não deixa alterar os ficheiros do jogo em {}. Fecha as outras cópias do jogo e o servidor. Se não bastar, muda a pasta do jogo para outro sítio, por exemplo C:\\Jogos, e tenta outra vez.
+
+it: {} non può essere modificata
+pt: Não é possível alterar {}
+
+it: Windows non lo permette
+pt: O Windows não o permite
