@@ -294,6 +294,8 @@ pub struct State {
     pub errors: BTreeMap<String, String>,
     pub pictures: BTreeMap<String, Arc<Bitmap>>,
     /// The game's own new version.
+    /// The number of a newer version of the game, seen in the list.
+    pub newer: Option<u32>,
     pub update: Update,
     loaded: Option<Instant>,
     busy: bool,

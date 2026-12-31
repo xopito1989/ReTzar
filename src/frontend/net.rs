@@ -60,6 +60,8 @@ pub struct Net {
     /// While the link is down, when the player was last told so.
     away: Option<Instant>,
     server: Option<net::server::Handle>,
+    /// The games of the server that closed with the program were looked for.
+    looked: bool,
     pub game: Option<NetGame>,
     last_list: Option<Instant>,
     /// The search for games on the local network, and when it last began.
@@ -250,6 +252,31 @@ fn took<T: Transport + 'static>(
     }
 }
 
+/// The room server of this computer, for the other players too. The games it
+/// had when the program closed go on.
+fn open_server(net: &mut Net, menu: &mut retzar::menu::Menu) -> retzar::Result<()> {
+    let bind = format!("0.0.0.0:{}", net::DEFAULT_PORT);
+    let folder = menu.root.join(net::journal::GAME_FOLDER);
+    let h = net::server::spawn_keeping(&bind, &folder)?;
+    menu.net.local_server = Some(h.address.port().to_string());
+    net.server = Some(h);
+    Ok(())
+}
+/// When the program opens: if it was the server of a game that others wait
+/// for, it is again, without asking. They come back by themselves.
+fn reopen_server(world: &mut World, net: &mut Net) {
+    if std::mem::replace(&mut net.looked, true) || net.server.is_some() {
+        return;
+    }
+    let menu = &mut world.resource_mut::<MenuState>().0;
+    if net::journal::waiting(&menu.root.join(net::journal::GAME_FOLDER)) {
+        match open_server(net, menu) {
+            Ok(()) => info!("Il server di questo PC riprende le sue partite"),
+            Err(e) => warn!("Server di questo PC: {e}"),
+        }
+    }
+}
+
 /// Back to the game that was being played when the program closed.
 fn return_to_game(net: &mut Net, menu: &mut retzar::menu::Menu) {
     let Some(kept) = menu.net.kept_ticket.clone() else {
@@ -287,6 +314,7 @@ fn disconnect(net: &mut Net, menu: &mut retzar::menu::Menu) {
 /// The menu's requests, the server's messages, and the end of a game.
 pub fn update(world: &mut World) {
     world.resource_scope(|world, mut net: Mut<Net>| {
+        reopen_server(world, &mut net);
         requests(world, &mut net);
         messages(world, &mut net);
         watch_link(world, &mut net);
@@ -419,11 +447,8 @@ fn requests(world: &mut World, net: &mut Net) {
                     menu.net.local_server = None;
                     menu.net.status = retzar::lang::t("Server di questo PC fermato").into();
                 } else {
-                    let bind = format!("0.0.0.0:{}", net::DEFAULT_PORT);
-                    match net::server::spawn(&bind) {
-                        Ok(h) => {
-                            menu.net.local_server = Some(h.address.port().to_string());
-                            net.server = Some(h);
+                    match open_server(net, menu) {
+                        Ok(()) => {
                             if menu.net.server.trim().is_empty() {
                                 menu.net.server = "127.0.0.1".into();
                             }
@@ -1142,6 +1167,16 @@ fn begin(world: &mut World, net: &mut Net, game: serde_json::Value, seats: Vec<n
         net.send(&ToServer::Quit);
         return;
     };
+    // The way back from now on: the program may close while the map opens.
+    let menu = &mut world.resource_mut::<MenuState>().0;
+    if !net.returned {
+        let _ = std::fs::remove_file(menu.root.join(SIGHT_FILE));
+    }
+    if let Some(ticket) = net.link.as_ref().and_then(|l| l.ticket()) {
+        let kept = KeptTicket::new(ticket, start.title.clone());
+        kept.save(&menu.root);
+        menu.net.kept_ticket = Some(kept);
+    }
     let sight = net
         .returned
         .then(|| read_sight(&world.resource::<MenuState>().root))

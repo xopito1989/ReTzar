@@ -142,6 +142,8 @@ pub struct NetMenu {
     pub max_players: usize,
     /// A game this player was in when the program closed.
     pub kept_ticket: Option<KeptTicket>,
+    /// The player was already asked whether to go back to it.
+    asked: bool,
     pub ranking: super::ranking::RankingMenu,
     /// What the last game that counted gave.
     pub counted: Option<Change>,
@@ -177,6 +179,8 @@ impl KeptTicket {
     const FILE: &str = "partida-en-curso.json";
     /// Nobody plays on for longer than this.
     const LIFE: u64 = 12 * 3600;
+    /// Nor is it likely that somebody still plays after this.
+    const LIKELY: u64 = 3 * 3600;
     fn now() -> u64 {
         std::time::SystemTime::now()
             .duration_since(std::time::UNIX_EPOCH)
@@ -317,7 +321,46 @@ const SEARCH_BUTTONS: [i32; 4] = [361, 426, 490, 554];
 /// Rows of the room list.
 const ROOM_ROWS: usize = 11;
 
+impl NetMenu {
+    /// What the window says that asks whether to go back.
+    pub(super) fn return_words(&self) -> (String, String) {
+        let title = self.kept_ticket.as_ref().map_or("", |k| &k.title);
+        (
+            crate::lang::t("PARTITA INTERROTTA").into(),
+            crate::lang::fill(
+                "Hai una partita interrotta: «{}». Puoi tornarci finché gli altri giocano.",
+                &[&title],
+            ),
+        )
+    }
+}
+
 impl Menu {
+    /// Whether to ask now, once, if the player goes back to the game that
+    /// was being played when the program closed.
+    pub fn return_to_ask(&self) -> bool {
+        let likely = |k: &KeptTicket| KeptTicket::now().saturating_sub(k.at) < KeptTicket::LIKELY;
+        !self.net.asked
+            && self.screen == Screen::Main
+            && self.selection.is_none()
+            && !self.net.playing
+            && self.net.kept_ticket.as_ref().is_some_and(likely)
+    }
+    pub fn ask_return(&mut self) {
+        self.net.asked = true;
+        self.open(Screen::Return);
+    }
+    pub(super) fn return_widgets(&self, c: &mut Controls) {
+        let (x, y) = self.dialog_at();
+        for (at, words, action) in [
+            (50, "TORNA ALLA PARTITA", Action::Net(NetAction::Return)),
+            (261, "PIÙ TARDI", Action::Back),
+        ] {
+            let style = Style::Button("D_MSGWND/BTN");
+            let words = crate::lang::t(words).into();
+            c.add(r(x + at, y + 258, 189, 27), words, action, style);
+        }
+    }
     pub(super) fn net_action(&mut self, a: NetAction) -> Result<()> {
         self.net.editing = None;
         match a {
@@ -352,7 +395,13 @@ impl Menu {
                     self.net.requests.push(NetRequest::Refresh);
                 }
             }
-            NetAction::Return => self.net.requests.push(NetRequest::Return),
+            NetAction::Return => {
+                // How it goes shows there.
+                if self.screen == Screen::Return {
+                    self.open(Screen::Connection);
+                }
+                self.net.requests.push(NetRequest::Return);
+            }
             NetAction::NewOnline => {
                 if self.net.game_name.trim().is_empty() {
                     self.net.game_name =

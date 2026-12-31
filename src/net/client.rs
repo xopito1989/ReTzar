@@ -26,7 +26,8 @@ use std::{
 const DIAL_LIMIT: Duration = Duration::from_secs(5);
 /// How long a player tries to come back to a game; the servers keep a game
 /// nobody is at for as long.
-const RETURN_LIMIT: Duration = Duration::from_secs(300);
+/// The server may be a player's own game, which has to be opened again.
+const RETURN_LIMIT: Duration = Duration::from_secs(900);
 /// Before a player is told that no relay can be reached from here.
 const RELAY_TRIES: u32 = 3;
 const RELAY_PAUSE: Duration = Duration::from_millis(1500);

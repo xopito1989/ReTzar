@@ -10,12 +10,14 @@ use super::{
     Seat, SeatChange, ToServer, Who, encode,
     lobby::Desk,
     pass::random,
+    journal::{Beginning, Journal, Player, take_up},
     ranking::{self, Change, Rated},
     serve::{Limits, Out, Service, log},
     table::Table,
 };
 use std::{
     collections::BTreeMap,
+    path::{Path, PathBuf},
     sync::{Arc, Mutex},
     time::{Duration, Instant},
 };
@@ -72,6 +74,8 @@ pub(super) struct Room {
     seats: Vec<Seat>,
     version: String,
     phase: Phase,
+    /// Its game as it is written down ([`super::journal`]).
+    journal: Option<Journal>,
 }
 
 /// The places of a new room: one team against another, all open.
@@ -247,6 +251,8 @@ pub(super) struct State {
     /// The lobby's relays; none on a room server.
     pub(super) desk: Option<Desk>,
     swept: Option<Instant>,
+    /// Where the games being played are written down.
+    folder: Option<PathBuf>,
 }
 
 impl State {
@@ -440,6 +446,9 @@ impl State {
         let Some(room) = self.rooms.remove(&room_id) else {
             return;
         };
+        if let Some(journal) = room.journal {
+            journal.remove();
+        }
         for m in room.members {
             if let Some(c) = self.clients.get_mut(&m) {
                 c.room = None;
@@ -456,11 +465,21 @@ impl State {
     fn flush(&mut self, room_id: u32) {
         let Some(Room {
             phase: Phase::Playing(table),
+            journal,
             ..
         }) = self.rooms.get_mut(&room_id)
         else {
             return;
         };
+        // First on paper: a turn somebody got is never missing there.
+        let notes = table.notes();
+        if !notes.is_empty()
+            && let Some(Err(e)) = journal.as_ref().map(|j| j.write(&notes))
+        {
+            log(&format!("diario: {e}"));
+            // One with a gap would lead to another game.
+            journal.take().unwrap().remove();
+        }
         for (id, line) in table.take() {
             self.send_line(id, line);
         }
@@ -665,6 +684,7 @@ impl State {
                     seats,
                     version,
                     phase: Phase::Lobby,
+                    journal: None,
                 };
                 new.set_game(*game);
                 if online && max > 0 {
@@ -771,6 +791,7 @@ impl State {
                         Some((self.account(id)?, self.name(id)))
                     })
                 });
+                let journal = self.write_down(room, &game, &players);
                 let phase = match &mut self.desk {
                     None => {
                         Phase::Playing(Box::new(Table::new(game, players, true, Instant::now())))
@@ -787,7 +808,7 @@ impl State {
                     }
                 };
                 let r = self.rooms.get_mut(&room).unwrap();
-                r.phase = phase;
+                (r.phase, r.journal) = (phase, journal);
                 self.flush(room);
                 self.tell_room(room);
             }
@@ -864,6 +885,113 @@ impl State {
                 .collect();
             if self.rooms.values().all(|r| r.code.as_ref() != Some(&code)) {
                 return code;
+            }
+        }
+    }
+    /// The game that starts in a room begins its journal.
+    fn write_down(
+        &self,
+        room: u32,
+        game: &serde_json::Value,
+        players: &[(u32, String, bool)],
+    ) -> Option<Journal> {
+        let folder = self.folder.as_ref().filter(|_| self.desk.is_none())?;
+        let r = self.rooms.get(&room)?;
+        let players = (players.iter())
+            .map(|(id, name, able)| {
+                let c = &self.clients[id];
+                Player {
+                    id: *id,
+                    name: name.clone(),
+                    version: c.version.clone(),
+                    token: c.token.clone(),
+                    able: *able,
+                }
+            })
+            .collect();
+        let beginning = Beginning {
+            protocol: PROTOCOL,
+            room,
+            name: r.name.clone(),
+            password: r.password.clone(),
+            host: r.host,
+            version: r.version.clone(),
+            settings: r.game.clone(),
+            seats: r.seats.clone(),
+            players,
+            game: game.clone(),
+        };
+        // Without it the game is played all the same.
+        Journal::begin(folder, &beginning)
+            .inspect_err(|e| log(&format!("diario: {e}")))
+            .ok()
+    }
+    /// The games of the server that closed: each waits for its players.
+    fn take_up(&mut self, folder: &Path) {
+        self.folder = Some(folder.to_owned());
+        for (journal, b, notes) in take_up(folder) {
+            let taken = |id: &u32| self.clients.contains_key(id) || self.rooms.contains_key(id);
+            if b.players.iter().any(|p| taken(&p.id)) || taken(&b.room) {
+                // Two games of different servers: the numbers of one only.
+                journal.remove();
+                continue;
+            }
+            let players = (b.players.iter())
+                .map(|p| (p.id, p.name.clone(), p.able))
+                .collect();
+            let table = Table::reopen(b.game, players, notes, Instant::now());
+            let mut room = Room {
+                name: b.name,
+                password: b.password,
+                code: None,
+                private: false,
+                created: Instant::now(),
+                host: b.host,
+                members: Vec::new(),
+                game: b.settings,
+                seats: b.seats,
+                version: b.version,
+                phase: Phase::Playing(Box::new(table)),
+                journal: Some(journal),
+            };
+            self.next_id = self.next_id.max(b.room);
+            let mut unable = Vec::new();
+            for p in b.players {
+                self.next_id = self.next_id.max(p.id);
+                let Phase::Playing(table) = &room.phase else {
+                    continue;
+                };
+                if !table.has(p.id) {
+                    continue;
+                }
+                room.members.push(p.id);
+                if !p.able {
+                    unable.push(p.id);
+                }
+                self.clients.insert(
+                    p.id,
+                    Client {
+                        name: p.name,
+                        version: p.version,
+                        room: Some(b.room),
+                        able: p.able,
+                        token: p.token,
+                        // No link has this number.
+                        conn: 0,
+                        account: None,
+                    },
+                );
+            }
+            if !room.members.contains(&room.host)
+                && let Some(&first) = room.members.first()
+            {
+                room.host = first;
+            }
+            log(&format!("si riprende la partita {} «{}»", b.room, room.name));
+            self.rooms.insert(b.room, room);
+            for id in unable {
+                self.leave(id, "");
+                self.clients.remove(&id);
             }
         }
     }
@@ -1033,13 +1161,23 @@ impl Service for State {
             self.watch_relays(now);
         }
     }
+    fn closed(&mut self) {
+        for journal in self.rooms.values_mut().filter_map(|r| r.journal.take()) {
+            journal.remove();
+        }
+    }
 }
 
 /// Listen on `bind` (such as `0.0.0.0:47600`) on threads of their own.
 pub fn spawn(bind: &str) -> crate::Result<Handle> {
-    spawn_with(bind, SILENCE)
+    spawn_with(bind, SILENCE, None)
 }
-fn spawn_with(bind: &str, silence: Duration) -> crate::Result<Handle> {
+/// The same, with its games written in `folder`: those of a server that
+/// closed without ending them go on.
+pub fn spawn_keeping(bind: &str, folder: &Path) -> crate::Result<Handle> {
+    spawn_with(bind, SILENCE, Some(folder))
+}
+fn spawn_with(bind: &str, silence: Duration, folder: Option<&Path>) -> crate::Result<Handle> {
     let limits = Limits {
         links: MAX_CLIENTS,
         links_each_address: MAX_CLIENTS,
@@ -1051,13 +1189,15 @@ fn spawn_with(bind: &str, silence: Duration) -> crate::Result<Handle> {
     let full = encode(&FromServer::Error {
         text: "Il server è pieno".into(),
     });
-    let server = super::serve::spawn(
-        bind,
-        Arc::new(Mutex::new(State::default())),
-        None,
-        limits,
-        full.into(),
-    )?;
+    let state = Arc::new(Mutex::new(State::default()));
+    // The port first, for the files may be those of a server that is open;
+    // nobody is heard before the games are there.
+    let mut first = state.lock().unwrap();
+    let server = super::serve::spawn(bind, state.clone(), None, limits, full.into())?;
+    if let Some(folder) = folder {
+        first.take_up(folder);
+    }
+    drop(first);
     super::discovery::answer(&server);
     Ok(server)
 }
@@ -1221,6 +1361,103 @@ mod tests {
         server.stop();
     }
 
+    /// The program that was the server closed in the middle of the game: the
+    /// next one goes on with it, with the same turns and orders.
+    #[test]
+    fn a_game_outlives_its_server() {
+        unsafe { std::env::set_var("RETZAR_SERVER_QUIET", "1") };
+        let folder = std::env::temp_dir().join(format!("retzar-diario-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&folder);
+        let server = spawn_keeping("127.0.0.1:0", &folder).unwrap();
+        let address = server.address.to_string();
+        let a = Peer::open(&address, "Ana");
+        let b = Peer::open(&address, "Bea");
+        a.send(&ToServer::Create {
+            name: "Prova".into(),
+            password: String::new(),
+            game: Default::default(),
+            private: false,
+            max: 0,
+        });
+        let FromServer::Room { room } = hear(&a, |m| matches!(m, FromServer::Room { .. })) else {
+            unreachable!()
+        };
+        let password = String::new();
+        b.send(&ToServer::Join { room: room.id, password });
+        for (c, seat) in [(&a, 0), (&b, 1)] {
+            hear(c, |m| matches!(m, FromServer::Room { room } if room.members.len() == 2));
+            let change = SeatChange::Ready(true);
+            c.send(&ToServer::Seat { seat, change });
+        }
+        hear(&a, |m| matches!(m, FromServer::Room { room } if room.all_ready()));
+        assert!(!super::super::journal::waiting(&folder));
+        a.send(&ToServer::Start { game: serde_json::json!({"map": 7}) });
+        for c in [&a, &b] {
+            hear(c, |m| matches!(m, FromServer::Start { .. }));
+            c.send(&ToServer::Loaded);
+        }
+        let given = |word: &'static str| {
+            move |m: &FromServer| {
+                matches!(m, FromServer::Turn { orders, .. } if orders.iter().any(|o| o.1 == word))
+            }
+        };
+        b.send(&ToServer::Order { seq: 0, data: serde_json::json!("uno") });
+        hear(&a, given("uno"));
+        hear(&b, given("uno"));
+        // It closes as a program does, leaving the files as they are: the
+        // copy stands for them, since stopping it on purpose ends its games.
+        let left = folder.with_extension("copia");
+        let _ = std::fs::remove_dir_all(&left);
+        std::fs::create_dir_all(&left).unwrap();
+        for f in std::fs::read_dir(&folder).unwrap().flatten() {
+            let mut bytes = std::fs::read(f.path()).unwrap();
+            bytes.extend(b"{\"Turn\":{\"n\":9"); // Cut in the middle.
+            std::fs::write(left.join(f.file_name()), bytes).unwrap();
+        }
+        let ticket = a.0.ticket().unwrap();
+        drop(a);
+        server.stop();
+        let start = Instant::now();
+        while super::super::journal::waiting(&folder) {
+            assert!(start.elapsed() < Duration::from_secs(5), "i file restano");
+            std::thread::sleep(Duration::from_millis(5));
+        }
+        assert!(super::super::journal::waiting(&left));
+        // Given while nobody answers: it goes when there is a server again.
+        b.send(&ToServer::Order { seq: 0, data: serde_json::json!("due") });
+        let server = loop {
+            match spawn_keeping(&address, &left) {
+                Ok(s) => break s,
+                Err(e) => assert!(start.elapsed() < Duration::from_secs(5), "{e}"),
+            }
+            std::thread::sleep(Duration::from_millis(20));
+        };
+        // Ana's program closed: she opens the map again and gets Bea's game.
+        let a = Peer(Connection::resume(&ticket).unwrap(), Default::default());
+        hear(&a, |m| {
+            matches!(m, FromServer::Start { game, .. } if *game == serde_json::json!({"map": 7}))
+        });
+        hear(&b, |m| matches!(m, FromServer::Resumed { open: true, orders: 1 }));
+        b.send(&ToServer::Loaded);
+        a.send(&ToServer::Loaded);
+        hear(&b, |m| matches!(m, FromServer::StateWanted { .. }));
+        hear(&a, |m| matches!(m, FromServer::Resync { .. }));
+        let FromServer::Turn { orders, .. } = hear(&b, given("due")) else {
+            unreachable!()
+        };
+        assert_eq!(orders.len(), 1, "né persa né ripetuta");
+        // Both leave: nothing stays behind.
+        a.send(&ToServer::Quit);
+        b.send(&ToServer::Quit);
+        while super::super::journal::waiting(&left) {
+            assert!(start.elapsed() < Duration::from_secs(20), "i file restano");
+            std::thread::sleep(Duration::from_millis(5));
+        }
+        server.stop();
+        let _ = std::fs::remove_dir_all(&folder);
+        let _ = std::fs::remove_dir_all(&left);
+    }
+
     /// A link that keeps what came with the message waited for.
     struct Peer(Connection, std::cell::RefCell<Vec<FromServer>>);
     impl Peer {
@@ -1251,7 +1488,7 @@ mod tests {
     #[test]
     fn a_quiet_room_stays_open() {
         unsafe { std::env::set_var("RETZAR_SERVER_QUIET", "1") };
-        let server = spawn_with("127.0.0.1:0", Duration::from_millis(400)).unwrap();
+        let server = spawn_with("127.0.0.1:0", Duration::from_millis(400), None).unwrap();
         let address = server.address.to_string();
         let open = |name, every| Connection::open_with(&address, name, "1", every).unwrap();
         let a = open("Ana", Duration::from_millis(50));
@@ -1293,6 +1530,7 @@ mod tests {
             seats,
             version: String::new(),
             phase: Phase::Lobby,
+            journal: None,
         }
     }
     fn colors(r: &Room) -> Vec<u8> {

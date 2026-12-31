@@ -18,6 +18,7 @@
 //! The messages are JSON, one per line, over TCP; online, under TLS.
 pub mod client;
 pub mod discovery;
+pub mod journal;
 pub mod lobby;
 pub mod pass;
 pub mod ranking;

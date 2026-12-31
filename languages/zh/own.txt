@@ -1677,6 +1677,12 @@ zh: 局域网、Hamachi、Radmin VPN 或已知地址：一人启动服务器，�
 it: Hai una partita interrotta: «{}». Puoi tornarci finché gli altri giocano.
 zh: 你有一场中断的游戏：“{}”。其他人仍在游戏时你可以返回。
 
+it: Nuova versione disponibile: {}. Premi il pulsante per aggiornare.
+zh: 有新版本：{}。按下按钮即可更新。
+
+it: PARTITA INTERROTTA
+zh: 中断的游戏
+
 it: Codice d'invito
 zh: 邀请码
 

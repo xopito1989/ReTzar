@@ -9,7 +9,7 @@
 //! they go on from it. Who comes back after losing the link gets the turns
 //! it missed; when they are no longer kept, or the program was closed, it
 //! gets another game's state too.
-use super::{CHECK_EVERY, ChatTo, FromServer, Member, StatePart, TURN_MS, encode};
+use super::{CHECK_EVERY, ChatTo, FromServer, Member, StatePart, TURN_MS, encode, journal::Note};
 use std::{
     collections::{BTreeMap, VecDeque},
     sync::Arc,
@@ -25,7 +25,10 @@ const LOAD_LIMIT: Duration = Duration::from_secs(180);
 const WAIT: Duration = Duration::from_secs(60);
 const WAIT_IN_ALL: Duration = Duration::from_secs(180);
 /// A game nobody is at waits this long for its players.
-const EMPTY_LIMIT: Duration = Duration::from_secs(300);
+const EMPTY_LIMIT: Duration = Duration::from_secs(900);
+/// How long a player is waited for when it was the server that closed: its
+/// own player has to open the game and the map again.
+const REOPENED_WAIT: Duration = Duration::from_secs(150);
 /// The turns kept for who comes back (five minutes), and their size.
 const LOG_TURNS: usize = 3000;
 const LOG_BYTES: usize = 8 << 20;
@@ -53,6 +56,8 @@ struct Player {
     arrived: bool,
     /// How long the others already waited for it.
     waited: Duration,
+    /// How long they wait each time.
+    wait: Duration,
     /// The number of its last order taken.
     ordered: u64,
     /// The last turn it said to have carried out.
@@ -84,7 +89,8 @@ pub struct Table {
     since: Instant,
     next: u64,
     due: Instant,
-    pending: Vec<(u32, serde_json::Value)>,
+    /// Who gave them, their numbers when they have one.
+    pending: Vec<(u32, Option<u64>, serde_json::Value)>,
     /// The last turns, up to `next`.
     log: VecDeque<Line>,
     log_bytes: usize,
@@ -94,6 +100,10 @@ pub struct Table {
     /// The players were told that a game cannot be mended.
     told: bool,
     empty_since: Option<Instant>,
+    /// The game goes on after its server closed, since then.
+    reopened: Option<Instant>,
+    /// What the server writes down before the messages go out.
+    notes: Vec<Note>,
     out: Vec<(u32, Line)>,
 }
 
@@ -126,6 +136,7 @@ impl Table {
                         away: (!here).then_some(now),
                         arrived: here,
                         waited: Duration::ZERO,
+                        wait: WAIT,
                         ordered: 0,
                         done: 0,
                         behind: false,
@@ -149,6 +160,8 @@ impl Table {
             verdicts: BTreeMap::new(),
             told: false,
             empty_since: None,
+            reopened: None,
+            notes: Vec::new(),
             out: Vec::new(),
         };
         if here {
@@ -157,6 +170,64 @@ impl Table {
             }
         }
         table
+    }
+    /// The same game as its server left it when it closed: everybody is
+    /// away, and comes back as after losing the link.
+    pub(super) fn reopen(
+        game: serde_json::Value,
+        players: Vec<(u32, String, bool)>,
+        notes: Vec<Note>,
+        now: Instant,
+    ) -> Self {
+        let mut table = Self::new(game, players, false, now);
+        table.reopened = Some(now);
+        for note in notes {
+            match note {
+                Note::Turn { n, orders, taken } => {
+                    table.running = true;
+                    table.next = n + 1;
+                    let line = encode(&FromServer::Turn { n, orders }).into();
+                    table.keep(line);
+                    for (id, seq) in taken {
+                        if let Some(p) = table.players.get_mut(&id) {
+                            p.ordered = seq;
+                        }
+                    }
+                }
+                Note::Quit(id) => {
+                    table.players.remove(&id);
+                    table.order.retain(|&o| o != id);
+                }
+                Note::Behind(id, on) => {
+                    if let Some(p) = table.players.get_mut(&id) {
+                        p.behind = on;
+                    }
+                }
+            }
+        }
+        let next = table.next;
+        for p in table.players.values_mut() {
+            p.arrived = true;
+            p.done = next;
+            p.wait = REOPENED_WAIT;
+        }
+        table
+    }
+    /// What changed since the last call, to be written before
+    /// [`Table::take`]'s messages go out.
+    pub(super) fn notes(&mut self) -> Vec<Note> {
+        std::mem::take(&mut self.notes)
+    }
+    /// A turn for who comes back.
+    fn keep(&mut self, line: Line) {
+        self.log_bytes += line.len();
+        self.log.push_back(line);
+        while self.log.len() > LOG_TURNS || self.log_bytes > LOG_BYTES {
+            let Some(old) = self.log.pop_front() else {
+                break;
+            };
+            self.log_bytes -= old.len();
+        }
     }
     /// The messages to send since the last call, in order.
     pub fn take(&mut self) -> Vec<(u32, Line)> {
@@ -199,7 +270,7 @@ impl Table {
         }
         p.loaded = true;
         // It opened the game anew while the others play.
-        if running && p.deaf {
+        if running && p.deaf && p.mending.is_none() {
             p.mending = Some(Mending::default());
             self.send(id, &FromServer::Go);
         }
@@ -215,7 +286,7 @@ impl Table {
             return;
         }
         p.ordered = seq;
-        self.pending.push((id, data));
+        self.pending.push((id, Some(seq), data));
     }
     pub fn chat(&mut self, id: u32, text: &str, to: Option<ChatTo>, place: Option<[u16; 2]>) {
         let Some(p) = self.players.get(&id) else {
@@ -245,13 +316,14 @@ impl Table {
             return;
         };
         self.order.retain(|&o| o != id);
+        self.notes.push(Note::Quit(id));
         self.forget_source(id);
         // Who leaves for good gives up, at the same turn for everybody: the
         // others do not play on against a kingdom nobody orders.
         if self.running
             && let Ok(resign) = serde_json::to_value(super::Order::Resign)
         {
-            self.pending.push((id, resign));
+            self.pending.push((id, None, resign));
         }
         self.tell(&FromServer::Gone { id, name: p.name }, None, false);
         self.tick(now);
@@ -275,9 +347,10 @@ impl Table {
         let wait = if p.behind {
             0
         } else {
-            WAIT.min(WAIT_IN_ALL.saturating_sub(p.waited)).as_secs()
+            p.wait.min(WAIT_IN_ALL.saturating_sub(p.waited)).as_secs()
         };
-        if wait == 0 {
+        if wait == 0 && !p.behind {
+            self.notes.push(Note::Behind(id, true));
             p.behind = true;
         }
         let name = p.name.clone();
@@ -288,6 +361,20 @@ impl Table {
     /// A player is back, with the turns before `next`; whether there was
     /// a place for it.
     pub fn back(&mut self, id: u32, next: Option<u64>, now: Instant) -> bool {
+        // The computer that was the server went off before its last turns
+        // were on the disk: the game goes on from those of the first player.
+        if let Some(n) = next.filter(|&n| n > self.next)
+            && self.reopened.is_some()
+            && self.players.values().all(|p| p.away.is_some())
+        {
+            self.running = true;
+            self.next = n;
+            self.log.clear();
+            self.log_bytes = 0;
+            for p in self.players.values_mut() {
+                p.done = n;
+            }
+        }
         let (running, turn, kept) = (self.running, self.next, self.log.len() as u64);
         let start = self.start.clone();
         let Some(p) = self.players.get_mut(&id) else {
@@ -296,8 +383,12 @@ impl Table {
         if let Some(since) = p.away.take()
             && !p.behind
         {
-            p.waited += now.saturating_duration_since(since);
+            // Its server's closing is not its own fault.
+            if p.wait == WAIT {
+                p.waited += now.saturating_duration_since(since);
+            }
         }
+        p.wait = WAIT;
         self.empty_since = None;
         let name = p.name.clone();
         let open = next.is_some();
@@ -336,6 +427,20 @@ impl Table {
         if returns {
             self.tell(&FromServer::Back { name }, Some(id), true);
         }
+        // After its server closed it does not know who else is missing.
+        if self.reopened.is_some() {
+            let missing: Vec<FromServer> = (self.players.values())
+                .filter_map(|p| {
+                    let gone = now.saturating_duration_since(p.away.filter(|_| !p.behind)?);
+                    let wait = p.wait.min(WAIT_IN_ALL.saturating_sub(p.waited));
+                    let wait = wait.saturating_sub(gone).as_secs();
+                    (wait > 0).then(|| FromServer::Away { name: p.name.clone(), wait })
+                })
+                .collect();
+            for m in missing {
+                self.send(id, &m);
+            }
+        }
         self.tick(now);
         true
     }
@@ -352,6 +457,7 @@ impl Table {
         p.done = p.done.max(turn);
         if p.behind && p.done + 2 * CHECK_EVERY >= next {
             p.behind = false;
+            self.notes.push(Note::Behind(id, false));
         }
         if turn + 10 * LAG_LIMIT < next {
             return;
@@ -469,11 +575,14 @@ impl Table {
             return;
         }
         let Some(source) = self.sound() else {
-            // Nobody has the game any longer, nor may bring it back.
+            // Nobody has the game any longer, nor may bring it back. The
+            // players of a server that closed find it again one by one.
+            let reopened = (self.reopened)
+                .is_some_and(|t| now.saturating_duration_since(t) < EMPTY_LIMIT);
             let hope = self
                 .players
                 .values()
-                .any(|p| p.away.is_some() && p.loaded && !p.stale);
+                .any(|p| !p.stale && (p.away.is_some() && p.loaded || reopened));
             for id in waiting {
                 let p = self.players.get_mut(&id).unwrap();
                 if !p.stale {
@@ -559,14 +668,17 @@ impl Table {
     pub fn tick(&mut self, now: Instant) {
         // Who is away too long is not waited for any more.
         let mut late = Vec::new();
-        for p in self.players.values_mut() {
+        for (&id, p) in &mut self.players {
             if let Some(since) = p.away
                 && !p.behind
                 && now.saturating_duration_since(since)
-                    >= WAIT.min(WAIT_IN_ALL.saturating_sub(p.waited))
+                    >= p.wait.min(WAIT_IN_ALL.saturating_sub(p.waited))
             {
-                p.waited += now.saturating_duration_since(since);
+                if p.wait == WAIT {
+                    p.waited += now.saturating_duration_since(since);
+                }
                 p.behind = true;
+                self.notes.push(Note::Behind(id, true));
                 late.push(p.name.clone());
             }
         }
@@ -606,6 +718,7 @@ impl Table {
             self.judge(turn, true, now);
         }
         let mut sent = 0;
+        let mut taken = BTreeMap::new();
         while self.due <= now && sent < 50 {
             let slowest = self
                 .players
@@ -619,27 +732,29 @@ impl Table {
                 self.due = now + Duration::from_millis(TURN_MS);
                 break;
             }
-            let line: Line = encode(&FromServer::Turn {
-                n: self.next,
-                orders: self
-                    .pending
-                    .drain(..self.pending.len().min(TURN_ORDERS))
-                    .collect(),
-            })
-            .into();
+            let n = self.next;
+            let orders: Vec<_> = self
+                .pending
+                .drain(..self.pending.len().min(TURN_ORDERS))
+                .map(|(id, seq, data)| {
+                    if let Some(seq) = seq {
+                        taken.insert(id, seq);
+                    }
+                    (id, data)
+                })
+                .collect();
+            self.notes.push(Note::Turn {
+                n,
+                orders: orders.clone(),
+                taken: std::mem::take(&mut taken).into_iter().collect(),
+            });
+            let line: Line = encode(&FromServer::Turn { n, orders }).into();
             for (&id, p) in &self.players {
                 if p.away.is_none() && !p.deaf {
                     self.out.push((id, line.clone()));
                 }
             }
-            self.log_bytes += line.len();
-            self.log.push_back(line);
-            while self.log.len() > LOG_TURNS || self.log_bytes > LOG_BYTES {
-                let Some(old) = self.log.pop_front() else {
-                    break;
-                };
-                self.log_bytes -= old.len();
-            }
+            self.keep(line);
             self.next += 1;
             self.due += Duration::from_millis(TURN_MS);
             sent += 1;
@@ -833,6 +948,53 @@ mod tests {
         }
     }
 
+    /// The server closes and another takes the game up from what it wrote.
+    fn reopened(w: &mut World, notes: Vec<Note>) {
+        let players = w.games.values().map(|g| (g.id, format!("P{}", g.id), g.able)).collect();
+        w.table = Table::reopen(json!({"map": 1}), players, notes, w.now);
+        for g in w.games.values_mut() {
+            g.lost = true;
+        }
+    }
+    #[test]
+    fn a_game_goes_on_after_its_server_closed() {
+        for lose in [0, 7] {
+            let mut w = World::new(&[true; 3]);
+            w.run(50);
+            w.order(2, 9);
+            w.run(30);
+            let mut notes = w.table.notes();
+            notes.truncate(notes.len() - lose);
+            reopened(&mut w, notes);
+            w.run(20);
+            // The host's own program was the server: it has nothing left.
+            w.come_back(2, true);
+            assert_eq!(
+                w.games[&2].count(|m| matches!(m, FromServer::Away { wait, .. } if *wait > 60)),
+                2,
+                "si sa chi manca ancora"
+            );
+            w.run(100);
+            w.come_back(3, true);
+            w.come_back(1, false);
+            w.run(20);
+            w.order(1, 4);
+            w.agree(&[1, 2, 3]);
+            assert!(w.table.next > 80);
+        }
+    }
+    #[test]
+    fn a_server_that_closed_while_the_map_opened() {
+        let mut w = World::new(&[true; 2]);
+        let notes = w.table.notes();
+        w.table.take();
+        reopened(&mut w, notes);
+        w.come_back(1, false);
+        w.come_back(2, true);
+        w.games.get_mut(&2).unwrap().started = true;
+        w.agree(&[1, 2]);
+    }
+
     #[test]
     fn a_game_that_goes_another_way_is_mended() {
         for players in 2..=5u32 {
@@ -996,7 +1158,7 @@ mod tests {
         w.agree(&[1, 2]);
         w.drop_link(1);
         w.drop_link(2);
-        w.run(3100);
+        w.run(9100);
         assert!(w.table.over(w.now));
     }
 

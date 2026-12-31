@@ -135,9 +135,14 @@ crees empieza con los últimos parámetros que aceptaste.
 - El juego intenta volver a la partida él solo. Los demás te esperan 60
   segundos en cada corte, y 3 minutos como mucho en toda la partida; mientras,
   la partida está parada.
-- Si se cierra el juego, ábrelo, entra en **VARIOS JUGADORES** y pulsa
-  **VOLVER A LA PARTIDA**. Puedes hacerlo aunque los demás ya hayan seguido:
-  recibes la partida como está en ese momento.
+- Si se cierra el juego, también mientras carga el mapa, ábrelo: pregunta si
+  quieres volver. Si dices que más tarde, está en **VARIOS JUGADORES**, **VOLVER A
+  LA PARTIDA**. Puedes hacerlo aunque los demás ya hayan seguido: recibes la
+  partida como está en ese momento.
+- Si se cierra el juego que hace de servidor (**SERVIDOR EN ESTE PC**), a los
+  demás se les para la partida e intentan volver durante 15 minutos. En cuanto se
+  abre otra vez ese juego, el servidor sigue solo donde estaba, y se espera 2
+  minutos y medio a cada jugador. Tiene que ser en el mismo PC y con la misma IP.
 - Si un jugador se va, también el anfitrión, los demás siguen jugando.
 - Si la partida de un ordenador deja de ser igual que la de los demás, el juego
   lo nota y la corrige con la de otro jugador. Sale un aviso y se sigue jugando.
@@ -196,8 +201,8 @@ archivo en su carpeta `Maps`; a quien le falte, el juego se lo dice.
 - Las partidas en red no se guardan ni se cargan.
 - Cuando un jugador se va o no vuelve, su reino se queda quieto.
 - Para volver a una partida hace falta que siga en ella al menos otro jugador.
-- Si se cierra el programa que hace de servidor (o el relay, en ONLINE), la
-  partida se pierde.
+- Si el programa que hace de servidor se cierra y no se vuelve a abrir en 15
+  minutos, la partida se pierde. En ONLINE se pierde siempre que se cierra el relay.
 - Con un `retzar-server` o un juego de antes de esta versión se puede jugar,
   pero sin volver a la partida ni corregirla.
 

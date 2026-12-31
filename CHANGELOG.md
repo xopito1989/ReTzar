@@ -5,6 +5,22 @@ más antiguo. La base es [ReTzar](https://github.com/ColCarlo/ReTzar), de
 ColCarlo, una recreación libre de *Tzar: El poder de la Corona*; aquí solo
 aparece lo que se ha añadido o cambiado sobre ella.
 
+## 31 de diciembre de 2026: volver a una partida en red tras un cierre
+
+- Si el juego se cerró durante una partida en red, al abrirlo **pregunta si
+  quieres volver**. Con *Más tarde* sigue en VARIOS JUGADORES, VOLVER A LA PARTIDA.
+- Se puede volver también si se cerró **mientras cargaba el mapa**.
+- Si se cierra el juego que hacía de servidor (*SERVIDOR EN ESTE PC*), la partida ya
+  no se pierde: a los demás se les queda parada, y sigue donde estaba cuando ese
+  juego se abre otra vez. Lo mismo hace `retzar-server`.
+- Los demás intentan volver durante 15 minutos; antes, 5.
+- No cambia el protocolo de red.
+
+## 31 de diciembre de 2026: aviso de versión nueva
+
+- Al abrir el juego se mira si hay una versión nueva. Si la hay, un texto lo dice
+  encima de **Buscar actualizaciones**. No se descarga nada hasta pulsar el botón.
+
 ## 31 de diciembre de 2026: «Acceso denegado» al actualizar
 
 - Si el juego está en una carpeta protegida, como *Archivos de programa*, **Buscar

@@ -299,6 +299,7 @@ fn the_game_brings_only_what_changes() {
     assert_eq!(std::fs::read(&program).unwrap(), b"old");
     release(None);
     assert!(!d.renew(&program, 5).unwrap());
+    assert_eq!((d.newer(5), d.newer(4)), (None, Some(5)));
     assert_eq!(std::fs::read(&program).unwrap(), b"old");
     server.seen.lock().unwrap().clear();
     assert!(d.renew(&program, 4).unwrap());

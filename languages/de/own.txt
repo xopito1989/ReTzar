@@ -2349,6 +2349,12 @@ de: Lokales Netz, Hamachi, Radmin VPN oder eine bekannte Adresse: Einer startet 
 it: Hai una partita interrotta: «{}». Puoi tornarci finché gli altri giocano.
 de: Du hast ein unterbrochenes Spiel: „{}“. Du kannst zurück, solange die anderen spielen.
 
+it: Nuova versione disponibile: {}. Premi il pulsante per aggiornare.
+de: Neue Version verfügbar: {}. Zum Aktualisieren den Knopf drücken.
+
+it: PARTITA INTERROTTA
+de: UNTERBROCHENES SPIEL
+
 it: Codice d'invito
 de: Einladungscode
 

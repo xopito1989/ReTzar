@@ -442,9 +442,11 @@ pub enum Screen {
     Downloads,
     /// «The game must start again»: an update is in place.
     Updated,
+    /// Whether to go back to the game that was cut short.
+    Return,
 }
 impl Screen {
-    pub const ALL: [Screen; 27] = [
+    pub const ALL: [Screen; 28] = [
         Self::Main,
         Self::Single,
         Self::Campaign,
@@ -472,6 +474,7 @@ impl Screen {
         Self::Stats,
         Self::Downloads,
         Self::Updated,
+        Self::Return,
     ];
     pub fn is_settings(self) -> bool {
         self == Self::Options
@@ -983,6 +986,7 @@ impl Menu {
             Screen::Pause
                 | Screen::Quit
                 | Screen::Updated
+                | Screen::Return
                 | Screen::Resign
                 | Screen::Surrender
                 | Screen::Help
@@ -2216,6 +2220,7 @@ impl Menu {
                 let to = match self.screen {
                     Screen::Main => Screen::Quit,
                     Screen::Updated => self.downloads.told_from(),
+                    Screen::Return => Screen::Main,
                     Screen::Lobby => self.search_screen(),
                     Screen::Multiplayer | Screen::Online | Screen::Ranking => Screen::Connection,
                     Screen::Player => {
@@ -4031,6 +4036,7 @@ impl Menu {
             Screen::History => self.history_widgets(locale, &mut c),
             Screen::Downloads => self.downloads_widgets(locale, &mut c),
             Screen::Updated => self.updated_widgets(&mut c),
+            Screen::Return => self.return_widgets(&mut c),
             Screen::Multiplayer | Screen::Lobby | Screen::RoomSetup => {
                 self.net_widgets(screen, locale, &mut c)
             }
@@ -4305,6 +4311,7 @@ impl Menu {
             Screen::Stats => self.stats_texts(&mut out),
             Screen::Quit
             | Screen::Updated
+            | Screen::Return
             | Screen::Resign
             | Screen::Surrender
             | Screen::Help => {
@@ -4312,6 +4319,7 @@ impl Menu {
                 let (title, body) = match self.screen {
                     Screen::Quit => (locale.label("q", "quit_title"), locale.label("q", "quit")),
                     Screen::Updated => downloads::updated_words(self.update_denied()),
+                    Screen::Return => self.net.return_words(),
                     Screen::Resign => (locale.label("menu", "quit"), locale.label("q", "resign")),
                     Screen::Surrender => (
                         locale.label("menu", "surr"),
@@ -4721,7 +4729,7 @@ impl MenuSkin {
             return None;
         }
         Some(match menu.screen {
-            Screen::Main | Screen::Quit | Screen::Updated => "S_MAIN",
+            Screen::Main | Screen::Quit | Screen::Updated | Screen::Return => "S_MAIN",
             Screen::Connection | Screen::Multiplayer | Screen::Online | Screen::OnlineCreate => {
                 "S_MULTISETUP"
             }
@@ -4759,6 +4767,7 @@ impl MenuSkin {
             Screen::Save => Some(("D_SAVE/BACK", FILE_AT)),
             Screen::Quit
             | Screen::Updated
+            | Screen::Return
             | Screen::Resign
             | Screen::Surrender
             | Screen::Help => {
@@ -4968,7 +4977,7 @@ impl MenuSkin {
         self.room_backdrop(&mut out, menu);
         // The screen a dialog was opened from stays visible around it.
         let beneath = match menu.screen {
-            Screen::Quit | Screen::Updated => Some(Screen::Main),
+            Screen::Quit | Screen::Updated | Screen::Return => Some(Screen::Main),
             Screen::Load if !menu.over_map() => Some(Screen::Single),
             _ => None,
         };

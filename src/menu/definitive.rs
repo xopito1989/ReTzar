@@ -498,7 +498,7 @@ impl MenuSkin {
     fn screen_page(&self, menu: &Menu) -> Page {
         let widgets = menu.screen_widgets(menu.screen, &self.locale);
         let mut p = match menu.screen {
-            Screen::Main | Screen::Quit | Screen::Updated => self.main_page(menu, widgets),
+            Screen::Main | Screen::Quit | Screen::Updated | Screen::Return => self.main_page(menu, widgets),
             Screen::Single => Self::single_page(widgets),
             Screen::Campaign => self.campaign_page(menu, widgets),
             Screen::Missions => self.missions_page(menu, widgets),
@@ -574,7 +574,7 @@ impl MenuSkin {
         p
     }
     fn main_page(&self, menu: &Menu, widgets: Vec<Widget>) -> Page {
-        let asks = matches!(menu.screen, Screen::Quit | Screen::Updated);
+        let asks = matches!(menu.screen, Screen::Quit | Screen::Updated | Screen::Return);
         if asks && menu.windows {
             return self.question_page(menu, widgets, menu.texts(&self.locale));
         }
@@ -619,6 +619,11 @@ impl MenuSkin {
         let state = menu.downloads.state();
         let (words, ink) = downloads::update_words(&state).unwrap_or((version, SOFT));
         p.lines(r(1604, 1016, 290, 52), &words, 20., 25, ink);
+        if let Some(words) = downloads::newer_words(&state) {
+            // Right above the button; the credits make room for it.
+            p.place(r(1610, 848, 240, 34), |a| *a == Action::Open(Screen::Credits));
+            p.lines(r(1540, 894, 350, 60), &words, 24., 29, GREEN);
+        }
         p
     }
     fn single_page(widgets: Vec<Widget>) -> Page {
@@ -1948,6 +1953,7 @@ pub(super) mod tests {
             Screen::Main,
             Screen::Quit,
             Screen::Updated,
+            Screen::Return,
             Screen::Single,
             Screen::Campaign,
             Screen::Missions,

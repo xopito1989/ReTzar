@@ -1744,6 +1744,8 @@ pub const ENGLISH: &[(&str, &str)] = &[
     ("ONLINE", "ONLINE"),
     ("TCP/IP", "TCP/IP"),
     ("TORNA ALLA PARTITA", "BACK TO THE GAME"),
+    ("Nuova versione disponibile: {}. Premi il pulsante per aggiornare.", "New version available: {}. Press the button to update."),
+    ("PARTITA INTERROTTA", "INTERRUPTED GAME"),
     (
         "Crea una partita o entra in quelle degli altri con un clic. Senza indirizzi IP, porte, Hamachi o Radmin VPN.",
         "Create a game or join the others' with one click. No IP addresses, ports, Hamachi or Radmin VPN.",

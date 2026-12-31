@@ -67,6 +67,16 @@ pub(super) fn update_words(state: &State) -> Option<(String, Ink)> {
     })
 }
 
+/// Above the button, while there is a new version that was not asked for.
+pub(super) fn newer_words(state: &State) -> Option<String> {
+    let still = matches!(
+        state.update,
+        Update::Unknown | Update::Denied(_) | Update::Failed(_)
+    );
+    (state.newer.filter(|_| still))
+        .map(|n| fill("Nuova versione disponibile: {}. Premi il pulsante per aggiornare.", &[&n]))
+}
+
 impl MenuSkin {
     pub(super) fn downloads_page(&self, menu: &Menu, widgets: Vec<Widget>) -> Page {
         let mut p = Page::new("descargas", widgets);

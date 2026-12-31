@@ -256,6 +256,21 @@ impl Downloads {
             },
         });
     }
+    /// Sees in the list, without a word when it cannot be read, whether there
+    /// is a newer version. Nothing is downloaded but the list.
+    pub fn seek_update(self: &std::sync::Arc<Self>) {
+        let me = self.clone();
+        std::thread::spawn(move || {
+            if let Some(newer) = me.newer(build()) {
+                me.change(|s| s.newer = Some(newer));
+            }
+        });
+    }
+    pub(super) fn newer(&self, have: u32) -> Option<u32> {
+        let list = serde_json::from_slice(&self.list().ok()?.0).ok()?;
+        let release = releases(&list).remove(std::env::consts::OS)?;
+        (release.build > have).then_some(release.build)
+    }
     /// Brings the game whose program this is from version `have` to that of
     /// the list; false when it needs nothing.
     pub(super) fn renew(&self, program: &Path, have: u32) -> Result<bool> {

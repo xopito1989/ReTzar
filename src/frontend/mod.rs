@@ -1039,8 +1039,14 @@ fn present(
     if menu.downloads.fresh() {
         menu.follow_downloads();
     }
+    if !cfg!(test) {
+        menu.seek_update();
+    }
     if menu.update_to_tell() {
         menu.tell_update();
+    }
+    if menu.return_to_ask() {
+        menu.ask_return();
     }
     let layout = if mission {
         hud_layout(surface, &shown)

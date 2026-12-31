@@ -52,6 +52,8 @@ pub struct DownloadsMenu {
     sure: bool,
     /// The page where the player was told of the installed update: once.
     told: Option<Screen>,
+    /// Whether there is a new version was looked at: once each start.
+    sought: bool,
 }
 /// What the window says once an update is in place, or could not be put
 /// `denied` there.
@@ -123,6 +125,15 @@ impl Menu {
             && self.selection.is_none()
             && matches!(self.screen, Screen::Main | Screen::Downloads)
             && (self.downloads.service.as_ref()).is_some_and(|s| s.updated() || s.denied().is_some())
+    }
+    /// Looks once, in the background, whether there is a new version.
+    pub fn seek_update(&mut self) {
+        if self.screen == Screen::Main
+            && self.shows_definitive()
+            && !std::mem::replace(&mut self.downloads.sought, true)
+        {
+            self.downloads_service().seek_update();
+        }
     }
     pub fn update_denied(&self) -> Option<PathBuf> {
         self.downloads.service.as_ref()?.denied()

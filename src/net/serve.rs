@@ -29,6 +29,8 @@ pub trait Service: Send + 'static {
     fn handle(&mut self, conn: u64, message: Self::In);
     fn gone(&mut self, conn: u64);
     fn tick(&mut self, now: Instant);
+    /// The server was stopped on purpose.
+    fn closed(&mut self) {}
 }
 
 /// Where a client's messages go; its own thread sends them.
@@ -144,6 +146,7 @@ pub fn spawn<S: Service>(
                     service.lock().unwrap().tick(Instant::now());
                     std::thread::sleep(Duration::from_millis(5));
                 }
+                service.lock().unwrap().closed();
             })?;
     }
     {
