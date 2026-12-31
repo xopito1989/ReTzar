@@ -39,8 +39,6 @@ pub enum NetAction {
     Refresh,
     /// «UNIRSE»: into the room chosen in the list.
     Join,
-    /// «OBSERVAR»: see its game as a spectator, or no longer.
-    Watch,
     Pick(usize),
     /// Start or stop a server on this computer.
     LocalServer,
@@ -88,8 +86,6 @@ pub enum NetRequest {
     /// The server the next request is for: that of a game found nearby.
     At(String),
     Join(u32),
-    /// As a spectator (TCP/IP).
-    Watch(u32),
     JoinCode(String),
     /// Back to the game of [`NetMenu::kept_ticket`].
     Return,
@@ -121,8 +117,6 @@ pub struct NetMenu {
     pub searching: bool,
     /// The one picked of [`NetMenu::listed`].
     pub picked: Option<usize>,
-    /// The room this player waits to see, or sees, as a spectator.
-    pub watching: Option<String>,
     pub room: Option<RoomState>,
     /// This player's number on the server.
     pub me: u32,
@@ -333,21 +327,14 @@ impl Menu {
             }
             NetAction::Create => self.net.requests.push(NetRequest::Create),
             NetAction::Refresh => self.net.requests.push(NetRequest::Refresh),
-            NetAction::Watch if self.net.watching.is_some() => {
-                self.net.requests.push(NetRequest::Leave)
-            }
-            NetAction::Join | NetAction::Watch => {
+            NetAction::Join => {
                 let picked = self.net.picked.and_then(|i| {
                     let (at, room) = *self.net.listed().get(i)?;
                     Some((at.map(str::to_owned), room.id))
                 });
                 if let Some((at, room)) = picked {
                     self.net.requests.extend(at.map(NetRequest::At));
-                    self.net.requests.push(if a == NetAction::Join {
-                        NetRequest::Join(room)
-                    } else {
-                        NetRequest::Watch(room)
-                    });
+                    self.net.requests.push(NetRequest::Join(room));
                 } else {
                     self.net.status = crate::lang::t("Scegli una partita dell'elenco").into();
                 }
@@ -449,22 +436,8 @@ impl Menu {
                         w.enabled = net.picked_room().is_some_and(|r| !r.playing);
                     }
                 }
-                let w = c.add(
-                    r(575, 279, 210, 27),
-                    crate::lang::t(if net.watching.is_some() {
-                        "NON OSSERVARE"
-                    } else {
-                        "OSSERVA"
-                    })
-                    .into(),
-                    Action::Net(NetAction::Watch),
-                    Style::Button("S_MULTISETUP/BTN"),
-                );
-                w.enabled = net.watching.is_some() || net.picked_room().is_some_and(|r| r.watch);
                 for (i, (_, room)) in net.listed().into_iter().take(ROOM_ROWS).enumerate() {
-                    let state = if room.playing && room.watch {
-                        crate::lang::t("in corso, ammette spettatori")
-                    } else if room.playing {
+                    let state = if room.playing {
                         crate::lang::t("in corso")
                     } else if room.locked {
                         crate::lang::t("privata")
@@ -586,10 +559,10 @@ impl Menu {
                 );
                 let mut y = 324;
                 if let Some(&(address, room)) = net.picked.and_then(|i| listed.get(i)) {
-                    let state = match (room.playing, room.watch) {
-                        (false, _) => "Partita disponibile per giocare",
-                        (true, true) => "Partita in corso: ammette spettatori",
-                        (true, false) => "Partita in corso: non ammette spettatori",
+                    let state = if room.playing {
+                        "La partita di questa stanza è già cominciata"
+                    } else {
+                        "Partita disponibile per giocare"
                     };
                     text(
                         r(430, y, 310, 16),
@@ -611,12 +584,6 @@ impl Menu {
                             crate::lang::t("Senza password").into()
                         },
                     ];
-                    if room.watchers > 0 || room.watch {
-                        let most = crate::net::MAX_WATCHERS;
-                        let count = format!("{}/{most}", room.watchers);
-                        lines[2] += " · ";
-                        lines[2] += &crate::lang::fill("Spettatori: {}", &[&count]);
-                    }
                     lines.extend(address.map(|a| {
                         crate::lang::fill("Trovata nella rete locale: {}", &[&a])
                     }));

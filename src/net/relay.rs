@@ -310,7 +310,7 @@ impl Service for State {
         let table = &mut s.table;
         match m {
             ToServer::Loaded => table.loaded(id, now),
-            ToServer::Order { data } => table.order(id, data),
+            ToServer::Order { seq, data } => table.order(id, seq, data),
             ToServer::Check { turn, hash } => table.check(id, turn, hash, now),
             ToServer::State(part) => table.state(id, part, now),
             ToServer::Chat { text, to, place } => table.chat(id, &text, to, place),

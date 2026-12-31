@@ -289,6 +289,27 @@ pub struct TerrainFrames {
 pub struct WaterMesh {
     pub mesh: Handle<Mesh>,
     pub tiles: Vec<scene::WaterTile>,
+    /// Its left, bottom, right and top on the map, in pixels.
+    pub place: [f32; 4],
+    /// The turn of the water it shows.
+    pub tick: u64,
+}
+impl WaterMesh {
+    fn new(mesh: Handle<Mesh>, tiles: Vec<scene::WaterTile>) -> Self {
+        let place = tiles.iter().fold(
+            [f32::MAX, f32::MAX, f32::MIN, f32::MIN],
+            |[l, b, r, t], tile| {
+                let [x, y] = tile.cell.map(|v| v as f32 * 32.);
+                [l.min(x), b.min(-y - 32.), r.max(x + 32.), t.max(-y)]
+            },
+        );
+        Self {
+            mesh,
+            tiles,
+            place,
+            tick: 0,
+        }
+    }
 }
 pub struct VisualAnimation {
     pub entity: Entity,
@@ -381,7 +402,10 @@ pub struct Scene {
     pub description: String,
     pub mission: MissionWorld,
     pub library: ObjectLibrary,
+    /// The pictures of the map: first the `fixed` ones, trees and cliffs,
+    /// which never move nor go; after them those of the objects.
     pub visuals: Vec<ObjectVisual>,
+    pub fixed: usize,
     pub cells: Bitmap,
     pub entities: Vec<Entity>,
     pub images: Vec<Handle<Image>>,
@@ -406,6 +430,11 @@ pub struct Scene {
     pub revealed: bool,
 }
 impl Scene {
+    /// The pictures of the objects, without the woods of the whole map: what
+    /// is looked through at every frame.
+    pub fn figures(&self) -> &[ObjectVisual] {
+        &self.visuals[self.fixed.min(self.visuals.len())..]
+    }
     /// The open game in another language: the names of units, buildings,
     /// items and spells, which the library reads from `locale` (the
     /// language's STRINGS.INI), and the mission's texts. A random map's
@@ -497,10 +526,7 @@ pub fn install_ground(
         mesh.insert_indices(Indices::U32(b.indices));
         let h = world.resource_mut::<Assets<Mesh>>().add(mesh);
         if !b.animations.is_empty() {
-            water_meshes.push(WaterMesh {
-                mesh: h.clone(),
-                tiles: b.animations,
-            });
+            water_meshes.push(WaterMesh::new(h.clone(), b.animations));
         }
         entities.push(
             world
@@ -739,6 +765,7 @@ pub fn install(world: &mut World, p: PreparedScene) -> Scene {
         })
         .collect();
     textures.extend(object_textures);
+    let (visuals, entities_by_visual, fixed) = apart(p.objects.visuals, entities_by_visual);
     let mut scene = Scene {
         grid: p.grid,
         source_entries: p.source_entries,
@@ -753,7 +780,8 @@ pub fn install(world: &mut World, p: PreparedScene) -> Scene {
         description: p.description,
         mission: p.mission,
         library: p.library,
-        visuals: p.objects.visuals,
+        visuals,
+        fixed,
         cells: p.cells,
         entities,
         images: textures,
@@ -774,6 +802,20 @@ pub fn install(world: &mut World, p: PreparedScene) -> Scene {
     };
     super::environment::install(world, &mut scene, p.environment);
     scene
+}
+
+/// The pictures with those of no object first, each part in its order, and
+/// how many those are.
+fn apart(
+    visuals: Vec<ObjectVisual>,
+    entities: Vec<Entity>,
+) -> (Vec<ObjectVisual>, Vec<Entity>, usize) {
+    let (mut still, mut own): (Vec<_>, Vec<_>) = (visuals.into_iter().zip(entities))
+        .partition(|(v, _)| v.object == usize::MAX);
+    let fixed = still.len();
+    still.append(&mut own);
+    let (visuals, entities) = still.into_iter().unzip();
+    (visuals, entities, fixed)
 }
 
 /// Despawn a scene and free every texture, mesh and material it created.
@@ -805,6 +847,7 @@ pub fn refresh_visuals(world: &mut World, scene: &mut Scene) {
     animate(
         &Time::default(),
         scene,
+        [Vec2::splat(f32::MIN), Vec2::splat(f32::MAX)],
         &mut materials,
         &mut meshes,
         &mut sprites,
@@ -827,10 +870,12 @@ pub fn figure_set_on_creation(class: usize) -> bool {
 }
 /// Water, coast, idle animations and birds in flight. Only images, texture
 /// coordinates and bird positions change; of the mission state only the
-/// stream of sounds and pictures is drawn from (idle frames).
+/// stream of sounds and pictures is drawn from (idle frames). `seen` are the
+/// lowest and the highest corner of the map on the screen.
 pub fn animate(
     time: &Time,
     scene: &mut Scene,
+    seen: [Vec2; 2],
     materials: &mut Assets<ColorMaterial>,
     meshes: &mut Assets<Mesh>,
     sprites: &mut Query<(&mut Sprite, &mut Transform)>,
@@ -846,17 +891,26 @@ pub fn animate(
                 m.texture = Some(a.frames[tick as usize % a.frames.len()].clone());
             }
         }
-        for a in &scene.water_meshes {
-            if let Some(mut mesh) = meshes.get_mut(&a.mesh)
-                && let Some(bevy::mesh::VertexAttributeValues::Float32x2(uv)) =
-                    mesh.attribute_mut(Mesh::ATTRIBUTE_UV_0)
-            {
-                for tile in &a.tiles {
-                    uv[tile.vertex..tile.vertex + 4].copy_from_slice(&tile.uv[tile.frame(tick)]);
-                }
+        scene.water_tick = tick;
+    }
+    // The waves of the coasts in view alone: a mesh changed goes whole to the
+    // graphics card, and those of all the coasts of a map, four times a
+    // second, made the game stumble at each turn of the water.
+    let [lo, hi] = seen;
+    for a in &mut scene.water_meshes {
+        let [l, b, r, t] = a.place;
+        if a.tick == tick || l > hi.x || r < lo.x || b > hi.y || t < lo.y {
+            continue;
+        }
+        a.tick = tick;
+        if let Some(mut mesh) = meshes.get_mut(&a.mesh)
+            && let Some(bevy::mesh::VertexAttributeValues::Float32x2(uv)) =
+                mesh.attribute_mut(Mesh::ATTRIBUTE_UV_0)
+        {
+            for tile in &a.tiles {
+                uv[tile.vertex..tile.vertex + 4].copy_from_slice(&tile.uv[tile.frame(tick)]);
             }
         }
-        scene.water_tick = tick;
     }
     for a in &mut scene.sprite_animations {
         let frame = if let Some((i, length)) = a.motion {

@@ -1915,7 +1915,7 @@ fn regression_map_selection_double_click_box_tab_escape_and_group_shortcuts() {
         o.civilization = 1;
         o.x = 32;
         o.y = 32;
-        let mut body = *s.visuals.iter().find(|v| v.layer == Layer::Body).unwrap();
+        let mut body = *s.figures().iter().find(|v| v.layer == Layer::Body).unwrap();
         body.animation = None;
         s.mission.objects = (0..6)
             .map(|i| {
@@ -1944,6 +1944,7 @@ fn regression_map_selection_double_click_box_tab_escape_and_group_shortcuts() {
                 unit
             })
             .collect();
+        s.fixed = 0;
         s.visuals = s
             .mission
             .objects
@@ -2123,7 +2124,7 @@ fn original_click_reaches_units_trees_and_a_box_empties_the_selection() {
         o.class = class::PEON;
         o.civilization = 1;
         o.y = 32;
-        let mut body = *s.visuals.iter().find(|v| v.layer == Layer::Body).unwrap();
+        let mut body = *s.figures().iter().find(|v| v.layer == Layer::Body).unwrap();
         body.animation = None;
         s.mission.objects = [32u16, 34]
             .iter()
@@ -2136,6 +2137,7 @@ fn original_click_reaches_units_trees_and_a_box_empties_the_selection() {
             })
             .collect();
         // Each picture's box over its own cell.
+        s.fixed = 0;
         s.visuals = s
             .mission
             .objects

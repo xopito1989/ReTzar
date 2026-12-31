@@ -146,6 +146,20 @@ pub fn canvas_base(surface: Surface, menu: &Menu) -> UiLayout {
             classic: false,
         };
     }
+    // The original menus as large as the window lets them be: on 1920×1080
+    // the largest whole factor is 1, and they were lost in the middle.
+    let settings = menu.current_settings();
+    let chinese = retzar::lang::current() == retzar::lang::Language::Chinese;
+    if settings.big_menus && (settings.original_menus || !menu.definitive || chinese) {
+        let factor = surface.fit().max(0.1);
+        return UiLayout {
+            factor,
+            size: DESIGN,
+            origin: ((surface.physical - DESIGN * factor) / 2.).round(),
+            crisp: factor.fract() == 0.,
+            classic: false,
+        };
+    }
     if menu.over_map() {
         // The classic interface is the game's screen alone: the menus over
         // it keep their own size.
@@ -293,6 +307,13 @@ impl MapView {
     }
     pub fn set_magnification(&mut self, surface: Surface, magnification: f32) {
         self.scale = (surface.dpi / magnification).clamp(0.02, 32.);
+    }
+    /// The lowest and the highest corner of the map in the window.
+    pub fn seen(&self, window: &Window) -> [Vec2; 2] {
+        let surface = Surface::of(window);
+        let a = self.world(surface, Vec2::ZERO);
+        let b = self.world(surface, Vec2::new(window.width(), window.height()));
+        [a.min(b), a.max(b)]
     }
     /// Map position under a logical cursor position.
     pub fn world(&self, surface: Surface, cursor: Vec2) -> Vec2 {

@@ -510,7 +510,7 @@ impl Playback {
                         sim.gameplay.notices.clear();
                     }
                 }
-                Event::Relations(d) if d.len() == 64 => m.diplomacy.clone_from(d),
+                Event::Relations(d) if d.len() == 64 => gameplay::set_relations(sim, m, d),
                 Event::Relations(_) => {}
                 Event::Loaded => m.cheats = Default::default(),
             }

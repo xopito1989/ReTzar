@@ -36,11 +36,9 @@ use std::{io::BufRead, time::Duration};
 
 /// Changes whenever the messages or the simulation change in a way that
 /// makes two versions unable to play together.
-pub const PROTOCOL: u32 = 23;
+pub const PROTOCOL: u32 = 24;
 /// The server's port when the address names none.
 pub const DEFAULT_PORT: u16 = 47_600;
-/// The most spectators of a game.
-pub const MAX_WATCHERS: usize = 8;
 /// Real time between two turns.
 pub const TURN_MS: u64 = 100;
 /// Every this many turns each game sends its fingerprint.
@@ -108,13 +106,6 @@ pub enum ToServer {
         room: u32,
         password: String,
     },
-    /// To see the game of a room as a spectator, once it starts or from
-    /// where it is (room server only). It is no player of the room: whatever
-    /// else it sends does not reach the game.
-    Watch {
-        room: u32,
-        password: String,
-    },
     Leave,
     /// The host chose another map or other rules for the room's game.
     Game {
@@ -132,8 +123,12 @@ pub enum ToServer {
     },
     /// The game is open and waits for the first turn.
     Loaded,
-    /// An order for the next turn.
+    /// An order for the next turn. The orders of a player are numbered from
+    /// 1 in each game: after a broken link the game sends again those the
+    /// server did not take, and the server takes each of them once.
     Order {
+        #[serde(default)]
+        seq: u64,
         data: serde_json::Value,
     },
     /// Turn `turn` was carried out and left this fingerprint.
@@ -189,18 +184,6 @@ pub enum FromServer {
     Left {
         reason: String,
     },
-    /// The player is a spectator of this room; when its game already goes,
-    /// [`FromServer::Start`] follows.
-    Watching {
-        room: u32,
-        name: String,
-        host: String,
-        playing: bool,
-    },
-    /// It no longer is.
-    WatchEnd {
-        reason: String,
-    },
     /// The game starts: its description and the players, by seat.
     Start {
         game: serde_json::Value,
@@ -239,6 +222,9 @@ pub enum FromServer {
     /// gone on this computer too and [`FromServer::Start`] follows.
     Resumed {
         open: bool,
+        /// How many of its orders the server took.
+        #[serde(default)]
+        orders: u64,
     },
     /// There is no game to come back to.
     Lost {
@@ -337,11 +323,6 @@ pub struct RoomInfo {
     pub max: usize,
     pub locked: bool,
     pub playing: bool,
-    /// How many see the game as spectators, and whether one more may.
-    #[serde(default, skip_serializing_if = "is_zero")]
-    pub watchers: usize,
-    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
-    pub watch: bool,
     pub game: RoomGame,
     /// Seconds since it was created (lobby).
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -470,12 +451,6 @@ pub enum RoomMap {
 pub struct RoomGame {
     pub map: RoomMap,
     pub rules: crate::world::GameRules,
-    /// The host lets spectators in (room server only).
-    #[serde(default = "yes")]
-    pub spectators: bool,
-}
-fn yes() -> bool {
-    true
 }
 impl Default for RoomGame {
     fn default() -> Self {
@@ -490,7 +465,6 @@ impl Default for RoomGame {
                 ai_assist: false,
                 ..Default::default()
             },
-            spectators: true,
         }
     }
 }

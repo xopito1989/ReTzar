@@ -27,6 +27,7 @@ const JOB_TYPE_LIMIT: usize = 250;
 pub mod ai;
 pub mod cheats;
 mod combat;
+mod handy;
 pub mod islands;
 mod movement;
 pub mod mvp;
@@ -1024,7 +1025,7 @@ fn discord(sim: &mut Simulation, m: &mut MissionWorld, lib: &ObjectLibrary, j: u
 /// The rules of a new game, numbered as the protocol that brought them. A
 /// replay runs by those it was recorded with: what changes how units move or
 /// what a spell costs asks [`Runtime::modern`] first.
-pub const RULES: u32 = 23;
+pub const RULES: u32 = 24;
 #[derive(Clone, Debug, Default, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(default)]
 pub struct Runtime {
@@ -1501,6 +1502,11 @@ impl Runtime {
     /// clicked is ground to walk on.
     pub fn restored(&self) -> bool {
         self.rules >= 23
+    }
+    /// Allies that win together, peasants who find work by themselves, one
+    /// item a cell, and the magic view of 10 cells for 10 seconds.
+    pub fn united(&self) -> bool {
+        self.rules >= 24
     }
     /// What an old snapshot without gameplay reads.
     pub fn missing() -> Self {
@@ -2165,7 +2171,7 @@ pub(super) fn complete_site(
 fn next_site(sim: &mut Simulation, m: &MissionWorld, lib: &ObjectLibrary, i: usize) {
     if let Some(Intent::Build(j)) = sim.gameplay.actors[i].intent
         && m.objects.get(j).is_some_and(|x| {
-            matches!(x.class_name(), "storage" | "lumber" | "farm")
+            (sim.gameplay.united() || matches!(x.class_name(), "storage" | "lumber" | "farm"))
                 && alive(x)
                 && x.flags & FLAG_CONSTRUCTION == 0
                 && x.owner == m.objects[i].owner
@@ -2198,6 +2204,10 @@ const SETTLE_TICKS: u64 = 10_000 / TICK_MS;
 /// and get no other order for ten seconds go to work for it: at the nearest
 /// mine, tree or own cow within 20 cells of it.
 fn settle_down(sim: &mut Simulation, m: &MissionWorld, g: &MapGrid, lib: &ObjectLibrary) {
+    if sim.gameplay.united() {
+        handy::look(sim, m, g, lib);
+        return;
+    }
     for i in 0..sim.gameplay.actors.len().min(m.objects.len()) {
         let Some((store, since)) = sim.gameplay.actors[i].settle else {
             continue;
@@ -2451,6 +2461,27 @@ fn accepts(lib: &ObjectLibrary, c: &Catalog, holder: &MapObject, held: &MapObjec
         })
     };
     names(holder, "accept", held) || names(held, "enter", holder)
+}
+/// Whether `t` takes item `j` from the hands of `i`: it accepts such items
+/// (0x462760), it is of the kingdom or of an ally of it, and it has room.
+fn takes(
+    sim: &Simulation,
+    m: &MissionWorld,
+    lib: &ObjectLibrary,
+    c: &Catalog,
+    i: usize,
+    t: usize,
+    j: usize,
+) -> std::result::Result<(), String> {
+    let (giver, taker) = (&m.objects[i], &m.objects[t]);
+    let friend = taker.owner == giver.owner || allied(m, giver.owner, taker.owner);
+    if !alive(taker) || !friend || !accepts(lib, c, taker, &m.objects[j]) {
+        return Err("Questa unità non può prendere l'oggetto".into());
+    }
+    if sim.objects[t].contents.len() >= holder_capacity(sim, m, lib, t) {
+        return Err("L'inventario è pieno".into());
+    }
+    Ok(())
 }
 /// The room of an object's holder, fixed when it was made.
 /// 0x455280 with the default action's control test: a finished holder
@@ -10307,6 +10338,14 @@ fn next_tree(sim: &mut Simulation, m: &MissionWorld, g: &MapGrid, lib: &ObjectLi
             }
         }
     }
+    // A wood that is felled, or a woodcutter shut in by the others: further
+    // away, and past whoever stands in the way.
+    if found.is_none() && sim.gameplay.united() && !ai_managed(sim, m, i) {
+        let far = 2 * reach;
+        found = handy::tree(sim, m, g, lib, i, far, true)
+            .or_else(|| handy::tree(sim, m, g, lib, i, far, false))
+            .map(|(q, _)| q);
+    }
     match found {
         Some(q) => {
             let a = &mut sim.gameplay.actors[i];
@@ -12671,6 +12710,19 @@ fn work(
                 return;
             }
             let receiver = target.filter(|&t| m.objects.get(t).is_some_and(alive));
+            // In this version who was to take it is asked again when it
+            // comes to it: gone, full or no friend any more, the item stays
+            // where it is. A store without room keeps the original's way: the
+            // item lies beside it.
+            if sim.gameplay.united()
+                && target.is_some()
+                && !receiver.is_some_and(|t| {
+                    m.objects[t].building() || takes(sim, m, lib, c, i, t, j).is_ok()
+                })
+            {
+                finish(sim, i);
+                return;
+            }
             let far = match receiver {
                 Some(t) => distance(lib, &o, &m.objects[t]) > 1,
                 None => [o.x, o.y] != cell,
@@ -12701,6 +12753,15 @@ fn work(
             };
             let spot = if here {
                 Some(cell)
+            } else if sim.gameplay.united() {
+                // Handed over it needs no ground; else the nearest free cell.
+                match receiver {
+                    Some(t) if sim.objects[t].contents.len() < holder_capacity(sim, m, lib, t) => {
+                        Some([o.x, o.y])
+                    }
+                    Some(_) => item_spot(g, m, lib, j, [o.x, o.y]),
+                    None => item_spot(g, m, lib, j, cell),
+                }
             } else {
                 let (rect, start) = way_out(sim, m, lib, i, j);
                 ring_cell(sim, g, m, lib, &item, rect, start, 8)
@@ -12906,6 +12967,10 @@ fn spell_mana(m: &MissionWorld, o: &MapObject, key: &str, summon: impl Fn(usize)
             _ => 50,
         })
 }
+/// What the magic view lights, in cells around the point, and for how long:
+/// ten seconds on the player's watch, the game's clock running at 4/5.
+const MAGIC_VISION_CELLS: u16 = 10;
+const MAGIC_VISION_TICKS: u64 = 8_000 / TICK_MS;
 /// What a blessing adds to the attack (0x4e5809), and in 1.13b (item 30).
 fn bless_bonus(m: &MissionWorld) -> u32 {
     if m.game_rules.revised() { 3 } else { 5 }
@@ -13219,6 +13284,68 @@ fn item_cell_free(
             .iter()
             .any(|o| carried(o) && alive(o) && o.flags & FLAG_HELD == 0 && [o.x, o.y] == cell)
 }
+/// The cells where an item lies, but for `ignore`.
+fn lying(m: &MissionWorld, ignore: usize) -> BTreeSet<[u16; 2]> {
+    (m.objects.iter().enumerate())
+        .filter(|&(k, o)| k != ignore && carried(o) && alive(o) && o.flags & FLAG_HELD == 0)
+        .map(|(_, o)| [o.x, o.y])
+        .collect()
+}
+/// How far around the cell asked for an item looks for another one.
+const ITEM_RINGS: i32 = 8;
+/// The cell for item `j` nearest to `p`, that one first: ground a walker
+/// reaches, with nothing on it and no other item. Always the same one, with
+/// no draw, so that the pointer can tell it too.
+fn item_spot(
+    g: &MapGrid,
+    m: &MissionWorld,
+    lib: &ObjectLibrary,
+    j: usize,
+    p: [u16; 2],
+) -> Option<[u16; 2]> {
+    let occupied = occupied(g, m, lib, Some(j), false);
+    let bridges = bridge_cells(g, m, lib);
+    let taken = lying(m, j);
+    let last = g.side as i32 - 2;
+    (0..=ITEM_RINGS).find_map(|r| {
+        let ring = (-r..=r).flat_map(|y| (-r..=r).map(move |x| [x, y]));
+        ring.filter(|d| d[0].abs() == r || d[1].abs() == r)
+            .map(|d| [p[0] as i32 + d[0], p[1] as i32 + d[1]])
+            .filter(|c| c[0] >= 0 && c[1] >= 0 && c[0] <= last && c[1] <= last)
+            .filter(|c| {
+                let k = c[1] as usize * g.side + c[0] as usize;
+                let cell = [c[0] as u16, c[1] as u16];
+                !occupied[k]
+                    && !taken.contains(&cell)
+                    && (bridges[k] || terrain_free(g, lib, &m.objects[j], cell, false))
+            })
+            .min_by_key(|c| {
+                let d = [c[0] - p[0] as i32, c[1] - p[1] as i32];
+                (d[0] * d[0] + d[1] * d[1], c[1], c[0])
+            })
+            .map(|c| [c[0] as u16, c[1] as u16])
+    })
+}
+/// One item a cell, whatever put them there: a workshop, a market, a script,
+/// a peasant's load, a holder that goes, or the map itself. Of two on a cell
+/// the one that was there first stays, the other goes to the nearest free
+/// one; with none it waits where it is, never lost.
+fn one_item_a_cell(sim: &mut Simulation, m: &mut MissionWorld, g: &MapGrid, lib: &ObjectLibrary) {
+    let mut cells: Vec<([u16; 2], u64, usize)> = (m.objects.iter().enumerate())
+        .filter(|(_, o)| carried(o) && alive(o) && o.flags & FLAG_HELD == 0)
+        .map(|(j, o)| ([o.x, o.y], sim.gameplay.actors[j].born, j))
+        .collect();
+    cells.sort_unstable();
+    for k in 1..cells.len() {
+        if cells[k].0 != cells[k - 1].0 {
+            continue;
+        }
+        let j = cells[k].2;
+        if let Some(p) = item_spot(g, m, lib, j, cells[k].0) {
+            position(&mut m.objects[j], p);
+        }
+    }
+}
 /// [`ring_search`] for an item: a cell where it may lie.
 #[allow(clippy::too_many_arguments)]
 fn ring_cell(
@@ -13250,7 +13377,11 @@ fn release_item(
 ) -> bool {
     let (rect, start) = way_out(sim, m, lib, h, j);
     let item = m.objects[j].clone();
-    let cell = ring_cell(sim, g, m, lib, &item, rect, start, 8);
+    let mut cell = ring_cell(sim, g, m, lib, &item, rect, start, 8);
+    if cell.is_none() && sim.gameplay.united() {
+        // Every one of its cells, before giving the item up.
+        cell = item_spot(g, m, lib, j, [m.objects[h].x, m.objects[h].y]);
+    }
     sim.objects[h].contents.retain(|&k| k != j);
     sim.objects[j].holder = None;
     item_left(sim, m, h, j);
@@ -13597,6 +13728,7 @@ fn item_command(
                 // the item (a resource item enters the castle, the lumber
                 // mill and the storage), else a passable cell without
                 // another item.
+                let mut cell = cell;
                 let unit = chosen.filter(|&t| {
                     t != i
                         && (crate::selection::unit(&m.objects[t])
@@ -13604,9 +13736,15 @@ fn item_command(
                                 && m.objects[t].flags & FLAG_CONSTRUCTION == 0))
                 });
                 if let Some(t) = unit {
-                    if !accepts(lib, c, &m.objects[t], &item) {
+                    if sim.gameplay.united() && crate::selection::unit(&m.objects[t]) {
+                        takes(sim, m, lib, c, i, t, j)?;
+                    } else if !accepts(lib, c, &m.objects[t], &item) {
                         return Err("Questa unità non può prendere l'oggetto".into());
                     }
+                } else if sim.gameplay.united() {
+                    // Its own cell when it is free, the nearest one if not.
+                    cell = item_spot(g, m, lib, j, cell)
+                        .ok_or("Non si può lasciare l'oggetto qui")?;
                 } else {
                     let occupied = occupied(g, m, lib, None, false);
                     let bridges = bridge_cells(g, m, lib);
@@ -13706,6 +13844,10 @@ pub fn spell_takes(
             return false;
         }
         _ => {}
+    }
+    // The magic view is for what nobody sees: covered ground takes it too.
+    if key == "spell_magicvision" && sim.gameplay.united() {
+        return true;
     }
     let seen = m.no_fog(m.player()) || sim.fog.at(cell[0] as usize, cell[1] as usize).1;
     if key == "spell_whirlpool" {
@@ -13909,7 +14051,19 @@ fn cast(
             if sim.gameplay.visions.len() >= 1000 {
                 return Err("Troppe visioni magiche attive".into());
             }
-            if let Some(j) = target.filter(|&j| m.objects.get(j).is_some_and(alive)) {
+            if sim.gameplay.united() {
+                // In this version the point aimed at is lit, ten cells around
+                // it for ten seconds: the fog comes back over ground that
+                // stays explored.
+                sim.gameplay.visions.push(Vision {
+                    cell: p,
+                    radius: MAGIC_VISION_CELLS,
+                    until: now + MAGIC_VISION_TICKS,
+                    owner: o.owner,
+                    ..Default::default()
+                });
+                sim.refresh_visibility(m, None);
+            } else if let Some(j) = target.filter(|&j| m.objects.get(j).is_some_and(alive)) {
                 sim.gameplay.visions.push(Vision {
                     cell: [m.objects[j].x, m.objects[j].y],
                     until: now + 1200,
@@ -14634,6 +14788,12 @@ pub fn change_diplomacy(sim: &mut Simulation, m: &mut MissionWorld, from: u8, ro
         sim.gameplay.script.end_due = true;
     }
 }
+/// The relations as the diplomacy window of a game of one player leaves
+/// them: an alliance may be what a team lacked to have won.
+pub fn set_relations(sim: &mut Simulation, m: &mut MissionWorld, relations: &[u32]) {
+    m.diplomacy = relations.to_vec();
+    sim.gameplay.script.end_due |= sim.gameplay.united();
+}
 /// The game's clock for `real` time: four fifths of it, at every speed. The
 /// original's 50 ms turns wait for a Windows timer, whose beats of 15.6 ms
 /// make them last 62.5 ms: a peasant of 8 seconds takes 10. What drives the
@@ -14735,6 +14895,7 @@ fn step(
     c: &Catalog,
     diplomacy: Option<&[u32]>,
 ) {
+    travel::new_step();
     fell_under_grounds(sim, m, g, lib);
     islands::watch(sim, m, g, lib);
     ai::prepare(sim, m, &c.ai);
@@ -14955,6 +15116,9 @@ fn step(
     }
     if !sim.gameplay.ai.breaches.is_empty() {
         ai::breach::orders(sim, m, g, lib, c);
+    }
+    if sim.gameplay.united() {
+        one_item_a_cell(sim, m, g, lib);
     }
     if sim.ticks % 20 == 0 {
         tally::peaks(sim, m);
@@ -16627,6 +16791,9 @@ pub(crate) fn walks_to(
     let rect = movement::target_rect(sim, m, lib, j);
     movement::opens(sim, m, g, lib, i, rect, 0)
 }
+#[cfg(test)]
+#[path = "gameplay/united_tests.rs"]
+mod united_tests;
 #[cfg(test)]
 #[path = "gameplay/tuned_tests.rs"]
 mod tuned_tests;

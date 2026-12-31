@@ -32,6 +32,10 @@ pub fn site(s: &super::scene::Scene, selected: &[usize], probe: &retzar::world::
             || gameplay::crusade_reaches(&s.mission, &s.library, selected, probe))
 }
 impl Placement {
+    #[cfg(test)]
+    pub fn shown(&self) -> bool {
+        !self.parts.is_empty()
+    }
     /// The first frames of every building placed go in the journal.
     fn note(&self, what: &str) {
         if self.frames <= 2 {

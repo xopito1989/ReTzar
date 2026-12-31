@@ -893,9 +893,6 @@ impl MenuSkin {
         for w in &mut p.widgets {
             let at = place(w.rect);
             w.rect = match w.style {
-                Style::Button(_) if w.action == Action::Net(NetAction::Watch) => {
-                    r(1470, 972, 370, 60)
-                }
                 Style::Button(_) => r(130, at.y - 14, 500, 72),
                 Style::Field => r(130, at.y + 2, 640, 50),
                 Style::Name => r(130, at.y - 8, 640, 50),
@@ -1182,7 +1179,6 @@ impl MenuSkin {
             K::TowersPop,
             K::AiAssist,
             K::AiResign,
-            K::Spectators,
         ];
         if mission {
             rules.insert(0, K::Standard);

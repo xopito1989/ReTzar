@@ -47,7 +47,8 @@ pub mod study;
 pub mod terrain;
 pub mod vfs;
 pub mod vintage;
-pub mod watching;
+#[cfg(test)]
+pub(crate) mod test_game;
 pub mod world;
 
 pub type Result<T> = std::result::Result<T, Box<dyn std::error::Error + Send + Sync>>;

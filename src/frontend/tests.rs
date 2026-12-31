@@ -499,6 +499,7 @@ fn visual_animation_changes_gpu_frames_without_changing_world_state_and_pauses()
 fn help_mode_blocks_controls_and_escape_restores_navigation() {
     let root = test_root("help-test");
     let (mut app, window) = headless(&root, (2560, 1440).into());
+    app.world_mut().resource_mut::<MenuState>().tab = retzar::menu::SettingsTab::Audio;
     app.world_mut()
         .resource_mut::<MenuState>()
         .open(Screen::Options);
@@ -557,6 +558,7 @@ fn help_mode_blocks_controls_and_escape_restores_navigation() {
         // Hints add the original cream box beneath the pointer.
         let with_hint = skin.render(menu);
         let mut without_hint = retzar::menu::Menu::new(&source(), italian(&root)).unwrap();
+        without_hint.tab = retzar::menu::SettingsTab::Audio;
         without_hint.open(Screen::Options);
         let plain = skin.render(&without_hint);
         assert_ne!(
@@ -605,6 +607,7 @@ fn menu_pointer_scale_changes_and_scrollbar_capture_are_consistent() {
     {
         let mut menu = app.world_mut().resource_mut::<MenuState>();
         menu.settings.ui_mode = 1;
+        menu.settings.big_menus = false;
         menu.tab = retzar::menu::SettingsTab::Display;
         menu.open(Screen::Options);
     }
@@ -1633,6 +1636,8 @@ mod fog_tests;
 mod refined_tests;
 #[path = "settled_tests.rs"]
 mod settled_tests;
+#[path = "united_ui_tests.rs"]
+mod united_ui_tests;
 #[path = "brisk_tests.rs"]
 mod brisk_tests;
 #[path = "button_tests.rs"]
@@ -1926,6 +1931,7 @@ fn hd_text_keeps_covered_texts() {
     let skin = MenuSkin::load(&assets).unwrap();
     let root = test_root("hd-text");
     let mut menu = Menu::new(&source, italian(&root)).unwrap();
+    menu.tab = retzar::menu::SettingsTab::Audio;
     menu.open(Screen::Options);
     let record = |menu: &Menu| {
         let original = skin.render(menu);

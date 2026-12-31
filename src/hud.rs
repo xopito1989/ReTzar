@@ -981,10 +981,6 @@ pub enum HudAction {
     ReplayExplore(bool),
     /// The fog of war over what its player does not see, or none.
     ReplayFog(bool),
-    /// A spectator sees the game of a kingdom with its fog, or without it;
-    /// and only what it has explored, or not. Only their own drawing of it.
-    WatchFog(u8, bool),
-    WatchExplored(u8, bool),
     Pause,
     Panel(Panel),
     Close,
@@ -1042,6 +1038,9 @@ pub enum HudAction {
 pub struct Awaited {
     pub title: String,
     pub rows: Vec<(u8, String, String)>,
+    /// The game had begun: the player goes on choosing and ordering, so the
+    /// window keeps clear of the middle of the map.
+    pub playing: bool,
 }
 pub struct HudButton {
     pub rect: Rect,
@@ -1321,47 +1320,18 @@ fn say_buttons(b: &Bubble) -> (Rect, Rect) {
 }
 impl HudState {
     /// The player gives no orders: the game stands still at a player's wish,
-    /// or this one is out of it. Who watches a replay only stops the clock,
-    /// and a spectator never gives any.
+    /// or this one is out of it. Who watches a replay only stops the clock.
     pub fn halted(&self) -> bool {
-        self.spectator() || (self.paused.is_some() || self.out || self.over) && self.watch.is_none()
+        (self.paused.is_some() || self.out || self.over) && self.watch.is_none()
     }
     /// The game on the screen does not move: a window or a player stops it,
     /// or it ended, with its end window in view or not.
     pub fn still(&self) -> bool {
         self.panel.is_some() || self.paused.is_some() || self.over
     }
-    /// The game is another's, seen as it is played.
-    pub fn spectator(&self) -> bool {
-        self.watch.as_ref().is_some_and(|w| w.live)
-    }
     /// Whether a control does nothing because the game stands still. The
     /// game's menu and the chat are not part of the game and work.
     pub fn blocked(&self, action: HudAction) -> bool {
-        if self.spectator() {
-            // They look at everything, and say and do nothing.
-            return !matches!(
-                action,
-                HudAction::Pause
-                    | HudAction::Viewers
-                    | HudAction::ViewAs(_)
-                    | HudAction::WatchFog(..)
-                    | HudAction::WatchExplored(..)
-                    | HudAction::Panel(Panel::Diplomacy | Panel::Quests)
-                    | HudAction::Close
-                    | HudAction::Scroll(_)
-                    | HudAction::Fit
-                    | HudAction::Help
-                    | HudAction::Holder
-                    | HudAction::InspectContent(_)
-                    | HudAction::BackMenu
-                    | HudAction::Page(_)
-                    | HudAction::SayEye(_)
-                    | HudAction::SayVoices
-                    | HudAction::LeaveGame
-                    | HudAction::Inert
-            );
-        }
         self.halted()
             && !matches!(
                 action,
@@ -2023,10 +1993,6 @@ pub fn commands(
     mission: &MissionWorld,
     library: &ObjectLibrary,
 ) -> Vec<Command> {
-    // A spectator sees whom they select, and has nothing to order them.
-    if state.spectator() {
-        return Vec::new();
-    }
     let mut list = menu_commands(skin, locale, state, mission, library);
     for c in &mut list {
         if let Some(key) = state.command_keys.get(&c.order) {
@@ -2876,15 +2842,12 @@ fn list_rows(kind: ListKind) -> usize {
     }
 }
 /// The heroes of the list the player gives orders to: those the button of
-/// this version ([`SELECT_HEROES`]) selects; an ally's, listed too, are left
-/// out.
+/// this version ([`SELECT_HEROES`]) selects. An ally's who does not share its
+/// units, listed too, are left out.
 pub fn own_heroes(mission: &MissionWorld) -> Vec<usize> {
     list_entries(ListKind::Heroes, mission)
         .into_iter()
-        .filter(|&i| {
-            let o = &mission.objects[i];
-            o.owner == mission.player() && crate::selection::own_unit(o, mission)
-        })
+        .filter(|&i| crate::selection::own_unit(&mission.objects[i], mission))
         .collect()
 }
 /// The inventory's button (0x49cc3e): live while the first selected object
@@ -2934,8 +2897,15 @@ pub fn list_entries(kind: ListKind, mission: &MissionWorld) -> Vec<usize> {
     match kind {
         ListKind::Heroes => {
             let mut out: Vec<usize> = heroes(player).collect();
-            if player != 1 && diplomacy_word(&mission.diplomacy, player, 1) & diplomacy::ALLY != 0 {
-                out.extend(heroes(1));
+            // The original looks at kingdom 1 alone besides, as an ally. The
+            // heroes of a campaign may be of any kingdom that shares its
+            // units: in «La conquista de Pekín» Temujin is of kingdom 5 and
+            // the others of kingdom 7, and the list came up empty.
+            let ally = |k: u8| {
+                k == 1 && diplomacy_word(&mission.diplomacy, player, 1) & diplomacy::ALLY != 0
+            };
+            for k in (1..=8).filter(|&k| k != player && (ally(k) || mission.controls(k))) {
+                out.extend(heroes(k));
             }
             out
         }

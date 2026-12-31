@@ -126,6 +126,12 @@ es: Mundo vivo
 it: Zoom fluido
 es: Zoom suave
 
+it: Menu originali grandi quanto lo schermo
+es: Menús originales a tamaño de pantalla
+
+it: I menu originali ingranditi fino all'altezza dello schermo, senza deformarli. Se no, solo di un fattore intero: a 1920x1080 restano di 800x600.
+es: Los menús originales ampliados hasta la altura de la pantalla, sin deformarlos. Si no, solo por un factor entero: a 1920x1080 se quedan en 800x600.
+
 it: Interfaccia classica di Tzar (1024x768)
 es: Interfaz clásica de Tzar (1024x768)
 
@@ -2745,101 +2751,14 @@ es: Libro de hechizos
 it: MVP: {}
 es: MVP: {}
 
-it: Le partite online non ammettono spettatori
-es: Las partidas online no admiten espectadores
-
-it: Questa partita non ammette spettatori
-es: Esta partida no admite espectadores
-
-it: Questa partita ha già tutti gli spettatori che ammette
-es: Esta partida ya tiene todos los espectadores que admite
-
-it: Questo computer non riesce a seguire la partita
-es: Este ordenador no consigue seguir la partida
-
-it: OSSERVA
-es: OBSERVAR
-
-it: NON OSSERVARE
-es: DEJAR DE OBSERVAR
-
-it: in corso, ammette spettatori
-es: en curso, admite espectadores
-
 it: Si cercano partite nella rete locale…
 es: Buscando partidas en la red local…
 
 it: Partita disponibile per giocare
 es: Partida disponible para jugar
 
-it: Partita in corso: ammette spettatori
-es: Partida en curso: admite espectadores
-
-it: Partita in corso: non ammette spettatori
-es: Partida en curso: no admite espectadores
-
-it: Spettatori: {}
-es: Espectadores: {}
-
 it: Trovata nella rete locale: {}
 es: Encontrada en la red local: {}
-
-it: Ammetti spettatori
-es: Admitir espectadores
-
-it: AMMETTI SPETTATORI. Verde: altri possono guardare la partita, anche già cominciata, senza parteciparvi. Rosso: solo chi gioca
-es: ADMITIR ESPECTADORES. Verde: otros pueden ver la partida, aunque ya haya empezado, sin participar en ella. Rojo: solo quienes juegan
-
-it: SPETTATORE: {}
-es: ESPECTADOR: {}
-
-it: Entri come spettatore in «{}»…
-es: Entrando como espectador en «{}»…
-
-it: Spettatore di «{}»: si aspetta che {} cominci la partita
-es: Espectador de «{}»: esperando a que {} empiece la partida
-
-it: Stai guardando la partita come spettatore
-es: Estás viendo la partida como espectador
-
-it: Non guardi più la partita: {}
-es: Ya no estás viendo la partida: {}
-
-it: Vince {}
-es: Gana {}
-
-it: Sei uno spettatore: scegli il giocatore da guardare, e se vederlo con la sua nebbia e la sua esplorazione
-es: Eres espectador: elige el jugador que quieres ver, y si lo ves con su niebla y su exploración
-
-it: Nebbia di guerra di {}: sì. {}
-es: Niebla de guerra de {}: activada. {}
-
-it: Nebbia di guerra di {}: no. {}
-es: Niebla de guerra de {}: desactivada. {}
-
-it: Esplorazione di {}: sì. {}
-es: Exploración de {}: activada. {}
-
-it: Esplorazione di {}: no. {}
-es: Exploración de {}: desactivada. {}
-
-it: Si vede quello che vede adesso e, sotto la nebbia, quello che ha esplorato
-es: Se ve lo que ve ahora y, bajo la niebla, lo que ha explorado
-
-it: Si vede senza nebbia tutto quello che ha esplorato
-es: Se ve sin niebla todo lo que ha explorado
-
-it: Si vede solo quello che vede adesso
-es: Se ve solo lo que ve ahora
-
-it: Si vede tutta la mappa
-es: Se ve todo el mapa
-
-it: NEBBIA
-es: NIEBLA
-
-it: ESPLORAZIONE
-es: EXPLORACIÓN
 
 it: La torre sta venendo migliorata
 es: La torre se está mejorando

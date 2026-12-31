@@ -126,6 +126,12 @@ pl: Żywy świat
 it: Zoom fluido
 pl: Płynny zoom
 
+it: Menu originali grandi quanto lo schermo
+pl: Oryginalne menu na cały ekran
+
+it: I menu originali ingranditi fino all'altezza dello schermo, senza deformarli. Se no, solo di un fattore intero: a 1920x1080 restano di 800x600.
+pl: Oryginalne menu powiększone do wysokości ekranu, bez zniekształceń. W przeciwnym razie tylko o całkowity mnożnik: przy 1920x1080 zostają w 800x600.
+
 it: Interfaccia classica di Tzar (1024x768)
 pl: Klasyczny interfejs Tzara (1024x768)
 
@@ -2745,101 +2751,14 @@ pl: Księga czarów
 it: MVP: {}
 pl: MVP: {}
 
-it: Le partite online non ammettono spettatori
-pl: Gry online nie przyjmują widzów
-
-it: Questa partita non ammette spettatori
-pl: Ta gra nie przyjmuje widzów
-
-it: Questa partita ha già tutti gli spettatori che ammette
-pl: Ta gra ma już wszystkich widzów, których przyjmuje
-
-it: Questo computer non riesce a seguire la partita
-pl: Ten komputer nie nadąża za grą
-
-it: OSSERVA
-pl: OGLĄDAJ
-
-it: NON OSSERVARE
-pl: NIE OGLĄDAJ
-
-it: in corso, ammette spettatori
-pl: trwa, przyjmuje widzów
-
 it: Si cercano partite nella rete locale…
 pl: Szukanie gier w sieci lokalnej…
 
 it: Partita disponibile per giocare
 pl: Gra dostępna dla graczy
 
-it: Partita in corso: ammette spettatori
-pl: Gra w toku: przyjmuje widzów
-
-it: Partita in corso: non ammette spettatori
-pl: Gra w toku: nie przyjmuje widzów
-
-it: Spettatori: {}
-pl: Widzowie: {}
-
 it: Trovata nella rete locale: {}
 pl: Znaleziona w sieci lokalnej: {}
-
-it: Ammetti spettatori
-pl: Przyjmuj widzów
-
-it: AMMETTI SPETTATORI. Verde: altri possono guardare la partita, anche già cominciata, senza parteciparvi. Rosso: solo chi gioca
-pl: PRZYJMUJ WIDZÓW. Zielony: inni mogą oglądać grę, nawet już rozpoczętą, bez udziału w niej. Czerwony: tylko gracze
-
-it: SPETTATORE: {}
-pl: WIDZ: {}
-
-it: Entri come spettatore in «{}»…
-pl: Wchodzisz jako widz do „{}”…
-
-it: Spettatore di «{}»: si aspetta che {} cominci la partita
-pl: Widz gry „{}”: czekanie, aż {} rozpocznie grę
-
-it: Stai guardando la partita come spettatore
-pl: Oglądasz grę jako widz
-
-it: Non guardi più la partita: {}
-pl: Nie oglądasz już gry: {}
-
-it: Vince {}
-pl: Wygrywa {}
-
-it: Sei uno spettatore: scegli il giocatore da guardare, e se vederlo con la sua nebbia e la sua esplorazione
-pl: Jesteś widzem: wybierz gracza, którego chcesz oglądać, i czy z jego mgłą i odkrytym terenem
-
-it: Nebbia di guerra di {}: sì. {}
-pl: Mgła wojny gracza {}: włączona. {}
-
-it: Nebbia di guerra di {}: no. {}
-pl: Mgła wojny gracza {}: wyłączona. {}
-
-it: Esplorazione di {}: sì. {}
-pl: Odkryty teren gracza {}: włączony. {}
-
-it: Esplorazione di {}: no. {}
-pl: Odkryty teren gracza {}: wyłączony. {}
-
-it: Si vede quello che vede adesso e, sotto la nebbia, quello che ha esplorato
-pl: Widać to, co widzi teraz, a pod mgłą to, co odkrył
-
-it: Si vede senza nebbia tutto quello che ha esplorato
-pl: Widać bez mgły wszystko, co odkrył
-
-it: Si vede solo quello che vede adesso
-pl: Widać tylko to, co widzi teraz
-
-it: Si vede tutta la mappa
-pl: Widać całą mapę
-
-it: NEBBIA
-pl: MGŁA
-
-it: ESPLORAZIONE
-pl: ODKRYCIA
 
 it: La torre sta venendo migliorata
 pl: Wieża jest w trakcie ulepszania

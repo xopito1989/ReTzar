@@ -69,60 +69,12 @@ también en Linux.
 
 Mientras la lista está abierta, el juego busca cada pocos segundos los
 servidores de tu red local, de Hamachi y de Radmin VPN, y añade sus partidas.
-Al elegir una se ve la dirección en la que está; con **UNIRSE** u **OBSERVAR**
-te conectas a ella sin escribir nada. **BUSCAR** repite la búsqueda al momento.
+Al elegir una se ve la dirección en la que está; con **UNIRSE** te
+conectas a ella sin escribir nada. **BUSCAR** repite la búsqueda al momento.
 
 Solo se encuentran los servidores del puerto 47600. El cortafuegos de Windows
 tiene que dejar pasar a ReTzar en el ordenador del servidor, por TCP y por UDP.
 Si una partida no sale, escribe su IP en **Servidor**: para eso basta con TCP.
-
-### Ver una partida como espectador
-
-La lista dice de cada partida si está **disponible para jugar** o **en curso**, y
-si admite espectadores. Elige una y pulsa **OBSERVAR**, debajo de su
-información:
-
-- Si todavía no ha empezado, esperas ahí mismo y entras cuando empiece. No
-  ocupas ningún puesto.
-- Si ya está en marcha, recibes la partida como está en ese momento y la sigues
-  desde ahí.
-
-El botón **ESPECTADOR**, arriba, elige el jugador del que se ven los recursos,
-la población, los avisos y la diplomacia. Puedes seleccionar unidades y edificios
-para mirarlos.
-
-En la misma lista, cada jugador tiene su color, su civilización y dos gemas, una
-para la **niebla** y otra para la **exploración**: verde, activada; roja,
-desactivada. Un clic la cambia. El panel lateral tiene las mismas del jugador que
-miras.
-
-| Niebla | Exploración | Qué se ve |
-| --- | --- | --- |
-| activada | activada | Lo que ve ahora y, bajo la niebla, lo que ha explorado: lo mismo que en su pantalla |
-| desactivada | activada | Todo lo que ha explorado, sin niebla |
-| activada | desactivada | Solo lo que ve ahora |
-| desactivada | desactivada | El mapa entero |
-
-Al entrar están las dos desactivadas. Lo que eliges para un jugador se queda
-mientras dure la partida, aunque mires a otros o ese jugador pierda o se vaya; el
-que ha perdido sale tachado. Solo cambia tu pantalla: no se envía nada y ningún
-jugador gana ni pierde visión.
-
-De los ordenadores solo se conoce la exploración desde que entras a mirar.
-
-Un espectador solo mira. No puede dar órdenes, construir, escribir en el chat ni
-leerlo, mandar alertas, cambiar la diplomacia, parar la partida ni cambiar su
-velocidad. Tampoco sale en las estadísticas ni en la sala. No es solo cosa de
-los botones: el servidor descarta todo lo que mande quien entró a mirar. Y nadie
-le espera: si su ordenador va lento o se desconecta, los jugadores no lo notan.
-
-Para salir, abre el menú de la partida y sal de ella como de cualquier otra. Al
-terminar, ves quién ha ganado y las estadísticas. Si los jugadores se van o se
-corta la conexión, vuelves a la lista con un aviso y puedes entrar otra vez.
-
-Caben 8 espectadores por partida. El anfitrión puede no admitir ninguno con
-**Admitir espectadores**, en **DETALLES**. Con contraseña, al espectador también
-se le pide. Las partidas ONLINE no tienen espectadores.
 
 ## La sala
 
@@ -174,8 +126,6 @@ El anfitrión decide además:
   - **Asistente IA**: en verde se puede pedir ayuda al ordenador con las
     órdenes `AI` del chat.
   - **Rendición de la IA**: en verde, el ordenador se rinde cuando va perdiendo.
-  - **Admitir espectadores** (solo en TCP/IP): en rojo, nadie puede
-    [mirar la partida](#ver-una-partida-como-espectador).
 
 Abajo a la izquierda se explica la opción que señalas. La próxima sala que
 crees empieza con los últimos parámetros que aceptaste.
@@ -191,6 +141,12 @@ crees empieza con los últimos parámetros que aceptaste.
 - Si un jugador se va, también el anfitrión, los demás siguen jugando.
 - Si la partida de un ordenador deja de ser igual que la de los demás, el juego
   lo nota y la corrige con la de otro jugador. Sale un aviso y se sigue jugando.
+
+## A quién escribes
+
+En la ventana del chat, los **escudos** mandan el mensaje a tu equipo; las
+**espadas**, a tus enemigos; las **figuras**, a todos; y el último botón, a quien
+elijas. Quien lo lee ve a quién iba dirigido.
 
 ## Sonidos del chat
 

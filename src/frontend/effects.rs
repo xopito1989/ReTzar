@@ -376,7 +376,7 @@ pub fn update(world: &mut World) {
         // Fires of damaged buildings: two small, then a big one (0x4200c0);
         // a ship's burn on the centre of its picture as it sails (0x4e8b60,
         // 0x4e8c10).
-        let visuals = &scene.visuals;
+        let visuals = &scene.visuals[scene.fixed..];
         let objects = &scene.mission.objects;
         let fires: Vec<(&'static str, [i32; 2])> = sim
             .gameplay

@@ -29,6 +29,7 @@ mod orders;
 mod placement;
 mod replay;
 mod scene;
+mod tiles;
 mod soft_fog;
 mod view;
 mod vintage;
@@ -239,6 +240,7 @@ struct Presented {
     menu_key: Option<(Vec2, bool, bool)>,
     hud_key: Option<(Vec2, bool)>,
     hud_background: Option<(((i32, i32, bool), bool), Bitmap)>,
+    hud: tiles::Tiles,
     /// A window is open on the pictures of the new menus.
     windows: bool,
 }
@@ -861,6 +863,7 @@ fn animate(
     window: Single<&Window, With<PrimaryWindow>>,
     background: Option<Res<RunInBackground>>,
     ui: Res<MissionUi>,
+    view: Res<MapView>,
     mut loaded: ResMut<Loaded>,
     mut materials: ResMut<Assets<ColorMaterial>>,
     mut meshes: ResMut<Assets<Mesh>>,
@@ -873,7 +876,7 @@ fn animate(
         return;
     }
     if let Some(scene) = loaded.scene.as_mut() {
-        scene::animate(&time, scene, &mut materials, &mut meshes, &mut sprites);
+        scene::animate(&time, scene, view.seen(&window), &mut materials, &mut meshes, &mut sprites);
     }
 }
 
@@ -991,6 +994,7 @@ fn pace_frame(menu: Res<MenuState>, mut pacer: ResMut<FramePacer>) {
 
 #[allow(clippy::too_many_arguments)]
 fn present(
+    mut commands: Commands,
     game: Res<Game>,
     mut menu: ResMut<MenuState>,
     mode: Res<State<Mode>>,
@@ -1214,9 +1218,14 @@ fn present(
                 hd.hud.ops.clear();
                 draw(base)
             };
-            if let Ok((_, _, mut sprite)) = items.get_mut(entities.hud) {
-                renew_image(&mut images, &mut sprite, ui_image(bitmap, layout.crisp));
-            }
+            presented.hud.show(
+                &mut commands,
+                &mut images,
+                &mut items,
+                entities.hud,
+                bitmap,
+                layout.crisp,
+            );
             let layout_of = hud::Layout {
                 width: size.0,
                 height: size.1,

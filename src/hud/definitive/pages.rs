@@ -99,17 +99,23 @@ pub(super) fn whole(state: &HudState, layout: Layout, panel: Panel) -> Option<Re
         _ => None,
     }
 }
-/// The wait for the players, in the middle of the screen.
+/// The wait for the players, in the middle of the screen; at the top of the
+/// map once the game had begun.
 pub(in crate::hud) fn waiting(state: &HudState, layout: Layout) -> Option<Rect> {
-    if !(state.definitive && state.stories) || state.awaited.is_none() {
+    let wait = state.awaited.as_ref()?;
+    if !(state.definitive && state.stories) {
         return None;
     }
     let wide = (300. * room(layout)).round();
     let tall = (wide * WAIT[1] as f32 / WAIT[0] as f32).round() as i32;
     let wide = wide as i32;
+    let y = match wait.playing {
+        true => layout.play().y + 8,
+        false => (layout.height - tall) / 2,
+    };
     Some(at(
         (layout.width - wide) / 2,
-        (layout.height - tall) / 2,
+        y,
         wide,
         tall,
     ))
@@ -502,7 +508,7 @@ pub(super) fn draw_wait(
 mod tests {
     use super::*;
     use crate::script::{Action, Message, Quest};
-    use crate::watching::tests::open;
+    use crate::test_game::open;
 
     fn bubble(single: bool, rows: &[&str]) -> Bubble {
         Bubble {
@@ -752,6 +758,7 @@ mod tests {
                             (1, "xoPo".into(), String::new()),
                             (2, "Heroesknekt".into(), "48 s".into()),
                         ],
+                        playing: false,
                     }),
                     ..base.clone()
                 },

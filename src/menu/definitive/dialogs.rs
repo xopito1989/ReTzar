@@ -13,10 +13,7 @@ pub(super) fn window(menu: &Menu) -> (&'static str, Rect) {
         _ if menu.asking_keys => ("salir", [1247, 799]),
         Screen::Surrender => ("rendirse", [1246, 800]),
         Screen::Quit | Screen::Updated | Screen::Resign => ("salir", [1247, 799]),
-        // Who only looked on is told who won.
-        _ if menu.spectated.is_some() || menu.ending.is_some_and(|e| e.0) => {
-            ("ganado", [1248, 832])
-        }
+        _ if menu.ending.is_some_and(|e| e.0) => ("ganado", [1248, 832]),
         _ => ("derrotado", [1252, 799]),
     };
     let wide = 1100;
@@ -116,8 +113,7 @@ impl MenuSkin {
         let title = [texts.next(), texts.next()].map(|t| t.map_or(String::new(), |t| t.text));
         let whole = title.join(" ").trim().to_owned();
         let place = at(540, 110, 620, 120);
-        let one = won && menu.spectated.is_none();
-        if one && measure(Head, points, &whole) <= place.w as f32 {
+        if won && measure(Head, points, &whole) <= place.w as f32 {
             p.label(place, whole, points, TITLE, Centre);
             p.labels.last_mut().unwrap().face = Head;
         } else {

@@ -599,7 +599,7 @@ fn tint(b: &Bitmap, c: [u8; 3]) -> Bitmap {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::watching::tests::open;
+    use crate::test_game::open;
 
     /// Every control of the original's windows is there with the same order,
     /// whole, within the window and apart from the others, on every screen.
@@ -696,50 +696,5 @@ mod tests {
                 }
             }
         }
-    }
-
-    /// A spectator changes how they see the players and gives no order.
-    #[test]
-    fn a_spectator_only_changes_their_own_view() {
-        let mut state = HudState {
-            watch: Some(Watch {
-                live: true,
-                ..Default::default()
-            }),
-            ..Default::default()
-        };
-        for action in [
-            HudAction::WatchFog(2, true),
-            HudAction::WatchExplored(2, false),
-        ] {
-            assert!(!state.blocked(action));
-        }
-        for action in [
-            HudAction::Relation(2, diplomacy::ALLY),
-            HudAction::Share(2, diplomacy::VISION),
-            HudAction::SharedVictory,
-            HudAction::Accept,
-            HudAction::Tribute,
-            HudAction::Amount(2, 0),
-            HudAction::Send,
-            HudAction::Chat,
-            HudAction::Recipients(Recipients::All),
-            HudAction::ChatTo(2),
-            HudAction::Command(0),
-            HudAction::ReplayStop,
-            HudAction::ReplaySkip(30),
-            HudAction::ReplaySeek,
-            HudAction::ReplayExplore(true),
-            HudAction::ReplayFog(false),
-        ] {
-            assert!(state.blocked(action), "{action:?}");
-        }
-        // Each player has their own choice, whoever is being looked at.
-        let w = state.watch.as_mut().unwrap();
-        w.looks.entry(2).or_default().fog = true;
-        w.looks.entry(3).or_default().explored = true;
-        assert!(w.look(2).fog && !w.look(2).explored);
-        assert!(!w.look(3).fog && w.look(3).explored);
-        assert!(w.look(1).whole());
     }
 }

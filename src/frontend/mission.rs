@@ -98,6 +98,12 @@ impl ChatLog {
 #[derive(Resource, Default)]
 pub struct MissionUi {
     pub target_order: Option<String>,
+    /// The right button went down on an item of the inventory and is still
+    /// held: let go over the map, the item is dropped there, or given to who
+    /// is there.
+    pub item_drag: bool,
+    /// Buildings are placed one after another with Shift held.
+    pub row_of_sites: bool,
     /// The player gave up in the game's menu, for the game to carry out.
     pub resign: bool,
     /// The cheat «grid»: the cells of the map show.
@@ -177,8 +183,6 @@ pub struct MissionUi {
     pub answer: Option<usize>,
     /// The kingdom chosen to watch a replay as.
     pub view_as: Option<u8>,
-    /// The spectator changed how a player's game is seen.
-    pub look_again: bool,
     /// The story screen running (0x4c3cc0).
     pub narration: Option<NarrationRun>,
     /// Story screens opened so far, to tell one from the next.
@@ -437,7 +441,16 @@ fn item_click(ui: &mut MissionUi, scene: &super::scene::Scene, j: usize, right: 
         // The pointer chooses the target or the place (0x4f3250).
         ui.hud.inspected_content = Some(j);
         ui.target_order = Some(order.into());
+        ui.item_drag = right;
     }
+}
+/// Whether a page of buildings of the peasants selected is open.
+fn build_menu(ui: &MissionUi, scene: &super::scene::Scene) -> bool {
+    ui.hud.command_menu.is_some()
+        && ui.hud.contents_owner.is_none()
+        && (ui.hud.selected.first())
+            .and_then(|&i| scene.mission.objects.get(i))
+            .is_some_and(|o| o.class == class::PEON)
 }
 fn command_selection(ui: &MissionUi) -> Vec<usize> {
     ui.hud
@@ -461,7 +474,7 @@ fn any_object_at(scene: &super::scene::Scene, world: Vec2, lively: bool) -> Opti
     selection::pointed(
         &scene.mission,
         &scene.library,
-        &scene.visuals,
+        scene.figures(),
         [world.x, world.y],
         |i, o| {
             // Rubble is never a target (no `selection`, 0x444aa0).
@@ -682,7 +695,7 @@ fn focus_selection(
     let mut center = Vec2::ZERO;
     let mut count = 0.;
     for v in scene
-        .visuals
+        .figures()
         .iter()
         .filter(|v| v.layer == Layer::Body && selected.contains(&v.object))
     {
@@ -1430,6 +1443,9 @@ pub fn mission_input(
         ui.hud_scroll_grab = None;
         if ui.hud.panel.is_some() {
             ui.hud.close_panel();
+        } else if build_menu(&ui, scene) {
+            // The peasants' pages of buildings stay open: they are left by
+            // their own arrow or with the selection.
         } else if let Some(previous) = ui.hud.command_history.pop() {
             ui.hud.command_menu = previous;
             ui.hud.inspected_content = None;
@@ -1458,6 +1474,18 @@ pub fn mission_input(
     let alt = keys.pressed(KeyCode::AltLeft) || keys.pressed(KeyCode::AltRight);
     let shift = keys.pressed(KeyCode::ShiftLeft) || keys.pressed(KeyCode::ShiftRight);
     ui.shift = shift;
+    // Shift kept the building for another place: let go, there is none.
+    // A wall row being drawn is laid first, and gives the wall up itself.
+    if ui.row_of_sites && !shift && ui.wall_from.is_none() {
+        ui.row_of_sites = false;
+        let building = (ui.target_order.as_ref())
+            .is_some_and(|o| game.gameplay.action(o).starts_with("build "));
+        if building {
+            ui.target_order = None;
+            menu.notice.clear();
+            menu.dirty = true;
+        }
+    }
     let bound: std::collections::BTreeMap<&str, String> = retzar::keys::ACTIONS
         .iter()
         .map(|(action, _)| (*action, menu.current_settings().key(action)))
@@ -1493,7 +1521,7 @@ pub fn mission_input(
         menu.dirty = true;
         return;
     }
-    if hit("freeze") && !ui.hud.spectator() {
+    if hit("freeze") {
         ui.freeze = true;
     }
     // While the game stands still nothing is ordered or prepared: what was
@@ -1510,14 +1538,10 @@ pub fn mission_input(
             ui.hud.close_dialog();
             dropped = true;
         }
-        // A spectator may look at the attitudes, and change none.
-        let look = ui.hud.spectator() && ui.hud.panel == Some(Panel::Diplomacy);
-        if !look
-            && matches!(
-                ui.hud.panel,
-                Some(Panel::Diplomacy | Panel::Tribute | Panel::Cheats)
-            )
-        {
+        if matches!(
+            ui.hud.panel,
+            Some(Panel::Diplomacy | Panel::Tribute | Panel::Cheats)
+        ) {
             ui.hud.set_panel(None);
             dropped = true;
         }
@@ -1564,7 +1588,7 @@ pub fn mission_input(
         return;
     }
     for (action, target) in [("diplomacy", Panel::Diplomacy), ("quests", Panel::Quests)] {
-        if gated_play(action) || ui.hud.spectator() && gated(action) {
+        if gated_play(action) {
             let panel = (ui.hud.panel != Some(target)).then_some(target);
             ui.hud.set_panel(panel);
             menu.dirty = true;
@@ -1588,8 +1612,7 @@ pub fn mission_input(
         menu.dirty = true;
         return;
     }
-    let mute = ui.hud.spectator();
-    if ui.hud.panel.is_none() && !ctrl && !mute && gated("chat") {
+    if ui.hud.panel.is_none() && !ctrl && gated("chat") {
         ui.hud.set_panel(Some(Panel::Chat(false)));
         menu.dirty = true;
         return;
@@ -1600,7 +1623,6 @@ pub fn mission_input(
         && ctrl
         && !alt
         && !story
-        && !mute
         && !ui.hud.editor.on
         && keys.any_just_pressed([KeyCode::Enter, KeyCode::NumpadEnter])
     {
@@ -2056,6 +2078,7 @@ pub fn mission_input(
             if !shift {
                 ui.target_order = None;
             }
+            ui.row_of_sites = shift;
         }
         menu.dirty = true;
         return;
@@ -2273,8 +2296,16 @@ pub fn mission_input(
         menu.dirty = true;
         return;
     }
+    // An item taken with the right button goes where the button comes up; let
+    // go over the inventory it waits for a click, of either button.
+    let dropping = ui.target_order.as_deref() == Some("item_drop");
+    let let_go = ui.item_drag && !mouse.pressed(MouseButton::Right);
+    if let_go {
+        ui.item_drag = false;
+    }
     if ui.hud.panel.is_none()
         && (mouse.just_pressed(MouseButton::Right)
+            || (dropping && let_go && over_map)
             || (ui.target_order.is_some() && mouse.just_pressed(MouseButton::Left)))
     {
         if over_map && let Some(p) = cursor {
@@ -2285,7 +2316,10 @@ pub fn mission_input(
             ];
             if cell[0] >= 0 && cell[1] >= 0 && cell[0] < side as i32 && cell[1] < side as i32 {
                 let picked = object_at(scene, world);
-                if mouse.just_pressed(MouseButton::Right) && ui.target_order.is_some() {
+                if mouse.just_pressed(MouseButton::Right)
+                    && ui.target_order.is_some()
+                    && !dropping
+                {
                     ui.target_order = None;
                     menu.notice.clear();
                     menu.dirty = true;
@@ -2408,8 +2442,13 @@ pub fn mission_input(
                     // Placing a building goes on while Shift is held (0x4fb34a).
                     if building && shift {
                         ui.target_order = Some(request.order.clone());
+                        ui.row_of_sites = true;
                     }
                     ui.requests.push(request);
+                }
+                if dropping {
+                    // The next order is the units' again, not the item's.
+                    ui.hud.inspected_content = None;
                 }
                 ui.select_start = None;
                 ui.click_start = None;
@@ -2924,18 +2963,6 @@ pub fn mission_input(
                         w.open = false;
                     }
                 }
-                HudAction::WatchFog(k, on) => {
-                    if let Some(w) = &mut ui.hud.watch {
-                        w.looks.entry(k).or_default().fog = on;
-                        ui.look_again = true;
-                    }
-                }
-                HudAction::WatchExplored(k, on) => {
-                    if let Some(w) = &mut ui.hud.watch {
-                        w.looks.entry(k).or_default().explored = on;
-                        ui.look_again = true;
-                    }
-                }
                 HudAction::ReplaySkip(n) => ui.replay = Some(Travel::Skip(n)),
                 HudAction::ReplayStop => ui.replay = Some(Travel::Stop),
                 HudAction::ReplayExplore(on) => ui.replay = Some(Travel::Explore(on)),
@@ -3221,7 +3248,7 @@ fn finish_click(
             };
             let mut seen = std::collections::HashSet::new();
             let mut boxed = scene
-                .visuals
+                .figures()
                 .iter()
                 .filter(selectable)
                 .filter(inside)
@@ -3241,7 +3268,7 @@ fn finish_click(
             if boxed.is_empty() && !editor {
                 let mut kind = None;
                 boxed = scene
-                    .visuals
+                    .figures()
                     .iter()
                     .filter(selectable)
                     .filter(inside)
@@ -3263,7 +3290,7 @@ fn finish_click(
                 &scene.mission,
                 &scene.library,
                 &scene.grid,
-                &scene.visuals,
+                scene.figures(),
                 // Where the button went down, not where a quick hand left it.
                 [start.x, start.y],
             ) {
@@ -3307,7 +3334,7 @@ fn finish_click(
                 let (lo, hi) = (a.min(z), a.max(z));
                 let mut seen = std::collections::HashSet::new();
                 selected = scene
-                    .visuals
+                    .figures()
                     .iter()
                     .filter(selectable)
                     .filter(|v| {
@@ -4069,7 +4096,7 @@ pub fn update_overlay(
     };
     let surface = Surface::of(&window);
     let line = view.line(surface);
-    let bodies = body_bounds(&scene.visuals, &ui.hud.selected);
+    let bodies = body_bounds(scene.figures(), &ui.hud.selected);
     let bounds: Vec<[f32; 4]> = bodies.iter().copied().flatten().collect();
     if overlay.generation != loaded.generation {
         // Another mission, with its own colour of the marks.
@@ -4229,7 +4256,7 @@ pub fn update_overlay(
         .iter()
         .flat_map(|sim| {
             let mut seen = std::collections::HashSet::new();
-            (scene.visuals.iter())
+            (scene.figures().iter())
                 .filter(|v| v.layer == Layer::Body)
                 .filter_map(|v| {
                     let n = hud::garrison(&scene.mission, sim, v.object).filter(|&n| n > 0)?;
@@ -4326,7 +4353,7 @@ pub fn update_overlay(
         let idle = hud::idle_peasants(&scene.mission);
         // A slow nod, as many pixels up as down.
         let nod = (time.elapsed_secs() * 4.).sin() * 2.;
-        let places_of: Vec<Vec3> = body_bounds(&scene.visuals, &idle)
+        let places_of: Vec<Vec3> = body_bounds(scene.figures(), &idle)
             .into_iter()
             .flatten()
             .map(|[l, b, w, h]| {
@@ -4397,7 +4424,7 @@ pub fn update_overlay(
             let player = scene.mission.player();
             let sim = scene.mission.simulation.as_ref();
             let mut seen = std::collections::HashSet::new();
-            for v in scene.visuals.iter().filter(|v| v.layer == Layer::Body) {
+            for v in scene.figures().iter().filter(|v| v.layer == Layer::Body) {
                 let Some(o) = scene.mission.objects.get(v.object) else {
                     continue;
                 };
@@ -4920,7 +4947,7 @@ pub fn update_minimap(
             .as_ref()
             .map_or(0, |s| s.fog.revision),
         // The marks are of the objects, not of the fog: with the whole map
-        // in view (a spectator, who gave up) the fog has nothing to change,
+        // in view (who gave up) the fog has nothing to change,
         // and its number alone left the minimap as it was. As often as the
         // game itself looks.
         (

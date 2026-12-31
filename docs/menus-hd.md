@@ -12,6 +12,10 @@ originales.
 Opciones > Pantalla > Menús > Originales. El cambio se nota al momento y se puede
 deshacer igual, con «Definitive Edition».
 
+Los originales miden 800x600. Con «Menús originales a tamaño de pantalla», justo
+debajo, crecen hasta el alto de la pantalla sin deformarse. Sin esa opción solo
+crecen de un factor entero: a 1920x1080 se quedan en 800x600.
+
 Las opciones, las estadísticas y las ventanas de guardar y cargar que se abren
 dentro de una partida siguen el mismo ajuste. También las de **rendirse**,
 **salir**, **has ganado**, **has sido derrotado**, **diplomacia**, **tributos** y

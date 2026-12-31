@@ -246,7 +246,7 @@ impl Player {
             }
             for (id, o) in orders {
                 self.state =
-                    self.state.wrapping_mul(31).wrapping_add(id as u64) ^ o.as_u64().unwrap();
+                    self.state.wrapping_mul(31).wrapping_add(id as u64) ^ o.as_u64().unwrap_or(7);
             }
             self.state = self
                 .state
@@ -427,6 +427,7 @@ fn a_game_goes_through_the_relay_and_survives_its_cuts() {
     let (mut a, mut b, mut c) = (site.player("Ana"), site.player("Bea"), site.player("Ciro"));
     play(&mut [&mut a, &mut b, &mut c]);
     b.link.send(&ToServer::Order {
+        seq: 1,
         data: serde_json::json!(5),
     });
     // Only who a line is for gets it from the server.

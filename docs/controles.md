@@ -56,7 +56,13 @@ Los controles del juego original siguen igual. Esta versión añade:
   Una vaca suprimida mientras la ordeñan muere cuando el campesino termina.
 - **Trabajo automático**: los campesinos que terminan un almacén, una serrería
   o una granja y pasan 10 segundos sin órdenes se ponen a trabajar solos de
-  mineros, leñadores o vaqueros, si hay mina, árboles o vacas cerca.
+  mineros, leñadores o vaqueros, si hay mina, árboles o vacas cerca. Los que
+  terminan cualquier otro edificio buscan una tarea cercana a los 2 minutos.
+  Cualquier orden, también la de parar, cancela la espera.
+- **Objetos**: con el botón derecho pulsado, arrastra un objeto del inventario al
+  suelo o sobre otra unidad, propia o aliada, que pueda llevarlo. En cada casilla
+  cabe uno; si está ocupada, va a la libre más cercana.
+- **Alertas**: un aro rojo en el minimapa marca dónde te atacan.
 - **Reparar**: con campesinos seleccionados, el clic derecho en un edificio
   dañado siempre lo repara, aunque vayan cargados.
 - **Restos**: los de un edificio destruido o suprimido se quedan en el suelo

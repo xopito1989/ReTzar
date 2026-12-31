@@ -3255,31 +3255,39 @@ pub fn presentation_priority(o: &MapObject) -> u16 {
 pub fn painter_depths(visuals: &[ObjectVisual], mission: &MissionWorld, side: usize) -> Vec<f32> {
     // Each picture's place worked out once; the stable sort keeps equal
     // places in the scene's order.
-    let mut order: Vec<_> = visuals
-        .iter()
-        .enumerate()
-        .map(|(i, v)| {
-            let priority = mission
-                .objects
-                .get(v.object)
-                .map_or(100, presentation_priority);
-            let layer = match v.layer {
-                Layer::Shadow => 0,
-                Layer::Body | Layer::Air => 1,
-                Layer::Overlay => 2,
-            };
-            (priority, depth(v.footprint, side), layer, i)
-        })
+    let mut order: Vec<_> = (visuals.iter().enumerate())
+        .map(|(i, v)| (painter_place(v, mission, side), i))
         .collect();
-    order.sort_by(|(ap, ad, al, _), (bp, bd, bl, _)| {
-        ap.cmp(bp).then(ad.total_cmp(bd)).then(al.cmp(bl))
-    });
+    order.sort_by(|(a, _), (b, _)| a.order(b));
     let mut out = vec![0.; visuals.len()];
     let count = visuals.len().max(1) as f32;
-    for (rank, (.., i)) in order.into_iter().enumerate() {
+    for (rank, (_, i)) in order.into_iter().enumerate() {
         out[i] = 10. + rank as f32 * 380. / count;
     }
     out
+}
+/// Where the painter draws a picture: its priority, its place on the map and
+/// its layer.
+#[derive(Clone, Copy, Debug)]
+pub struct Place(i32, f32, u8);
+impl Place {
+    pub fn order(&self, other: &Self) -> std::cmp::Ordering {
+        (self.0.cmp(&other.0))
+            .then(self.1.total_cmp(&other.1))
+            .then(self.2.cmp(&other.2))
+    }
+}
+pub fn painter_place(v: &ObjectVisual, mission: &MissionWorld, side: usize) -> Place {
+    let priority = mission
+        .objects
+        .get(v.object)
+        .map_or(100, presentation_priority);
+    let layer = match v.layer {
+        Layer::Shadow => 0,
+        Layer::Body | Layer::Air => 1,
+        Layer::Overlay => 2,
+    };
+    Place(priority as i32, depth(v.footprint, side), layer)
 }
 /// A horizontal bridge's front railing, its second painter node.
 const BRIDGE_RAILING: &str = "bridge_horz1";

@@ -37,11 +37,12 @@ struct Flag {
     period: f32,
 }
 /// The pointer that aims a spell (this version's): fire for the fire rain,
-/// `s_spell_good` for discord, `s_spell` for the others.
+/// `s_spell_good`, the original's for the good spells, for healing and the
+/// blessing (and discord, as asked), `s_spell` for the others.
 fn spell_cursor(key: Option<&str>) -> &'static str {
     match key {
         Some("spell_firerain") => "cs_fireballs",
-        Some("spell_berserk") => "cs_magicmodify",
+        Some("spell_heal" | "spell_bless" | "spell_berserk") => "cs_magicmodify",
         _ => "cs_spell",
     }
 }
@@ -342,7 +343,7 @@ pub fn update(world: &mut World) {
                         .as_ref()
                         .map_or(1., |w| world.resource::<MapView>().line(Surface::of(w)));
                     if let Some(v) = scene
-                        .visuals
+                        .figures()
                         .iter()
                         .find(|v| v.layer == Layer::Body && Some(v.object) == f.target)
                     {
@@ -445,6 +446,7 @@ pub fn update(world: &mut World) {
                                         Some(o) => spell_cursor(o.spell_key()),
                                         None => "",
                                     },
+                                    "item_drop" => "cs_pick",
                                     _ => "",
                                 };
                         }
@@ -456,7 +458,7 @@ pub fn update(world: &mut World) {
                         let hovered = retzar::selection::pointed(
                             &scene.mission,
                             &scene.library,
-                            &scene.visuals,
+                            scene.figures(),
                             [p.x, p.y],
                             |j, o| {
                                 !matches!(

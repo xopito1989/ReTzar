@@ -5,6 +5,65 @@ más antiguo. La base es [ReTzar](https://github.com/ColCarlo/ReTzar), de
 ColCarlo, una recreación libre de *Tzar: El poder de la Corona*; aquí solo
 aparece lo que se ha añadido o cambiado sobre ella.
 
+## 30 de diciembre de 2026: 18 correcciones y rendimiento
+
+*Para jugar en red, todos los jugadores y el servidor necesitan esta versión
+(protocolo 24). Las repeticiones y las partidas guardadas anteriores siguen con
+las reglas con las que se jugaron.*
+
+**Red**
+
+- Se quita el **modo espectador**. Las repeticiones y mirar la partida después de
+  rendirse siguen igual.
+- **Victoria del equipo**: en red y en las partidas sin guion propio, cuando no
+  queda ningún enemigo ganan a la vez todos los aliados que siguen en pie.
+- **Órdenes durante un corte**: van numeradas y se guardan hasta que el servidor
+  las tiene. Al volver la conexión salen en su orden, sin perderse ni repetirse.
+  El aviso de espera sale solo si el corte dura y no tapa el centro del mapa.
+- **Chat**: los escudos escriben al propio equipo; las espadas, a los enemigos,
+  también en los mapas que no dicen nada de la relación entre dos reinos.
+
+**Campesinos y construcción**
+
+- Quien termina un almacén junto a una mina de oro o de piedra se pone a
+  trabajarla a los 10 segundos sin órdenes.
+- Los leñadores siguen con otro árbol al que puedan llegar, aunque quede más
+  lejos, repartidos entre los árboles.
+- Quien construye cualquier edificio y pasa 2 minutos sin órdenes busca una tarea
+  cerca: vacas, minas, campos o árboles.
+- Al soltar **Mayús** desaparece la vista previa verde de la construcción en
+  serie, y **Esc** ya no cierra el menú de construcción de los campesinos.
+
+**Partida**
+
+- **Alertas en el minimapa** donde atacan a tus unidades o edificios.
+- **Visión Mágica**: 10 casillas durante 10 segundos; después vuelve la niebla.
+- **Bendecir** y **Curar** usan su puntero original.
+- **Objetos**: uno por casilla. Con el botón derecho se arrastran desde el
+  inventario al suelo o a otra unidad propia o aliada que pueda llevarlos.
+- **Gengis Khan, segundo mapa**: los héroes con los que empieza se eligen bien.
+
+**Menús**
+
+- **Opciones** se abre en la configuración del juego, y después va la de música.
+- En el menú de la partida, **Salir** va justo debajo de **Estadísticas**.
+- Los menús originales llenan la pantalla en resoluciones altas (Opciones >
+  Pantalla > «Menús originales a tamaño de pantalla»).
+
+**Rendimiento**
+
+- **Tirones al mover el mapa**: el agua de las costas de todo el mapa se volvía a
+  mandar a la tarjeta gráfica cuatro veces por segundo. Ahora solo la que se ve.
+- **Tirones a velocidad alta**: el panel de la partida se redibujaba y se mandaba
+  entero con cada paso del reloj. Ahora solo los trozos que cambian, y como mucho
+  cinco veces por segundo por lo que hace el reloj; lo que hace el jugador se ve
+  al momento.
+- El dibujado de la partida ya no vuelve a ordenar los árboles de todo el mapa
+  cada vez que se mueve una unidad, ni lee otra vez el terreno por cada árbol
+  talado.
+- **Ejércitos grandes**: buscar camino cuesta mucho menos, y quien no puede
+  llegar lo sabe enseguida en lugar de recorrer medio mapa.
+
 ## 30 de diciembre de 2026: las pantallas que faltaban en HD
 
 - **Relato**: el libro de la historia llena la pantalla, y su texto sube por la

@@ -226,7 +226,7 @@ fn visibility_cache_and_disabled_rain_update_while_paused() {
     let (enemy, owner, player, original, bounds) = {
         let s = app.world().resource::<Loaded>().scene.as_ref().unwrap();
         let v = s
-            .visuals
+            .figures()
             .iter()
             .find(|v| {
                 v.layer == Layer::Body && {
