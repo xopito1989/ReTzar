@@ -278,7 +278,7 @@ fn show_preview(
         art.x = 0;
         art.y = 0;
         mission.objects.push(art);
-        if let Ok(built) = s.library.build_indices(
+        if let Ok(mut built) = s.library.build_indices(
             &game.assets,
             &mission,
             s.side,
@@ -289,7 +289,12 @@ fn show_preview(
                 .iter()
                 .map(|b| Vec2::new(b.width as f32, b.height as f32))
                 .collect();
-            preview.images = picture_images(world, built.images, built.hd);
+            (preview.images, _) = picture_images(
+                world,
+                &mut built,
+                &mut Default::default(),
+                &Default::default(),
+            );
             for v in built.visuals {
                 let size = sizes[v.image];
                 let e = world

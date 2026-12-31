@@ -42,6 +42,7 @@ use bevy::{
     prelude::*,
     render::{
         RenderPlugin,
+        error_handler::{ErrorType, RenderError, RenderErrorHandler, RenderErrorPolicy},
         render_resource::{Extent3d, TextureDimension, TextureFormat},
         settings::{
             Backends, InstanceFlags, MemoryHints, PowerPreference, RenderCreation, WgpuSettings,
@@ -313,10 +314,9 @@ pub fn gpu_image(b: Bitmap) -> Image {
     image
 }
 /// Whether the graphics card reads BC7 textures, known once it is chosen.
-static BC7: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
 fn find_bc7(device: Option<Res<bevy::render::renderer::RenderDevice>>) {
     if let Some(device) = device {
-        let _ = BC7.set(
+        retzar::bc7::set_readable(
             (device.features()).contains(bevy::render::settings::WgpuFeatures::TEXTURE_COMPRESSION_BC),
         );
     }
@@ -325,27 +325,31 @@ fn find_bc7(device: Option<Res<bevy::render::renderer::RenderDevice>>) {
 /// quarter of the memory, as much as the original takes) and its sides are
 /// whole blocks, as all the ground's are.
 pub fn hd_image(b: Bitmap) -> Image {
-    let mut image = if BC7.get().copied().unwrap_or(false) {
-        match retzar::bc7::encode(&b) {
-            Some(blocks) => {
-                let mut image = Image::new_uninit(
-                    Extent3d {
-                        width: b.width,
-                        height: b.height,
-                        depth_or_array_layers: 1,
-                    },
-                    TextureDimension::D2,
-                    TextureFormat::Bc7RgbaUnormSrgb,
-                    RenderAssetUsages::RENDER_WORLD,
-                );
-                image.data = Some(blocks);
-                image
-            }
-            None => gpu_image(b),
+    let blocks = (retzar::bc7::readable())
+        .then(|| retzar::bc7::Blocks::of(&b))
+        .flatten();
+    match blocks {
+        Some(blocks) => packed_image(blocks),
+        None => {
+            let mut image = gpu_image(b);
+            image.sampler = ImageSampler::linear();
+            image
         }
-    } else {
-        gpu_image(b)
-    };
+    }
+}
+/// The texture of a picture of an HD pack compressed beforehand.
+pub fn packed_image(b: retzar::bc7::Blocks) -> Image {
+    let mut image = Image::new_uninit(
+        Extent3d {
+            width: b.width,
+            height: b.height,
+            depth_or_array_layers: 1,
+        },
+        TextureDimension::D2,
+        TextureFormat::Bc7RgbaUnormSrgb,
+        RenderAssetUsages::RENDER_WORLD,
+    );
+    image.data = Some(b.data);
     image.sampler = ImageSampler::linear();
     image
 }
@@ -358,18 +362,42 @@ pub fn picture_image(original: Bitmap, hd: Option<Bitmap>) -> Image {
         None => gpu_image(original),
     }
 }
-/// The textures of a scene's pictures, in their order.
+/// The textures of a map's pictures by their names. An army is hundreds of
+/// objects in many poses which all show the same few sheets: each frame goes
+/// to the graphics card once, however many objects show it.
+#[derive(Default)]
+pub struct Pictures(std::collections::HashMap<retzar::world::PictureName, Handle<Image>>);
+/// The textures of a scene's pictures, in their order, and those of them
+/// which were not in `known` yet. `own` are pictures drawn over after they
+/// were built, which are like no other.
 pub fn picture_images(
     world: &mut World,
-    originals: Vec<Bitmap>,
-    mut hd: std::collections::HashMap<usize, Bitmap>,
-) -> Vec<Handle<Image>> {
+    built: &mut retzar::world::VisualScene,
+    known: &mut Pictures,
+    own: &std::collections::BTreeSet<usize>,
+) -> (Vec<Handle<Image>>, Vec<Handle<Image>>) {
     let mut images = world.resource_mut::<Assets<Image>>();
-    originals
+    let mut fresh = Vec::new();
+    let all = std::mem::take(&mut built.images)
         .into_iter()
         .enumerate()
-        .map(|(i, b)| images.add(picture_image(b, hd.remove(&i))))
-        .collect()
+        .map(|(i, b)| {
+            let name = built.names.remove(&i).filter(|_| !own.contains(&i));
+            if let Some(h) = name.as_ref().and_then(|n| known.0.get(n)) {
+                return h.clone();
+            }
+            let h = images.add(match built.packed.remove(&i) {
+                Some(blocks) => packed_image(blocks),
+                None => picture_image(b, built.hd.remove(&i)),
+            });
+            fresh.push(h.clone());
+            if let Some(name) = name {
+                known.0.insert(name, h.clone());
+            }
+            h
+        })
+        .collect();
+    (all, fresh)
 }
 /// Puts a new picture on a sprite. Bevy draws a sprite through a material
 /// made once from its image, size and texture, so a picture drawn in place
@@ -438,7 +466,9 @@ fn graphics_settings() -> Result<WgpuSettings> {
         backends: Some(backends),
         power_preference: PowerPreference::HighPerformance,
         instance_flags: flags,
-        memory_hints: MemoryHints::Performance,
+        // Blocks of graphics memory of the size of what is asked: the others
+        // take hundreds of MB more, which on Windows the whole computer lends.
+        memory_hints: MemoryHints::MemoryUsage,
         ..default()
     })
 }
@@ -547,7 +577,9 @@ pub fn run(locations: &Locations, launch: Launch) -> Result<()> {
     .add_plugins(depth::plugin)
     .add_systems(PreStartup, find_bc7)
     .add_systems(Startup, journal::device)
+    .insert_resource(RenderErrorHandler(graphics_failed))
     .add_systems(First, journal::beat)
+    .add_systems(Update, journal::warn)
     .add_systems(Last, pace_frame);
     #[cfg(windows)]
     app.add_systems(Update, window_icon);
@@ -611,9 +643,40 @@ pub fn run(locations: &Locations, launch: Launch) -> Result<()> {
         }
         _ => {}
     }
-    app.run();
-    journal::note("closed by the player");
+    let exit = app.run();
+    if let Some(error) = FAILED.get() {
+        return Err(retzar::lang::t(error).into());
+    }
+    journal::note(&match exit {
+        AppExit::Success => "closed by the player".into(),
+        AppExit::Error(code) => format!("closed with an error, {code}"),
+    });
     Ok(())
+}
+
+/// Why the graphics card ended the game, for the player.
+static FAILED: std::sync::OnceLock<&'static str> = std::sync::OnceLock::new();
+/// An error of the graphics card. Bevy's own answer closes the window with
+/// no word; here the journal keeps what happened and the player is told.
+fn graphics_failed(
+    error: &RenderError,
+    main: &mut World,
+    _: &mut World,
+) -> RenderErrorPolicy {
+    let first = FAILED.set(match error.ty {
+        ErrorType::OutOfMemory => {
+            "La scheda video o il computer ha finito la memoria. Chiudi altri programmi, come il browser, e riapri il gioco."
+        }
+        _ => "La scheda video ha dato un errore. I dettagli sono in retzar.log.",
+    });
+    if first.is_ok() {
+        journal::note(&format!(
+            "closed: graphics error {:?}: {}",
+            error.ty, error.description
+        ));
+        main.write_message(AppExit::error());
+    }
+    RenderErrorPolicy::StopRendering
 }
 
 /// Every system of the front end. Hosts provide `Game`, `MenuState`, the

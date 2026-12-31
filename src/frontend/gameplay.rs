@@ -453,12 +453,13 @@ fn launch_flyers(
             .signatures
             .insert(i, ("flyer".into(), String::new()));
         let only = BTreeSet::from([i]);
-        let built = (s.library).build_indices(assets, &s.mission, s.side, Some(&only))?;
+        let mut built = (s.library).build_indices(assets, &s.mission, s.side, Some(&only))?;
         let sizes: Vec<_> = (built.images.iter())
             .map(|b| Vec2::new(b.width as f32, b.height as f32))
             .collect();
-        let images = picture_images(world, built.images, built.hd);
-        s.images.extend(images.iter().cloned());
+        let (images, fresh) =
+            picture_images(world, &mut built, &mut s.pictures, &BTreeSet::new());
+        s.images.extend(fresh);
         let mut entities = Vec::new();
         for v in &built.visuals {
             let size = sizes[v.image];
@@ -582,15 +583,15 @@ fn synchronize(
                 s.mission.objects[i] = live;
             }
             let mut built = built?;
+            let mut body = BTreeSet::new();
             if let Some(t) = Tint::marked(&key) {
-                let mut body = BTreeSet::new();
                 for v in built.visuals.iter().filter(|v| v.layer == Layer::Body) {
                     body.insert(v.image);
                     if let Some(j) = v.animation {
                         body.extend(built.animations[j].frames.iter().copied());
                     }
                 }
-                for k in body {
+                for &k in &body {
                     tint(&mut built.images[k], t);
                     if let Some(hd) = built.hd.get_mut(&k) {
                         tint(hd, t);
@@ -605,8 +606,8 @@ fn synchronize(
                 .iter()
                 .map(|b| Vec2::new(b.width as f32, b.height as f32))
                 .collect();
-            let images = picture_images(world, built.images, built.hd);
-            s.images.extend(images.iter().cloned());
+            let (images, fresh) = picture_images(world, &mut built, &mut s.pictures, &body);
+            s.images.extend(fresh);
             let p = s.mission.objects[i].location();
             let pictures = built
                 .visuals
@@ -850,7 +851,9 @@ fn synchronize(
     }
     if felled != renderer.depleted {
         if renderer.terrain.is_none() {
-            renderer.terrain = Some(retzar::terrain::Terrain::load(assets, &s.biome)?);
+            let mut terrain = retzar::terrain::Terrain::load(assets, &s.biome)?;
+            terrain.keep_colours();
+            renderer.terrain = Some(terrain);
         }
         if let Some(terrain) = &renderer.terrain {
             s.cells = terrain.minimap(&s.grid)?;
