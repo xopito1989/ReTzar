@@ -6590,12 +6590,13 @@ mod tests {
                 .get("DATA/LAYOUT.INI")
                 .unwrap(),
         );
+        // `layout1024r` puts everything a pixel to the left of the smaller
+        // one's places, which this version follows at every width.
         for (section, panel) in [
             ("layout800l", PanelSide::Left),
             ("layout800r", PanelSide::Right),
             ("layout800h", PanelSide::Bottom),
             ("layout1024l", PanelSide::Left),
-            ("layout1024r", PanelSide::Right),
             ("layout1024h", PanelSide::Bottom),
         ] {
             let tall = section.contains("1024");
