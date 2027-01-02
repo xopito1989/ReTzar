@@ -165,7 +165,7 @@ fn research_and_upgrade_hints_show_the_original_costs() {
         hud::Layout {
             width: 800,
             height: 600,
-            left: false,
+            panel: retzar::hud::PanelSide::Right,
         },
         &m,
         &lib,

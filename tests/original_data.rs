@@ -213,7 +213,7 @@ fn original_menu_fonts_campaigns_and_terrain_are_readable() {
     let mission = retzar::world::MissionWorld::default();
     let library = retzar::world::ObjectLibrary::load(&assets, "grass").unwrap();
     for width in [800, 1067] {
-        for left in [false, true] {
+        for place in [retzar::hud::PanelSide::Right, retzar::hud::PanelSide::Left] {
             for panel in [
                 None,
                 Some(retzar::hud::Panel::Quests),
@@ -228,11 +228,11 @@ fn original_menu_fonts_campaigns_and_terrain_are_readable() {
                 let b = retzar::hud::render(
                     &skin,
                     &classic,
-                    classic.background(width, 600, left, false),
+                    classic.background(width, 600, place, false),
                     retzar::hud::HudView {
                         width,
                         height: 600,
-                        left,
+                        panel: place,
                         title: "QA",
                         description: "Descrizione",
                         state: &state,
@@ -243,17 +243,18 @@ fn original_menu_fonts_campaigns_and_terrain_are_readable() {
                         side: 64,
                         pixels: [2560., 1440.],
                         messages: &[],
+                        bulletins: Vec::new(),
                         status: "",
                         player_name: "Tzar 1",
                         selection: [255, 255, 255],
                         map_text: 0,
                     },
                 );
-                let r = retzar::hud::map_rect(width, 600, left, retzar::hud::MapFrame::Panels);
+                let r = retzar::hud::map_rect(width, 600, place, retzar::hud::MapFrame::Panels);
                 let layout = retzar::hud::Layout {
                     width,
                     height: 600,
-                    left,
+                    panel: place,
                 };
                 for y in r.y..r.y + r.h {
                     for x in r.x..r.x + r.w {
