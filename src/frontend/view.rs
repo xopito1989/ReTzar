@@ -1,11 +1,11 @@
 //! Screen geometry. Everything is measured in physical pixels, so original
 //! pixels stay square at any Windows DPI setting.
 use bevy::prelude::*;
+use retzar::hud::CLASSIC;
 use retzar::menu::{
     Menu, Settings,
     definitive::{PAGE, Stage},
 };
-use retzar::hud::CLASSIC;
 
 /// The classic interface and menus were drawn for 800×600.
 pub const DESIGN: Vec2 = Vec2::new(800., 600.);
@@ -71,7 +71,9 @@ fn whole(fit: f32) -> Option<f32> {
 pub fn hud_layout(surface: Surface, settings: &Settings) -> UiLayout {
     if settings.classic_interface {
         let [w, h] = CLASSIC.map(|v| v as f32);
-        let factor = (surface.physical.x / w).min(surface.physical.y / h).max(0.1);
+        let factor = (surface.physical.x / w)
+            .min(surface.physical.y / h)
+            .max(0.1);
         return UiLayout {
             factor,
             // Not a row more for a rounding error.
@@ -146,10 +148,27 @@ pub fn canvas_base(surface: Surface, menu: &Menu) -> UiLayout {
             classic: false,
         };
     }
+    // The original menus as large as the window lets them be: on 1920×1080
+    // the largest whole factor is 1, and they were lost in the middle.
+    let settings = menu.current_settings();
+    let chinese = retzar::lang::current() == retzar::lang::Language::Chinese;
+    if settings.big_menus && (settings.original_menus || !menu.definitive || chinese) {
+        let factor = surface.fit().max(0.1);
+        return UiLayout {
+            factor,
+            size: DESIGN,
+            origin: ((surface.physical - DESIGN * factor) / 2.).round(),
+            crisp: factor.fract() == 0.,
+            classic: false,
+        };
+    }
     if menu.over_map() {
         // The classic interface is the game's screen alone: the menus over
         // it keep their own size.
-        let settings = Settings { classic_interface: false, ..menu.settings.clone() };
+        let settings = Settings {
+            classic_interface: false,
+            ..menu.settings.clone()
+        };
         let hud = hud_layout(surface, &settings);
         UiLayout {
             factor: hud.factor,
@@ -210,7 +229,7 @@ pub fn set_zoom(view: &mut MapView, surface: Surface, settings: &Settings, magni
     let r = retzar::hud::play_rect(
         hud.size.x as i32,
         hud.size.y as i32,
-        settings.layout == 1,
+        settings.layout.into(),
         view.frame,
     );
     let middle = Vec2::new(r.x as f32 + r.w as f32 / 2., r.y as f32 + r.h as f32 / 2.);
@@ -293,6 +312,13 @@ impl MapView {
     }
     pub fn set_magnification(&mut self, surface: Surface, magnification: f32) {
         self.scale = (surface.dpi / magnification).clamp(0.02, 32.);
+    }
+    /// The lowest and the highest corner of the map in the window.
+    pub fn seen(&self, window: &Window) -> [Vec2; 2] {
+        let surface = Surface::of(window);
+        let a = self.world(surface, Vec2::ZERO);
+        let b = self.world(surface, Vec2::new(window.width(), window.height()));
+        [a.min(b), a.max(b)]
     }
     /// Map position under a logical cursor position.
     pub fn world(&self, surface: Surface, cursor: Vec2) -> Vec2 {

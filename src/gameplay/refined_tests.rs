@@ -523,7 +523,7 @@ fn exploring_a_real_map_is_not_worse_than_before() {
     for scouts in [1usize, 3] {
         let mut known = Vec::new();
         for rules in [16, RULES] {
-            let mut w = crate::watching::tests::open_seed(&assets, 11, 2);
+            let mut w = crate::test_game::open_seed(&assets, 11, 2);
             for k in &mut w.m.kingdoms {
                 k.computer = false;
                 k.ai_mode = 0;
@@ -547,7 +547,7 @@ fn exploring_a_real_map_is_not_worse_than_before() {
             }
             let point = [w.m.objects[units[0]].x, w.m.objects[units[0]].y].map(|v| if v < 64 { v + 24 } else { v - 24 });
             w.sim.refresh_visibility(&w.m, None);
-            let count = |w: &crate::watching::tests::World| {
+            let count = |w: &crate::test_game::World| {
                 w.sim.fog.explored.iter().filter(|&&b| b).count() * 1000 / w.sim.fog.explored.len()
             };
             let order = Request {

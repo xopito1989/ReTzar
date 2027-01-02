@@ -7,8 +7,8 @@ Los controles del juego original siguen igual. Esta versión añade:
   (bloqueado)** la partida se queda al tamaño del juego original y nada de esto
   lo cambia.
 - **Interfaz clásica de Tzar (1024x768)**: en Opciones, Pantalla. Pone el panel,
-  y la barra de recursos del original, con sus proporciones, a la izquierda o a la
-  derecha según la opción del panel. Los menús y las ventanas no cambian.
+  y la barra de recursos del original, con sus proporciones, a la izquierda, a
+  la derecha o abajo según la opción del panel. Los menús y las ventanas no cambian.
 - **Clic derecho en el minimapa**: las unidades seleccionadas van a ese punto.
 - **Clic derecho sobre una de las unidades seleccionadas**: ella se para y
   las demás van hasta ella.
@@ -46,7 +46,8 @@ Los controles del juego original siguen igual. Esta versión añade:
   jamones en casillas distintas a su alrededor. Con un clic en un jamón se ve
   cuánta comida lleva.
 - **Vaqueros**: cada vaca la ordeña un solo campesino; los demás buscan otra
-  que tenga 50 de leche. Con el clic derecho en una vaca se la ordeña aunque
+  que tenga 50 de leche. Mientras la ordeñan, la vaca no se mueve: si se le manda
+  ir a un sitio, va cuando terminan o cuando el campesino se marcha. Con el clic derecho en una vaca se la ordeña aunque
   tenga menos; al terminar, el campesino sigue con las que estén llenas. Si la
   vaca muere, primero recogen todos los jamones, poniéndose encima de cada uno, y
   luego van a otra vaca. Mientras no hay ninguna con leche esperan junto a la
@@ -56,7 +57,13 @@ Los controles del juego original siguen igual. Esta versión añade:
   Una vaca suprimida mientras la ordeñan muere cuando el campesino termina.
 - **Trabajo automático**: los campesinos que terminan un almacén, una serrería
   o una granja y pasan 10 segundos sin órdenes se ponen a trabajar solos de
-  mineros, leñadores o vaqueros, si hay mina, árboles o vacas cerca.
+  mineros, leñadores o vaqueros, si hay mina, árboles o vacas cerca. Los que
+  terminan cualquier otro edificio buscan una tarea cercana a los 2 minutos.
+  Cualquier orden, también la de parar, cancela la espera.
+- **Objetos**: con el botón derecho pulsado, arrastra un objeto del inventario al
+  suelo o sobre otra unidad, propia o aliada, que pueda llevarlo. En cada casilla
+  cabe uno; si está ocupada, va a la libre más cercana.
+- **Alertas**: un aro rojo en el minimapa marca dónde te atacan.
 - **Reparar**: con campesinos seleccionados, el clic derecho en un edificio
   dañado siempre lo repara, aunque vayan cargados.
 - **Restos**: los de un edificio destruido o suprimido se quedan en el suelo
@@ -156,8 +163,19 @@ Los controles del juego original siguen igual. Esta versión añade:
   seleccionado. El último botón de la lista los selecciona a todos, y pulsar H
   otra vez hace lo mismo: con H dos veces tienes a todos tus héroes.
 - **Trucos**: se escriben en el chat; están todos en `trucos.md`.
-- **Atajos de construcción**: las teclas de Comunes, Especiales y los demás
-  submenús funcionan desde Construir, sin abrirlos.
+- **Atajos de construcción**: la tecla de cualquier edificio funciona desde
+  Construir y desde cualquiera de sus categorías. Se abre sola la categoría del
+  edificio, con el campesino aún seleccionado y el edificio listo para colocarlo.
+- **Panel de mando**: en Opciones se elige a la derecha, a la izquierda o
+  **abajo**, los tres sitios del juego original.
+- **F12**: quita la piedra de los paneles y deja el mapa en toda la pantalla,
+  con los botones, el minimapa, los recursos y la población en su sitio. Otra vez
+  F12 la devuelve.
+- **Avisos**: abajo a la izquierda se lee lo que pasa en tu reino, con los textos
+  originales: «Unidad creada», «Edificio construido»… Con Inicio, RePág y
+  AvPág se repasan los sucesos y se vuelve a leer cada uno.
+- **Ctrl + clic derecho** en una poción o un libro del suelo: la unidad se queda
+  en la casilla de al lado y lo usa desde ahí, sin pisarlo.
 
 ## Cambiar las teclas
 
@@ -168,4 +186,4 @@ tecla nunca hace dos cosas. **Predeterminado** las devuelve todas,
 después de preguntarlo.
 
 Quedan fijas las cifras (grupos), Ctrl con una letra (ir a los edificios),
-F11 (captura) y F12 (mapa a pantalla completa).
+F11 (captura) y F12 (paneles sin fondo).

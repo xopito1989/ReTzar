@@ -45,8 +45,6 @@ pub enum RoomOption {
     TowersPop,
     SiegeLimit,
     Magic,
-    /// Whether spectators may come (TCP/IP).
-    Spectators,
     /// «Dettagli predefiniti» of the rules, in a mission.
     Standard,
     /// The version of the data: only one is chosen.
@@ -151,7 +149,6 @@ impl Menu {
                 ai_assist: false,
                 ..GameRules::default()
             },
-            spectators: true,
         })
     }
     fn random_room_map(&self) -> RoomMap {
@@ -256,7 +253,6 @@ impl Menu {
                             let rules = RoomGame {
                                 rules: d.own.clone(),
                                 map,
-                                spectators: d.game.spectators,
                             };
                             let old = std::mem::replace(&mut d.game, rules);
                             keep_room_rules(&mut d.game.rules, &old.rules);
@@ -357,12 +353,7 @@ impl Menu {
             if !d.game.fixed() {
                 d.own = d.game.rules.clone();
             }
-            let spectators = d.game.spectators;
-            let old = std::mem::replace(&mut d.game, RoomGame {
-                map,
-                rules,
-                spectators,
-            });
+            let old = std::mem::replace(&mut d.game, RoomGame { map, rules });
             keep_room_rules(&mut d.game.rules, &old.rules);
             if matches!(old.map, RoomMap::Random { .. }) {
                 d.other = Some(old.map);
@@ -485,7 +476,6 @@ impl Menu {
             K::SiegeLimit => o.siege_limit = !o.siege_limit,
             K::Magic => o.magic = !o.magic,
             K::Edition(e) => o.edition = e,
-            K::Spectators => d.game.spectators = !d.game.spectators,
             _ => {}
         }
         if let RoomMap::Random {
@@ -1293,16 +1283,6 @@ impl Menu {
                 o.ai_resign,
                 K::AiResign,
                 "NR_AI_RESIGN",
-            ));
-        }
-        if !self.net.online {
-            lamps.push((
-                2,
-                if self.ai_resign_offered { 6 } else { 5 },
-                crate::lang::t("Ammetti spettatori").into(),
-                d.game.spectators,
-                K::Spectators,
-                "NR_SPECTATORS",
             ));
         }
         for (col, row, value, option, hint) in spins {
@@ -2272,21 +2252,21 @@ mod tests {
         std::fs::remove_dir_all(root).unwrap();
     }
 
-    /// The list tells the games to play from those to see, with the ones
-    /// found nearby, and each button serves only its own.
+    /// The list has the games of the server and those found nearby, and only
+    /// those that did not begin can be joined.
     #[test]
     #[ignore = "Requires the installed original game archives"]
-    fn a_game_is_seen_from_the_list() {
+    fn only_a_game_that_waits_can_be_joined() {
         let _alone = alone();
         for language in crate::lang::Language::ALL {
-            let (mut menu, skin, _) = open("spectators", language);
+            let (mut menu, skin, _) = open("list", language);
             let code = format!("{language:?}").to_lowercase();
             let game = menu.room_game();
             menu.net.room = None;
             menu.net.connected = true;
             menu.net.server = "25.3.4.5".into();
             menu.draft.player_name = "Diana".into();
-            let room = |id, name: &str, playing, watch| crate::net::RoomInfo {
+            let room = |id, name: &str, playing| crate::net::RoomInfo {
                 id,
                 name: name.into(),
                 host: "Aruk".into(),
@@ -2294,59 +2274,46 @@ mod tests {
                 max: 4,
                 locked: false,
                 playing,
-                watchers: if watch { 3 } else { 0 },
-                watch,
                 game: game.clone(),
                 age: None,
             };
             menu.net.rooms = vec![
-                room(1, "Duelo", false, true),
-                room(2, "Asedio", true, true),
-                room(3, "Final", true, false),
+                room(1, "Duelo", false),
+                room(2, "Asedio", true),
+                room(3, "Final", true),
             ];
             menu.net.near = vec![
                 // The same game by another address, and one of a server
                 // nobody wrote.
-                ("192.168.1.7:47600".into(), room(2, "Asedio", true, true)),
-                ("26.1.2.3:47600".into(), room(1, "Vecinos", true, true)),
+                ("192.168.1.7:47600".into(), room(2, "Asedio", true)),
+                ("26.1.2.3:47600".into(), room(1, "Vecinos", false)),
             ];
             menu.open(Screen::Multiplayer);
             assert_eq!(menu.net.listed().len(), 4);
-            for (pick, join, watch) in [
-                (0, true, true),
-                (1, false, true),
-                (2, false, false),
-                (3, false, true),
-            ] {
+            for (pick, join) in [(0, true), (1, false), (2, false), (3, true)] {
                 press(&mut menu, NetAction::Pick(pick));
                 let widgets = skin.widgets(&menu);
                 let on = |a: NetAction| {
                     let w = widgets.iter().find(|w| w.action == Action::Net(a.clone()));
                     w.unwrap().enabled
                 };
-                assert_eq!((on(NetAction::Join), on(NetAction::Watch)), (join, watch));
+                assert_eq!(on(NetAction::Join), join);
                 if matches!(language, crate::lang::Language::Spanish) {
-                    picture(&skin, &menu, &format!("observar-{pick}"));
+                    picture(&skin, &menu, &format!("lista-{pick}"));
                 }
             }
-            press(&mut menu, NetAction::Watch);
+            press(&mut menu, NetAction::Join);
             assert_eq!(
                 sent(&mut menu),
-                [NetRequest::At("26.1.2.3:47600".into()), NetRequest::Watch(1)]
+                [NetRequest::At("26.1.2.3:47600".into()), NetRequest::Join(1)]
             );
             press(&mut menu, NetAction::Pick(1));
-            press(&mut menu, NetAction::Watch);
-            assert_eq!(sent(&mut menu), [NetRequest::Watch(2)]);
             // The room picked stays so when the list changes.
             menu.net.relist(|n| {
                 n.rooms.remove(0);
             });
             assert_eq!(menu.net.picked_room().unwrap().name, "Asedio");
-            // While it waits the same button leaves.
-            menu.net.watching = Some("Asedio".into());
-            picture(&skin, &menu, &format!("observando-{code}"));
-            press(&mut menu, NetAction::Watch);
-            assert_eq!(sent(&mut menu), [NetRequest::Leave]);
+            picture(&skin, &menu, &format!("lista-{code}"));
             for w in skin.widgets(&menu) {
                 if matches!(w.style, Style::Button(_)) {
                     let width = skin.small.measure(&w.label) as i32;
@@ -2385,8 +2352,6 @@ mod tests {
                     max,
                     locked: false,
                     playing: false,
-                    watchers: 0,
-                    watch: false,
                     game: game.clone(),
                     age: Some(190),
                 })

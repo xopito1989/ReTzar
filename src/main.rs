@@ -23,6 +23,10 @@ Senza argomenti: apre il menu
   --source CARTELLA      installazione originale (oppure TZAR_DATA_ROOT)
   --root CARTELLA        impostazioni e salvataggi (oppure RETZAR_HOME)";
 
+/// An allocation that fails is told to the player, not only a sudden end.
+#[global_allocator]
+static MEMORY: retzar::memory::Careful = retzar::memory::Careful;
+
 fn main() {
     #[cfg(all(windows, not(debug_assertions)))]
     attach_parent_console();
@@ -30,6 +34,10 @@ fn main() {
     if args.iter().any(|a| a == "--help" || a == "-h") {
         println!("ReTzar {} — {HELP}", env!("CARGO_PKG_VERSION"));
         return;
+    }
+    if args.iter().any(|a| a == retzar::downloads::update::INSTALL) {
+        let root = value(&args, "--root").unwrap_or(".");
+        std::process::exit(retzar::downloads::update::install(root.as_ref()));
     }
     let mut locations = Locations::resolve(&args);
     // An executable without its data, as built from the sources: they are

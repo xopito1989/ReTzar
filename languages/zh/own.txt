@@ -129,6 +129,12 @@ zh: 生动环境
 it: Zoom fluido
 zh: 平滑缩放
 
+it: Menu originali grandi quanto lo schermo
+zh: 原版菜单放大到屏幕
+
+it: I menu originali ingranditi fino all'altezza dello schermo, senza deformarli. Se no, solo di un fattore intero: a 1920x1080 restano di 800x600.
+zh: 原版菜单按比例放大到屏幕高度，不变形。否则只按整数倍放大：在 1920x1080 下仍为 800x600。
+
 it: Interfaccia classica di Tzar (1024x768)
 zh: 经典 Tzar 界面 (1024x768)
 
@@ -152,6 +158,9 @@ zh: 右侧
 
 it: A sinistra
 zh: 左侧
+
+it: In basso
+zh: 底部
 
 it: Del gioco
 zh: 游戏自带
@@ -1671,6 +1680,12 @@ zh: 局域网、Hamachi、Radmin VPN 或已知地址：一人启动服务器，�
 it: Hai una partita interrotta: «{}». Puoi tornarci finché gli altri giocano.
 zh: 你有一场中断的游戏：“{}”。其他人仍在游戏时你可以返回。
 
+it: Nuova versione disponibile: {}. Premi il pulsante per aggiornare.
+zh: 有新版本：{}。按下按钮即可更新。
+
+it: PARTITA INTERROTTA
+zh: 中断的游戏
+
 it: Codice d'invito
 zh: 邀请码
 
@@ -2076,101 +2091,14 @@ zh: 法术书
 it: MVP: {}
 zh: MVP：{}
 
-it: Le partite online non ammettono spettatori
-zh: 线上对局不接受观战
-
-it: Questa partita non ammette spettatori
-zh: 此对局不接受观战
-
-it: Questa partita ha già tutti gli spettatori che ammette
-zh: 此对局的观战人数已满
-
-it: Questo computer non riesce a seguire la partita
-zh: 此电脑跟不上对局
-
-it: OSSERVA
-zh: 观战
-
-it: NON OSSERVARE
-zh: 停止观战
-
-it: in corso, ammette spettatori
-zh: 进行中，可观战
-
 it: Si cercano partite nella rete locale…
 zh: 正在本地网络中搜索对局……
 
 it: Partita disponibile per giocare
 zh: 可加入的对局
 
-it: Partita in corso: ammette spettatori
-zh: 进行中的对局：可以观战
-
-it: Partita in corso: non ammette spettatori
-zh: 进行中的对局：不能观战
-
-it: Spettatori: {}
-zh: 观战者：{}
-
 it: Trovata nella rete locale: {}
 zh: 在本地网络中找到：{}
-
-it: Ammetti spettatori
-zh: 允许观战
-
-it: AMMETTI SPETTATORI. Verde: altri possono guardare la partita, anche già cominciata, senza parteciparvi. Rosso: solo chi gioca
-zh: 允许观战。绿色：其他人可以观看对局（即使已经开始），但不参与。红色：仅限玩家
-
-it: SPETTATORE: {}
-zh: 观战：{}
-
-it: Entri come spettatore in «{}»…
-zh: 正在以观战者身份进入“{}”……
-
-it: Spettatore di «{}»: si aspetta che {} cominci la partita
-zh: 观战“{}”：等待{}开始对局
-
-it: Stai guardando la partita come spettatore
-zh: 你正在以观战者身份观看对局
-
-it: Non guardi più la partita: {}
-zh: 你已不再观看对局：{}
-
-it: Vince {}
-zh: 胜者：{}
-
-it: Sei uno spettatore: scegli il giocatore da guardare, e se vederlo con la sua nebbia e la sua esplorazione
-zh: 你是观战者：选择要观看的玩家，以及是否显示其战争迷雾和探索范围
-
-it: Nebbia di guerra di {}: sì. {}
-zh: {}的战争迷雾：开。{}
-
-it: Nebbia di guerra di {}: no. {}
-zh: {}的战争迷雾：关。{}
-
-it: Esplorazione di {}: sì. {}
-zh: {}的探索范围：开。{}
-
-it: Esplorazione di {}: no. {}
-zh: {}的探索范围：关。{}
-
-it: Si vede quello che vede adesso e, sotto la nebbia, quello che ha esplorato
-zh: 显示其当前视野，以及迷雾下已探索的区域
-
-it: Si vede senza nebbia tutto quello che ha esplorato
-zh: 无迷雾显示其已探索的全部区域
-
-it: Si vede solo quello che vede adesso
-zh: 仅显示其当前视野
-
-it: Si vede tutta la mappa
-zh: 显示整张地图
-
-it: NEBBIA
-zh: 迷雾
-
-it: ESPLORAZIONE
-zh: 探索
 
 it: La torre sta venendo migliorata
 zh: 塔楼正在升级
@@ -2219,3 +2147,18 @@ zh: 真实时间：{}
 
 it: Tempo della partita: {}
 zh: 游戏时间：{}
+
+it: Non c'è abbastanza memoria libera per aprire questa mappa: servono altri {} MB. Chiudi altri programmi, come il browser, e riprova.
+zh: 可用内存不足，无法打开此地图：还需要 {} MB。请关闭浏览器等其他程序后重试。
+
+it: Attenzione: al computer restano solo {} MB di memoria. Chiudi altri programmi o il gioco potrebbe chiudersi.
+zh: 注意：电脑只剩 {} MB 内存。请关闭其他程序，否则游戏可能会关闭。
+
+it: ReTzar si è chiuso perché il computer ha finito la memoria.\n\nChiudi altri programmi, come il browser, e riapri il gioco. In Windows conviene che il file di paging sia gestito dal sistema.
+zh: 由于电脑内存耗尽，ReTzar 已关闭。\n\n请关闭浏览器等其他程序，然后重新打开游戏。在 Windows 中，建议由系统管理分页文件。
+
+it: La scheda video o il computer ha finito la memoria. Chiudi altri programmi, come il browser, e riapri il gioco.
+zh: 显卡或电脑内存耗尽。请关闭浏览器等其他程序，然后重新打开游戏。
+
+it: La scheda video ha dato un errore. I dettagli sono in retzar.log.
+zh: 显卡报告了错误。详情见 retzar.log。

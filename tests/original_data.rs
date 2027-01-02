@@ -107,7 +107,9 @@ fn water_and_coast_frames_use_original_pixel_pages_without_animating_land() {
         cells: vec![0, 1 << 4, (2 << 7) | (2 << 4), (2 << 7) | (2 << 4)],
     };
     t.prepare(&grid).unwrap();
-    assert_eq!(t.animated_tiles(grid.cells[1], 1, 0).unwrap().len(), 20);
+    // Four waves of its own, over the five turns of the sea.
+    assert_eq!(t.animated_tiles(grid.cells[1], 1, 0).unwrap().len(), 4);
+    assert_eq!(t.cycle(grid.cells[1], 1, 0), 20);
     assert!(t.animated_tiles(grid.cells[2], 0, 1).is_none());
     let animation = t.animated_tiles(grid.cells[1], 1, 0).unwrap();
     assert!(
@@ -211,7 +213,7 @@ fn original_menu_fonts_campaigns_and_terrain_are_readable() {
     let mission = retzar::world::MissionWorld::default();
     let library = retzar::world::ObjectLibrary::load(&assets, "grass").unwrap();
     for width in [800, 1067] {
-        for left in [false, true] {
+        for place in [retzar::hud::PanelSide::Right, retzar::hud::PanelSide::Left] {
             for panel in [
                 None,
                 Some(retzar::hud::Panel::Quests),
@@ -226,11 +228,11 @@ fn original_menu_fonts_campaigns_and_terrain_are_readable() {
                 let b = retzar::hud::render(
                     &skin,
                     &classic,
-                    classic.background(width, 600, left, false),
+                    classic.background(width, 600, place, false),
                     retzar::hud::HudView {
                         width,
                         height: 600,
-                        left,
+                        panel: place,
                         title: "QA",
                         description: "Descrizione",
                         state: &state,
@@ -241,17 +243,18 @@ fn original_menu_fonts_campaigns_and_terrain_are_readable() {
                         side: 64,
                         pixels: [2560., 1440.],
                         messages: &[],
+                        bulletins: Vec::new(),
                         status: "",
                         player_name: "Tzar 1",
                         selection: [255, 255, 255],
                         map_text: 0,
                     },
                 );
-                let r = retzar::hud::map_rect(width, 600, left, retzar::hud::MapFrame::Panels);
+                let r = retzar::hud::map_rect(width, 600, place, retzar::hud::MapFrame::Panels);
                 let layout = retzar::hud::Layout {
                     width,
                     height: 600,
-                    left,
+                    panel: place,
                 };
                 for y in r.y..r.y + r.h {
                     for x in r.x..r.x + r.w {
@@ -392,9 +395,12 @@ fn original_menu_fonts_campaigns_and_terrain_are_readable() {
         let minimap = terrain.minimap(&grid).unwrap();
         assert_eq!(minimap.width as usize, grid.side);
         let batches = retzar::scene::batches(&grid, &terrain).unwrap();
+        let under = (grid.cells.iter().enumerate())
+            .filter(|(i, c)| terrain.under(**c, i % grid.side, i / grid.side).is_some())
+            .count();
         assert_eq!(
             batches.iter().map(|b| b.positions.len() / 4).sum::<usize>(),
-            grid.cells.len()
+            grid.cells.len() + under
         );
         for b in &batches {
             assert_eq!(b.positions.len(), b.uv.len());

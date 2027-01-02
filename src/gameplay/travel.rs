@@ -21,7 +21,7 @@ use super::pathing::{Cells, Cost, GATEWAY, OCCUPIED, Query, TRANSIT};
 use super::*;
 use std::cell::RefCell;
 use std::cmp::Reverse;
-use std::collections::BinaryHeap;
+use std::collections::{BinaryHeap, HashSet};
 use std::sync::Arc;
 
 /// A unit held up looks again every step of the simulation.
@@ -552,6 +552,16 @@ struct Board {
     cost: Vec<u32>,
     from: Vec<u32>,
     now: u32,
+    /// Cells looked at since the step of the game began.
+    looked: usize,
+}
+/// Cells the units held up may look at in one step for another whole way:
+/// past them, the rest look in the next steps. A couple of milliseconds, where an
+/// army stuck in a pass looked at millions at once and the game stopped.
+const LOOKS: usize = 15_000;
+/// A step of the game begins: [`LOOKS`] are to spend again.
+pub(super) fn new_step() {
+    BOARD.with_borrow_mut(|b| b.looked = 0);
 }
 impl Board {
     fn open(&mut self, n: usize) {
@@ -561,6 +571,7 @@ impl Board {
                 cost: vec![0; n],
                 from: vec![0; n],
                 now: 0,
+                looked: self.looked,
             };
         }
         self.now += 1;
@@ -600,16 +611,22 @@ fn search(
         b.open((side * side) as usize);
         let start = trip.index(trip.here);
         // The least total first, then the least left, then who came first.
+        // The four in one number, with the cell: a crowd looks at millions of
+        // them, and one comparison takes a fraction of five.
+        let key = |all: u32, left: u32, order: u32, k: usize| {
+            Reverse((all as u128) << 96 | (left as u128) << 64 | (order as u128) << 32 | k as u128)
+        };
         let mut heap = BinaryHeap::new();
         let first = left(trip.here);
         b.write(start, 0, start);
-        heap.push(Reverse((first, first, 0u32, 0u32, start as u32)));
+        heap.push(key(first, first, 0, start));
         let mut order = 0u32;
         let mut seen = 0;
         let mut best = (first, 0u32, start);
         let mut found = None;
-        while let Some(Reverse((_, h, _, g, k))) = heap.pop() {
-            let k = k as usize;
+        while let Some(Reverse(n)) = heap.pop() {
+            let (all, h, k) = ((n >> 96) as u32, (n >> 64) as u32, n as u32 as usize);
+            let g = all - h;
             if g != b.cost(k) {
                 continue;
             }
@@ -632,22 +649,29 @@ fn search(
                 if trip.label(q) == 0 {
                     continue;
                 }
+                // A turn costs a little: of two ways as long the straighter.
+                let turn = u32::from(k != start && came != d);
+                let least = g + if d[0] != 0 && d[1] != 0 { 22 } else { 16 } + turn;
+                let n = trip.index(q);
+                // Most cells have a better way already: no need to look who
+                // stands there.
+                if least >= b.cost(n) {
+                    continue;
+                }
                 let Some(more) = extra(q) else {
                     continue;
                 };
-                // A turn costs a little: of two ways as long the straighter.
-                let turn = u32::from(k != start && came != d);
                 let more = more + decks.iter().map(|b| b.toll(q, d, trip.size)).max().unwrap_or(0);
-                let cost = g + if d[0] != 0 && d[1] != 0 { 22 } else { 16 } + more + turn;
-                let n = trip.index(q);
+                let cost = least + more;
                 if cost < b.cost(n) {
                     b.write(n, cost, k);
                     let h = left(q);
                     order += 1;
-                    heap.push(Reverse((cost + h, h, order, cost, n as u32)));
+                    heap.push(key(cost + h, h, order, n));
                 }
             }
         }
+        b.looked += seen;
         let end = found.unwrap_or(best.2);
         if end == start {
             return found.map(|_| (Vec::new(), true));
@@ -727,9 +751,53 @@ impl Goal {
     }
 }
 
+/// Whether those who stand round the goal shut it from all sides: a few
+/// cells looked at from there, where the search from the other end would look
+/// at the whole map to find nothing. `false` too when it cannot tell so soon.
+fn shut(cells: &Cells, trip: &Trip, goal: &Goal) -> bool {
+    const FEW: usize = 500;
+    let mut found: Vec<[i32; 2]> = Vec::new();
+    match goal.place {
+        Some(p) => found.push(p),
+        None => {
+            let ([l, t, r, b], more) = (goal.rect, goal.range as i32 + 1);
+            let (w, h) = (r - l + 1 + 2 * more, b - t + 1 + 2 * more);
+            if w as i64 * h as i64 > FEW as i64 {
+                return false;
+            }
+            found.extend(
+                (t - more..=b + more).flat_map(|y| (l - more..=r + more).map(move |x| [x, y])),
+            );
+        }
+    }
+    let near = |p: [i32; 2]| chebyshev(p, trip.here) <= 1;
+    found.retain(|&p| trip.inside(p) && goal.met(p));
+    let mut seen: HashSet<[i32; 2]> = found.iter().copied().collect();
+    let mut next = 0;
+    while let Some(&p) = found.get(next) {
+        next += 1;
+        if near(p) || found.len() > FEW {
+            return false;
+        }
+        for d in AROUND {
+            let q = [p[0] + d[0], p[1] + d[1]];
+            if trip.label(q) != 0
+                && !seen.contains(&q)
+                && held(cells, trip, q) != Held::Standing
+            {
+                seen.insert(q);
+                found.push(q);
+            }
+        }
+    }
+    true
+}
 /// The whole way over what stands still, or round who stands there too.
 fn route(sim: &Simulation, trip: &Trip, goal: &Goal, standing: bool) -> Option<Vec<[u16; 2]>> {
     let cells = &sim.gameplay.pathing.cells;
+    if standing && shut(cells, trip, goal) {
+        return None;
+    }
     // More than the cells there are: a turn's cost may open one again.
     let all = 4 * (trip.side * trip.side) as usize;
     search(
@@ -1930,6 +1998,10 @@ fn again(
     trip: &Trip,
     t: u64,
 ) -> bool {
+    // Too many look for theirs in this step: it waits where it is, as it did.
+    if sim.gameplay.united() && BOARD.with_borrow(|b| b.looked) > LOOKS {
+        return true;
+    }
     let tries = (sim.gameplay.actors[i].movement.as_ref()).map_or(TRIES, |mv| mv.way.tries);
     // In a queue another way is still looked for, without giving up.
     if queueing(sim, m, lib, trip, i, t, QUEUE_TRIES) {

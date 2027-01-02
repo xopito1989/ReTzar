@@ -126,6 +126,12 @@ de: Lebendige Welt
 it: Zoom fluido
 de: Sanfter Zoom
 
+it: Menu originali grandi quanto lo schermo
+de: Originalmenüs in Bildschirmgröße
+
+it: I menu originali ingranditi fino all'altezza dello schermo, senza deformarli. Se no, solo di un fattore intero: a 1920x1080 restano di 800x600.
+de: Die Originalmenüs ohne Verzerrung auf die Höhe des Bildschirms vergrößert. Sonst nur um ganze Faktoren: Bei 1920x1080 bleiben sie 800x600 groß.
+
 it: Interfaccia classica di Tzar (1024x768)
 de: Klassische Tzar-Oberfläche (1024x768)
 
@@ -149,6 +155,9 @@ de: Rechts
 
 it: A sinistra
 de: Links
+
+it: In basso
+de: Unten
 
 it: Del gioco
 de: Vom Spiel
@@ -2343,6 +2352,12 @@ de: Lokales Netz, Hamachi, Radmin VPN oder eine bekannte Adresse: Einer startet 
 it: Hai una partita interrotta: «{}». Puoi tornarci finché gli altri giocano.
 de: Du hast ein unterbrochenes Spiel: „{}“. Du kannst zurück, solange die anderen spielen.
 
+it: Nuova versione disponibile: {}. Premi il pulsante per aggiornare.
+de: Neue Version verfügbar: {}. Zum Aktualisieren den Knopf drücken.
+
+it: PARTITA INTERROTTA
+de: UNTERBROCHENES SPIEL
+
 it: Codice d'invito
 de: Einladungscode
 
@@ -2745,101 +2760,14 @@ de: Zauberbuch
 it: MVP: {}
 de: MVP: {}
 
-it: Le partite online non ammettono spettatori
-de: Online-Partien lassen keine Zuschauer zu
-
-it: Questa partita non ammette spettatori
-de: Diese Partie lässt keine Zuschauer zu
-
-it: Questa partita ha già tutti gli spettatori che ammette
-de: Diese Partie hat schon alle Zuschauer, die sie zulässt
-
-it: Questo computer non riesce a seguire la partita
-de: Dieser Computer kann der Partie nicht folgen
-
-it: OSSERVA
-de: ZUSCHAUEN
-
-it: NON OSSERVARE
-de: NICHT ZUSCHAUEN
-
-it: in corso, ammette spettatori
-de: läuft, Zuschauer möglich
-
 it: Si cercano partite nella rete locale…
 de: Suche nach Partien im lokalen Netz…
 
 it: Partita disponibile per giocare
 de: Partie zum Mitspielen
 
-it: Partita in corso: ammette spettatori
-de: Laufende Partie: Zuschauer möglich
-
-it: Partita in corso: non ammette spettatori
-de: Laufende Partie: keine Zuschauer
-
-it: Spettatori: {}
-de: Zuschauer: {}
-
 it: Trovata nella rete locale: {}
 de: Im lokalen Netz gefunden: {}
-
-it: Ammetti spettatori
-de: Zuschauer zulassen
-
-it: AMMETTI SPETTATORI. Verde: altri possono guardare la partita, anche già cominciata, senza parteciparvi. Rosso: solo chi gioca
-de: ZUSCHAUER ZULASSEN. Grün: andere dürfen die Partie ansehen, auch wenn sie schon läuft, ohne mitzuspielen. Rot: nur die Spieler
-
-it: SPETTATORE: {}
-de: ZUSCHAUER: {}
-
-it: Entri come spettatore in «{}»…
-de: Du kommst als Zuschauer zu „{}“…
-
-it: Spettatore di «{}»: si aspetta che {} cominci la partita
-de: Zuschauer von „{}“: Es wird gewartet, bis {} die Partie beginnt
-
-it: Stai guardando la partita come spettatore
-de: Du siehst der Partie als Zuschauer zu
-
-it: Non guardi più la partita: {}
-de: Du siehst der Partie nicht mehr zu: {}
-
-it: Vince {}
-de: Es gewinnt {}
-
-it: Sei uno spettatore: scegli il giocatore da guardare, e se vederlo con la sua nebbia e la sua esplorazione
-de: Du bist Zuschauer: Wähle den Spieler, den du sehen willst, und ob mit seinem Nebel und seiner Erkundung
-
-it: Nebbia di guerra di {}: sì. {}
-de: Nebel des Krieges von {}: an. {}
-
-it: Nebbia di guerra di {}: no. {}
-de: Nebel des Krieges von {}: aus. {}
-
-it: Esplorazione di {}: sì. {}
-de: Erkundung von {}: an. {}
-
-it: Esplorazione di {}: no. {}
-de: Erkundung von {}: aus. {}
-
-it: Si vede quello che vede adesso e, sotto la nebbia, quello che ha esplorato
-de: Zu sehen ist, was er jetzt sieht, und unter dem Nebel, was er erkundet hat
-
-it: Si vede senza nebbia tutto quello che ha esplorato
-de: Zu sehen ist ohne Nebel alles, was er erkundet hat
-
-it: Si vede solo quello che vede adesso
-de: Zu sehen ist nur, was er jetzt sieht
-
-it: Si vede tutta la mappa
-de: Zu sehen ist die ganze Karte
-
-it: NEBBIA
-de: NEBEL
-
-it: ESPLORAZIONE
-de: ERKUNDUNG
 
 it: La torre sta venendo migliorata
 de: Der Turm wird gerade ausgebaut
@@ -3041,3 +2969,48 @@ de: Der Server hat die Verbindung geschlossen
 
 it: «{}» esiste già e non viene da qui: spostalo o cambiagli nome
 de: „{}“ existiert bereits und stammt nicht von hier: verschiebe es oder benenne es um
+
+it: Il server è occupato: riprova più tardi
+de: Der Server ist ausgelastet: versuche es später noch einmal
+
+it: Il sito dei download non risponde: riprova più tardi
+de: Die Downloadseite antwortet nicht: versuche es später noch einmal
+
+it: AGGIORNAMENTO INSTALLATO
+de: UPDATE INSTALLIERT
+
+it: La nuova versione è pronta. Per usarla bisogna riavviare il gioco: riavviarlo ora?
+de: Die neue Version ist bereit. Dafür muss das Spiel neu gestartet werden. Jetzt neu starten?
+
+it: RIAVVIA ORA
+de: NEU STARTEN
+
+it: PIÙ TARDI
+de: SPÄTER
+
+it: AGGIORNAMENTO NON INSTALLATO
+de: UPDATE NICHT INSTALLIERT
+
+it: Windows non permette di cambiare i file del gioco in {}. Chiudi le altre copie del gioco e il server. Se non basta, sposta la cartella del gioco in un altro posto, per esempio C:\\Giochi, e riprova.
+de: Windows lässt die Dateien des Spiels in {} nicht ändern. Schließe andere Kopien des Spiels und den Server. Reicht das nicht, verschiebe den Ordner des Spiels, zum Beispiel nach C:\\Spiele, und versuche es erneut.
+
+it: {} non può essere modificata
+de: {} kann nicht geändert werden
+
+it: Windows non lo permette
+de: Windows erlaubt es nicht
+
+it: Non c'è abbastanza memoria libera per aprire questa mappa: servono altri {} MB. Chiudi altri programmi, come il browser, e riprova.
+de: Es ist nicht genug Speicher frei, um diese Karte zu öffnen: Es fehlen weitere {} MB. Schließe andere Programme, etwa den Browser, und versuche es erneut.
+
+it: Attenzione: al computer restano solo {} MB di memoria. Chiudi altri programmi o il gioco potrebbe chiudersi.
+de: Achtung: Der Computer hat nur noch {} MB Speicher frei. Schließe andere Programme, sonst könnte sich das Spiel beenden.
+
+it: ReTzar si è chiuso perché il computer ha finito la memoria.\n\nChiudi altri programmi, come il browser, e riapri il gioco. In Windows conviene che il file di paging sia gestito dal sistema.
+de: ReTzar wurde beendet, weil der Computer keinen Speicher mehr hat.\n\nSchließe andere Programme, etwa den Browser, und öffne das Spiel erneut. Unter Windows sollte das System die Auslagerungsdatei verwalten.
+
+it: La scheda video o il computer ha finito la memoria. Chiudi altri programmi, come il browser, e riapri il gioco.
+de: Der Grafikkarte oder dem Computer ist der Speicher ausgegangen. Schließe andere Programme, etwa den Browser, und öffne das Spiel erneut.
+
+it: La scheda video ha dato un errore. I dettagli sono in retzar.log.
+de: Die Grafikkarte hat einen Fehler gemeldet. Einzelheiten stehen in retzar.log.

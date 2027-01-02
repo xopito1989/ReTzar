@@ -126,6 +126,12 @@ fr: Monde vivant
 it: Zoom fluido
 fr: Zoom fluide
 
+it: Menu originali grandi quanto lo schermo
+fr: Menus originaux à la taille de l'écran
+
+it: I menu originali ingranditi fino all'altezza dello schermo, senza deformarli. Se no, solo di un fattore intero: a 1920x1080 restano di 800x600.
+fr: Les menus originaux agrandis à la hauteur de l'écran, sans déformation. Sinon, d'un facteur entier seulement : en 1920x1080 ils restent en 800x600.
+
 it: Interfaccia classica di Tzar (1024x768)
 fr: Interface classique de Tzar (1024x768)
 
@@ -149,6 +155,9 @@ fr: À droite
 
 it: A sinistra
 fr: À gauche
+
+it: In basso
+fr: En bas
 
 it: Del gioco
 fr: Celui du jeu
@@ -2343,6 +2352,12 @@ fr: Réseau local, Hamachi, Radmin VPN ou une adresse connue : l'un lance le ser
 it: Hai una partita interrotta: «{}». Puoi tornarci finché gli altri giocano.
 fr: Vous avez une partie interrompue : « {} ». Vous pouvez y revenir tant que les autres jouent.
 
+it: Nuova versione disponibile: {}. Premi il pulsante per aggiornare.
+fr: Nouvelle version disponible : {}. Appuyez sur le bouton pour mettre à jour.
+
+it: PARTITA INTERROTTA
+fr: PARTIE INTERROMPUE
+
 it: Codice d'invito
 fr: Code d'invitation
 
@@ -2745,101 +2760,14 @@ fr: Livre de sorts
 it: MVP: {}
 fr: MVP : {}
 
-it: Le partite online non ammettono spettatori
-fr: Les parties en ligne n'admettent pas de spectateurs
-
-it: Questa partita non ammette spettatori
-fr: Cette partie n'admet pas de spectateurs
-
-it: Questa partita ha già tutti gli spettatori che ammette
-fr: Cette partie a déjà tous les spectateurs qu'elle admet
-
-it: Questo computer non riesce a seguire la partita
-fr: Cet ordinateur n'arrive pas à suivre la partie
-
-it: OSSERVA
-fr: REGARDER
-
-it: NON OSSERVARE
-fr: NE PLUS REGARDER
-
-it: in corso, ammette spettatori
-fr: en cours, admet des spectateurs
-
 it: Si cercano partite nella rete locale…
 fr: Recherche de parties sur le réseau local…
 
 it: Partita disponibile per giocare
 fr: Partie ouverte aux joueurs
 
-it: Partita in corso: ammette spettatori
-fr: Partie en cours : admet des spectateurs
-
-it: Partita in corso: non ammette spettatori
-fr: Partie en cours : pas de spectateurs
-
-it: Spettatori: {}
-fr: Spectateurs : {}
-
 it: Trovata nella rete locale: {}
 fr: Trouvée sur le réseau local : {}
-
-it: Ammetti spettatori
-fr: Admettre des spectateurs
-
-it: AMMETTI SPETTATORI. Verde: altri possono guardare la partita, anche già cominciata, senza parteciparvi. Rosso: solo chi gioca
-fr: ADMETTRE DES SPECTATEURS. Vert : d'autres peuvent regarder la partie, même déjà commencée, sans y participer. Rouge : seulement les joueurs
-
-it: SPETTATORE: {}
-fr: SPECTATEUR : {}
-
-it: Entri come spettatore in «{}»…
-fr: Entrée comme spectateur dans « {} »…
-
-it: Spettatore di «{}»: si aspetta che {} cominci la partita
-fr: Spectateur de « {} » : on attend que {} commence la partie
-
-it: Stai guardando la partita come spettatore
-fr: Vous regardez la partie comme spectateur
-
-it: Non guardi più la partita: {}
-fr: Vous ne regardez plus la partie : {}
-
-it: Vince {}
-fr: Victoire de {}
-
-it: Sei uno spettatore: scegli il giocatore da guardare, e se vederlo con la sua nebbia e la sua esplorazione
-fr: Vous êtes spectateur : choisissez le joueur à regarder, et si c'est avec son brouillard et son exploration
-
-it: Nebbia di guerra di {}: sì. {}
-fr: Brouillard de guerre de {} : activé. {}
-
-it: Nebbia di guerra di {}: no. {}
-fr: Brouillard de guerre de {} : désactivé. {}
-
-it: Esplorazione di {}: sì. {}
-fr: Exploration de {} : activée. {}
-
-it: Esplorazione di {}: no. {}
-fr: Exploration de {} : désactivée. {}
-
-it: Si vede quello che vede adesso e, sotto la nebbia, quello che ha esplorato
-fr: On voit ce qu'il voit maintenant et, sous le brouillard, ce qu'il a exploré
-
-it: Si vede senza nebbia tutto quello che ha esplorato
-fr: On voit sans brouillard tout ce qu'il a exploré
-
-it: Si vede solo quello che vede adesso
-fr: On voit seulement ce qu'il voit maintenant
-
-it: Si vede tutta la mappa
-fr: On voit toute la carte
-
-it: NEBBIA
-fr: BROUILLARD
-
-it: ESPLORAZIONE
-fr: EXPLORATION
 
 it: La torre sta venendo migliorata
 fr: La tour est en cours d'amélioration
@@ -3041,3 +2969,48 @@ fr: Le serveur a fermé la connexion
 
 it: «{}» esiste già e non viene da qui: spostalo o cambiagli nome
 fr: « {} » existe déjà et ne vient pas d'ici : déplacez-le ou renommez-le
+
+it: Il server è occupato: riprova più tardi
+fr: Le serveur est occupé : réessayez plus tard
+
+it: Il sito dei download non risponde: riprova più tardi
+fr: Le site de téléchargement ne répond pas : réessayez plus tard
+
+it: AGGIORNAMENTO INSTALLATO
+fr: MISE À JOUR INSTALLÉE
+
+it: La nuova versione è pronta. Per usarla bisogna riavviare il gioco: riavviarlo ora?
+fr: La nouvelle version est prête. Il faut redémarrer le jeu pour l'utiliser. Redémarrer maintenant ?
+
+it: RIAVVIA ORA
+fr: REDÉMARRER
+
+it: PIÙ TARDI
+fr: PLUS TARD
+
+it: AGGIORNAMENTO NON INSTALLATO
+fr: MISE À JOUR NON INSTALLÉE
+
+it: Windows non permette di cambiare i file del gioco in {}. Chiudi le altre copie del gioco e il server. Se non basta, sposta la cartella del gioco in un altro posto, per esempio C:\\Giochi, e riprova.
+fr: Windows ne permet pas de modifier les fichiers du jeu dans {}. Fermez les autres copies du jeu et le serveur. Si cela ne suffit pas, déplacez le dossier du jeu, par exemple dans C:\\Jeux, et réessayez.
+
+it: {} non può essere modificata
+fr: Impossible de modifier {}
+
+it: Windows non lo permette
+fr: Windows ne le permet pas
+
+it: Non c'è abbastanza memoria libera per aprire questa mappa: servono altri {} MB. Chiudi altri programmi, come il browser, e riprova.
+fr: Il n'y a pas assez de mémoire libre pour ouvrir cette carte : il faut encore {} Mo. Ferme d'autres programmes, comme le navigateur, et réessaie.
+
+it: Attenzione: al computer restano solo {} MB di memoria. Chiudi altri programmi o il gioco potrebbe chiudersi.
+fr: Attention : il ne reste que {} Mo de mémoire à l'ordinateur. Ferme d'autres programmes ou le jeu pourrait se fermer.
+
+it: ReTzar si è chiuso perché il computer ha finito la memoria.\n\nChiudi altri programmi, come il browser, e riapri il gioco. In Windows conviene che il file di paging sia gestito dal sistema.
+fr: ReTzar s'est fermé parce que l'ordinateur n'a plus de mémoire.\n\nFerme d'autres programmes, comme le navigateur, et rouvre le jeu. Sous Windows, il vaut mieux laisser le système gérer le fichier d'échange.
+
+it: La scheda video o il computer ha finito la memoria. Chiudi altri programmi, come il browser, e riapri il gioco.
+fr: La carte graphique ou l'ordinateur n'a plus de mémoire. Ferme d'autres programmes, comme le navigateur, et rouvre le jeu.
+
+it: La scheda video ha dato un errore. I dettagli sono in retzar.log.
+fr: La carte graphique a signalé une erreur. Les détails sont dans retzar.log.

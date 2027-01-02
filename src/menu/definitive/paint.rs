@@ -664,11 +664,27 @@ impl<'a> Painter<'a> {
         let base = a.y as f32 + a.h as f32 / 2. + size * 0.32;
         self.line(face, size, &text, [x, base], ink);
     }
-    /// A line from a point of its base, over its shadow.
-    fn line(&mut self, face: Type, size: f32, text: &str, [x, base]: [f32; 2], ink: Ink) {
-        let px = size * self.f;
+    /// A line written on paper: one colour, without a shadow.
+    pub fn ink(
+        &mut self,
+        face: Type,
+        size: f32,
+        text: &str,
+        [x, base]: [f32; 2],
+        ink: [u8; 3],
+        alpha: f32,
+    ) {
+        if alpha <= 0. {
+            return;
+        }
         let y = (self.origin[1] + base * self.f).round() as i32;
-        let mut at = self.origin[0] + x * self.f;
+        let at = self.origin[0] + x * self.f;
+        for (x, s) in self.shapes(face, size * self.f, text, at) {
+            self.shape(&s, x, y, alpha, |_| ink);
+        }
+    }
+    /// The letters of a line `px` pixels high that begins at `at`.
+    fn shapes(&self, face: Type, px: f32, text: &str, mut at: f32) -> Vec<(i32, Arc<Shape>)> {
         let mut last = None;
         let mut shapes = Vec::new();
         for c in text.chars() {
@@ -687,6 +703,13 @@ impl<'a> Painter<'a> {
             at += scaled.h_advance(id);
             last = Some((font, id));
         }
+        shapes
+    }
+    /// A line from a point of its base, over its shadow.
+    fn line(&mut self, face: Type, size: f32, text: &str, [x, base]: [f32; 2], ink: Ink) {
+        let px = size * self.f;
+        let y = (self.origin[1] + base * self.f).round() as i32;
+        let shapes = self.shapes(face, px, text, self.origin[0] + x * self.f);
         let off = (px / 17.).round().max(1.) as i32;
         let (top, foot) = (px * 0.66, px * 0.04);
         for (x, s) in &shapes {

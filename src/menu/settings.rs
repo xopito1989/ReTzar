@@ -12,16 +12,16 @@ use crate::keys::CommandKind;
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum SettingsTab {
     #[default]
-    Audio,
     Game,
+    Audio,
     Display,
     Graphics,
     Keys,
 }
 impl SettingsTab {
     pub const ALL: [Self; 5] = [
-        Self::Audio,
         Self::Game,
+        Self::Audio,
         Self::Display,
         Self::Graphics,
         Self::Keys,
@@ -398,6 +398,12 @@ impl Menu {
                         ),
                     ));
                 }
+                lines.push(Line::Row(Row {
+                    label: "Menu originali grandi quanto lo schermo",
+                    hint: "ST_BIG_MENUS",
+                    enabled: s.original_menus || !self.definitive,
+                    control: Control::Switch(K::BigMenus, s.big_menus),
+                }));
                 lines.push(row(
                     "Interfaccia classica di Tzar (1024x768)",
                     "ST_CLASSIC_INTERFACE",
@@ -422,7 +428,11 @@ impl Menu {
                 lines.push(row(
                     "Pannello dei comandi",
                     "ST_LAYOUT",
-                    Control::Choice(K::Layout, vec!["A destra", "A sinistra"], s.layout),
+                    Control::Choice(
+                        K::Layout,
+                        vec!["A destra", "A sinistra", "In basso"],
+                        s.layout,
+                    ),
                 ));
                 lines.push(row(
                     "Puntatore",
@@ -944,6 +954,7 @@ impl Menu {
                 s.ui_mode = d.ui_mode;
                 s.original_menus = d.original_menus;
                 s.classic_interface = d.classic_interface;
+                s.big_menus = d.big_menus;
                 s.original_zoom = d.original_zoom;
                 s.layout = d.layout;
                 s.system_cursor = d.system_cursor;
@@ -1039,7 +1050,7 @@ pub fn slider_fps(value: u8) -> u32 {
 
 /// What each setting does, for the line under the frame, and whether it is
 /// an addition of this version.
-pub(super) const SETTINGS_HINTS: [(&str, &str, bool); 47] = [
+pub(super) const SETTINGS_HINTS: [(&str, &str, bool); 48] = [
     ("ST_TAB_AUDIO", "Volumi, voci e suoni del gioco.", false),
     (
         "ST_TAB_GAME",
@@ -1181,6 +1192,11 @@ pub(super) const SETTINGS_HINTS: [(&str, &str, bool); 47] = [
     (
         "ST_MENUS",
         "I menu ad alta definizione o quelli del gioco originale. In partita cambiano solo le opzioni, i salvataggi e le statistiche.",
+        true,
+    ),
+    (
+        "ST_BIG_MENUS",
+        "I menu originali ingranditi fino all'altezza dello schermo, senza deformarli. Se no, solo di un fattore intero: a 1920x1080 restano di 800x600.",
         true,
     ),
     (

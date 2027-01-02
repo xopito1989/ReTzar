@@ -78,7 +78,7 @@ pub(super) fn shown(app: &App, window: Entity) -> Vec<hud::HudButton> {
         hud::Layout {
             width: h.size.x as i32,
             height: h.size.y as i32,
-            left: menu.settings.layout == 1,
+            panel: menu.settings.layout.into(),
         },
         &scene.mission,
         &scene.library,
@@ -751,15 +751,15 @@ fn picture(app: &App, window: Entity) -> retzar::bitmap::Bitmap {
     let ui = w.resource::<MissionUi>();
     let h = hud_layout(surface(app, window), &menu.settings);
     let (width, height) = (h.size.x as i32, h.size.y as i32);
-    let left = menu.settings.layout == 1;
+    let panel = retzar::hud::PanelSide::from(menu.settings.layout);
     hud::render(
         &game.skin,
         &game.classic,
-        game.classic.background(width, height, left, false),
+        game.classic.background(width, height, panel, false),
         hud::HudView {
             width,
             height,
-            left,
+            panel,
             title: &s.title,
             description: &s.description,
             state: &ui.hud,
@@ -770,6 +770,7 @@ fn picture(app: &App, window: Entity) -> retzar::bitmap::Bitmap {
             pixels: [width as f32, height as f32],
             portraits: &s.portraits,
             messages: &[],
+            bulletins: Vec::new(),
             status: "",
             player_name: "Prova",
             selection: s.selection_color,
@@ -825,7 +826,7 @@ fn the_help_ball_of_the_windows_shows_their_hints_and_holds_them() {
         let layout = hud::Layout {
             width: h.size.x as i32,
             height: h.size.y as i32,
-            left: settings.layout == 1,
+            panel: settings.layout.into(),
         };
         let w = layout.window(panel);
         let buttons = shown(&app, window);
@@ -851,7 +852,7 @@ fn the_help_ball_of_the_windows_shows_their_hints_and_holds_them() {
         let bottom = hud::play_rect(
             layout.width,
             layout.height,
-            layout.left,
+            layout.panel,
             hud::MapFrame::Panels,
         );
         let line = |b: &retzar::bitmap::Bitmap| {
@@ -944,7 +945,7 @@ fn the_game_windows_follow_the_pointer_held_on_their_ground() {
     let layout = hud::Layout {
         width: h.size.x as i32,
         height: h.size.y as i32,
-        left: settings.layout == 1,
+        panel: settings.layout.into(),
     };
     let at = |app: &mut App, p: [i32; 2]| {
         let p = Vec2::new(p[0] as f32 + 0.5, p[1] as f32 + 0.5);
@@ -1224,17 +1225,21 @@ fn f12_lays_the_map_over_the_screen_and_alt_enter_switches_the_window() {
     let layout = hud::Layout {
         width: h.size.x as i32,
         height: h.size.y as i32,
-        left: settings.layout == 1,
+        panel: settings.layout.into(),
     };
-    // A point of the side panel, under the minimap.
-    let side = [
-        if layout.left { 75 } else { layout.width - 75 },
-        layout.height / 2,
-    ];
-    let alpha = |app: &App| {
+    // A point of the panel's stone, with nothing to press or to read.
+    let view = layout.play();
+    let side = (31..layout.height)
+        .flat_map(|y| (0..layout.width).map(move |x| [x, y]))
+        .find(|&[x, y]| {
+            !view.has(x as f32, y as f32) && !layout.controls().any(|r| r.has(x as f32, y as f32))
+        })
+        .unwrap();
+    let pixel = |app: &App, [x, y]: [i32; 2]| {
         let b = picture(app, window);
-        b.rgba[(side[1] as usize * b.width as usize + side[0] as usize) * 4 + 3]
+        b.rgba[(y as usize * b.width as usize + x as usize) * 4 + 3]
     };
+    let alpha = |app: &App| pixel(app, side);
     let on_map = |app: &App| {
         !hud::blocks_map(
             &app.world().resource::<MissionUi>().hud,
@@ -1243,24 +1248,57 @@ fn f12_lays_the_map_over_the_screen_and_alt_enter_switches_the_window() {
         )
     };
     let frame = |app: &App| app.world().resource::<MapView>().frame;
+    let places = |app: &App| -> Vec<_> {
+        shown(app, window)
+            .iter()
+            .map(|b| (b.action.clone(), [b.rect.x, b.rect.y, b.rect.w, b.rect.h]))
+            .collect()
+    };
     assert_eq!(alpha(&app), 255);
     assert!(!on_map(&app));
-    assert!(!shown(&app, window).is_empty());
-    // F12 (0x4f61ce): the panels go, the map takes the whole screen.
+    let before = places(&app);
+    assert!(!before.is_empty());
+    // F12: the stone goes and the map takes the whole screen, with every
+    // button and the counters where they were.
     tap(&mut app, KeyCode::F12);
     app.update();
     assert!(app.world().resource::<MissionUi>().hud.full_map);
     assert_eq!(frame(&app), hud::MapFrame::Whole);
     assert_eq!(alpha(&app), 0, "il pannello resta");
     assert!(on_map(&app), "la mappa non prende il posto del pannello");
-    assert!(
-        shown(&app, window).is_empty(),
-        "i pulsanti dei pannelli restano"
-    );
+    assert_eq!(places(&app), before);
+    for (action, [x, y, w, h]) in &before {
+        // What only tells something lets the click through to the map.
+        if *action == HudAction::Inert {
+            continue;
+        }
+        let p = [(x + w / 2) as f32, (y + h / 2) as f32];
+        assert!(
+            hud::blocks_map(&app.world().resource::<MissionUi>().hud, p, layout),
+            "{action:?}: the click goes to the map"
+        );
+    }
+    // The resources are written, and follow what the kingdom has.
+    let counters = |app: &App| {
+        let b = picture(app, window);
+        b.crop(0, 0, b.width, 30).unwrap().rgba
+    };
+    let was = counters(&app);
+    assert!(was.chunks_exact(4).any(|p| p[3] == 255));
+    assert!(was.chunks_exact(4).any(|p| p[3] == 0));
+    {
+        let mut loaded = app.world_mut().resource_mut::<Loaded>();
+        let m = &mut loaded.scene.as_mut().unwrap().mission;
+        let me = m.player() as usize - 1;
+        m.kingdoms[me].resources[0] += 777;
+    }
+    app.update();
+    assert_ne!(counters(&app), was);
     tap(&mut app, KeyCode::F12);
     app.update();
     assert_eq!(frame(&app), hud::MapFrame::Panels);
     assert_eq!(alpha(&app), 255);
+    assert_eq!(places(&app), before);
     // In the film framing F12 does nothing, and the film's end brings the
     // panels back (0x4f9ade).
     tap(&mut app, KeyCode::F12);

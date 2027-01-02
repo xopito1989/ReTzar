@@ -87,6 +87,10 @@ impl Server {
                     let _ = write!(c, "HTTP/1.1 302 Found\r\nLocation: {to}\r\n\r\n");
                     continue;
                 }
+                if path.contains("busy") {
+                    let _ = write!(c, "HTTP/1.1 429 Too Many Requests\r\nRetry-After: 3600\r\n\r\n");
+                    continue;
+                }
                 let Some(data) = files.lock().unwrap().get(&path).cloned() else {
                     let _ = write!(c, "HTTP/1.1 404 Not Found\r\nContent-Length: 0\r\n\r\n");
                     continue;
@@ -295,6 +299,7 @@ fn the_game_brings_only_what_changes() {
     assert_eq!(std::fs::read(&program).unwrap(), b"old");
     release(None);
     assert!(!d.renew(&program, 5).unwrap());
+    assert_eq!((d.newer(5), d.newer(4)), (None, Some(5)));
     assert_eq!(std::fs::read(&program).unwrap(), b"old");
     server.seen.lock().unwrap().clear();
     assert!(d.renew(&program, 4).unwrap());
@@ -302,4 +307,120 @@ fn the_game_brings_only_what_changes() {
     assert_eq!(std::fs::read(place.0.join("CAMBIOS.txt")).unwrap(), b"list");
     assert_eq!(std::fs::read(place.0.join("Juego.retzar-anterior")).unwrap(), b"old");
     assert!(!server.seen.lock().unwrap().iter().any(|s| s.starts_with("/1.zip")));
+}
+
+#[test]
+fn the_list_moves_and_is_found_again() {
+    let (old, new, place) = (Server::new(), Server::new(), Place::new("descargas-mudanza"));
+    let address = |s: &Server| format!("http://127.0.0.1:{}/catalogo.json", s.port);
+    let zip = zipped(&[("mods/trees/mod.ini", b"[trees]\n")]);
+    let list = |version: &str, at: &[String]| -> Vec<u8> {
+        let mut item = mod_item(version, &zip);
+        item["files"][0]["url"] = "trees.zip".into();
+        serde_json::json!({"format": 1, "items": [item], "direcciones": at}).to_string().into()
+    };
+    let told = [address(&new), address(&old), "http://far.example/x".into(), "x".into()];
+    old.put("/catalogo.json", list("1", &told));
+    let d = place.service(&old);
+    let version = |d: &Downloads| {
+        let (list, _) = d.list().unwrap();
+        read_list(&list).unwrap()[0].version.clone()
+    };
+    assert_eq!(version(&d), "1");
+    // Only what may be used is remembered.
+    assert_eq!(moved_to(&place.0), told[..2]);
+
+    // The first address closes: the list and its files come from the other.
+    old.files.lock().unwrap().clear();
+    new.put("/catalogo.json", list("2", &[]));
+    new.put("/trees.zip", zip.clone());
+    assert_eq!(version(&d), "2");
+    d.refresh();
+    until("the list", || !d.state().standing.is_empty());
+    d.start("trees");
+    until("installed", || d.state().standing("trees") == Standing::Ready);
+
+    // What an old copy says does not take the place of what is known, and a
+    // broken list is passed over.
+    old.put("/catalogo.json", b"<html>".to_vec());
+    new.put("/catalogo.json", list("3", &[address(&old)]));
+    assert_eq!(version(&d), "3");
+    assert_eq!(moved_to(&place.0), told[..2]);
+
+    // Without a word of its own the game asks where it was told first.
+    std::fs::remove_file(place.0.join(FILE)).unwrap();
+    assert_eq!(version(&d), "3");
+    // The first address said that the list goes back to the old one.
+    assert_eq!(moved_to(&place.0), [address(&old)]);
+    let all = Source::all(&place.0).unwrap();
+    assert_eq!(all.len(), 1 + LISTS.len());
+}
+
+#[test]
+fn a_busy_server_is_asked_only_once() {
+    let (server, place) = (Server::new(), Place::new("descargas-ocupado"));
+    let mut item = mod_item("1", b"zip");
+    item["files"][0]["url"] = "busy.zip".into();
+    server.put("/catalogo.json", list(vec![item]));
+    let d = place.service(&server);
+    d.refresh();
+    until("the list", || !d.state().standing.is_empty());
+    d.start("trees");
+    until("told", || d.state().errors.contains_key("trees"));
+    let seen = server.seen.lock().unwrap().clone();
+    assert_eq!(seen.iter().filter(|s| s.contains("busy")).count(), 1, "{seen:?}");
+}
+
+#[test]
+#[cfg(unix)]
+fn a_closed_folder_is_told() {
+    use std::os::unix::fs::PermissionsExt;
+    let (server, place) = (Server::new(), Place::new("carpeta-cerrada"));
+    let folder = place.0.join("Programas");
+    std::fs::create_dir_all(&folder).unwrap();
+    let program = folder.join("Juego");
+    std::fs::write(&program, b"old").unwrap();
+    let zip = zipped(&[("ReTzar.exe", b"new")]);
+    server.put("/0.zip", zip.clone());
+    let files = [serde_json::json!({"path": "ReTzar.exe", "sha256": sha(b"new"), "zip": part("0.zip", &zip)})];
+    let game = serde_json::json!({std::env::consts::OS: {"build": 5, "files": files}});
+    let all = serde_json::json!({"format": 1, "items": [], "game": game});
+    server.put("/catalogo.json", all.to_string().into());
+    let d = place.service(&server);
+    let close = |mode| std::fs::set_permissions(&folder, std::fs::Permissions::from_mode(mode)).unwrap();
+    close(0o555);
+    // Nothing is closed to an administrator.
+    let closed = std::fs::write(folder.join("x"), b"x").is_err();
+    let done = d.renew(&program, 4);
+    close(0o755);
+    if closed {
+        assert!(done.unwrap_err().is::<update::Denied>());
+        assert_eq!(std::fs::read(&program).unwrap(), b"old");
+        assert!(d.renew(&program, 4).unwrap());
+    }
+    assert_eq!(std::fs::read(&program).unwrap(), b"new");
+}
+
+#[test]
+fn a_replaced_file_in_use_keeps_its_name() {
+    let (server, place) = (Server::new(), Place::new("copia-en-uso"));
+    let program = place.0.join("Juego");
+    std::fs::write(&program, b"old").unwrap();
+    // A folder there, like a program that runs, cannot be taken away.
+    std::fs::create_dir_all(place.0.join("Juego.retzar-anterior/x")).unwrap();
+    let zip = zipped(&[("ReTzar.exe", b"new")]);
+    server.put("/0.zip", zip.clone());
+    let files = [serde_json::json!({"path": "ReTzar.exe", "sha256": sha(b"new"), "zip": part("0.zip", &zip)})];
+    let game = serde_json::json!({std::env::consts::OS: {"build": 5, "files": files}});
+    let all = serde_json::json!({"format": 1, "items": [], "game": game});
+    server.put("/catalogo.json", all.to_string().into());
+    assert!(place.service(&server).renew(&program, 4).unwrap());
+    assert_eq!(std::fs::read(place.0.join("Juego.2.retzar-anterior")).unwrap(), b"old");
+    for (now, first) in [
+        ("/a/ReTzar.2.retzar-anterior", "/a/ReTzar"),
+        ("/a/ReTzar.exe.retzar-anterior", "/a/ReTzar.exe"),
+        ("/a/ReTzar.2", "/a/ReTzar.2"),
+    ] {
+        assert_eq!(update::first_name(now), first);
+    }
 }

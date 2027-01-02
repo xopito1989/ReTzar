@@ -37,7 +37,12 @@ fn main() {
     } else {
         format!("{bind}:{port}")
     };
-    match retzar::net::server::spawn(&address) {
+    // Beside the program: its games go on if it closes and opens again.
+    let folder = std::env::current_exe()
+        .ok()
+        .and_then(|exe| Some(exe.parent()?.join(retzar::net::journal::SERVER_FOLDER)))
+        .unwrap_or_else(|| retzar::net::journal::SERVER_FOLDER.into());
+    match retzar::net::server::spawn_keeping(&address, &folder) {
         Ok(h) => {
             eprintln!(
                 "retzar-server {} escuchando en {} (protocolo {})",

@@ -1,8 +1,8 @@
 //! Input requests, CPU simulation and incremental sprite synchronization.
 use super::{
     Game, MenuState, SoundPlayer, gpu_image, heard,
-    picture_image, picture_images,
     mission::MissionUi,
+    picture_image, picture_images,
     scene::{Loaded, Scene, VisualAnimation},
     voice,
 };
@@ -32,16 +32,33 @@ struct Trunk {
 struct Renderer {
     generation: u32,
     signatures: BTreeMap<usize, Signature>,
+    /// What each object's signature was worked out from, as a number: while
+    /// it is the same the signature is too ([`digest`]).
+    digests: Vec<u64>,
+    /// The painter's places of the pictures that stand still.
+    places: Places,
     pictures: BTreeMap<String, Vec<Picture>>,
+    /// How many trees were felled when they were last drawn, and how many
+    /// pictures the scene had.
     depleted: usize,
+    drawn: usize,
     /// The trunks whose pictures replaced their tree's, and the pictures of
     /// each trunk image (tree, shadow).
     stumps: BTreeSet<usize>,
     trunks: BTreeMap<usize, Trunk>,
-    offsets: BTreeMap<usize, Vec2>,
+    offsets: Vec<Vec2>,
+    /// The terrain's colours for the minimap, read once.
+    terrain: Option<retzar::terrain::Terrain>,
     /// Trees currently drawn see-through.
     transparent: bool,
 }
+/// When the interface last followed the steps of the game.
+#[derive(Resource, Default)]
+struct Told {
+    step: u64,
+    at: Option<std::time::Instant>,
+}
+const TOLD_EVERY: std::time::Duration = std::time::Duration::from_millis(200);
 /// What the fog lets the player see of object `i`: the object, its picture
 /// kept in memory (fakebuilding), or nothing.
 fn remembered(s: &Scene, i: usize) -> Option<&world::MapObject> {
@@ -117,7 +134,7 @@ fn tint(b: &mut retzar::bitmap::Bitmap, tint: Tint) {
         }
     }
 }
-fn signature(s: &Scene, i: usize) -> Signature {
+pub(super) fn signature(s: &Scene, i: usize) -> Signature {
     let hidden = || ("hidden".into(), String::new());
     let sim = s.mission.simulation.as_ref().unwrap();
     let live = &s.mission.objects[i];
@@ -243,33 +260,189 @@ fn signature(s: &Scene, i: usize) -> Signature {
     }
     (key, moment)
 }
+/// A number of all that [`signature`] is made from, without writing it: a
+/// thousand objects are looked at in each frame and few of them change. The
+/// rare kinds with a longer signature are read whole.
+pub(super) fn digest(s: &Scene, i: usize) -> u64 {
+    use std::hash::{Hash, Hasher};
+    let mut h = Quick(0xcbf2_9ce4_8422_2325);
+    let sim = s.mission.simulation.as_ref().unwrap();
+    let live = &s.mission.objects[i];
+    let Some(o) = sim.appearance(i, live) else {
+        return 0;
+    };
+    let memory = !std::ptr::eq(o, live);
+    let state = &sim.objects[i];
+    if !memory && (o.flags & FLAG_INACTIVE != 0 || state.holder.is_some()) {
+        return 0;
+    }
+    if matches!(
+        o.class,
+        world::class::GATE_WOOD | world::class::GATE_STONE | world::class::FISHPATCH
+    ) {
+        signature(s, i).hash(&mut h);
+        return h.finish();
+    }
+    (o.class, o.civilization, o.variant, o.word(56), o.byte(58)).hash(&mut h);
+    (s.mission.picture_slot(i, o), memory, &o.custom_image).hash(&mut h);
+    (o.flags & (world::FLAG_DYING | world::FLAG_CONSTRUCTION)).hash(&mut h);
+    if o.flags & world::FLAG_CONSTRUCTION != 0 || matches!(o.class, 61 | 62 | world::class::FIELD) {
+        (o.health, o.max_health).hash(&mut h);
+    }
+    if matches!(o.class, world::class::RES_GOLD | world::class::RES_STONE) {
+        o.spent_mine().hash(&mut h);
+    }
+    std::mem::discriminant(&state.order).hash(&mut h);
+    if let Some(a) = sim.gameplay.actors.get(i).filter(|_| !memory) {
+        (a.direction, &a.action_image, a.effect_until > sim.ticks).hash(&mut h);
+        match &a.intent {
+            None => 0,
+            Some(retzar::gameplay::Intent::Chop(_)) => 1,
+            Some(retzar::gameplay::Intent::Capture(_)) => usize::MAX,
+            Some(retzar::gameplay::Intent::Harvest(j)) => {
+                (s.mission.objects.get(*j)).map_or(2, |x| x.class)
+            }
+            Some(_) => 3,
+        }
+        .hash(&mut h);
+        if let Some(d) = &a.disguise {
+            (d.class, d.civilization, d.owner).hash(&mut h);
+        }
+        if state.order == OrderState::Moving {
+            retzar::gameplay::jump_frame(sim, i).is_some().hash(&mut h);
+        }
+        if o.class == world::class::PEON {
+            // The kind of its load, and whether a trader has one.
+            (a.cargo.iter().position(|&n| n > 0), a.cargo_source).hash(&mut h);
+            a.route.as_ref().is_some_and(|r| r.cargo > 0).hash(&mut h);
+        }
+        Tint::of(sim, i).map(Tint::mark).hash(&mut h);
+    }
+    if state.order == OrderState::Idle {
+        retzar::gameplay::grazing(sim, live.class, i).hash(&mut h);
+    }
+    h.finish() | 1
+}
+/// A quick hash of small numbers, for [`digest`].
+struct Quick(u64);
+impl std::hash::Hasher for Quick {
+    fn write(&mut self, bytes: &[u8]) {
+        for part in bytes.chunks(8) {
+            let mut word = [0; 8];
+            word[..part.len()].copy_from_slice(part);
+            self.write_u64(u64::from_le_bytes(word));
+        }
+    }
+    fn write_u64(&mut self, n: u64) {
+        self.0 = (self.0.rotate_left(23) ^ n).wrapping_mul(0x9e37_79b9_7f4a_7c15);
+    }
+    fn write_u8(&mut self, n: u8) {
+        self.write_u64(n as u64);
+    }
+    fn write_u16(&mut self, n: u16) {
+        self.write_u64(n as u64);
+    }
+    fn write_u32(&mut self, n: u32) {
+        self.write_u64(n as u64);
+    }
+    fn write_usize(&mut self, n: usize) {
+        self.write_u64(n as u64);
+    }
+    fn finish(&self) -> u64 {
+        self.0 ^ self.0 >> 32
+    }
+}
+/// The painter's places of the pictures that stand still, in their order
+/// ([`world::painter_place`]), and the depth each one keeps for the whole
+/// game. Those of the objects go between them: a unit that walks changes its
+/// own depth and no other, however large the woods of the map are.
+#[derive(Default)]
+struct Places {
+    ready: bool,
+    still: Vec<world::Place>,
+}
+impl Places {
+    /// The depth of the `rank`-th still picture; the ends of the scale stay
+    /// free for what goes before and after them all.
+    fn at(&self, rank: usize) -> f32 {
+        10. + (rank + 1) as f32 * 380. / (self.still.len() + 2) as f32
+    }
+    /// Learns the still pictures and gives them their depths.
+    fn learn(
+        &mut self,
+        visuals: &[ObjectVisual],
+        mission: &world::MissionWorld,
+        side: usize,
+    ) -> Vec<f32> {
+        let mut order: Vec<(world::Place, usize)> = (visuals.iter().enumerate())
+            .map(|(i, v)| (world::painter_place(v, mission, side), i))
+            .collect();
+        order.sort_by(|(a, i), (b, j)| a.order(b).then(i.cmp(j)));
+        self.still = order.iter().map(|(p, _)| *p).collect();
+        self.ready = true;
+        let mut out = vec![0.; visuals.len()];
+        for (rank, (_, i)) in order.into_iter().enumerate() {
+            out[i] = self.at(rank);
+        }
+        out
+    }
+    /// The depths of the pictures of the objects.
+    fn among(
+        &self,
+        visuals: &[ObjectVisual],
+        mission: &world::MissionWorld,
+        side: usize,
+    ) -> Vec<f32> {
+        let mut order: Vec<(world::Place, usize)> = (visuals.iter().enumerate())
+            .map(|(i, v)| (world::painter_place(v, mission, side), i))
+            .collect();
+        order.sort_unstable_by(|(a, i), (b, j)| a.order(b).then(i.cmp(j)));
+        let mut out = vec![0.; visuals.len()];
+        let mut from = 0;
+        while from < order.len() {
+            // Those that go after the same still pictures share their gap.
+            let rank = (self.still).partition_point(|p| p.order(&order[from].0).is_le());
+            let next = self.still.get(rank);
+            let n = order[from..]
+                .iter()
+                .take_while(|(p, _)| next.is_none_or(|q| q.order(p).is_gt()))
+                .count()
+                .max(1);
+            let low = if rank == 0 { 10. } else { self.at(rank - 1) };
+            let high = if next.is_some() { self.at(rank) } else { 390. };
+            for (k, (_, i)) in order[from..from + n].iter().enumerate() {
+                out[*i] = low + (high - low) * (k + 1) as f32 / (n + 1) as f32;
+            }
+            from += n;
+        }
+        out
+    }
+}
 /// Takes away the sprites of `objects` in one pass, keeping the others in
 /// their order.
 fn remove_objects(world: &mut World, s: &mut Scene, objects: &BTreeSet<usize>) {
     if objects.is_empty() {
         return;
     }
-    let mut keep = Vec::with_capacity(s.visuals.len());
-    let mut entities = Vec::with_capacity(s.visuals.len());
     let mut gone = std::collections::HashSet::new();
-    for (v, e) in std::mem::take(&mut s.visuals)
-        .into_iter()
-        .zip(std::mem::take(&mut s.visual_entities))
-    {
-        if objects.contains(&v.object) {
-            world.despawn(e);
-            gone.insert(e);
+    // The still pictures at the front are of no object.
+    let mut kept = s.fixed;
+    for k in s.fixed..s.visuals.len() {
+        if objects.contains(&s.visuals[k].object) {
+            world.despawn(s.visual_entities[k]);
+            gone.insert(s.visual_entities[k]);
         } else {
-            keep.push(v);
-            entities.push(e);
+            s.visuals.swap(kept, k);
+            s.visual_entities.swap(kept, k);
+            kept += 1;
         }
     }
+    s.visuals.truncate(kept);
+    s.visual_entities.truncate(kept);
     if !gone.is_empty() {
         s.entities.retain(|x| !gone.contains(x));
         s.sprite_animations.retain(|a| !gone.contains(&a.entity));
     }
-    s.visuals = keep;
-    s.visual_entities = entities;
 }
 fn flyer(class: usize) -> bool {
     matches!(class, world::class::BIRD | world::class::EAGLE)
@@ -290,12 +463,12 @@ fn launch_flyers(
             .signatures
             .insert(i, ("flyer".into(), String::new()));
         let only = BTreeSet::from([i]);
-        let built = (s.library).build_indices(assets, &s.mission, s.side, Some(&only))?;
+        let mut built = (s.library).build_indices(assets, &s.mission, s.side, Some(&only))?;
         let sizes: Vec<_> = (built.images.iter())
             .map(|b| Vec2::new(b.width as f32, b.height as f32))
             .collect();
-        let images = picture_images(world, built.images, built.hd);
-        s.images.extend(images.iter().cloned());
+        let (images, fresh) = picture_images(world, &mut built, &mut s.pictures, &BTreeSet::new());
+        s.images.extend(fresh);
         let mut entities = Vec::new();
         for v in &built.visuals {
             let size = sizes[v.image];
@@ -379,6 +552,15 @@ fn synchronize(
         {
             continue;
         }
+        let number = digest(s, i);
+        if renderer.digests.get(i) == Some(&number) {
+            continue;
+        }
+        if renderer.digests.len() <= i {
+            // No digest is 2: these have not been looked at yet.
+            renderer.digests.resize(count, 2);
+        }
+        renderer.digests[i] = number;
         let now = signature(s, i);
         if renderer.signatures.get(&i) != Some(&now) {
             changes.push((i, now));
@@ -388,7 +570,9 @@ fn synchronize(
     // the same order.
     remove_objects(world, s, &changes.iter().map(|c| c.0).collect());
     for (i, now) in changes {
-        renderer.offsets.insert(i, Vec2::ZERO);
+        if let Some(offset) = renderer.offsets.get_mut(i) {
+            *offset = Vec2::ZERO;
+        }
         removed.insert(i);
         let key = now.0.clone();
         renderer.signatures.insert(i, now);
@@ -408,15 +592,15 @@ fn synchronize(
                 s.mission.objects[i] = live;
             }
             let mut built = built?;
+            let mut body = BTreeSet::new();
             if let Some(t) = Tint::marked(&key) {
-                let mut body = BTreeSet::new();
                 for v in built.visuals.iter().filter(|v| v.layer == Layer::Body) {
                     body.insert(v.image);
                     if let Some(j) = v.animation {
                         body.extend(built.animations[j].frames.iter().copied());
                     }
                 }
-                for k in body {
+                for &k in &body {
                     tint(&mut built.images[k], t);
                     if let Some(hd) = built.hd.get_mut(&k) {
                         tint(hd, t);
@@ -431,8 +615,8 @@ fn synchronize(
                 .iter()
                 .map(|b| Vec2::new(b.width as f32, b.height as f32))
                 .collect();
-            let images = picture_images(world, built.images, built.hd);
-            s.images.extend(images.iter().cloned());
+            let (images, fresh) = picture_images(world, &mut built, &mut s.pictures, &body);
+            s.images.extend(fresh);
             let p = s.mission.objects[i].location();
             let pictures = built
                 .visuals
@@ -565,7 +749,12 @@ fn synchronize(
     }
     // Trees belong to the terrain visuals. A felled tree is not drawn (body
     // and shadow) until it turns into a trunk, which takes its pictures.
-    if let Some(sim) = &s.mission.simulation {
+    let felled = s.mission.simulation.as_ref().map_or(0, |s| {
+        s.gameplay.depleted_trees.len() + s.gameplay.stumps.len()
+    });
+    if let Some(sim) = &s.mission.simulation
+        && felled != renderer.depleted
+    {
         let cell = |v: &ObjectVisual| {
             let x = (v.footprint[0] / 32.).floor().max(0.) as usize;
             let y = (-(v.footprint[1] + v.footprint[3]) / 32.).floor().max(0.) as usize;
@@ -626,7 +815,6 @@ fn synchronize(
         // A tree felled before a save came back without pictures: its trunk
         // gets new ones, as `add_trees` would draw it.
         let alpha = if renderer.transparent { 0.5 } else { 1. };
-        let mut spawned = Vec::new();
         for &c in fresh.difference(&drawn) {
             let trunk = &renderer.trunks[&((s.grid.cells[c] >> 11) as usize)];
             let x = (c % s.side) as f32 * 32.;
@@ -666,96 +854,111 @@ fn synchronize(
                 s.entities.push(e);
                 s.visual_entities.push(e);
                 s.visuals.push(v);
-                spawned.push(s.visuals.len() - 1);
-            }
-        }
-        if !spawned.is_empty() {
-            let depths = world::painter_depths(&s.visuals, &s.mission, s.side);
-            for k in spawned {
-                if let Some(mut t) = world.get_mut::<Transform>(s.visual_entities[k]) {
-                    t.translation.z = depths[k];
-                }
             }
         }
         renderer.stumps.extend(fresh);
     }
-    let depleted = s.mission.simulation.as_ref().map_or(0, |s| {
-        s.gameplay.depleted_trees.len() + s.gameplay.stumps.len()
-    });
-    if depleted != renderer.depleted {
-        let terrain = retzar::terrain::Terrain::load(assets, &s.biome)?;
-        s.cells = terrain.minimap(&s.grid)?;
-        renderer.depleted = depleted;
+    if felled != renderer.depleted {
+        if renderer.terrain.is_none() {
+            let mut terrain = retzar::terrain::Terrain::load(assets, &s.biome)?;
+            terrain.keep_colours();
+            renderer.terrain = Some(terrain);
+        }
+        if let Some(terrain) = &renderer.terrain {
+            s.cells = terrain.minimap(&s.grid)?;
+        }
+        renderer.depleted = felled;
     }
+    if !renderer.places.ready {
+        let still = &s.visuals[..s.fixed];
+        let depths = renderer.places.learn(still, &s.mission, s.side);
+        for ((v, &e), z) in still.iter().zip(&s.visual_entities).zip(depths) {
+            // The cliffs lie under everything, as they were put.
+            if !v.ground
+                && let Some(mut t) = world.get_mut::<Transform>(e)
+            {
+                t.translation.z = z;
+            }
+        }
+    }
+    let offsets: Vec<Vec2> = match &s.mission.simulation {
+        Some(sim) => (0..s.mission.objects.len())
+            .map(|i| Vec2::from_array(retzar::gameplay::motion_offset(sim, &s.mission, i)))
+            .collect(),
+        None => vec![Vec2::ZERO; s.mission.objects.len()],
+    };
+    let count = s.visuals.len();
     let changed = !removed.is_empty()
-        || s.visuals.iter().any(|v| {
+        || renderer.drawn != count
+        || s.figures().iter().any(|v| {
             s.mission.objects.get(v.object).is_some_and(|o| {
                 let p = o.location();
                 v.footprint[0] != p[0] || v.footprint[1] + v.footprint[3] != p[1]
             })
         });
-    let depths = changed.then(|| world::painter_depths(&s.visuals, &s.mission, s.side));
-    for (k, (v, e)) in s.visuals.iter_mut().zip(&s.visual_entities).enumerate() {
-        if let Some(o) = s.mission.objects.get(v.object) {
-            let size = world
-                .get::<Sprite>(*e)
-                .and_then(|sprite| {
-                    sprite.custom_size.or_else(|| {
-                        world
-                            .resource::<Assets<Image>>()
-                            .get(&sprite.image)
-                            .map(|image| Vec2::new(image.width() as f32, image.height() as f32))
-                    })
-                })
-                .unwrap_or(Vec2::ONE);
-            if let Some(mut t) = world.get_mut::<Transform>(*e) {
-                let current = [t.translation.x - size.x / 2., t.translation.y + size.y / 2.];
-                // Footprints follow the authoritative cell; interpolate the sprite between steps.
-                let p = o.location();
-                let ox = v.footprint[0];
-                let oy = v.footprint[1] + v.footprint[3];
-                let dx = p[0] - ox;
-                let dy = p[1] - oy;
-                v.top_left[0] += dx;
-                v.top_left[1] += dy;
-                v.bounds[0] += dx;
-                v.bounds[1] += dy;
-                v.footprint[0] += dx;
-                v.footprint[1] += dy;
-                let offset = s.mission.simulation.as_ref().map_or(Vec2::ZERO, |sim| {
-                    Vec2::from_array(retzar::gameplay::motion_offset(sim, &s.mission, v.object))
-                });
-                let old_offset = renderer
-                    .offsets
-                    .get(&v.object)
-                    .copied()
-                    .unwrap_or(Vec2::ZERO);
-                v.bounds[0] += offset.x - old_offset.x;
-                v.bounds[1] += offset.y - old_offset.y;
-                t.translation.x = current[0] + dx + size.x / 2. + offset.x;
-                t.translation.y = current[1] + dy - size.y / 2. + offset.y;
-                // Assign from visual coordinates, avoiding accumulation of interpolation offsets.
-                t.translation.x = v.top_left[0] + size.x / 2. + offset.x;
-                t.translation.y = v.top_left[1] - size.y / 2. + offset.y;
-                if let Some(depths) = &depths {
-                    t.translation.z = if v.layer == Layer::Air {
-                        world::AIR_DEPTH
-                    } else {
-                        depths[k]
-                    };
-                }
-            }
+    renderer.drawn = count;
+    // Its own footprint first: the depths are those of where it is now.
+    let fixed = s.fixed.min(count);
+    for v in &mut s.visuals[fixed..] {
+        let Some(o) = s.mission.objects.get(v.object) else {
+            continue;
+        };
+        // Footprints follow the authoritative cell; the sprite goes on
+        // between two steps by its offset.
+        let p = o.location();
+        let dx = p[0] - v.footprint[0];
+        let dy = p[1] - (v.footprint[1] + v.footprint[3]);
+        let old = renderer
+            .offsets
+            .get(v.object)
+            .copied()
+            .unwrap_or(Vec2::ZERO);
+        let offset = offsets[v.object];
+        v.top_left[0] += dx;
+        v.top_left[1] += dy;
+        v.bounds[0] += dx + offset.x - old.x;
+        v.bounds[1] += dy + offset.y - old.y;
+        v.footprint[0] += dx;
+        v.footprint[1] += dy;
+    }
+    let depths = changed.then(|| (renderer.places).among(&s.visuals[fixed..], &s.mission, s.side));
+    for (k, (v, &e)) in (s.visuals[fixed..].iter())
+        .zip(&s.visual_entities[fixed..])
+        .enumerate()
+    {
+        let own = s.mission.objects.get(v.object).is_some();
+        if !own && depths.is_none() {
+            continue;
+        }
+        let Ok(mut at) = world.get_entity_mut(e) else {
+            continue;
+        };
+        let size = at.get::<Sprite>().and_then(|sprite| sprite.custom_size);
+        let Some(old) = at.get::<Transform>().map(|t| t.translation) else {
+            continue;
+        };
+        let mut new = old;
+        if own {
+            let size = size.unwrap_or(Vec2::ONE);
+            new.x = v.top_left[0] + size.x / 2. + offsets[v.object].x;
+            new.y = v.top_left[1] - size.y / 2. + offsets[v.object].y;
+        }
+        if let Some(depths) = &depths {
+            new.z = if v.layer == Layer::Air {
+                world::AIR_DEPTH
+            } else {
+                depths[k]
+            };
+        }
+        // What stands still is left as it is: a change, even to the same
+        // place, would have it worked out and sent to the card again.
+        if new != old
+            && let Some(mut t) = at.get_mut::<Transform>()
+        {
+            t.translation = new;
         }
     }
-    if let Some(sim) = &s.mission.simulation {
-        for i in 0..s.mission.objects.len() {
-            renderer.offsets.insert(
-                i,
-                Vec2::from_array(retzar::gameplay::motion_offset(sim, &s.mission, i)),
-            );
-        }
-    }
-    let _ = removed;
+    renderer.offsets = offsets;
     Ok(())
 }
 
@@ -825,9 +1028,6 @@ fn freeze(world: &mut World, network: bool, editing: bool, settings: &retzar::me
 /// Who gave up, or left the game, keeps the view and the chat and nothing
 /// else. In a network game that goes on without them the menu lets them out.
 fn look_on(world: &mut World, network: bool) {
-    if world.resource::<super::net::Net>().spectating() {
-        return;
-    }
     let Some((resigned, lost, decided)) = (world.resource::<Loaded>().scene.as_ref())
         .filter(|s| s.watching.is_none())
         .and_then(|s| {
@@ -896,7 +1096,7 @@ pub fn update(world: &mut World) {
             let r = retzar::hud::play_rect(
                 layout.size.x as i32,
                 layout.size.y as i32,
-                settings.layout == 1,
+                settings.layout.into(),
                 view.frame,
             );
             let factor = layout.factor / surface.dpi;
@@ -944,7 +1144,12 @@ pub fn update(world: &mut World) {
     let editing = world.contains_resource::<super::editor::EditorSession>();
     look_on(world, network);
     let over = (world.resource::<Loaded>().scene.as_ref())
-        .and_then(|s| Some(retzar::gameplay::over(s.mission.simulation.as_ref()?, &s.mission)))
+        .and_then(|s| {
+            Some(retzar::gameplay::over(
+                s.mission.simulation.as_ref()?,
+                &s.mission,
+            ))
+        })
         .unwrap_or(false);
     if world.resource::<MissionUi>().hud.over != over {
         world.resource_mut::<MissionUi>().hud.over = over;
@@ -957,11 +1162,6 @@ pub fn update(world: &mut World) {
     let key = world.resource_mut::<MissionUi>().speed_key.take();
     // A replay runs by its orders, at the pace of who watches it.
     let watching = super::replay::watching(world);
-    // A spectator sees a network game run, and has no say in it.
-    let spectator = network && world.resource::<super::net::Net>().spectating();
-    if spectator {
-        super::net::view_as(world);
-    }
     if watching {
         super::replay::keys(world, key);
     } else if let Some(speed) = game_speed(world)
@@ -1009,12 +1209,9 @@ pub fn update(world: &mut World) {
     let mut diplomacy = world.resource::<MissionUi>().hud.diplomacy.clone();
     let mut requests = std::mem::take(&mut world.resource_mut::<MissionUi>().requests);
     let mut said = std::mem::take(&mut world.resource_mut::<MissionUi>().said);
-    let resign = std::mem::take(&mut world.resource_mut::<MissionUi>().resign)
-        && !watching
-        && !spectator;
+    let resign = std::mem::take(&mut world.resource_mut::<MissionUi>().resign) && !watching;
     if let Some(cell) = world.resource_mut::<MissionUi>().alert.take()
         && !watching
-        && !spectator
     {
         if network {
             super::net::send_alert(world, cell);
@@ -1027,7 +1224,7 @@ pub fn update(world: &mut World) {
     let halted = world.resource::<MissionUi>().hud.halted();
     if halted {
         requests.clear();
-        said.retain(|line| !spectator && !retzar::gameplay::ai::chat_command(line));
+        said.retain(|line| !retzar::gameplay::ai::chat_command(line));
         diplomacy = None;
         world.resource_mut::<MissionUi>().hud.diplomacy = None;
     }
@@ -1089,7 +1286,7 @@ pub fn update(world: &mut World) {
             if let Some(r) = &mut recorder {
                 r.event(&sim, retzar::replay::Event::Relations(relations.clone()));
             }
-            scene.mission.diplomacy.clone_from(relations);
+            retzar::gameplay::set_relations(&mut sim, &mut scene.mission, relations);
         }
         let carry_out = |sim: &mut retzar::simulation::Simulation,
                          scene: &mut Scene,
@@ -1178,8 +1375,7 @@ pub fn update(world: &mut World) {
                     world.resource_mut::<MenuState>().dirty = true;
                 }
             }
-            if (!halted || spectator)
-                && let Some(answer) = script_reply(world, scene, &sim) {
+            if !halted && let Some(answer) = script_reply(world, scene, &sim) {
                 let order = retzar::net::Order::Reply(answer);
                 let _ = carry_out(&mut sim, scene, &mut recorder, &game, &order);
             }
@@ -1209,7 +1405,15 @@ pub fn update(world: &mut World) {
                     r.swap(&mut sim);
                 }
             }
-            if old / 5 != sim.ticks / 5 {
+            // The numbers and bars of the interface follow the game every
+            // five steps, at most five times a second: a fast game would
+            // draw it at almost every frame.
+            let mut told = world.get_resource_or_init::<Told>();
+            if told.step != sim.ticks / 5 && told.at.is_none_or(|t| t.elapsed() >= TOLD_EVERY) {
+                *told = Told {
+                    step: sim.ticks / 5,
+                    at: Some(std::time::Instant::now()),
+                };
                 world.resource_mut::<MenuState>().dirty = true;
             }
             for event in std::mem::take(&mut sim.sounds) {
@@ -1252,9 +1456,7 @@ pub fn update(world: &mut World) {
                 // 0x505610: heard only where the fog is lifted.
                 let seen = match (event.cell, object) {
                     (Some(c), _) => sim.fog.at(c[0] as usize, c[1] as usize).1,
-                    (None, Some(o)) => {
-                        sim.visible(o) && !sim.unseen(&scene.mission, event.object)
-                    }
+                    (None, Some(o)) => sim.visible(o) && !sim.unseen(&scene.mission, event.object),
                     _ => false,
                 };
                 let candidates = match (event.property.strip_prefix('@'), object) {
@@ -1331,6 +1533,25 @@ pub fn update(world: &mut World) {
             // line for the status line stays its time (0x4f8350).
             let notices = std::mem::take(&mut sim.gameplay.notices);
             let status = sim.gameplay.status.take();
+            // What happened to the kingdom on the screen, in words.
+            let bulletins = std::mem::take(&mut sim.gameplay.bulletins);
+            let bulletins: Vec<_> = (bulletins.iter())
+                .filter(|b| b.owner == scene.mission.player())
+                .map(|b| {
+                    use retzar::world::class::{FIELD, WALL_STONE, WALL_WOOD};
+                    let text = retzar::hud::bulletin_text(&game.skin.locale, &scene.library, b);
+                    let row = matches!(b.object.class, FIELD | WALL_STONE | WALL_WOOD);
+                    (text, row)
+                })
+                .collect();
+            if !bulletins.is_empty() {
+                let now = world.resource::<Time>().elapsed_secs();
+                let mut ui = world.resource_mut::<MissionUi>();
+                for (text, row) in bulletins {
+                    ui.bulletins.post(text, row, now);
+                }
+                world.resource_mut::<MenuState>().dirty = true;
+            }
             if !notices.is_empty() || status.is_some() {
                 let now = world.resource::<Time>().elapsed_secs();
                 let mut ui = world.resource_mut::<MissionUi>();
@@ -1414,13 +1635,6 @@ fn script_reply(
     );
     // A replay has the recorded answers.
     if scene.watching.is_some() {
-        return None;
-    }
-    // A spectator waits for the players', and its window closes with them.
-    if ui.hud.spectator() {
-        if open && !sim.gameplay.script.modal {
-            ui.hud.set_panel(None);
-        }
         return None;
     }
     if !sim.gameplay.script.modal || (open && answer.is_none()) {
@@ -1578,6 +1792,7 @@ fn script_shows(
                     ui.hud.set_panel(None);
                 }
                 ui.hud.say.clear();
+                ui.hud.said = None;
                 hush(world);
             }
             Show::Note => {
@@ -1751,14 +1966,11 @@ fn script_shows(
             None => gone,
         };
         shown = st.decided || left;
-        // For who only sees it the game ends when it is decided.
-        let spectated = (ui.hud.spectator()).then(|| st.decided.then_some((true, 0)));
-        let own = (scene.mission.viewer)
+        (scene.mission.viewer)
             .map(|v| scene.watching.as_ref().map_or(v, |w| w.recorder))
             .filter(|&v| shown || !retzar::gameplay::resigned(st, v))
             .and_then(|v| retzar::gameplay::network_outcome(st, v))
-            .map(|won| (won, 0));
-        spectated.unwrap_or(own)
+            .map(|won| (won, 0))
     } else {
         sim.gameplay.script.over
     };
@@ -1773,13 +1985,11 @@ fn script_shows(
             || sim.ticks * retzar::gameplay::TICK_MS >= at + retzar::gameplay::END_DELAY_MS)
     {
         ui.ended = true;
-        let spectator = ui.hud.spectator();
         keep_lesson(world, scene, sim, true);
         // The replay of a map does not lead to the next one.
         let next = sim.gameplay.script.next_map.is_some() && scene.watching.is_none();
         let recorded = recorder.as_mut().map(|r| r.write());
         let mut menu = world.resource_mut::<MenuState>();
-        menu.spectated = spectator.then(|| winners(sim, &scene.mission));
         menu.recorded = matches!(recorded, Some(Ok(())));
         menu.ending = Some((won, next));
         menu.over = true;
@@ -1812,16 +2022,6 @@ fn script_shows(
             .resource_mut::<NextState<super::Mode>>()
             .set(super::Mode::Menu);
     }
-}
-
-/// The names of who won, for the end window of a spectator.
-fn winners(sim: &retzar::simulation::Simulation, m: &retzar::world::MissionWorld) -> String {
-    let report = retzar::gameplay::tally::report(sim, m);
-    let names: Vec<String> = (report.rows.iter())
-        .filter(|k| k.won == Some(true))
-        .map(|k| k.name.clone())
-        .collect();
-    names.join(", ")
 }
 
 /// What the computer players learn of this game, kept once a minute and at
@@ -2158,7 +2358,7 @@ fn say_bubbles(world: &mut World, scene: &Scene, sim: &retzar::simulation::Simul
         seen = rects(world);
     }
     let mut used = [false; 6];
-    let bubbles = groups
+    let bubbles: Vec<_> = groups
         .iter()
         .zip(&objects)
         .zip(&seen)
@@ -2192,5 +2392,11 @@ fn say_bubbles(world: &mut World, scene: &Scene, sim: &retzar::simulation::Simul
             }
         })
         .collect();
-    world.resource_mut::<MissionUi>().hud.say = bubbles;
+    let mut ui = world.resource_mut::<MissionUi>();
+    if talk.phrase.is_some() {
+        // It stays above the answers that follow.
+        let by = bubbles.first().and_then(|b| b.object);
+        ui.hud.said = scene.mission.message.clone().map(|m| (m, by));
+    }
+    ui.hud.say = bubbles;
 }

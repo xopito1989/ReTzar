@@ -7,17 +7,16 @@ use crate::{
     Result,
     assets::Ini,
     downloads::{Downloads, Item, Kind, Phase, Standing, State, update::Update},
-    lang::t,
+    lang::{fill, t},
 };
-use std::sync::Arc;
+use std::{path::PathBuf, sync::Arc};
 
 /// Rows of the list.
 pub const ROWS: usize = 6;
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum DownloadAction {
-    /// A section, or everything.
-    Section(Option<Kind>),
+    Section(Kind),
     /// An item of the section, by its place.
     Pick(usize),
     /// The large button: download, stop, use, play…
@@ -29,6 +28,9 @@ pub enum DownloadAction {
     Update,
 }
 use DownloadAction as D;
+
+/// The sections of the page. That of the rules stays out while it has nothing.
+const SECTIONS: [Kind; 4] = [Kind::Graphics, Kind::Interface, Kind::Maps, Kind::Music];
 
 /// What the large button does now.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -43,12 +45,38 @@ enum Next {
 #[derive(Default)]
 pub struct DownloadsMenu {
     service: Option<Arc<Downloads>>,
-    pub section: Option<Kind>,
+    /// The one the player chose, if any.
+    chosen: Option<Kind>,
     picked: Option<String>,
     /// «ELIMINA» was pressed once: the next time it does it.
     sure: bool,
+    /// The page where the player was told of the installed update: once.
+    told: Option<Screen>,
+    /// Whether there is a new version was looked at: once each start.
+    sought: bool,
+}
+/// What the window says once an update is in place, or could not be put
+/// `denied` there.
+pub(super) fn updated_words(denied: Option<PathBuf>) -> (String, String) {
+    if let Some(folder) = denied {
+        return (
+            t("AGGIORNAMENTO NON INSTALLATO").into(),
+            fill(
+                "Windows non permette di cambiare i file del gioco in {}. Chiudi le altre copie del gioco e il server. Se non basta, sposta la cartella del gioco in un altro posto, per esempio C:\\Giochi, e riprova.",
+                &[&folder.display()],
+            ),
+        );
+    }
+    (
+        t("AGGIORNAMENTO INSTALLATO").into(),
+        t("La nuova versione è pronta. Per usarla bisogna riavviare il gioco: riavviarlo ora?").into(),
+    )
 }
 impl DownloadsMenu {
+    /// Where «later» leads back to.
+    pub(super) fn told_from(&self) -> Screen {
+        self.told.unwrap_or(Screen::Main)
+    }
     /// Whether something changed since the last call.
     pub fn fresh(&self) -> bool {
         self.service.as_ref().is_some_and(|s| s.fresh())
@@ -56,10 +84,14 @@ impl DownloadsMenu {
     pub fn state(&self) -> State {
         self.service.as_ref().map_or_else(State::default, |s| s.state())
     }
+    /// The open section: at first, one that has something.
+    pub fn section(&self, state: &State) -> Kind {
+        let full = |k: &Kind| state.items.iter().any(|i| i.kind == *k);
+        (self.chosen).unwrap_or_else(|| SECTIONS.into_iter().find(full).unwrap_or(SECTIONS[0]))
+    }
     pub fn listed<'a>(&self, state: &'a State) -> Vec<&'a Item> {
-        (state.items.iter())
-            .filter(|i| self.section.is_none_or(|k| k == i.kind))
-            .collect()
+        let open = self.section(state);
+        state.items.iter().filter(|i| i.kind == open).collect()
     }
     pub fn picked<'a>(&self, state: &'a State) -> Option<&'a Item> {
         let listed = self.listed(state);
@@ -70,19 +102,59 @@ impl DownloadsMenu {
 }
 
 impl Menu {
-    pub(super) fn open_downloads(&mut self) {
+    fn downloads_service(&mut self) -> Arc<Downloads> {
         let (root, source) = (&self.root, &self.source);
-        let service = (self.downloads.service).get_or_insert_with(|| Downloads::new(root, source));
-        service.refresh();
+        (self.downloads.service).get_or_insert_with(|| Downloads::new(root, source)).clone()
+    }
+    pub(super) fn open_downloads(&mut self) {
+        self.downloads_service().refresh();
         self.downloads.sure = false;
     }
     /// Something changed in the downloads: the page shows it, and new maps
     /// join the list.
     pub fn follow_downloads(&mut self) {
-        if self.screen == Screen::Downloads {
+        if matches!(self.screen, Screen::Main | Screen::Downloads) {
             self.dirty = true;
         }
         self.take_new_maps();
+    }
+    /// Whether to say now that the game must start again: an update ended,
+    /// and the player is on a page that loses nothing. Elsewhere it waits.
+    pub fn update_to_tell(&self) -> bool {
+        self.downloads.told.is_none()
+            && self.selection.is_none()
+            && matches!(self.screen, Screen::Main | Screen::Downloads)
+            && (self.downloads.service.as_ref()).is_some_and(|s| s.updated() || s.denied().is_some())
+    }
+    /// Looks once, in the background, whether there is a new version.
+    pub fn seek_update(&mut self) {
+        if self.screen == Screen::Main
+            && self.shows_definitive()
+            && !std::mem::replace(&mut self.downloads.sought, true)
+        {
+            self.downloads_service().seek_update();
+        }
+    }
+    pub fn update_denied(&self) -> Option<PathBuf> {
+        self.downloads.service.as_ref()?.denied()
+    }
+    pub fn tell_update(&mut self) {
+        self.downloads.told = Some(self.screen);
+        self.open(Screen::Updated);
+    }
+    pub(super) fn updated_widgets(&self, c: &mut Controls) {
+        let (x, y) = self.dialog_at();
+        let words = match self.update_denied() {
+            Some(_) => ["RIPROVA", "CHIUDI"],
+            None => ["RIAVVIA ORA", "PIÙ TARDI"],
+        };
+        for (at, words, action) in [
+            (50, words[0], Action::Download(D::Update)),
+            (261, words[1], Action::Back),
+        ] {
+            let style = Style::Button("D_MSGWND/BTN");
+            c.add(r(x + at, y + 258, 189, 27), t(words).into(), action, style);
+        }
     }
     /// The list of maps again, when some came or went. The open game and the
     /// screens about a map know theirs by its number: not while there is one.
@@ -137,17 +209,32 @@ impl Menu {
         }
     }
 
+    /// The round button of the first page.
+    pub(super) fn update_widget(&self, c: &mut Controls) {
+        let update = self.downloads.state().update;
+        let words = match update {
+            Update::Installed => "Riavvia per aggiornare",
+            _ => "Cerca aggiornamenti",
+        };
+        c.add(
+            r(590, 530, 180, 25),
+            t(words).into(),
+            Action::Download(D::Update),
+            Style::Round,
+        )
+        .enabled = !matches!(update, Update::Checking | Update::Fetching);
+    }
     pub(super) fn downloads_widgets(&self, locale: &Ini, c: &mut Controls) {
         let state = self.downloads.state();
         const BUTTON: Style = Style::Button("S_SINGLEPLAYER/BTN");
-        for (i, k) in std::iter::once(None).chain(Kind::ALL.map(Some)).enumerate() {
+        for (i, k) in SECTIONS.into_iter().enumerate() {
             c.add(
-                r(20 + 128 * i as i32, 20, 120, 24),
-                k.map_or(t("TUTTO"), Kind::name).into(),
+                r(20 + 192 * i as i32, 20, 184, 24),
+                k.name().into(),
                 Action::Download(D::Section(k)),
                 Style::Tab,
             )
-            .checked = Some(k == self.downloads.section);
+            .checked = Some(k == self.downloads.section(&state));
         }
         let picked = self.downloads.picked(&state);
         let first = self.scroll.max(0) as usize;
@@ -178,17 +265,6 @@ impl Menu {
                 BUTTON,
             );
         }
-        let words = match &state.update {
-            Update::Installed => "Riavvia per aggiornare",
-            _ => "Cerca aggiornamenti",
-        };
-        c.add(
-            r(590, 530, 180, 25),
-            t(words).into(),
-            Action::Download(D::Update),
-            Style::Round,
-        )
-        .enabled = !matches!(state.update, Update::Checking | Update::Fetching);
         let Some(item) = picked else { return };
         let next = self.next(&state, item);
         if matches!(state.standing(&item.id), Standing::Ready | Standing::Outdated) {
@@ -221,6 +297,21 @@ impl Menu {
     }
 
     pub(super) fn download(&mut self, action: DownloadAction) -> Result<Effect> {
+        if self.screen == Screen::Updated {
+            if self.update_denied().is_none() {
+                return Ok(Effect::StartAgain);
+            }
+            self.open(self.downloads.told_from());
+        }
+        if action == D::Update {
+            let service = self.downloads_service();
+            if service.updated() {
+                return Ok(Effect::StartAgain);
+            }
+            self.downloads.told = None;
+            service.start_update();
+            return Ok(Effect::None);
+        }
         let state = self.downloads.state();
         let sure = std::mem::take(&mut self.downloads.sure);
         let Some(service) = self.downloads.service.clone() else {
@@ -229,7 +320,7 @@ impl Menu {
         let item = self.downloads.picked(&state).cloned();
         match action {
             D::Section(k) => {
-                self.downloads.section = k;
+                self.downloads.chosen = Some(k);
                 self.downloads.picked = None;
                 self.scroll = 0;
             }
@@ -238,8 +329,7 @@ impl Menu {
                 self.downloads.picked = listed.get(i).map(|i| i.id.clone());
             }
             D::Again => service.refresh(),
-            D::Update if state.update == Update::Installed => return Ok(Effect::StartAgain),
-            D::Update => service.start_update(),
+            D::Update => {}
             D::Remove => {
                 let Some(item) = item else { return Ok(Effect::None) };
                 if !sure {

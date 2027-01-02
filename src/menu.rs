@@ -70,7 +70,8 @@ pub struct Settings {
     pub day_night: bool,
     /// Original HWCURSOR: H_DEF instead of S_DEF, both with hotspot (2, 0).
     pub system_cursor: bool,
-    /// 0: panel on the right, 1: panel on the left.
+    /// 0: panel on the right, 1: on the left, 2: across the bottom
+    /// ([`crate::hud::PanelSide`]).
     pub layout: usize,
     pub edge_scroll: bool,
     /// How the texts over the map (messages, hints, F4) are drawn: an index
@@ -103,6 +104,9 @@ pub struct Settings {
     /// original showed it at 1024×768, whatever the screen is
     /// ([`crate::hud::CLASSIC`]).
     pub classic_interface: bool,
+    /// The original menus fill the window's height, whatever its size, and
+    /// not only the largest whole factor of their 800×600.
+    pub big_menus: bool,
     /// Interface texts drawn at the screen's resolution.
     pub hd_text: bool,
     /// «Pacchetto HD»: the folder of the HD pack drawn ([`crate::hd`]),
@@ -269,6 +273,7 @@ impl Default for Settings {
             smooth_zoom: false,
             original_zoom: false,
             classic_interface: false,
+            big_menus: true,
             hd_text: false,
             hd_pack: String::new(),
             hd_terrain: true,
@@ -343,7 +348,7 @@ impl Settings {
         }
         self.map_text %= MAP_TEXTS.len();
         self.pixel_filter %= PIXEL_FILTERS.len();
-        self.layout %= 2;
+        self.layout %= crate::hud::PANEL_SIDES;
         if let Some(i) = self.frame_limit.take() {
             self.max_fps = FRAME_LIMITS[i % FRAME_LIMITS.len()];
         }
@@ -436,9 +441,13 @@ pub enum Screen {
     Stats,
     /// HD packs, mods and maps from the Internet (`downloads.rs`).
     Downloads,
+    /// «The game must start again»: an update is in place.
+    Updated,
+    /// Whether to go back to the game that was cut short.
+    Return,
 }
 impl Screen {
-    pub const ALL: [Screen; 26] = [
+    pub const ALL: [Screen; 28] = [
         Self::Main,
         Self::Single,
         Self::Campaign,
@@ -465,6 +474,8 @@ impl Screen {
         Self::End,
         Self::Stats,
         Self::Downloads,
+        Self::Updated,
+        Self::Return,
     ];
     pub fn is_settings(self) -> bool {
         self == Self::Options
@@ -503,6 +514,7 @@ pub enum OptionKey {
     SmoothZoom,
     OriginalZoom,
     ClassicInterface,
+    BigMenus,
     HdText,
     /// «Pacchetto HD»: none, or one of [`crate::hd::packs`].
     HdPack,
@@ -974,6 +986,8 @@ impl Menu {
             screen,
             Screen::Pause
                 | Screen::Quit
+                | Screen::Updated
+                | Screen::Return
                 | Screen::Resign
                 | Screen::Surrender
                 | Screen::Help
@@ -1298,8 +1312,6 @@ pub struct Menu {
     /// The player is out of a network game the others still play: they may
     /// watch it until they disconnect.
     pub looking_on: bool,
-    /// The game that ended was seen as a spectator: who won it.
-    pub spectated: Option<String>,
     /// The text the script gave the end window (`PlayerWin`, `PlayerLose`).
     pub ending_text: String,
     /// What each kingdom did in the game that ended; `None` where the end
@@ -1331,6 +1343,8 @@ pub struct Menu {
     pub definitive: bool,
     /// And those of the windows of a game.
     pub windows: bool,
+    /// And those of the windows of a mission.
+    pub stories: bool,
     pub downloads: downloads::DownloadsMenu,
     pub root: PathBuf,
     /// The installation.
@@ -1539,7 +1553,6 @@ impl Menu {
             ending: None,
             over: false,
             looking_on: false,
-            spectated: None,
             ending_text: String::new(),
             stats: None,
             plain_end: false,
@@ -1561,6 +1574,7 @@ impl Menu {
             return_load: Screen::Single,
             definitive: false,
             windows: false,
+            stories: false,
             downloads: Default::default(),
             editing: false,
             root: root.to_path_buf(),
@@ -2206,6 +2220,8 @@ impl Menu {
                 }
                 let to = match self.screen {
                     Screen::Main => Screen::Quit,
+                    Screen::Updated => self.downloads.told_from(),
+                    Screen::Return => Screen::Main,
                     Screen::Lobby => self.search_screen(),
                     Screen::Multiplayer | Screen::Online | Screen::Ranking => Screen::Connection,
                     Screen::Player => {
@@ -2292,7 +2308,7 @@ impl Menu {
                         s.max_fps = slider_fps(v as u8);
                     }
                     OptionKey::Vsync => s.vsync = !s.vsync,
-                    OptionKey::Layout => cycle(&mut s.layout, 2),
+                    OptionKey::Layout => cycle(&mut s.layout, crate::hud::PANEL_SIDES),
                     OptionKey::HdPack => {
                         let packs = crate::hd::packs(&self.root);
                         let mut at = packs
@@ -2327,6 +2343,7 @@ impl Menu {
                     OptionKey::LivingWorld => s.living_world = !s.living_world,
                     OptionKey::SmoothZoom => s.smooth_zoom = !s.smooth_zoom,
                     OptionKey::OriginalZoom => s.original_zoom = !s.original_zoom,
+                    OptionKey::BigMenus => s.big_menus = !s.big_menus,
                     OptionKey::ClassicInterface => s.classic_interface = !s.classic_interface,
                     OptionKey::HdText => s.hd_text = !s.hd_text,
                     OptionKey::HdTerrain => s.hd_terrain = !s.hd_terrain,
@@ -3289,6 +3306,9 @@ impl Menu {
                         Style::Button("S_MAIN/BTN"),
                     );
                 }
+                if self.shows_definitive() {
+                    self.update_widget(&mut c);
+                }
             }
             Screen::Single => {
                 for (key, y, to) in [
@@ -3953,14 +3973,15 @@ impl Menu {
                 )
                 .enabled = self.stats_ready();
                 for (key, dy, action) in [
-                    ("load", 86, Action::Open(Screen::Load)),
-                    ("save", 126, Action::Open(Screen::Save)),
-                    ("opti", 166, Action::Open(Screen::Options)),
-                    ("rest", 206, Action::Restart),
-                    ("quit", 246, Action::Open(Screen::Resign)),
+                    // In this version the way out right under the statistics.
+                    ("quit", 86, Action::Open(Screen::Resign)),
+                    ("load", 126, Action::Open(Screen::Load)),
+                    ("save", 166, Action::Open(Screen::Save)),
+                    ("opti", 206, Action::Open(Screen::Options)),
+                    ("rest", 246, Action::Restart),
                     (
                         "surr",
-                        if network { 206 } else { 286 },
+                        if network { 246 } else { 286 },
                         Action::Open(Screen::Surrender),
                     ),
                     ("back", 326, Action::Resume),
@@ -4015,6 +4036,8 @@ impl Menu {
             Screen::Ranking | Screen::Player => self.ranking_widgets(screen, locale, &mut c),
             Screen::History => self.history_widgets(locale, &mut c),
             Screen::Downloads => self.downloads_widgets(locale, &mut c),
+            Screen::Updated => self.updated_widgets(&mut c),
+            Screen::Return => self.return_widgets(&mut c),
             Screen::Multiplayer | Screen::Lobby | Screen::RoomSetup => {
                 self.net_widgets(screen, locale, &mut c)
             }
@@ -4287,10 +4310,17 @@ impl Menu {
                 self.net_texts(locale, &mut out)
             }
             Screen::Stats => self.stats_texts(&mut out),
-            Screen::Quit | Screen::Resign | Screen::Surrender | Screen::Help => {
+            Screen::Quit
+            | Screen::Updated
+            | Screen::Return
+            | Screen::Resign
+            | Screen::Surrender
+            | Screen::Help => {
                 let (x, y) = self.dialog_at();
                 let (title, body) = match self.screen {
                     Screen::Quit => (locale.label("q", "quit_title"), locale.label("q", "quit")),
+                    Screen::Updated => downloads::updated_words(self.update_denied()),
+                    Screen::Return => self.net.return_words(),
                     Screen::Resign => (locale.label("menu", "quit"), locale.label("q", "resign")),
                     Screen::Surrender => (
                         locale.label("menu", "surr"),
@@ -4307,14 +4337,10 @@ impl Menu {
                 // dark gold (32) under the buttons.
                 let (x, y) = self.dialog_at();
                 let won = self.ending.is_some_and(|e| e.0);
-                let lines = match (&self.spectated, won) {
-                    // Neither won nor lost: who did.
-                    (Some(winners), _) => [
-                        crate::lang::t("Partita finita").to_owned(),
-                        crate::lang::fill("Vince {}", &[winners]),
-                    ],
-                    (None, true) => ["win1", "win2"].map(|k| locale.label("endgamedlg", k)),
-                    (None, false) => ["lose1", "lose2"].map(|k| locale.label("endgamedlg", k)),
+                let lines = if won {
+                    ["win1", "win2"].map(|k| locale.label("endgamedlg", k))
+                } else {
+                    ["lose1", "lose2"].map(|k| locale.label("endgamedlg", k))
                 };
                 for (i, text) in lines.into_iter().enumerate() {
                     out.push(Text {
@@ -4376,7 +4402,7 @@ impl Controls {
 /// Hints of the controls this version adds outside the settings, whose
 /// own are in `settings.rs`. `LOCAL/HELP.INI` has none for them; they
 /// follow its style.
-const EXTRA_HINTS: [(&str, &str); 22] = [
+const EXTRA_HINTS: [(&str, &str); 21] = [
     (
         "RZ_AI_RESIGN",
         "RESA DELL'IA: con la BANDIERA bianca i regni del computer si arrendono quando perdono, con le SPADE combattono fino alla fine",
@@ -4429,10 +4455,6 @@ const EXTRA_HINTS: [(&str, &str); 22] = [
     (
         "NR_MAGIC",
         "MAGIA. Verde: si può costruire la torre magica. Rosso: niente torre magica né maghi",
-    ),
-    (
-        "NR_SPECTATORS",
-        "AMMETTI SPETTATORI. Verde: altri possono guardare la partita, anche già cominciata, senza parteciparvi. Rosso: solo chi gioca",
     ),
     (
         "NR_SHARE",
@@ -4708,7 +4730,7 @@ impl MenuSkin {
             return None;
         }
         Some(match menu.screen {
-            Screen::Main | Screen::Quit => "S_MAIN",
+            Screen::Main | Screen::Quit | Screen::Updated | Screen::Return => "S_MAIN",
             Screen::Connection | Screen::Multiplayer | Screen::Online | Screen::OnlineCreate => {
                 "S_MULTISETUP"
             }
@@ -4744,9 +4766,12 @@ impl MenuSkin {
             Screen::Pause => Some(("D_MENU", menu.dialog_at())),
             Screen::Load => Some(("D_LOAD/BACK", FILE_AT)),
             Screen::Save => Some(("D_SAVE/BACK", FILE_AT)),
-            Screen::Quit | Screen::Resign | Screen::Surrender | Screen::Help => {
-                Some(("D_MSGWND/BACK", menu.dialog_at()))
-            }
+            Screen::Quit
+            | Screen::Updated
+            | Screen::Return
+            | Screen::Resign
+            | Screen::Surrender
+            | Screen::Help => Some(("D_MSGWND/BACK", menu.dialog_at())),
             Screen::End if menu.ending_text.is_empty() => {
                 Some(("D_ENDGAME/BACK", menu.dialog_at()))
             }
@@ -4951,7 +4976,7 @@ impl MenuSkin {
         self.room_backdrop(&mut out, menu);
         // The screen a dialog was opened from stays visible around it.
         let beneath = match menu.screen {
-            Screen::Quit => Some(Screen::Main),
+            Screen::Quit | Screen::Updated | Screen::Return => Some(Screen::Main),
             Screen::Load if !menu.over_map() => Some(Screen::Single),
             _ => None,
         };
@@ -6663,7 +6688,7 @@ mod tests {
         assert_eq!(s.sound, 100);
         // The game speed belongs to the game: an old file's is ignored.
         assert_eq!(s.speed, crate::simulation::NORMAL_SPEED);
-        assert!(s.layout < 2);
+        assert!(s.layout < crate::hud::PANEL_SIDES);
         assert_eq!((s.resolution, s.frame_limit, s.max_fps), (None, None, 0));
         // The original on/off boxes silence a group without losing its level.
         s.sound_on = false;

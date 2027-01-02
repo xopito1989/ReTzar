@@ -47,6 +47,9 @@ pub struct ClassStats {
 
 /// The source artwork and coordinates are the original LAYOUT800L/R.
 pub struct HudSkin {
+    /// `SCREEN 800.BMP` and `SCREEN 1024.BMP`: the panel across the bottom.
+    bottom: Bitmap,
+    bottom_tall: Bitmap,
     left: Bitmap,
     right: Bitmap,
     /// `SCREEN 1024 LEFT/RIGHT`: source of the bands that fill taller and
@@ -100,8 +103,9 @@ pub struct HudSkin {
 }
 
 /// Pieces of the command dialogs under `IMAGES\SCREENS` (side layouts).
-const DIALOG_ART: [&str; 24] = [
+const DIALOG_ART: [&str; 28] = [
     "D_GAMBLE/BACK_V",
+    "D_GAMBLE/BACK_H",
     "D_GAMBLE/AMOUNT",
     "D_GAMBLE/PROP",
     "D_GAMBLE/BIG FRAME",
@@ -110,15 +114,18 @@ const DIALOG_ART: [&str; 24] = [
     "D_GAMBLE/WINLOSE",
     "D_GAMBLE/ZAROVE",
     "D_TRADE1/BACK_V",
+    "D_TRADE1/BACK_H",
     "D_TRADE1/OBJECT",
     "D_TRADE1/TRADE",
     "D_TRADE1/CANCEL",
     "D_TRADE/BACK_V",
+    "D_TRADE/BACK_H",
     "D_TRADE/OBJECT",
     "D_TRADE/AMOUNT",
     "D_TRADE/TRADE",
     "D_TRADE/CANCEL",
     "D_BUILD/BACK_V",
+    "D_BUILD/BACK_H",
     "D_BUILD/BOOKS",
     "D_BUILD/POTIONS",
     "D_BUILD/POWER",
@@ -248,6 +255,7 @@ impl HudSkin {
             "BTN DIPLOMACY RIGHT",
             "BTN CHAT LEFT",
             "BTN CHAT RIGHT",
+            "BTN MENU TOP",
         ] {
             buttons.insert(n.into(), art(n)?);
         }
@@ -277,6 +285,15 @@ impl HudSkin {
             .any(|b| (b.width, b.height) != (1024, 768))
         {
             return Err(invalid("SCREEN 1024 LEFT/RIGHT devono essere 1024×768"));
+        }
+        let bottom = art("SCREEN 800")?;
+        let bottom_tall = art("SCREEN 1024")?;
+        if (bottom.width, bottom.height) != (800, 600)
+            || (bottom_tall.width, bottom_tall.height) != (1024, 768)
+        {
+            return Err(invalid(
+                "SCREEN 800 e SCREEN 1024 devono essere 800×600 e 1024×768",
+            ));
         }
         let clock = art("DAYNIGHT")?;
         // Layout code indexes these sheets directly; reject unexpected art early.
@@ -342,6 +359,64 @@ impl HudSkin {
             }
             windows.insert(key, art);
         }
+        let (stats, costs) = Self::tables(a)?;
+        let mut dialog_art = BTreeMap::new();
+        for n in DIALOG_ART {
+            let path = format!("IMAGES/SCREENS/{n}.BMP");
+            if a.contains(&path) {
+                dialog_art.insert(n, Bitmap::decode(&a.get(&path)?, true)?);
+            }
+        }
+        let frame1 = orders_art("FRAME1")?;
+        Ok(Self {
+            dialog_art,
+            player_colors,
+            minimap_colors,
+            bottom,
+            bottom_tall,
+            left,
+            right,
+            left_tall,
+            right_tall,
+            buttons,
+            icons,
+            icon_images,
+            colored_icons,
+            clock,
+            cursor: Bitmap::decode(&a.get("IMAGES/CURSORS/S_DEF.BMP")?, true)?,
+            hardware_cursor: Bitmap::decode(&a.get("IMAGES/CURSORS/H_DEF.BMP")?, true)?,
+            font: BitmapFont::decode(&a.get("LOCAL/FONTS/ARIAL10_AA.FNT")?)?,
+            font12b: BitmapFont::decode(&a.get("LOCAL/FONTS/ARIAL12B_AA.FNT")?)?,
+            font14b: BitmapFont::decode(&a.get("LOCAL/FONTS/ARIAL14B_AA.FNT")?)?,
+            orders: Ini::parse(&a.get("DATA/ORDERS.INI")?),
+            menus: Ini::parse(&a.get("DATA/MENU.INI")?),
+            commands,
+            frame1_checked: tinted(&frame1, [0x80, 0, 0]),
+            frame1_pressed: tinted(&frame1, [0xf0, 0, 0]),
+            frame1,
+            multiselect: Bitmap::decode(&a.get("IMAGES/ICONS/MULTISELECT.BMP")?, true)?,
+            arrows,
+            windows,
+            stats,
+            costs,
+            tech_trees: Self::trees(a)?,
+            hints: Ini::parse(&a.get("LOCAL/HELP.INI")?),
+            help: if a.contains("HELP/ITEMS.TXT") {
+                Ini::parse(&a.get("HELP/ITEMS.TXT")?)
+            } else {
+                Ini::default()
+            },
+            infinite: Ini::locale(a)?.label("misc", "inf3"),
+        })
+    }
+    /// The strengths and costs of the classes, researches and upgrades.
+    #[allow(clippy::type_complexity)]
+    fn tables(
+        a: &GameAssets,
+    ) -> Result<(
+        HashMap<(String, String), ClassStats>,
+        HashMap<(String, String), String>,
+    )> {
         let mut stats = HashMap::new();
         let mut costs = HashMap::new();
         for civ in ["euro", "asia", "arab", "comm"] {
@@ -372,60 +447,32 @@ impl HudSkin {
                 costs.insert(("comm".into(), name.to_ascii_lowercase()), raw);
             }
         }
-        let mut dialog_art = BTreeMap::new();
-        for n in DIALOG_ART {
-            let path = format!("IMAGES/SCREENS/{n}.BMP");
-            if a.contains(&path) {
-                dialog_art.insert(n, Bitmap::decode(&a.get(&path)?, true)?);
-            }
-        }
-        let frame1 = orders_art("FRAME1")?;
-        Ok(Self {
-            dialog_art,
-            player_colors,
-            minimap_colors,
-            left,
-            right,
-            left_tall,
-            right_tall,
-            buttons,
-            icons,
-            icon_images,
-            colored_icons,
-            clock,
-            cursor: Bitmap::decode(&a.get("IMAGES/CURSORS/S_DEF.BMP")?, true)?,
-            hardware_cursor: Bitmap::decode(&a.get("IMAGES/CURSORS/H_DEF.BMP")?, true)?,
-            font: BitmapFont::decode(&a.get("LOCAL/FONTS/ARIAL10_AA.FNT")?)?,
-            font12b: BitmapFont::decode(&a.get("LOCAL/FONTS/ARIAL12B_AA.FNT")?)?,
-            font14b: BitmapFont::decode(&a.get("LOCAL/FONTS/ARIAL14B_AA.FNT")?)?,
-            orders: Ini::parse(&a.get("DATA/ORDERS.INI")?),
-            menus: Ini::parse(&a.get("DATA/MENU.INI")?),
-            commands,
-            frame1_checked: tinted(&frame1, [0x80, 0, 0]),
-            frame1_pressed: tinted(&frame1, [0xf0, 0, 0]),
-            frame1,
-            multiselect: Bitmap::decode(&a.get("IMAGES/ICONS/MULTISELECT.BMP")?, true)?,
-            arrows,
-            windows,
-            stats,
-            costs,
-            tech_trees: ["euro", "arab", "asia"]
-                .into_iter()
-                .map(|civ| {
-                    Ok((
-                        civ.into(),
-                        Ini::parse(&a.get(&format!("DATA/TECHTREE {civ}.INI"))?),
-                    ))
-                })
-                .collect::<Result<_>>()?,
-            hints: Ini::parse(&a.get("LOCAL/HELP.INI")?),
-            help: if a.contains("HELP/ITEMS.TXT") {
-                Ini::parse(&a.get("HELP/ITEMS.TXT")?)
-            } else {
-                Ini::default()
-            },
-            infinite: Ini::locale(a)?.label("misc", "inf3"),
-        })
+        Ok((stats, costs))
+    }
+    /// What each civilization's classes and researches depend on.
+    fn trees(a: &GameAssets) -> Result<HashMap<String, Ini>> {
+        ["euro", "arab", "asia"]
+            .into_iter()
+            .map(|civ| {
+                Ok((
+                    civ.into(),
+                    Ini::parse(&a.get(&format!("DATA/TECHTREE {civ}.INI"))?),
+                ))
+            })
+            .collect()
+    }
+    /// The commands of every menu, the prices and the requirements of
+    /// another version of the game, as its simulation reads them; the
+    /// pictures and the fonts are the same in all.
+    pub fn play(&mut self, a: &GameAssets) -> Result<()> {
+        let (stats, costs) = Self::tables(a)?;
+        let tech_trees = Self::trees(a)?;
+        self.orders = Ini::parse(&a.get("DATA/ORDERS.INI")?);
+        self.menus = Ini::parse(&a.get("DATA/MENU.INI")?);
+        self.stats = stats;
+        self.costs = costs;
+        self.tech_trees = tech_trees;
+        Ok(())
     }
     /// The cost of a class as the hint line shows it: «50 cibo, 20 legna»,
     /// with the resource names of `[viewmsg]`.
@@ -457,8 +504,8 @@ impl HudSkin {
                 _ => None,
             } {
                 if !digits.is_empty() {
-                    let percent = cost_percent(civ, class, key, researches);
-                    let amount = digits.parse::<u64>().ok()?.checked_mul(percent)? / 100;
+                    let amount = digits.parse::<u32>().ok()?;
+                    let amount = cut_cost(civ, class, key, researches, amount.into());
                     parts.push(format!("{}:{amount}", locale.label("viewmsg", key)));
                     digits.clear();
                 }
@@ -498,7 +545,7 @@ impl HudSkin {
                 }
             };
             let n = digits.parse::<u64>().unwrap_or(0);
-            cost[r] = (n * cost_percent(civ, class, key, researches) / 100) as u32;
+            cost[r] = cut_cost(civ, class, key, researches, n) as u32;
             digits.clear();
         }
         cost
@@ -568,7 +615,11 @@ impl HudSkin {
     /// The stone frame stretched to a window. It depends only on the size and
     /// side, so callers cache it instead of rebuilding it for every redraw.
     /// `classic` takes the whole panel from the 1024×768 art.
-    pub fn background(&self, width: i32, height: i32, left: bool, classic: bool) -> Bitmap {
+    pub fn background(&self, width: i32, height: i32, panel: PanelSide, classic: bool) -> Bitmap {
+        let left = match panel {
+            PanelSide::Bottom => return self.bottom_background(width, height),
+            side => side == PanelSide::Left,
+        };
         let (src, tall) = if left {
             (&self.left, &self.left_tall)
         } else {
@@ -644,26 +695,151 @@ impl HudSkin {
     }
 }
 
+impl HudSkin {
+    /// The top bar and the panel across the bottom, from `SCREEN 1024.BMP`,
+    /// or from `SCREEN 800.BMP` for a window about as narrow: the original's
+    /// own pictures, pixel by pixel at both sizes. The two only differ in how
+    /// much plain stone lies between the commands and the carving at the
+    /// right end, so that is what a window of another width has more or less
+    /// of, as the side panels have it under the commands.
+    fn bottom_background(&self, width: i32, height: i32) -> Bitmap {
+        /// The plain stone of `SCREEN 1024.BMP`, right of the commands.
+        const STONE: [i32; 2] = [648, 864];
+        let mut out = Bitmap {
+            width: width as u32,
+            height: height as u32,
+            rgba: vec![0; (width * height * 4) as usize],
+        };
+        let mirror = |k: i32, from: i32, len: i32| {
+            let t = k.rem_euclid(2 * len);
+            from + if t < len { t } else { 2 * len - 1 - t }
+        };
+        let narrow = width < CLASSIC[0] - (STONE[1] - STONE[0]) + 24;
+        let art = if narrow {
+            &self.bottom
+        } else {
+            &self.bottom_tall
+        };
+        let (art_width, art_height) = (art.width as i32, art.height as i32);
+        let more = width - art_width;
+        // The columns of the panel: of each, one of the art, or two of which
+        // the second comes in little by little.
+        let column = |x: i32| -> (i32, Option<(i32, i32)>) {
+            if narrow {
+                // Its strip of stone, 644 to 656, goes on for a few pixels.
+                match x {
+                    _ if x < 644 => (x, None),
+                    _ if x >= width - (art_width - 656) => (x - more, None),
+                    _ => (mirror(x - 644, 644, 12), None),
+                }
+            } else if more >= 0 {
+                if x < STONE[0] {
+                    (x, None)
+                } else if x >= STONE[0] + more {
+                    (x - more, None)
+                } else {
+                    // There and back a whole number of times, so that it
+                    // meets the art at both ends.
+                    let turns =
+                        (more + 2 * (STONE[1] - STONE[0]) - 1) / (2 * (STONE[1] - STONE[0]));
+                    let len = (more + 2 * turns - 1) / (2 * turns);
+                    (mirror(x - STONE[0], STONE[0], len), None)
+                }
+            } else {
+                const BLEND: i32 = 16;
+                let room = STONE[1] - STONE[0] + more;
+                let cut = STONE[0] + (room - BLEND) / 2;
+                if x < cut {
+                    (x, None)
+                } else if x >= cut + BLEND {
+                    (x - more, None)
+                } else {
+                    (x, Some((x - more, (x - cut + 1) * 256 / (BLEND + 1))))
+                }
+            }
+        };
+        let at = |x: i32, y: i32| ((y * art_width + x) * 4) as usize;
+        let top = height - BOTTOM - self.corner_rows();
+        for y in (0..30).chain(top.max(30)..height) {
+            let sy = if y < 30 { y } else { y - height + art_height };
+            for x in 0..width {
+                let (sx, second) = if y < 30 {
+                    // The bar and its vines, which go on to the right edge.
+                    if x < art_width {
+                        (x, None)
+                    } else {
+                        (mirror(x - art_width, art_width - 224, 224), None)
+                    }
+                } else {
+                    column(x)
+                };
+                let to = ((y * width + x) * 4) as usize;
+                let from = at(sx, sy);
+                out.rgba[to..to + 4].copy_from_slice(&art.rgba[from..from + 4]);
+                if let Some((sx, part)) = second {
+                    let from = at(sx, sy);
+                    for c in 0..3 {
+                        let (a, b) = (out.rgba[to + c] as i32, art.rgba[from + c] as i32);
+                        out.rgba[to + c] = ((a * (256 - part) + b * part) / 256) as u8;
+                    }
+                }
+            }
+        }
+        out
+    }
+    /// The rows of the ornament over the bottom panel (`mscr1`).
+    fn corner_rows(&self) -> i32 {
+        77
+    }
+}
+
 /// The size of the screen «Interfaz clásica de Tzar (1024x768)» brings back.
 /// The interface keeps these proportions, enlarged as a whole: on a screen
 /// wider or taller than 4:3 only the map gains room, with the carving of the
 /// top bar and the stone under the commands going on as the original's.
 pub const CLASSIC: [i32; 2] = [1024, 768];
+/// Where the panel of the game is: the three layouts of the original
+/// (`LAYOUT.INI`, 0x587736), by the number the settings keep.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum PanelSide {
+    /// `[LAYOUT800R]`, `SCREEN 800 RIGHT.BMP`.
+    #[default]
+    Right,
+    /// `[LAYOUT800L]`, `SCREEN 800 LEFT.BMP`.
+    Left,
+    /// `[LAYOUT800H]`, `SCREEN 800.BMP`: across the bottom of the screen.
+    Bottom,
+}
+/// How many places the panel has.
+pub const PANEL_SIDES: usize = 3;
+impl From<usize> for PanelSide {
+    fn from(setting: usize) -> Self {
+        match setting {
+            1 => PanelSide::Left,
+            2 => PanelSide::Bottom,
+            _ => PanelSide::Right,
+        }
+    }
+}
+/// The height of the panel across the bottom, in both of its pictures.
+const BOTTOM: i32 = 154;
 /// Window size and panel side.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Layout {
     pub width: i32,
     pub height: i32,
-    pub left: bool,
+    pub panel: PanelSide,
 }
 impl Layout {
     /// A point of the 800×600 art in window pixels: the right panel and the
-    /// right end of the top bar follow the window's right edge.
+    /// right end of the top bar follow the window's right edge, the bottom
+    /// panel its lower one.
     fn at(self, x: i32, y: i32) -> (i32, i32) {
-        if !self.left && x >= 480 {
-            (x + self.width - 800, y)
-        } else {
-            (x, y)
+        match self.panel {
+            PanelSide::Right if x >= 480 => (x + self.width - 800, y),
+            // The ornament over the panel begins 77 rows above it.
+            PanelSide::Bottom if y >= 300 => (x, y + self.height - 600),
+            _ => (x, y),
         }
     }
     fn rect(self, x: i32, y: i32, w: i32, h: i32) -> Rect {
@@ -671,20 +847,26 @@ impl Layout {
         Rect { x, y, w, h }
     }
     pub fn minimap(self) -> Rect {
-        if self.left {
-            self.rect(4, 31, 128, 128)
-        } else {
-            self.rect(668, 31, 128, 128)
+        match self.panel {
+            PanelSide::Left => self.rect(4, 31, 128, 128),
+            PanelSide::Right => self.rect(668, 31, 128, 128),
+            PanelSide::Bottom => self.rect(28, 454, 128, 128),
         }
     }
-    /// The map, between the top bar and the side panel: `view` of
-    /// LAYOUT800L (150,30,650,570) and LAYOUT800R (0,30,651,570).
+    /// The map, beside the panel and under the top bar: `view` of
+    /// LAYOUT800L (150,30,650,570), LAYOUT800R (0,30,651,570) and
+    /// LAYOUT800H (0,30,800,416).
     pub fn play(self) -> Rect {
+        let (x, side, foot) = match self.panel {
+            PanelSide::Left => (150, 150, 0),
+            PanelSide::Right => (0, 149, 0),
+            PanelSide::Bottom => (0, 0, BOTTOM),
+        };
         Rect {
-            x: if self.left { 150 } else { 0 },
+            x,
             y: 30,
-            w: self.width - if self.left { 150 } else { 149 },
-            h: self.height - 30,
+            w: self.width - side,
+            h: self.height - 30 - foot,
         }
     }
     /// The map window in a frame (0x4f9b40): beside the panels, over the
@@ -700,7 +882,7 @@ impl Layout {
                 w: self.width - editor_bar::SIDE_W,
                 h: self.height - editor_bar::STATUS_H,
             },
-            MapFrame::Whole => Rect {
+            MapFrame::Whole | MapFrame::Bare => Rect {
                 x: 0,
                 y: 0,
                 w: self.width,
@@ -719,88 +901,136 @@ impl Layout {
     }
     /// The ornament that juts into the map beside the minimap (`mscr1`).
     fn corner(self) -> Rect {
-        if self.left {
-            self.rect(150, 30, 68, 111)
-        } else {
-            self.rect(582, 30, 70, 111)
+        match self.panel {
+            PanelSide::Left => self.rect(150, 30, 68, 111),
+            PanelSide::Right => self.rect(582, 30, 70, 111),
+            PanelSide::Bottom => self.rect(0, 369, 126, 77),
+        }
+    }
+    /// How far the ornament goes along the top of the map from its left
+    /// edge, and along its bottom: what is written there begins after it.
+    fn clear(self) -> [i32; 2] {
+        match self.panel {
+            PanelSide::Left => [self.corner().w, 0],
+            PanelSide::Right => [0, 0],
+            PanelSide::Bottom => [0, self.corner().w],
+        }
+    }
+    /// The width the ornament takes from the top of the map.
+    fn beside(self) -> i32 {
+        match self.panel {
+            PanelSide::Bottom => 0,
+            _ => self.corner().w,
         }
     }
     pub fn selection(self) -> Rect {
-        if self.left {
-            self.rect(6, 169, 118, 157)
-        } else {
-            self.rect(657, 169, 118, 157)
+        match self.panel {
+            PanelSide::Left => self.rect(6, 169, 118, 157),
+            PanelSide::Right => self.rect(657, 169, 118, 157),
+            // 0x49ce34 begins it at 194, 465 and puts the pictures a pixel
+            // to the right and two up (0x49bf69): the same as at the sides.
+            PanelSide::Bottom => self.rect(195, 463, 118, 126),
         }
     }
-    /// Previous page, holder and next page.
+    /// Previous page, holder and next page: in a row, and one over the other
+    /// in the bottom panel (0x49d287).
     fn arrows(self) -> [Rect; 3] {
-        let xs = if self.left {
-            [25, 63, 101]
-        } else {
-            [675, 712, 750]
+        let at = match self.panel {
+            PanelSide::Left => [[25, 302], [63, 302], [101, 302]],
+            PanelSide::Right => [[675, 302], [712, 302], [750, 302]],
+            PanelSide::Bottom => [[344, 476], [344, 513], [344, 550]],
         };
-        xs.map(|x| self.rect(x, 302, 25, 25))
+        at.map(|[x, y]| self.rect(x, y, 25, 25))
     }
-    /// The command dialogs' rectangle, over the grid (`back_v`, 116×225).
+    /// The command dialogs' rectangle, over the grid: `back_v`, 116×225, or
+    /// `back_h`, 242×123, in the bottom panel (0x4a58a0).
     pub fn dialog(self) -> Rect {
-        self.rect(if self.left { 16 } else { 668 }, 332, 116, 225)
+        match self.panel {
+            PanelSide::Left => self.rect(16, 332, 116, 225),
+            PanelSide::Right => self.rect(668, 332, 116, 225),
+            PanelSide::Bottom => self.rect(401, 464, 242, 123),
+        }
     }
+    /// The eight commands: two columns, or two rows in the bottom panel
+    /// (0x4a07fc), inside the hollows of the art.
     pub fn command(self, i: usize) -> Rect {
-        let x0 = if self.left { 16 } else { 668 };
-        self.rect(
-            x0 + 3 + (i % 2) as i32 * 62,
-            332 + 3 + (i / 2) as i32 * 57,
-            48,
-            48,
-        )
+        let i = i as i32;
+        match self.panel {
+            PanelSide::Left => self.rect(19 + i % 2 * 62, 335 + i / 2 * 57, 48, 48),
+            PanelSide::Right => self.rect(671 + i % 2 * 62, 335 + i / 2 * 57, 48, 48),
+            PanelSide::Bottom => self.rect(404 + i % 4 * 62, 468 + i / 4 * 67, 48, 48),
+        }
     }
     fn menu_button(self) -> Rect {
-        if self.left {
-            self.rect(4, 0, 128, 25)
-        } else {
-            self.rect(668, 0, 128, 25)
+        match self.panel {
+            PanelSide::Left => self.rect(4, 0, 128, 25),
+            PanelSide::Right => self.rect(668, 0, 128, 25),
+            PanelSide::Bottom => self.rect(4, 0, 114, 25),
         }
     }
     fn diplomacy_button(self) -> Rect {
-        if self.left {
-            self.rect(166, 0, 61, 25)
-        } else {
-            self.rect(573, 0, 61, 25)
+        match self.panel {
+            PanelSide::Left => self.rect(166, 0, 61, 25),
+            PanelSide::Right => self.rect(573, 0, 61, 25),
+            PanelSide::Bottom => self.rect(152, 0, 61, 25),
         }
     }
     fn chat_button(self) -> Rect {
-        if self.left {
-            self.rect(233, 0, 61, 25)
-        } else {
-            self.rect(506, 0, 61, 25)
+        match self.panel {
+            PanelSide::Left => self.rect(233, 0, 61, 25),
+            PanelSide::Right => self.rect(506, 0, 61, 25),
+            PanelSide::Bottom => self.rect(219, 0, 61, 25),
+        }
+    }
+    /// The pictures of the three buttons of the top bar (`menuimage`,
+    /// `diplomacyimage` and `chatimage`).
+    fn bar_images(self) -> [&'static str; 3] {
+        match self.panel {
+            PanelSide::Left => ["BTN MENU LEFT", "BTN DIPLOMACY LEFT", "BTN CHAT LEFT"],
+            PanelSide::Right => ["BTN MENU RIGHT", "BTN DIPLOMACY RIGHT", "BTN CHAT RIGHT"],
+            PanelSide::Bottom => ["BTN MENU TOP", "BTN DIPLOMACY LEFT", "BTN CHAT LEFT"],
         }
     }
     /// Gold, wood, food, stone and population counters.
     fn resources(self) -> [Rect; 5] {
-        if self.left {
-            [
+        match self.panel {
+            PanelSide::Left | PanelSide::Bottom => [
                 self.rect(360, 0, 48, 18),
                 self.rect(463, 0, 39, 18),
                 self.rect(549, 0, 46, 18),
                 self.rect(644, 0, 46, 18),
                 self.rect(740, 0, 46, 18),
-            ]
-        } else {
-            [
+            ],
+            PanelSide::Right => [
                 self.rect(30, 0, 46, 18),
                 self.rect(131, 0, 39, 18),
                 self.rect(219, 0, 45, 18),
                 self.rect(313, 0, 46, 18),
                 self.rect(408, 0, 46, 18),
-            ]
+            ],
         }
     }
     fn clock(self) -> Rect {
-        if self.left {
-            self.rect(142, 31, 36, 36)
-        } else {
-            self.rect(622, 32, 36, 36)
+        match self.panel {
+            PanelSide::Left => self.rect(142, 31, 36, 36),
+            PanelSide::Right => self.rect(622, 32, 36, 36),
+            PanelSide::Bottom => self.rect(8, 407, 36, 36),
         }
+    }
+    /// What the player presses or reads in the panel, without its stone: it
+    /// stays on the screen when F12 takes the stone away, and there the map
+    /// does not take the pointer.
+    pub fn controls(self) -> impl Iterator<Item = Rect> {
+        [
+            self.minimap(),
+            self.selection(),
+            self.menu_button(),
+            self.diplomacy_button(),
+            self.chat_button(),
+        ]
+        .into_iter()
+        .chain(self.arrows())
+        .chain((0..COMMANDS_PER_PAGE).map(move |i| self.command(i)))
     }
     /// An in-game window, centred over the map.
     pub fn window(self, panel: Panel) -> Rect {
@@ -839,8 +1069,13 @@ pub enum MapFrame {
     /// Beside the panels.
     #[default]
     Panels,
-    /// Over the whole screen, the panels hidden: F12 (0x4f61ce).
+    /// Over the whole screen: F12 (0x4f61ce). The original hides the panels
+    /// with all they hold; in this version only their stone goes, and the
+    /// buttons, the counters, the selection and the minimap stay in their
+    /// places over the map.
     Whole,
+    /// Over the whole screen with nothing on it: F12 in the map editor.
+    Bare,
     /// Between two black bands: LockView, ScrollView and conversations
     /// (0x4f9990).
     Film,
@@ -852,29 +1087,134 @@ impl MapFrame {
     pub fn panels(self) -> bool {
         self == MapFrame::Panels
     }
-    /// The minimap shows: with the panels, or in the editor's bar.
+    /// The game's buttons and counters show, on their stone or without it.
+    pub fn controls(self) -> bool {
+        matches!(self, MapFrame::Panels | MapFrame::Whole)
+    }
+    /// The minimap shows: with the controls, or in the editor's bar.
     pub fn minimap(self) -> bool {
-        matches!(self, MapFrame::Panels | MapFrame::Editor)
+        self.controls() || self == MapFrame::Editor
     }
 }
-pub fn play_rect(width: i32, height: i32, left: bool, frame: MapFrame) -> Rect {
+pub fn play_rect(width: i32, height: i32, panel: PanelSide, frame: MapFrame) -> Rect {
     Layout {
         width,
         height,
-        left,
+        panel,
     }
     .map_window(frame)
 }
-pub fn map_rect(width: i32, height: i32, left: bool, frame: MapFrame) -> Rect {
+pub fn map_rect(width: i32, height: i32, panel: PanelSide, frame: MapFrame) -> Rect {
     let layout = Layout {
         width,
         height,
-        left,
+        panel,
     };
     if frame == MapFrame::Editor {
         editor_bar::minimap(layout)
     } else {
         layout.minimap()
+    }
+}
+
+/// The notices of the kingdom on the screen: units made, buildings finished,
+/// technologies, upgrades, attacks and losses. Each stays the 5 s of the
+/// original (0x4932a4 passes 5000 ms to 0x4f85a0) in a small stack that goes
+/// up; when many come at once they take turns, and none leaves before it
+/// could be read.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Bulletins {
+    /// The text and when it came, oldest first.
+    shown: Vec<(String, f32)>,
+    waiting: std::collections::VecDeque<String>,
+}
+impl Bulletins {
+    const SECONDS: f32 = 5.;
+    /// The least a line stays when others wait for its place.
+    const TURN: f32 = 1.5;
+    const LINES: usize = 5;
+    /// The latest lines kept waiting: older ones are no news any more.
+    const WAITING: usize = 20;
+    /// `alone`: of these one line is enough, as of the fields and segments
+    /// of wall that are finished in a row.
+    pub fn post(&mut self, text: String, alone: bool, now: f32) {
+        if text.is_empty() {
+            return;
+        }
+        if alone {
+            if let Some(k) = self.shown.iter().position(|(t, _)| *t == text) {
+                self.shown.remove(k);
+                self.shown.push((text, now));
+                return;
+            }
+            if self.waiting.contains(&text) {
+                return;
+            }
+        }
+        self.waiting.push_back(text);
+        if self.waiting.len() > Self::WAITING {
+            self.waiting.pop_front();
+        }
+        self.update(now);
+    }
+    /// Takes away the lines whose time is over and lets the next ones in;
+    /// whether anything changed.
+    pub fn update(&mut self, now: f32) -> bool {
+        let before = self.shown.len();
+        self.shown.retain(|(_, at)| now - at < Self::SECONDS);
+        let mut changed = self.shown.len() != before;
+        while !self.waiting.is_empty() {
+            if self.shown.len() >= Self::LINES {
+                if now - self.shown[0].1 < Self::TURN {
+                    break;
+                }
+                self.shown.remove(0);
+            }
+            let text = self.waiting.pop_front().unwrap_or_default();
+            self.shown.push((text, now));
+            changed = true;
+        }
+        changed
+    }
+    pub fn lines(&self) -> Vec<&str> {
+        self.shown.iter().map(|(t, _)| t.as_str()).collect()
+    }
+    pub fn clear(&mut self) {
+        *self = Self::default();
+    }
+}
+/// The text of a notice (0x492e90): `[notify]` of STRINGS.INI, after the
+/// name of the unit or building for what is done to it.
+pub fn bulletin_text(
+    locale: &Ini,
+    library: &ObjectLibrary,
+    b: &crate::gameplay::Bulletin,
+) -> String {
+    use crate::gameplay::News;
+    let of = |key: &str, name: &str| {
+        let text = locale.label("notify", key);
+        text.replace("%s", name).trim().to_owned()
+    };
+    let name = library.label(&b.object);
+    let after = |key: &str| {
+        let text = locale.label("notify", key);
+        format!("{name} {}", text.trim())
+    };
+    match &b.news {
+        News::Attacked => after("under_attack"),
+        News::Captured => after("captured"),
+        News::Lost if b.object.building() => after("destroyed"),
+        News::Lost => after("killed"),
+        News::Built => of("built", &name),
+        News::Produced => of("produced", &name),
+        News::Discovered(research) => of("discovered", &locale.label("orders_names", research)),
+        News::Upgraded => of("upgraded", &name),
+        // 0x4e4331, on the same line.
+        News::Learned => locale
+            .label("viewmsg", "spell_learned")
+            .replace("%s", &name)
+            .trim()
+            .to_owned(),
     }
 }
 
@@ -981,10 +1321,6 @@ pub enum HudAction {
     ReplayExplore(bool),
     /// The fog of war over what its player does not see, or none.
     ReplayFog(bool),
-    /// A spectator sees the game of a kingdom with its fog, or without it;
-    /// and only what it has explored, or not. Only their own drawing of it.
-    WatchFog(u8, bool),
-    WatchExplored(u8, bool),
     Pause,
     Panel(Panel),
     Close,
@@ -1030,9 +1366,21 @@ pub enum HudAction {
     /// The button of the command grid that opens the cheat panel, while
     /// nothing is selected and the game's options switch it on.
     OpenCheats,
+    /// The way out of the wait for the players ([`HudState::awaited`]).
+    LeaveGame,
     /// The small help ball of the diplomacy, tribute and chat windows
     /// (0x45c800 with 0): its mode shows their controls' hints.
     Help,
+}
+/// The wait of a network game: why, and for whom (a kingdom, its player's
+/// name and a word on it).
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Awaited {
+    pub title: String,
+    pub rows: Vec<(u8, String, String)>,
+    /// The game had begun: the player goes on choosing and ordering, so the
+    /// window keeps clear of the middle of the map.
+    pub playing: bool,
 }
 pub struct HudButton {
     pub rect: Rect,
@@ -1050,6 +1398,16 @@ pub struct HudState {
     /// menus ([`definitive`]).
     #[serde(skip)]
     pub definitive: bool,
+    /// The pictures of the windows of a mission are there too
+    /// ([`definitive::pages`]).
+    #[serde(skip)]
+    pub stories: bool,
+    /// Whom a network game waits for.
+    #[serde(skip)]
+    pub awaited: Option<Awaited>,
+    /// The last line said in the conversation on the screen, and by whom.
+    #[serde(skip)]
+    pub said: Option<(crate::script::Message, Option<usize>)>,
     /// The game stands still at a player's wish (the key «Pausa»), with the
     /// name of the key that takes it back.
     #[serde(skip)]
@@ -1302,46 +1660,18 @@ fn say_buttons(b: &Bubble) -> (Rect, Rect) {
 }
 impl HudState {
     /// The player gives no orders: the game stands still at a player's wish,
-    /// or this one is out of it. Who watches a replay only stops the clock,
-    /// and a spectator never gives any.
+    /// or this one is out of it. Who watches a replay only stops the clock.
     pub fn halted(&self) -> bool {
-        self.spectator() || (self.paused.is_some() || self.out || self.over) && self.watch.is_none()
+        (self.paused.is_some() || self.out || self.over) && self.watch.is_none()
     }
     /// The game on the screen does not move: a window or a player stops it,
     /// or it ended, with its end window in view or not.
     pub fn still(&self) -> bool {
         self.panel.is_some() || self.paused.is_some() || self.over
     }
-    /// The game is another's, seen as it is played.
-    pub fn spectator(&self) -> bool {
-        self.watch.as_ref().is_some_and(|w| w.live)
-    }
     /// Whether a control does nothing because the game stands still. The
     /// game's menu and the chat are not part of the game and work.
     pub fn blocked(&self, action: HudAction) -> bool {
-        if self.spectator() {
-            // They look at everything, and say and do nothing.
-            return !matches!(
-                action,
-                HudAction::Pause
-                    | HudAction::Viewers
-                    | HudAction::ViewAs(_)
-                    | HudAction::WatchFog(..)
-                    | HudAction::WatchExplored(..)
-                    | HudAction::Panel(Panel::Diplomacy | Panel::Quests)
-                    | HudAction::Close
-                    | HudAction::Scroll(_)
-                    | HudAction::Fit
-                    | HudAction::Help
-                    | HudAction::Holder
-                    | HudAction::InspectContent(_)
-                    | HudAction::BackMenu
-                    | HudAction::Page(_)
-                    | HudAction::SayEye(_)
-                    | HudAction::SayVoices
-                    | HudAction::Inert
-            );
-        }
         self.halted()
             && !matches!(
                 action,
@@ -1353,6 +1683,7 @@ impl HudState {
                     | HudAction::Scroll(_)
                     | HudAction::Fit
                     | HudAction::Help
+                    | HudAction::LeaveGame
                     | HudAction::Inert
             )
     }
@@ -1401,6 +1732,8 @@ impl HudState {
     pub fn frame(&self) -> MapFrame {
         if self.cinematic {
             MapFrame::Film
+        } else if self.full_map && self.editor.on {
+            MapFrame::Bare
         } else if self.full_map {
             MapFrame::Whole
         } else if self.editor.on {
@@ -1440,6 +1773,9 @@ impl HudState {
             self.scroll = 0;
             self.hover = None;
             self.press = None;
+            if panel != Some(Panel::Say) && self.panel != Some(Panel::Say) {
+                self.said = None;
+            }
             self.help = None;
             self.grab = None;
             // The diplomacy window stays where it was under the tributes.
@@ -1451,7 +1787,7 @@ impl HudState {
     /// or where the player dragged it.
     pub fn window(&self, layout: Layout, panel: Panel) -> Rect {
         let mut w = layout.window(panel);
-        if self.definitive
+        if definitive::on(self, panel)
             && let Some((wide, tall)) = definitive::size(layout, panel)
         {
             w = Rect {
@@ -1573,19 +1909,23 @@ pub fn other_kingdoms(mission: &MissionWorld) -> Vec<u8> {
         .collect()
 }
 
-/// The cuts of the kingdom's researches on a class's cost, in percent of
-/// the resource (as `gameplay::Catalog::stats` applies them).
-fn cost_percent(civ: &str, class: &str, key: &str, researches: &[String]) -> u64 {
-    let has = |name: &str| researches.iter().any(|r| r.eq_ignore_ascii_case(name));
-    if class == "peon" && key == "Food" && (has("te_feudalism") || has("te_slavery")) {
-        80
-    } else if (matches!(class, "horse_archer" | "heavy_cavalry") && has("te_horsemanship"))
-        || (class == "monk" && civ == "asia" && has("te_meditation"))
-    {
-        75
-    } else {
-        100
+/// What the kingdom's researches leave of an amount of a class's cost, as
+/// `gameplay::Catalog::stats` works it out: each cut in turn, truncating.
+/// Feudalism and Slavery both cut the peasant's food, 50 → 40 → 32.
+fn cut_cost(civ: &str, class: &str, key: &str, researches: &[String], amount: u64) -> u64 {
+    let cuts: &[(&str, u64)] = match class {
+        "peon" if key == "Food" => &[("te_feudalism", 80), ("te_slavery", 80)],
+        "horse_archer" | "heavy_cavalry" => &[("te_horsemanship", 75)],
+        "monk" if civ == "asia" => &[("te_meditation", 75)],
+        _ => &[],
+    };
+    let mut amount = amount;
+    for &(research, percent) in cuts {
+        for _ in 0..crate::simulation::completions(researches, research) {
+            amount = amount * percent / 100;
+        }
     }
+    amount
 }
 /// One button of the command grid.
 #[derive(Clone, Debug, PartialEq)]
@@ -1999,10 +2339,6 @@ pub fn commands(
     mission: &MissionWorld,
     library: &ObjectLibrary,
 ) -> Vec<Command> {
-    // A spectator sees whom they select, and has nothing to order them.
-    if state.spectator() {
-        return Vec::new();
-    }
     let mut list = menu_commands(skin, locale, state, mission, library);
     for c in &mut list {
         if let Some(key) = state.command_keys.get(&c.order) {
@@ -2012,34 +2348,75 @@ pub fn commands(
     list
 }
 
-/// The commands under the submenus of the menu open, when it captures their
-/// keys (`capturekeys` of the building menus): their keys work from there,
-/// with no need to open the submenu first.
+/// A command of another page of the building menu, and the way there.
+#[derive(Clone, Debug)]
+pub struct Captured {
+    pub command: Command,
+    menu: String,
+    history: Vec<Option<String>>,
+    page: usize,
+}
+impl Captured {
+    /// The grid shows the page the command is on, as if the player had
+    /// pressed the buttons that lead to it.
+    pub fn open(&self, state: &mut HudState) {
+        state.command_menu = Some(self.menu.clone());
+        state.command_history.clone_from(&self.history);
+        state.page = self.page;
+    }
+}
+
+/// The commands of the whole building menu but those on show: its own and
+/// those of each of its submenus. The original gives a menu with
+/// `capturekeys` the keys of its submenus; in this version they work from
+/// any of the submenus too, whichever building it is and whatever the player
+/// opened first.
 pub fn captured_commands(
     skin: &HudSkin,
     locale: &Ini,
     state: &HudState,
     mission: &MissionWorld,
     library: &ObjectLibrary,
-) -> Vec<Command> {
-    let captures = state
-        .command_menu
-        .as_deref()
-        .is_some_and(|m| skin.menus.get(m, "capturekeys").is_some());
-    if !captures {
+) -> Vec<Captured> {
+    // The way from the object's own menu to the one on show.
+    let mut way = state.command_history.clone();
+    way.push(state.command_menu.clone());
+    let root = way.iter().rposition(|m| {
+        m.as_deref()
+            .is_some_and(|m| skin.menus.get(m, "capturekeys").is_some())
+    });
+    let Some((root, menu)) = root.and_then(|k| Some((k, way[k].clone()?))) else {
         return Vec::new();
+    };
+    let list = |menu: &str, history: &[Option<String>]| {
+        let state = HudState {
+            command_menu: Some(menu.to_owned()),
+            command_history: history.to_vec(),
+            ..state.clone()
+        };
+        commands(skin, locale, &state, mission, library)
+            .into_iter()
+            .enumerate()
+            .map(|(k, command)| Captured {
+                command,
+                menu: menu.to_owned(),
+                history: history.to_vec(),
+                page: k / COMMANDS_PER_PAGE,
+            })
+            .collect::<Vec<_>>()
+    };
+    let shown = |menu: &str| state.command_menu.as_deref() == Some(menu);
+    let own = list(&menu, &way[..root]);
+    let submenus: Vec<String> = (own.iter())
+        .filter_map(|c| c.command.submenu.clone())
+        .collect();
+    let mut found = if shown(&menu) { Vec::new() } else { own };
+    let mut history = way[..root].to_vec();
+    history.push(Some(menu));
+    for submenu in submenus.iter().filter(|s| !shown(s)) {
+        found.extend(list(submenu, &history));
     }
-    commands(skin, locale, state, mission, library)
-        .into_iter()
-        .filter_map(|c| c.submenu)
-        .flat_map(|submenu| {
-            let state = HudState {
-                command_menu: Some(submenu),
-                ..state.clone()
-            };
-            commands(skin, locale, &state, mission, library)
-        })
-        .collect()
+    found
 }
 
 /// The learned spells of a unit that is not a mage, an order and a submenu of
@@ -2550,6 +2927,9 @@ fn menu_commands(
                 .rules
                 .get(owner.saturating_sub(1) as usize)
                 .map_or(&[][..], |r| r.initial_researches.as_slice());
+            // As the simulation reads them for this building's prices.
+            let tended = (mission.simulation.as_ref()).is_some_and(|s| s.gameplay.tended());
+            let priced = crate::gameplay::known_for_price(tended, civ_code, researches);
             let class = skin
                 .orders
                 .get(key, "classname")
@@ -2716,7 +3096,7 @@ fn menu_commands(
                             locale,
                             civ,
                             &class.trim().to_ascii_lowercase(),
-                            researches,
+                            &priced,
                         )
                     })
                     .or_else(|| {
@@ -2852,15 +3232,12 @@ fn list_rows(kind: ListKind) -> usize {
     }
 }
 /// The heroes of the list the player gives orders to: those the button of
-/// this version ([`SELECT_HEROES`]) selects; an ally's, listed too, are left
-/// out.
+/// this version ([`SELECT_HEROES`]) selects. An ally's who does not share its
+/// units, listed too, are left out.
 pub fn own_heroes(mission: &MissionWorld) -> Vec<usize> {
     list_entries(ListKind::Heroes, mission)
         .into_iter()
-        .filter(|&i| {
-            let o = &mission.objects[i];
-            o.owner == mission.player() && crate::selection::own_unit(o, mission)
-        })
+        .filter(|&i| crate::selection::own_unit(&mission.objects[i], mission))
         .collect()
 }
 /// The inventory's button (0x49cc3e): live while the first selected object
@@ -2910,8 +3287,15 @@ pub fn list_entries(kind: ListKind, mission: &MissionWorld) -> Vec<usize> {
     match kind {
         ListKind::Heroes => {
             let mut out: Vec<usize> = heroes(player).collect();
-            if player != 1 && diplomacy_word(&mission.diplomacy, player, 1) & diplomacy::ALLY != 0 {
-                out.extend(heroes(1));
+            // The original looks at kingdom 1 alone besides, as an ally. The
+            // heroes of a campaign may be of any kingdom that shares its
+            // units: in «La conquista de Pekín» Temujin is of kingdom 5 and
+            // the others of kingdom 7, and the list came up empty.
+            let ally = |k: u8| {
+                k == 1 && diplomacy_word(&mission.diplomacy, player, 1) & diplomacy::ALLY != 0
+            };
+            for k in (1..=8).filter(|&k| k != player && (ally(k) || mission.controls(k))) {
+                out.extend(heroes(k));
             }
             out
         }
@@ -2955,7 +3339,7 @@ pub fn cheats_button(state: &HudState) -> bool {
         && state.command_menu.is_none()
         && state.contents_owner.is_none()
         && state.dialog.is_none()
-        && state.frame().panels()
+        && state.frame().controls()
 }
 pub fn listing(state: &HudState) -> Option<ListKind> {
     match state.command_menu.as_deref()?.to_ascii_lowercase().as_str() {
@@ -3156,7 +3540,7 @@ pub fn widgets_with(
     // labels, only the hint of `[orders_names]` (the items show their name).
     if let Some(d) = &state.dialog {
         let origin = layout.dialog();
-        for (control, r, key) in d.controls() {
+        for (control, r, key) in d.controls(layout.panel == PanelSide::Bottom) {
             let label = match control {
                 Control::Item if d.option == 0 => locale.label(
                     "spell_names",
@@ -3309,7 +3693,9 @@ pub fn widgets_with(
     if let Some(panel) = state.panel
         && definitive::on(state, panel)
     {
-        out.extend(definitive::widgets(skin, state, layout, mission, panel));
+        out.extend(definitive::widgets(
+            skin, locale, state, layout, mission, panel,
+        ));
     } else if let Some(panel) = state.panel {
         let w = state.window(layout, panel);
         let at = |x, y, wd, h| Rect {
@@ -3603,6 +3989,8 @@ pub fn widgets_with(
             );
         }
     }
+    // Over all of it.
+    out.extend(definitive::wait_button(state, layout));
     // The map editor's bar.
     if state.frame() == MapFrame::Editor {
         let bar = editor_bar::bar(layout);
@@ -3625,9 +4013,9 @@ pub fn widgets_with(
             });
         }
     }
-    // Without the panels only the open window answers: 0x4f9990 hides the
-    // rest of the interface, and F12 lays the map over it.
-    if !state.frame().panels() {
+    // Without the controls only the open window answers: 0x4f9990 hides the
+    // rest of the interface.
+    if !state.frame().controls() {
         let window = state.panel.map(|p| state.window(layout, p));
         let editor = state.frame() == MapFrame::Editor;
         let inside = |b: &HudButton, w: Rect| {
@@ -3638,6 +4026,7 @@ pub fn widgets_with(
         };
         out.retain(|b| {
             window.is_some_and(|w| inside(b, w))
+                || b.action == HudAction::LeaveGame
                 || (editor
                     && (matches!(b.action, HudAction::Cheat(_))
                         && inside(b, editor_bar::bar(layout))))
@@ -3662,6 +4051,9 @@ pub fn scroll_limit(
 ) -> usize {
     match state.panel {
         Some(Panel::Quests) => mission.quests.len().div_ceil(2).saturating_sub(1),
+        Some(Panel::Story) if definitive::on(state, Panel::Story) => {
+            definitive::note_scroll(state, story).unwrap_or(0)
+        }
         Some(Panel::Story) => message_lines(&skin.font12b, story)
             .len()
             .saturating_sub(message_rows(&skin.font12b)),
@@ -3672,6 +4064,9 @@ pub fn scroll_limit(
 /// Scroll bar of the message window, inside its text box.
 pub fn scroll_track(state: &HudState, layout: Layout) -> Option<Rect> {
     let panel = state.panel.filter(|p| matches!(p, Panel::Story))?;
+    if let Some(track) = definitive::note_track(state, layout) {
+        return Some(track);
+    }
     let w = state.window(layout, panel);
     Some(Rect {
         // Right of the text box, where the original keeps its arrows.
@@ -3683,6 +4078,10 @@ pub fn scroll_track(state: &HudState, layout: Layout) -> Option<Rect> {
 }
 pub fn scroll_thumb(state: &HudState, layout: Layout) -> Option<Rect> {
     let r = scroll_track(state, layout)?;
+    if definitive::on(state, Panel::Story) {
+        let (y, h) = definitive::thumb(r.h, state.scroll, state.scroll_max);
+        return Some(Rect { y: r.y + y, h, ..r });
+    }
     let h = (r.h as f32 * 8. / (state.scroll_max + 8) as f32)
         .round()
         .max(16.) as i32;
@@ -3707,6 +4106,11 @@ pub fn under(
     layout: Layout,
     p: [f32; 2],
 ) -> Option<usize> {
+    if definitive::waiting(state, layout).is_some_and(|w| w.has(p[0], p[1])) {
+        return widgets
+            .iter()
+            .position(|b| b.action == HudAction::LeaveGame && b.rect.has(p[0], p[1]));
+    }
     if let Some(panel) = state.panel {
         let w = state.window(layout, panel);
         if w.has(p[0], p[1]) {
@@ -3725,6 +4129,7 @@ pub fn blocks_map(state: &HudState, p: [f32; 2], layout: Layout) -> bool {
     let frame = state.frame();
     !layout.map_window(frame).has(p[0], p[1])
         || frame.panels() && layout.corner().has(p[0], p[1])
+        || frame == MapFrame::Whole && layout.controls().any(|r| r.has(p[0], p[1]))
         || watch_bar::covers(state, p, layout)
         || state.panel.is_some_and(|panel| {
             state.window(layout, panel).has(p[0], p[1])
@@ -3934,7 +4339,12 @@ fn draw_dialog(
     };
     let art = |n: &str| classic.dialog_art.get(format!("{folder}/{n}").as_str());
     let origin = layout.dialog();
-    if let Some(back) = art("BACK_V") {
+    let back = if layout.panel == PanelSide::Bottom {
+        "BACK_H"
+    } else {
+        "BACK_V"
+    };
+    if let Some(back) = art(back) {
         blit(b, back, whole(back), origin);
     }
     let available = crate::gameplay::purse(v.mission, v.mission.player());
@@ -4086,11 +4496,22 @@ fn draw_dialog(
             grey(b, button.rect);
         }
     }
-    // D_GAMBLE: the result face at (8,115), the dice over it while they roll.
+    // D_GAMBLE: the result face at (8,115), at (71,65) in the bottom panel
+    // (0x4a3652), the dice over it while they roll.
     if d.kind == Kind::Gamble {
         let r = Rect {
-            x: origin.x + 8,
-            y: origin.y + 115,
+            x: origin.x
+                + if layout.panel == PanelSide::Bottom {
+                    71
+                } else {
+                    8
+                },
+            y: origin.y
+                + if layout.panel == PanelSide::Bottom {
+                    65
+                } else {
+                    115
+                },
             w: 99,
             h: 48,
         };
@@ -4123,7 +4544,7 @@ fn grey(b: &mut Bitmap, r: Rect) {
 pub struct HudView<'a> {
     pub width: i32,
     pub height: i32,
-    pub left: bool,
+    pub panel: PanelSide,
     pub title: &'a str,
     pub description: &'a str,
     pub state: &'a HudState,
@@ -4137,6 +4558,9 @@ pub struct HudView<'a> {
     pub pixels: [f32; 2],
     /// The message list at the top of the map (0x4f8a50), oldest first.
     pub messages: &'a [String],
+    /// The notices of what happened to the kingdom, at the bottom left of
+    /// the map ([`Bulletins`]), oldest first.
+    pub bulletins: Vec<&'a str>,
     /// The status line at the bottom of the map (0x4f8350) while no hint
     /// takes its place.
     pub status: &'a str,
@@ -4153,7 +4577,7 @@ impl HudView<'_> {
         Layout {
             width: self.width,
             height: self.height,
-            left: self.left,
+            panel: self.panel,
         }
     }
     fn portrait(&self, path: &str) -> Option<&Bitmap> {
@@ -4424,10 +4848,15 @@ pub fn object_statistics(
 pub fn render(skin: &MenuSkin, classic: &HudSkin, base: Bitmap, v: HudView<'_>) -> Bitmap {
     debug_assert_eq!((base.width as i32, base.height as i32), (v.width, v.height));
     let layout = v.layout();
-    if !v.state.frame().panels() {
+    if !v.state.frame().controls() {
         return film(skin, classic, &v, layout);
     }
+    // F12 leaves out the stone of the panels and nothing else.
+    let bare = !v.state.frame().panels();
     let mut b = base;
+    if bare {
+        b.rgba.fill(0);
+    }
     let locale = &skin.locale;
     let font = &classic.font;
     // The minimap sits beneath the HUD; modal artwork covers its intersection.
@@ -4451,14 +4880,34 @@ pub fn render(skin: &MenuSkin, classic: &HudSkin, base: Bitmap, v: HudView<'_>) 
     // cost fields 0xda–0xe6); the bar shows gold, wood, food, stone and
     // «population/limit» (0x480e31: "%d/%d", the limit being the smaller of
     // the housing and the game's maximum).
-    for (r, value) in layout.resources().into_iter().zip([
-        shown(0),
-        shown(3),
-        shown(2),
-        shown(1),
-        format!("{population}/{}", housing),
-    ]) {
-        text(font, &mut b, &value, r, TEXT, true);
+    for ((r, value), icon) in layout
+        .resources()
+        .into_iter()
+        .zip([
+            shown(0),
+            shown(3),
+            shown(2),
+            shown(1),
+            format!("{population}/{}", housing),
+        ])
+        .zip(["GOLD", "WOOD", "FOOD", "STONE", "POPULATION"])
+    {
+        panel_text(font, &mut b, &value, r, TEXT, true, bare);
+        // The picture before the number is painted on the bar's stone; the
+        // original has it apart too, as the resources of the info panel.
+        if bare
+            && let Some(image) = classic
+                .icon_images
+                .get(&format!("IMAGES/ICONS/RES{icon}.BMP"))
+        {
+            let at = Rect {
+                x: r.x - 22,
+                y: r.y + 1,
+                w: image.width as i32,
+                h: image.height as i32,
+            };
+            blit(&mut b, image, whole(image), at);
+        }
     }
     // The clock shows the hour the mission starts at (10:00, as the original).
     blit(
@@ -4480,10 +4929,9 @@ pub fn render(skin: &MenuSkin, classic: &HudSkin, base: Bitmap, v: HudView<'_>) 
     let buttons = widgets_with(
         classic, locale, v.state, layout, v.mission, v.library, &list,
     );
-    let side = if v.left { "LEFT" } else { "RIGHT" };
-    for (i, name) in ["MENU", "DIPLOMACY", "CHAT"].iter().enumerate() {
+    for (i, name) in layout.bar_images().into_iter().enumerate() {
         let button = &buttons[i];
-        let image = &classic.buttons[&format!("BTN {name} {side}")];
+        let image = &classic.buttons[name];
         let down = v.state.press == Some(button.action) || button.active;
         blit(&mut b, image, strip(image, 2, down as i32), button.rect);
         if i == 0 {
@@ -4688,7 +5136,8 @@ pub fn render(skin: &MenuSkin, classic: &HudSkin, base: Bitmap, v: HudView<'_>) 
         classic,
         &mut b,
         &v,
-        layout.map_window(v.state.frame()),
+        // Under F12 the texts stay where they were, clear of the controls.
+        layout.play(),
     );
 
     if let Some(d) = &v.state.dialog {
@@ -4703,8 +5152,16 @@ pub fn render(skin: &MenuSkin, classic: &HudSkin, base: Bitmap, v: HudView<'_>) 
         window(skin, classic, &mut b, &v, layout, panel, &buttons);
     }
 
-    let map = layout.map_window(v.state.frame());
-    message_list(classic, &mut b, &v, map, layout.left);
+    let map = layout.play();
+    message_list(classic, &mut b, &v, map);
+    bulletins(
+        skin,
+        &mut b,
+        &v,
+        layout,
+        map,
+        hint_rows(skin, &v, layout, map, &buttons),
+    );
     watch_bar::draw(skin, classic, &mut b, &v, &buttons);
     pause::draw(skin, &mut b, &v);
     hints(skin, &mut b, &v, layout, map, &buttons);
@@ -4797,6 +5254,44 @@ fn clock(skin: &MenuSkin, classic: &HudSkin, b: &mut Bitmap, v: &HudView, play: 
     }
 }
 
+/// The window whose controls give their hints only to the help ball.
+fn helped(v: &HudView, layout: Layout) -> Option<Rect> {
+    v.state
+        .panel
+        .filter(|p| p.has_help())
+        .map(|p| v.state.window(layout, p))
+}
+/// The line at the bottom of the map: the hint of the control under the
+/// pointer, or the game's.
+fn hint<'a>(v: &'a HudView, buttons: &'a [HudButton], helped: Option<Rect>) -> Option<&'a str> {
+    v.state
+        .hover
+        .and_then(|i| buttons.get(i))
+        .filter(|button| !helped.is_some_and(|w| inside(button.rect, w)))
+        .map(|button| button.label.as_str())
+        .filter(|label| !label.is_empty())
+        .or(Some(v.status).filter(|s| !s.is_empty()))
+}
+/// The width of the ornament over the bottom panel, where there is one.
+fn hint_clear(v: &HudView, layout: Layout) -> i32 {
+    layout.clear()[1] * i32::from(v.state.frame().controls())
+}
+fn hint_room(v: &HudView, layout: Layout, play: Rect) -> usize {
+    (play.w - 20 - hint_clear(v, layout)).max(1) as usize
+}
+/// The lines the hint takes at the bottom of the map.
+fn hint_rows(
+    skin: &MenuSkin,
+    v: &HudView,
+    layout: Layout,
+    play: Rect,
+    buttons: &[HudButton],
+) -> i32 {
+    hint(v, buttons, helped(v, layout)).map_or(0, |hint| {
+        let lines = skin.small.wrap(hint, hint_room(v, layout, play));
+        lines.len().min(4) as i32
+    })
+}
 /// The map view's lines at its bottom left, and the help ball's box.
 fn hints(
     skin: &MenuSkin,
@@ -4812,26 +5307,17 @@ fn hints(
     // above its bottom (measured on the running original).
     // A line of the game (0x4f8350) holds it while no hint is shown.
     // The controls of a window with the help ball give theirs only to it.
-    let helped = v
-        .state
-        .panel
-        .filter(|p| p.has_help())
-        .map(|p| v.state.window(layout, p));
-    let hint = v
-        .state
-        .hover
-        .and_then(|i| buttons.get(i))
-        .filter(|button| !helped.is_some_and(|w| inside(button.rect, w)))
-        .map(|button| button.label.as_str())
-        .filter(|label| !label.is_empty())
-        .or(Some(v.status).filter(|s| !s.is_empty()));
+    let helped = helped(v, layout);
+    let hint = hint(v, buttons, helped);
+    // Clear of the ornament over the bottom panel.
+    let foot = play.x + 10 + hint_clear(v, layout);
     if let Some(hint) = hint {
-        let hint_lines = skin.small.wrap(hint, (play.w - 20).max(1) as usize);
+        let hint_lines = skin.small.wrap(hint, hint_room(v, layout, play));
         let lines = hint_lines.len().min(4) as i32;
         let r = Rect {
-            x: play.x + 10,
+            x: foot,
             y: play.y + play.h - 6 - 14 * lines,
-            w: play.w - 20,
+            w: play.x + play.w - 10 - foot,
             h: 14 * lines,
         };
         for (i, line) in hint_lines.iter().take(4).enumerate() {
@@ -5149,7 +5635,7 @@ fn film(skin: &MenuSkin, classic: &HudSkin, v: &HudView, layout: Layout) -> Bitm
     }
     let view = layout.map_window(frame);
     clock(skin, classic, &mut b, v, view);
-    message_list(classic, &mut b, v, view, v.left);
+    message_list(classic, &mut b, v, view);
     hints(skin, &mut b, v, layout, view, &buttons);
     b
 }
@@ -5160,7 +5646,8 @@ fn film(skin: &MenuSkin, classic: &HudSkin, v: &HudView, layout: Layout) -> Bitm
 /// left edge, 50 with the panel on the left (+0x1676, 0x4f8848), clear of
 /// the clock; each drawn first in black one pixel down and right, then in
 /// white.
-fn message_list(classic: &HudSkin, b: &mut Bitmap, v: &HudView, view: Rect, left: bool) {
+fn message_list(classic: &HudSkin, b: &mut Bitmap, v: &HudView, view: Rect) {
+    let left = v.panel == PanelSide::Left;
     let x = view.x + if left { 50 } else { 20 };
     let step = classic.font14b.height as i32;
     for (k, line) in v.messages.iter().enumerate() {
@@ -5171,6 +5658,24 @@ fn message_list(classic: &HudSkin, b: &mut Bitmap, v: &HudView, view: Rect, left
             h: step,
         };
         map_text(&classic.font12b, b, line, r, WHITE, v.map_text);
+    }
+}
+/// What happened to the kingdom, on the line of its own the original has for
+/// it (+0x956, 0x4f85a0): 10 pixels from the left edge of the map and 40 over
+/// its bottom, above the hints. The original writes the next notice over the
+/// one before; here the older ones go up a line for the time they have left.
+fn bulletins(skin: &MenuSkin, b: &mut Bitmap, v: &HudView, layout: Layout, view: Rect, hint: i32) {
+    let x = view.x + 10 + layout.clear()[1];
+    // A hint of several lines pushes them up.
+    let base = view.y + view.h - (20 + 14 * hint.max(1) + 6).max(40);
+    for (k, line) in v.bulletins.iter().rev().enumerate() {
+        let r = Rect {
+            x,
+            y: base - 19 * k as i32,
+            w: (view.x + view.w - 10 - x).max(1),
+            h: 19,
+        };
+        map_text(&skin.small, b, line, r, WHITE, v.map_text);
     }
 }
 /// A text over the map: the original's black shadow at +1, +1 (0x4f2763,
@@ -5214,11 +5719,49 @@ fn map_text(font: &BitmapFont, b: &mut Bitmap, s: &str, r: Rect, ink: [u8; 3], s
     text(font, b, s, r, ink, false);
 }
 
+/// A text of the panels: on their stone as it is, and with a black outline
+/// where F12 leaves it over the map.
+fn panel_text(
+    font: &BitmapFont,
+    b: &mut Bitmap,
+    s: &str,
+    r: Rect,
+    ink: [u8; 3],
+    centred: bool,
+    bare: bool,
+) {
+    if bare {
+        for (dx, dy) in [-1, 0, 1]
+            .into_iter()
+            .flat_map(|x| [(x, -1), (x, 0), (x, 1)])
+        {
+            if (dx, dy) != (0, 0) {
+                let at = Rect {
+                    x: r.x + dx,
+                    y: r.y + dy,
+                    ..r
+                };
+                text(font, b, s, at, [0, 0, 0], centred);
+            }
+        }
+        // The soft edges of the letters are drawn for the light stone: over
+        // black they need more than one pass to read as well.
+        text(font, b, s, r, ink, centred);
+        text(font, b, s, r, ink, centred);
+    }
+    text(font, b, s, r, ink, centred);
+}
+
 /// The health missing on the bar of the selection, red in this version.
 const LOST: [u8; 4] = [200, 24, 24, 255];
 /// The selection view of the original: portrait, hit points, name and
 /// statistics of one object, or MULTISELECT and mean health for a group.
 fn selection_view(classic: &HudSkin, locale: &Ini, b: &mut Bitmap, v: &HudView, layout: Layout) {
+    let bare = !v.state.frame().panels();
+    let label =
+        |font: &BitmapFont, b: &mut Bitmap, s: &str, r: Rect, ink: [u8; 3], centred: bool| {
+            panel_text(font, b, s, r, ink, centred, bare)
+        };
     let view = layout.selection();
     let at = |x, y, w, h| Rect {
         x: view.x + x,
@@ -5245,7 +5788,7 @@ fn selection_view(classic: &HudSkin, locale: &Ini, b: &mut Bitmap, v: &HudView, 
             blit(b, image, src, r);
         }
         blit(b, &classic.frame1, whole(&classic.frame1), r);
-        text(
+        label(
             &classic.font,
             b,
             &format!("{wood}/100"),
@@ -5258,7 +5801,7 @@ fn selection_view(classic: &HudSkin, locale: &Ini, b: &mut Bitmap, v: &HudView, 
         let width = (wood as i32 * 54 / 100).clamp(0, 54);
         fill(b, Rect { w: width, ..bar }, [32, 200, 32, 255]);
         let name = locale.label("msg", "tree");
-        text(&classic.font, b, &name, at(3, 108, 113, 15), WHITE, false);
+        label(&classic.font, b, &name, at(3, 108, 113, 15), WHITE, false);
         return;
     }
     // The object under the pointer in a list shows with nothing selected too.
@@ -5287,7 +5830,7 @@ fn selection_view(classic: &HudSkin, locale: &Ini, b: &mut Bitmap, v: &HudView, 
         portrait(b, o, r);
         blit(b, &classic.frame1, whole(&classic.frame1), r);
         if o.max_health > 0 {
-            text(
+            label(
                 &classic.font,
                 b,
                 &format!("{}/{}", o.health, o.max_health),
@@ -5308,9 +5851,9 @@ fn selection_view(classic: &HudSkin, locale: &Ini, b: &mut Bitmap, v: &HudView, 
         let index = v.state.inspected_object().unwrap_or(first);
         let (top, name) = name_lines(v.mission, v.library, locale, v.player_name, index);
         if let Some(top) = top {
-            text(&classic.font, b, &top, at(3, 93, 113, 14), WHITE, false);
+            label(&classic.font, b, &top, at(3, 93, 113, 14), WHITE, false);
         }
-        text(&classic.font, b, &name, at(3, 108, 113, 15), WHITE, false);
+        label(&classic.font, b, &name, at(3, 108, 113, 15), WHITE, false);
         for (k, (key, value)) in object_statistics(
             classic,
             v.mission,
@@ -5324,7 +5867,7 @@ fn selection_view(classic: &HudSkin, locale: &Ini, b: &mut Bitmap, v: &HudView, 
             if let Some((image, src)) = classic.icon(key) {
                 blit(b, image, src, at(66, y, 20, 20));
             }
-            text(&classic.font, b, &value, at(88, y + 3, 48, 14), TEXT, false);
+            label(&classic.font, b, &value, at(88, y + 3, 48, 14), TEXT, false);
         }
     } else {
         // 0x49c080 draws the generic icon when the HUD inspection list is empty.
@@ -5334,7 +5877,7 @@ fn selection_view(classic: &HudSkin, locale: &Ini, b: &mut Bitmap, v: &HudView, 
         blit(b, &classic.multiselect, whole(&classic.multiselect), r);
         blit(b, &classic.frame1, whole(&classic.frame1), r);
         let percent = group_health(v.state, v.mission);
-        text(
+        label(
             &classic.font,
             b,
             &format!("{percent}/100(%)"),
@@ -5355,7 +5898,7 @@ fn selection_view(classic: &HudSkin, locale: &Ini, b: &mut Bitmap, v: &HudView, 
         if let Some(percent) = group_mana(&v.state.selected, v.mission) {
             mana_bar(b, at(3, 86, 54, 3), percent);
         }
-        text(
+        label(
             &classic.font,
             b,
             &format!("{count} {}", locale.label("selview", "units")),
@@ -6032,6 +6575,8 @@ fn kingdom_race(mission: &MissionWorld, owner: u8) -> i32 {
 }
 
 #[cfg(test)]
+mod panel_tests;
+#[cfg(test)]
 mod tests {
     use super::*;
     /// Every panel rectangle against `[LAYOUT800L]` and `[LAYOUT800R]` of the
@@ -6039,20 +6584,26 @@ mod tests {
     #[test]
     #[ignore = "Requires installed original archives"]
     fn panel_rectangles_match_layout_ini() {
-        let root = std::env::var_os("TZAR_DATA_ROOT")
-            .map(std::path::PathBuf::from)
-            .unwrap_or_else(|| std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join(".."));
         let ini = Ini::parse(
-            &GameAssets::open(&root)
+            &GameAssets::open(crate::vfs::test_root())
                 .unwrap()
                 .get("DATA/LAYOUT.INI")
                 .unwrap(),
         );
-        for (section, left) in [("layout800l", true), ("layout800r", false)] {
+        // `layout1024r` puts everything a pixel to the left of the smaller
+        // one's places, which this version follows at every width.
+        for (section, panel) in [
+            ("layout800l", PanelSide::Left),
+            ("layout800r", PanelSide::Right),
+            ("layout800h", PanelSide::Bottom),
+            ("layout1024l", PanelSide::Left),
+            ("layout1024h", PanelSide::Bottom),
+        ] {
+            let tall = section.contains("1024");
             let l = Layout {
-                width: 800,
-                height: 600,
-                left,
+                width: if tall { 1024 } else { 800 },
+                height: if tall { 768 } else { 600 },
+                panel,
             };
             let r = l.resources();
             for (key, rect) in [
@@ -6080,10 +6631,10 @@ mod tests {
             let left = Layout {
                 width,
                 height: 600,
-                left: true,
+                panel: PanelSide::Left,
             };
             let right = Layout {
-                left: false,
+                panel: PanelSide::Right,
                 ..left
             };
             // Command cells 2 px inside the painted slots (x 17/79, y 333…).

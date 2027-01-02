@@ -27,6 +27,7 @@ const JOB_TYPE_LIMIT: usize = 250;
 pub mod ai;
 pub mod cheats;
 mod combat;
+mod handy;
 pub mod islands;
 mod movement;
 pub mod mvp;
@@ -470,6 +471,18 @@ pub fn researching(sim: &Simulation, m: &MissionWorld, owner: u8, name: &str) ->
     sim.gameplay.actors.iter().enumerate().any(|(k, a)| {
         m.objects.get(k).is_some_and(|o| o.owner == owner)
             && matches!(a.jobs.front(), Some(Job { kind: JobKind::Research(n), .. }) if n.eq_ignore_ascii_case(name))
+    })
+}
+/// A research in the queue of some building of the kingdom, whatever goes
+/// before it there.
+fn queued_research(sim: &Simulation, m: &MissionWorld, owner: u8, name: &str) -> bool {
+    sim.gameplay.actors.iter().enumerate().any(|(k, a)| {
+        m.objects
+            .get(k)
+            .is_some_and(|o| o.owner == owner && alive(o))
+            && a.jobs
+                .iter()
+                .any(|j| matches!(&j.kind, JobKind::Research(n) if n.eq_ignore_ascii_case(name)))
     })
 }
 fn parse_cost(raw: &str) -> ([u32; 4], u16) {
@@ -1024,7 +1037,7 @@ fn discord(sim: &mut Simulation, m: &mut MissionWorld, lib: &ObjectLibrary, j: u
 /// The rules of a new game, numbered as the protocol that brought them. A
 /// replay runs by those it was recorded with: what changes how units move or
 /// what a spell costs asks [`Runtime::modern`] first.
-pub const RULES: u32 = 23;
+pub const RULES: u32 = 25;
 #[derive(Clone, Debug, Default, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(default)]
 pub struct Runtime {
@@ -1135,6 +1148,10 @@ pub struct Runtime {
     /// The lines for the other persons of a network game, by kingdom.
     #[serde(skip)]
     pub others_notices: Vec<(u8, String)>,
+    /// What happened to the kingdoms of the persons, for the interface to
+    /// tell each its own.
+    #[serde(skip)]
+    pub bulletins: Vec<Bulletin>,
     /// A line for the status line at the bottom of the map and how many
     /// milliseconds it stays (0x4f8350), until a hint takes its place.
     #[serde(skip)]
@@ -1274,6 +1291,65 @@ pub struct GameEvent {
     pub cell: [u16; 2],
     pub object: usize,
     pub tick: u64,
+    /// The technology of an event of kind 4 (the original's +0xa).
+    #[serde(default)]
+    pub research: String,
+}
+/// What a notice says of its object (`[notify]` of STRINGS.INI, 0x492e90).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum News {
+    Attacked,
+    Captured,
+    /// Killed, or destroyed if it is a building.
+    Lost,
+    Built,
+    Produced,
+    Discovered(String),
+    Upgraded,
+    /// A unit learned a spell (0x4e4331).
+    Learned,
+}
+/// A notice for the player of a kingdom: the event as it happened, which the
+/// interface puts into words.
+#[derive(Clone, Debug)]
+pub struct Bulletin {
+    pub owner: u8,
+    pub news: News,
+    pub object: MapObject,
+}
+impl PartialEq for Bulletin {
+    fn eq(&self, other: &Self) -> bool {
+        (self.owner, &self.news, self.object.id) == (other.owner, &other.news, other.object.id)
+    }
+}
+impl Eq for Bulletin {}
+impl GameEvent {
+    /// The notice of an event looked at again later (0x4935d0): an attack
+    /// tells what has become of who was attacked. None once its record is
+    /// another's or gone.
+    pub fn bulletin(&self, m: &MissionWorld) -> Option<Bulletin> {
+        let o = m.objects.get(self.object)?;
+        let owner = if self.owner == 0 {
+            m.player()
+        } else {
+            self.owner
+        };
+        let news = match self.kind {
+            1 if !alive(o) => News::Lost,
+            1 if o.owner != owner => News::Captured,
+            1 => News::Attacked,
+            2 => News::Built,
+            3 => News::Produced,
+            4 if self.research.is_empty() => return None,
+            4 => News::Discovered(self.research.clone()),
+            _ => News::Upgraded,
+        };
+        Some(Bulletin {
+            owner,
+            news,
+            object: o.clone(),
+        })
+    }
 }
 #[derive(Clone, Debug, Default, Serialize, Deserialize, PartialEq, Eq)]
 pub struct Projectile {
@@ -1355,6 +1431,19 @@ fn tell(sim: &mut Simulation, m: &MissionWorld, owner: u8, line: String) {
         sim.gameplay.others_notices.push((owner, line));
     }
 }
+/// A notice for the player of the kingdom of object `i` (0x4f85a0).
+fn announce(sim: &mut Simulation, m: &MissionWorld, i: usize, owner: u8, news: News) {
+    if told(m, owner)
+        && sim.gameplay.bulletins.len() < 64
+        && let Some(o) = m.objects.get(i)
+    {
+        sim.gameplay.bulletins.push(Bulletin {
+            owner,
+            news,
+            object: o.clone(),
+        });
+    }
+}
 /// Record an event of a player (0x4931e0, there the local one) at the centre of `at`
 /// (the attack adds half the width to both coordinates, 0x4dda4d), about
 /// `object`, and give its notice in the voices of units (attack, unit
@@ -1368,6 +1457,22 @@ fn event(
     m: &MissionWorld,
     lib: &ObjectLibrary,
     kind: u8,
+    at: usize,
+    object: usize,
+) {
+    let news = match kind {
+        1 => News::Attacked,
+        2 => News::Built,
+        3 => News::Produced,
+        _ => News::Upgraded,
+    };
+    event_of(sim, m, lib, (kind, news), at, object);
+}
+fn event_of(
+    sim: &mut Simulation,
+    m: &MissionWorld,
+    lib: &ObjectLibrary,
+    (kind, news): (u8, News),
     at: usize,
     object: usize,
 ) {
@@ -1397,6 +1502,10 @@ fn event(
         cell,
         object,
         tick: now,
+        research: match &news {
+            News::Discovered(name) => name.clone(),
+            _ => String::new(),
+        },
     };
     match renewed {
         Some(k) => {
@@ -1420,6 +1529,8 @@ fn event(
             });
         }
     }
+    // 0x4932a4: its text at the bottom of the map, for 5 s.
+    announce(sim, m, object, owner, news);
     // This version: a new field is entered in the list of events without a
     // sound, as rows of them are laid one after another.
     if kind == 2 && class == Some(class::FIELD) {
@@ -1501,6 +1612,17 @@ impl Runtime {
     /// clicked is ground to walk on.
     pub fn restored(&self) -> bool {
         self.rules >= 23
+    }
+    /// Allies that win together, peasants who find work by themselves, one
+    /// item a cell, and the magic view of 10 cells for 10 seconds.
+    pub fn united(&self) -> bool {
+        self.rules >= 24
+    }
+    /// Potions and books used with Ctrl from the cell beside them, cows that
+    /// stand while they are milked, Slavery for the Arabs' peasants alone, and
+    /// a storage of supplies that counts once wherever it was researched.
+    pub fn tended(&self) -> bool {
+        self.rules >= 25
     }
     /// What an old snapshot without gameplay reads.
     pub fn missing() -> Self {
@@ -1897,6 +2019,31 @@ pub(crate) fn housing_sum(m: &MissionWorld, lib: &ObjectLibrary, owner: u8) -> u
         .filter_map(|o| lib.property(o, "pop_count")?.trim().parse::<usize>().ok())
         .sum()
 }
+/// The researches a building's prices are read with. The original's Slavery
+/// (0x4d4299) cuts the peasants of the three civilizations in the kingdom
+/// that knows it; in this version only the Arabs', so a castle taken from
+/// others goes on asking for theirs in full.
+pub fn known_for_price(tended: bool, civilization: u8, known: &[String]) -> Vec<String> {
+    known
+        .iter()
+        .filter(|r| !(tended && civilization != 2 && r.eq_ignore_ascii_case("te_slavery")))
+        .cloned()
+        .collect()
+}
+fn price_researches(sim: &Simulation, m: &MissionWorld, o: &MapObject) -> Vec<String> {
+    known_for_price(
+        sim.gameplay.tended(),
+        o.civilization,
+        researches(m, o.owner),
+    )
+}
+/// The researches that raise the population of a kingdom: in this version
+/// each counts once, however many buildings offer it.
+fn counts_once(name: &str) -> bool {
+    ["te_supplystorage", "te_seafood"]
+        .iter()
+        .any(|n| n.eq_ignore_ascii_case(name))
+}
 /// Shared with production and the HUD (0x468420): units, passengers
 /// included and cows excluded (K+0x5e), and min(housing, cap). Housing
 /// (K+0x60) starts at 1 (0x4671b0) and grows by `pop_count` of every
@@ -2165,7 +2312,7 @@ pub(super) fn complete_site(
 fn next_site(sim: &mut Simulation, m: &MissionWorld, lib: &ObjectLibrary, i: usize) {
     if let Some(Intent::Build(j)) = sim.gameplay.actors[i].intent
         && m.objects.get(j).is_some_and(|x| {
-            matches!(x.class_name(), "storage" | "lumber" | "farm")
+            (sim.gameplay.united() || matches!(x.class_name(), "storage" | "lumber" | "farm"))
                 && alive(x)
                 && x.flags & FLAG_CONSTRUCTION == 0
                 && x.owner == m.objects[i].owner
@@ -2198,6 +2345,10 @@ const SETTLE_TICKS: u64 = 10_000 / TICK_MS;
 /// and get no other order for ten seconds go to work for it: at the nearest
 /// mine, tree or own cow within 20 cells of it.
 fn settle_down(sim: &mut Simulation, m: &MissionWorld, g: &MapGrid, lib: &ObjectLibrary) {
+    if sim.gameplay.united() {
+        handy::look(sim, m, g, lib);
+        return;
+    }
     for i in 0..sim.gameplay.actors.len().min(m.objects.len()) {
         let Some((store, since)) = sim.gameplay.actors[i].settle else {
             continue;
@@ -2451,6 +2602,27 @@ fn accepts(lib: &ObjectLibrary, c: &Catalog, holder: &MapObject, held: &MapObjec
         })
     };
     names(holder, "accept", held) || names(held, "enter", holder)
+}
+/// Whether `t` takes item `j` from the hands of `i`: it accepts such items
+/// (0x462760), it is of the kingdom or of an ally of it, and it has room.
+fn takes(
+    sim: &Simulation,
+    m: &MissionWorld,
+    lib: &ObjectLibrary,
+    c: &Catalog,
+    i: usize,
+    t: usize,
+    j: usize,
+) -> std::result::Result<(), String> {
+    let (giver, taker) = (&m.objects[i], &m.objects[t]);
+    let friend = taker.owner == giver.owner || allied(m, giver.owner, taker.owner);
+    if !alive(taker) || !friend || !accepts(lib, c, taker, &m.objects[j]) {
+        return Err("Questa unità non può prendere l'oggetto".into());
+    }
+    if sim.objects[t].contents.len() >= holder_capacity(sim, m, lib, t) {
+        return Err("L'inventario è pieno".into());
+    }
+    Ok(())
 }
 /// The room of an object's holder, fixed when it was made.
 /// 0x455280 with the default action's control test: a finished holder
@@ -4294,7 +4466,8 @@ fn issue_as(
                     {
                         return Err("L'edificio sta già lavorando a un'altra ricerca".into());
                     }
-                    let stats = c.stats(&o, &name, researches(m, o.owner));
+                    let known = price_researches(sim, m, &o);
+                    let stats = c.stats(&o, &name, &known);
                     let kind = match actual {
                         "create" => JobKind::Train(
                             CLASSES
@@ -4307,6 +4480,15 @@ fn issue_as(
                             // researches it, when this one is idle.
                             if sim.gameplay.actors[i].jobs.is_empty()
                                 && researching(sim, m, o.owner, &name)
+                            {
+                                return Err("Ricerca già in corso".into());
+                            }
+                            // One of those that count once is not paid twice
+                            // either, behind the units another building has
+                            // in its queue.
+                            if sim.gameplay.tended()
+                                && counts_once(&name)
+                                && queued_research(sim, m, o.owner, &name)
                             {
                                 return Err("Ricerca già in corso".into());
                             }
@@ -4410,7 +4592,7 @@ fn issue_as(
                     let refund = if slot == 0 && job.due_ms.is_some() {
                         match &job.kind {
                             JobKind::Train(k) => {
-                                c.stats(&o, CLASSES[*k], researches(m, o.owner)).cost
+                                c.stats(&o, CLASSES[*k], &price_researches(sim, m, &o)).cost
                             }
                             JobKind::Upgrade(n, _) if sim.gameplay.wall_rows.contains_key(&i) => {
                                 // 0x4fab10 again: the row as it is now.
@@ -4436,7 +4618,7 @@ fn issue_as(
                     } else if let JobKind::Train(k) = &job.kind {
                         // 0x41ea3f: a unit gives back its class's cost as
                         // it is now, wherever it waits.
-                        c.stats(&o, CLASSES[*k], researches(m, o.owner)).cost
+                        c.stats(&o, CLASSES[*k], &price_researches(sim, m, &o)).cost
                     } else {
                         job.paid
                     };
@@ -10307,6 +10489,14 @@ fn next_tree(sim: &mut Simulation, m: &MissionWorld, g: &MapGrid, lib: &ObjectLi
             }
         }
     }
+    // A wood that is felled, or a woodcutter shut in by the others: further
+    // away, and past whoever stands in the way.
+    if found.is_none() && sim.gameplay.united() && !ai_managed(sim, m, i) {
+        let far = 2 * reach;
+        found = handy::tree(sim, m, g, lib, i, far, true)
+            .or_else(|| handy::tree(sim, m, g, lib, i, far, false))
+            .map(|(q, _)| q);
+    }
     match found {
         Some(q) => {
             let a = &mut sim.gameplay.actors[i];
@@ -10786,13 +10976,15 @@ fn complete(
             }
         }
         JobKind::Research(name) => {
-            event(sim, m, lib, 4, i, i);
+            let news = News::Discovered(name.clone());
+            event_of(sim, m, lib, (4, news), i, i);
             if !(researches(m, o.owner).iter()).any(|r| r.eq_ignore_ascii_case(name)) {
                 tally::researched(sim, o.owner);
             }
             finish_research(sim, m, lib, o.owner, name);
         }
         JobKind::Upgrade(name, class) => {
+            let told_already = sim.gameplay.bulletins.len();
             event(sim, m, lib, 5, i, i);
             let class = class.or_else(|| match name.as_str() {
                 "to_wtower2" => Some(41),
@@ -10820,6 +11012,14 @@ fn complete(
             } else if name.starts_with("to_ship_level") {
                 sim.gameplay.actors[i].ship_level = ship_level(sim, i).saturating_add(1).min(6);
             }
+            // 0x41f6b3: there the building has already changed when its event
+            // comes, and its notice tells what it has become.
+            if let (Some(b), Some(o)) = (
+                sim.gameplay.bulletins.get_mut(told_already),
+                m.objects.get(i),
+            ) {
+                b.object = o.clone();
+            }
             // No native upgrade raises a level (UPGRADES.INI: towers, walls,
             // gates, ship cannons and to_convertres).
         }
@@ -10842,6 +11042,12 @@ pub(super) fn finish_research(
     let Some(rules) = m.rules.get_mut(owner.wrapping_sub(1) as usize) else {
         return;
     };
+    if sim.gameplay.tended()
+        && counts_once(name)
+        && crate::simulation::completions(&rules.initial_researches, name) > 0
+    {
+        return;
+    }
     // 0x41eed0 → 0x4d33d0: every completion runs the handler again, so a
     // research queued in two busy buildings counts twice (+0x2c8 is 2).
     let r = &mut rules.initial_researches;
@@ -12562,7 +12768,23 @@ fn work(
             // 0x4e0b5e: an item is picked up only from under the unit. A walk
             // that fails ends the program (its Move op fails), but towards a
             // ship or a carpet, which may come to meet the unit.
-            if carried(&m.objects[j]) {
+            //
+            // In this version who goes to drink a potion or read a book with
+            // Ctrl does so from the cell beside it.
+            let at_hand = sim.gameplay.tended()
+                && matches!(sim.gameplay.actors[i].intent, Some(Intent::PickUse(_)))
+                && matches!(m.objects[j].class, class::ITEM_HEALTH | class::ITEM_MAGIC);
+            if at_hand {
+                if distance(lib, &o, &m.objects[j]) > 1 {
+                    if !approach_object(sim, m, g, lib, i, j, 0) && unreachable(sim, i) {
+                        finish(sim, i);
+                    }
+                    return;
+                }
+                halt(&mut sim.gameplay.actors[i]);
+                let rect = movement::footprint_rect(lib, &m.objects[j]);
+                face(sim, m, lib, i, rect, None);
+            } else if carried(&m.objects[j]) {
                 if distance(lib, &o, &m.objects[j]) > 0 {
                     if !approach_inside(sim, m, g, lib, i, j) && unreachable(sim, i) {
                         finish(sim, i);
@@ -12671,6 +12893,19 @@ fn work(
                 return;
             }
             let receiver = target.filter(|&t| m.objects.get(t).is_some_and(alive));
+            // In this version who was to take it is asked again when it
+            // comes to it: gone, full or no friend any more, the item stays
+            // where it is. A store without room keeps the original's way: the
+            // item lies beside it.
+            if sim.gameplay.united()
+                && target.is_some()
+                && !receiver.is_some_and(|t| {
+                    m.objects[t].building() || takes(sim, m, lib, c, i, t, j).is_ok()
+                })
+            {
+                finish(sim, i);
+                return;
+            }
             let far = match receiver {
                 Some(t) => distance(lib, &o, &m.objects[t]) > 1,
                 None => [o.x, o.y] != cell,
@@ -12701,6 +12936,15 @@ fn work(
             };
             let spot = if here {
                 Some(cell)
+            } else if sim.gameplay.united() {
+                // Handed over it needs no ground; else the nearest free cell.
+                match receiver {
+                    Some(t) if sim.objects[t].contents.len() < holder_capacity(sim, m, lib, t) => {
+                        Some([o.x, o.y])
+                    }
+                    Some(_) => item_spot(g, m, lib, j, [o.x, o.y]),
+                    None => item_spot(g, m, lib, j, cell),
+                }
             } else {
                 let (rect, start) = way_out(sim, m, lib, i, j);
                 ring_cell(sim, g, m, lib, &item, rect, start, 8)
@@ -12906,6 +13150,10 @@ fn spell_mana(m: &MissionWorld, o: &MapObject, key: &str, summon: impl Fn(usize)
             _ => 50,
         })
 }
+/// What the magic view lights, in cells around the point, and for how long:
+/// ten seconds on the player's watch, the game's clock running at 4/5.
+const MAGIC_VISION_CELLS: u16 = 10;
+const MAGIC_VISION_TICKS: u64 = 8_000 / TICK_MS;
 /// What a blessing adds to the attack (0x4e5809), and in 1.13b (item 30).
 fn bless_bonus(m: &MissionWorld) -> u32 {
     if m.game_rules.revised() { 3 } else { 5 }
@@ -13219,6 +13467,68 @@ fn item_cell_free(
             .iter()
             .any(|o| carried(o) && alive(o) && o.flags & FLAG_HELD == 0 && [o.x, o.y] == cell)
 }
+/// The cells where an item lies, but for `ignore`.
+fn lying(m: &MissionWorld, ignore: usize) -> BTreeSet<[u16; 2]> {
+    (m.objects.iter().enumerate())
+        .filter(|&(k, o)| k != ignore && carried(o) && alive(o) && o.flags & FLAG_HELD == 0)
+        .map(|(_, o)| [o.x, o.y])
+        .collect()
+}
+/// How far around the cell asked for an item looks for another one.
+const ITEM_RINGS: i32 = 8;
+/// The cell for item `j` nearest to `p`, that one first: ground a walker
+/// reaches, with nothing on it and no other item. Always the same one, with
+/// no draw, so that the pointer can tell it too.
+fn item_spot(
+    g: &MapGrid,
+    m: &MissionWorld,
+    lib: &ObjectLibrary,
+    j: usize,
+    p: [u16; 2],
+) -> Option<[u16; 2]> {
+    let occupied = occupied(g, m, lib, Some(j), false);
+    let bridges = bridge_cells(g, m, lib);
+    let taken = lying(m, j);
+    let last = g.side as i32 - 2;
+    (0..=ITEM_RINGS).find_map(|r| {
+        let ring = (-r..=r).flat_map(|y| (-r..=r).map(move |x| [x, y]));
+        ring.filter(|d| d[0].abs() == r || d[1].abs() == r)
+            .map(|d| [p[0] as i32 + d[0], p[1] as i32 + d[1]])
+            .filter(|c| c[0] >= 0 && c[1] >= 0 && c[0] <= last && c[1] <= last)
+            .filter(|c| {
+                let k = c[1] as usize * g.side + c[0] as usize;
+                let cell = [c[0] as u16, c[1] as u16];
+                !occupied[k]
+                    && !taken.contains(&cell)
+                    && (bridges[k] || terrain_free(g, lib, &m.objects[j], cell, false))
+            })
+            .min_by_key(|c| {
+                let d = [c[0] - p[0] as i32, c[1] - p[1] as i32];
+                (d[0] * d[0] + d[1] * d[1], c[1], c[0])
+            })
+            .map(|c| [c[0] as u16, c[1] as u16])
+    })
+}
+/// One item a cell, whatever put them there: a workshop, a market, a script,
+/// a peasant's load, a holder that goes, or the map itself. Of two on a cell
+/// the one that was there first stays, the other goes to the nearest free
+/// one; with none it waits where it is, never lost.
+fn one_item_a_cell(sim: &mut Simulation, m: &mut MissionWorld, g: &MapGrid, lib: &ObjectLibrary) {
+    let mut cells: Vec<([u16; 2], u64, usize)> = (m.objects.iter().enumerate())
+        .filter(|(_, o)| carried(o) && alive(o) && o.flags & FLAG_HELD == 0)
+        .map(|(j, o)| ([o.x, o.y], sim.gameplay.actors[j].born, j))
+        .collect();
+    cells.sort_unstable();
+    for k in 1..cells.len() {
+        if cells[k].0 != cells[k - 1].0 {
+            continue;
+        }
+        let j = cells[k].2;
+        if let Some(p) = item_spot(g, m, lib, j, cells[k].0) {
+            position(&mut m.objects[j], p);
+        }
+    }
+}
 /// [`ring_search`] for an item: a cell where it may lie.
 #[allow(clippy::too_many_arguments)]
 fn ring_cell(
@@ -13250,7 +13560,11 @@ fn release_item(
 ) -> bool {
     let (rect, start) = way_out(sim, m, lib, h, j);
     let item = m.objects[j].clone();
-    let cell = ring_cell(sim, g, m, lib, &item, rect, start, 8);
+    let mut cell = ring_cell(sim, g, m, lib, &item, rect, start, 8);
+    if cell.is_none() && sim.gameplay.united() {
+        // Every one of its cells, before giving the item up.
+        cell = item_spot(g, m, lib, j, [m.objects[h].x, m.objects[h].y]);
+    }
     sim.objects[h].contents.retain(|&k| k != j);
     sim.objects[j].holder = None;
     item_left(sim, m, h, j);
@@ -13408,6 +13722,7 @@ fn read_book(
             return Err("Questa unità non può imparare l'incantesimo".into());
         }
         sim.gameplay.actors[i].spells.push(spell);
+        announce(sim, m, i, m.objects[i].owner, News::Learned);
         consume(sim, m, j);
         return Ok(());
     }
@@ -13597,6 +13912,7 @@ fn item_command(
                 // the item (a resource item enters the castle, the lumber
                 // mill and the storage), else a passable cell without
                 // another item.
+                let mut cell = cell;
                 let unit = chosen.filter(|&t| {
                     t != i
                         && (crate::selection::unit(&m.objects[t])
@@ -13604,9 +13920,15 @@ fn item_command(
                                 && m.objects[t].flags & FLAG_CONSTRUCTION == 0))
                 });
                 if let Some(t) = unit {
-                    if !accepts(lib, c, &m.objects[t], &item) {
+                    if sim.gameplay.united() && crate::selection::unit(&m.objects[t]) {
+                        takes(sim, m, lib, c, i, t, j)?;
+                    } else if !accepts(lib, c, &m.objects[t], &item) {
                         return Err("Questa unità non può prendere l'oggetto".into());
                     }
+                } else if sim.gameplay.united() {
+                    // Its own cell when it is free, the nearest one if not.
+                    cell =
+                        item_spot(g, m, lib, j, cell).ok_or("Non si può lasciare l'oggetto qui")?;
                 } else {
                     let occupied = occupied(g, m, lib, None, false);
                     let bridges = bridge_cells(g, m, lib);
@@ -13706,6 +14028,10 @@ pub fn spell_takes(
             return false;
         }
         _ => {}
+    }
+    // The magic view is for what nobody sees: covered ground takes it too.
+    if key == "spell_magicvision" && sim.gameplay.united() {
+        return true;
     }
     let seen = m.no_fog(m.player()) || sim.fog.at(cell[0] as usize, cell[1] as usize).1;
     if key == "spell_whirlpool" {
@@ -13909,7 +14235,19 @@ fn cast(
             if sim.gameplay.visions.len() >= 1000 {
                 return Err("Troppe visioni magiche attive".into());
             }
-            if let Some(j) = target.filter(|&j| m.objects.get(j).is_some_and(alive)) {
+            if sim.gameplay.united() {
+                // In this version the point aimed at is lit, ten cells around
+                // it for ten seconds: the fog comes back over ground that
+                // stays explored.
+                sim.gameplay.visions.push(Vision {
+                    cell: p,
+                    radius: MAGIC_VISION_CELLS,
+                    until: now + MAGIC_VISION_TICKS,
+                    owner: o.owner,
+                    ..Default::default()
+                });
+                sim.refresh_visibility(m, None);
+            } else if let Some(j) = target.filter(|&j| m.objects.get(j).is_some_and(alive)) {
                 sim.gameplay.visions.push(Vision {
                     cell: [m.objects[j].x, m.objects[j].y],
                     until: now + 1200,
@@ -14634,6 +14972,12 @@ pub fn change_diplomacy(sim: &mut Simulation, m: &mut MissionWorld, from: u8, ro
         sim.gameplay.script.end_due = true;
     }
 }
+/// The relations as the diplomacy window of a game of one player leaves
+/// them: an alliance may be what a team lacked to have won.
+pub fn set_relations(sim: &mut Simulation, m: &mut MissionWorld, relations: &[u32]) {
+    m.diplomacy = relations.to_vec();
+    sim.gameplay.script.end_due |= sim.gameplay.united();
+}
 /// The game's clock for `real` time: four fifths of it, at every speed. The
 /// original's 50 ms turns wait for a Windows timer, whose beats of 15.6 ms
 /// make them last 62.5 ms: a peasant of 8 seconds takes 10. What drives the
@@ -14735,6 +15079,7 @@ fn step(
     c: &Catalog,
     diplomacy: Option<&[u32]>,
 ) {
+    travel::new_step();
     fell_under_grounds(sim, m, g, lib);
     islands::watch(sim, m, g, lib);
     ai::prepare(sim, m, &c.ai);
@@ -14908,6 +15253,12 @@ fn step(
         // Orders take effect when the step under way ends (0x503160).
         if movement::stepping(sim, i) {
             sim.objects[i].order = OrderState::Moving;
+        } else if held_by_milker(sim, m, lib, i) {
+            // Whatever the cow was told waits until the peasant is done; the
+            // walk under way ends on the cell where it stands.
+            sim.objects[i].order = OrderState::Idle;
+            movement::settle(sim, m, lib, i);
+            continue;
         } else if let Some(intent) = sim.gameplay.actors[i].intent.clone() {
             work(sim, m, g, lib, c, i, intent);
             movement::settle(sim, m, lib, i);
@@ -14955,6 +15306,9 @@ fn step(
     }
     if !sim.gameplay.ai.breaches.is_empty() {
         ai::breach::orders(sim, m, g, lib, c);
+    }
+    if sim.gameplay.united() {
+        one_item_a_cell(sim, m, g, lib);
     }
     if sim.ticks % 20 == 0 {
         tally::peaks(sim, m);
@@ -15761,6 +16115,23 @@ fn milked(sim: &Simulation, cow: usize) -> bool {
         .actors
         .iter()
         .any(|a| a.intent == Some(Intent::Harvest(cow)) && a.work_target == Some(cow))
+}
+/// The cow has a peasant beside it at the pail, and stands still for as long
+/// as it lasts (a rule of this version; the original only keeps it from
+/// wandering). Read from the peasant's own work each time and written nowhere,
+/// so the cow is free the moment the peasant dies, leaves, boards something
+/// or is told something else.
+fn held_by_milker(sim: &Simulation, m: &MissionWorld, lib: &ObjectLibrary, cow: usize) -> bool {
+    m.objects[cow].class == class::COW
+        && sim.gameplay.tended()
+        && sim.gameplay.actors.iter().enumerate().any(|(k, a)| {
+            a.intent == Some(Intent::Harvest(cow))
+                && a.work_target == Some(cow)
+                && a.depositing.is_none()
+                && alive(&m.objects[k])
+                && sim.objects[k].holder.is_none()
+                && distance(lib, &m.objects[k], &m.objects[cow]) <= 1
+        })
 }
 /// Cow Poaching (timer 0x4207, every 2 s from the cow's birth, 0x4ec944,
 /// 0x4ecff8): the peasants on the cells around a cow take it to their
@@ -16628,8 +16999,14 @@ pub(crate) fn walks_to(
     movement::opens(sim, m, g, lib, i, rect, 0)
 }
 #[cfg(test)]
+#[path = "gameplay/tended_tests.rs"]
+mod tended_tests;
+#[cfg(test)]
 #[path = "gameplay/tuned_tests.rs"]
 mod tuned_tests;
+#[cfg(test)]
+#[path = "gameplay/united_tests.rs"]
+mod united_tests;
 
 #[cfg(test)]
 #[path = "gameplay/stall_tests.rs"]

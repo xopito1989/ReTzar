@@ -84,9 +84,7 @@ pub fn watching(world: &World) -> bool {
 pub fn record(world: &mut World, scene: &mut Scene, origin: Origin) {
     world.resource_mut::<MenuState>().watching = false;
     let menu = world.resource::<MenuState>();
-    // Nor does a spectator keep others' games.
-    let spectator = world.resource::<super::net::Net>().spectating();
-    if spectator || menu.editing || !Meta::kept(&scene.selection, scene.mission.network) {
+    if menu.editing || !Meta::kept(&scene.selection, scene.mission.network) {
         return;
     }
     let Some(sim) = scene.mission.simulation.as_mut() else {
@@ -656,7 +654,6 @@ pub fn step(world: &mut World, dt: Duration, focused: bool, weather: bool) {
     }
     if let (Some((at, clock, length, stopped, seeking, [explored, fog])), Some(w)) = (bar, &mut ui.hud.watch) {
         let now = Watch {
-            live: false,
             kingdoms: std::mem::take(&mut w.kingdoms),
             open: w.open,
             at,

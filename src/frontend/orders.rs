@@ -37,11 +37,12 @@ struct Flag {
     period: f32,
 }
 /// The pointer that aims a spell (this version's): fire for the fire rain,
-/// `s_spell_good` for discord, `s_spell` for the others.
+/// `s_spell_good`, the original's for the good spells, for healing and the
+/// blessing (and discord, as asked), `s_spell` for the others.
 fn spell_cursor(key: Option<&str>) -> &'static str {
     match key {
         Some("spell_firerain") => "cs_fireballs",
-        Some("spell_berserk") => "cs_magicmodify",
+        Some("spell_heal" | "spell_bless" | "spell_berserk") => "cs_magicmodify",
         _ => "cs_spell",
     }
 }
@@ -195,9 +196,7 @@ fn add_flag(
 /// click takes and the peasants work at. `None` for any other object.
 fn site_bounds(scene: &super::scene::Scene, i: usize) -> Option<[f32; 4]> {
     let o = scene.mission.objects.get(i)?;
-    if o.class != retzar::world::class::BRIDGE
-        || o.flags & retzar::world::FLAG_CONSTRUCTION == 0
-    {
+    if o.class != retzar::world::class::BRIDGE || o.flags & retzar::world::FLAG_CONSTRUCTION == 0 {
         return None;
     }
     let [w, h] = scene.library.cell_footprint(o).map(|n| n as f32 * 32.);
@@ -342,7 +341,7 @@ pub fn update(world: &mut World) {
                         .as_ref()
                         .map_or(1., |w| world.resource::<MapView>().line(Surface::of(w)));
                     if let Some(v) = scene
-                        .visuals
+                        .figures()
                         .iter()
                         .find(|v| v.layer == Layer::Body && Some(v.object) == f.target)
                     {
@@ -389,9 +388,9 @@ pub fn update(world: &mut World) {
                     let layout = hud_layout(surface, settings);
                     let p = layout.point(surface, cursor);
                     // An order the minimap takes keeps its pointer over it.
-                    let left = settings.layout == 1;
+                    let panel = retzar::hud::PanelSide::from(settings.layout);
                     let (width, height) = (layout.size.x as i32, layout.size.y as i32);
-                    let minimap = hud::map_rect(width, height, left, ui.hud.frame());
+                    let minimap = hud::map_rect(width, height, panel, ui.hud.frame());
                     if ui.hud.frame().minimap()
                         && minimap.has(p.x, p.y)
                         && !ui.hud.editor.on
@@ -406,7 +405,7 @@ pub fn update(world: &mut World) {
                         hud::Layout {
                             width,
                             height,
-                            left,
+                            panel,
                         },
                     ) {
                         let p = world.resource::<MapView>().world(surface, cursor);
@@ -445,6 +444,7 @@ pub fn update(world: &mut World) {
                                         Some(o) => spell_cursor(o.spell_key()),
                                         None => "",
                                     },
+                                    "item_drop" => "cs_pick",
                                     _ => "",
                                 };
                         }
@@ -456,7 +456,7 @@ pub fn update(world: &mut World) {
                         let hovered = retzar::selection::pointed(
                             &scene.mission,
                             &scene.library,
-                            &scene.visuals,
+                            scene.figures(),
                             [p.x, p.y],
                             |j, o| {
                                 !matches!(
@@ -478,19 +478,22 @@ pub fn update(world: &mut World) {
                             .then(|| [(p.x / 32.) as usize, (-p.y / 32.) as usize])
                             .filter(|&[x, y]| x < scene.side && y < scene.side);
                         // The spell aimed, by its own button or a book's.
-                        let spell = (ui.target_order.as_ref()).filter(|_| !market).and_then(|key| {
-                            let action = world.resource::<Game>().gameplay.action(key);
-                            let mut words = action.split_whitespace();
-                            match words.next()? {
-                                "spell" => words.next().map(str::to_owned),
-                                "item_use" => (ui.hud.inspected_content)
-                                    .and_then(|j| scene.mission.objects.get(j))
-                                    .filter(|o| o.class == retzar::world::class::ITEM_MAGIC)
-                                    .and_then(|o| o.spell_key())
-                                    .map(str::to_owned),
-                                _ => None,
-                            }
-                        });
+                        let spell =
+                            (ui.target_order.as_ref())
+                                .filter(|_| !market)
+                                .and_then(|key| {
+                                    let action = world.resource::<Game>().gameplay.action(key);
+                                    let mut words = action.split_whitespace();
+                                    match words.next()? {
+                                        "spell" => words.next().map(str::to_owned),
+                                        "item_use" => (ui.hud.inspected_content)
+                                            .and_then(|j| scene.mission.objects.get(j))
+                                            .filter(|o| o.class == retzar::world::class::ITEM_MAGIC)
+                                            .and_then(|o| o.spell_key())
+                                            .map(str::to_owned),
+                                        _ => None,
+                                    }
+                                });
                         if let (Some(key), Some(sim)) = (spell, sim) {
                             state.refused = !cell.is_some_and(|[x, y]| {
                                 retzar::gameplay::spell_takes(

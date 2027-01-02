@@ -664,9 +664,6 @@ mod tests {
             );
             draw(&menu, format!("ventana-{name}.png"));
         }
-        menu.spectated = Some("Azul".into());
-        draw(&menu, "ventana-espectador.png".into());
-        menu.spectated = None;
         menu.ending = None;
         menu.ending_text = String::new();
         menu.stats = Some(super::super::super::stats::tests::report(3));

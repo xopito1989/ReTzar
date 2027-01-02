@@ -1,9 +1,10 @@
 //! Building preview uses the same original sheets and footprint as construction.
 use super::{
-    Game, MenuState, picture_images,
+    Game, MenuState,
     grid::{self, Grid},
     journal,
     mission::MissionUi,
+    picture_images,
     scene::Loaded,
     view::{MapView, Surface, hud_layout},
 };
@@ -32,6 +33,10 @@ pub fn site(s: &super::scene::Scene, selected: &[usize], probe: &retzar::world::
             || gameplay::crusade_reaches(&s.mission, &s.library, selected, probe))
 }
 impl Placement {
+    #[cfg(test)]
+    pub fn shown(&self) -> bool {
+        !self.parts.is_empty()
+    }
     /// The first frames of every building placed go in the journal.
     fn note(&self, what: &str) {
         if self.frames <= 2 {
@@ -102,7 +107,7 @@ pub fn update(world: &mut World) {
             hud::Layout {
                 width: layout.size.x as i32,
                 height: layout.size.y as i32,
-                left: settings.layout == 1,
+                panel: settings.layout.into(),
             },
         )
     });
@@ -274,7 +279,7 @@ fn show_preview(
         art.x = 0;
         art.y = 0;
         mission.objects.push(art);
-        if let Ok(built) = s.library.build_indices(
+        if let Ok(mut built) = s.library.build_indices(
             &game.assets,
             &mission,
             s.side,
@@ -285,7 +290,12 @@ fn show_preview(
                 .iter()
                 .map(|b| Vec2::new(b.width as f32, b.height as f32))
                 .collect();
-            preview.images = picture_images(world, built.images, built.hd);
+            (preview.images, _) = picture_images(
+                world,
+                &mut built,
+                &mut Default::default(),
+                &Default::default(),
+            );
             for v in built.visuals {
                 let size = sizes[v.image];
                 let e = world

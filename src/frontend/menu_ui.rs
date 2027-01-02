@@ -988,7 +988,6 @@ pub fn install_prepared(world: &mut World, mut prepared: PreparedScene, camera: 
         Some(r) => super::replay::watch(world, &mut scene, r),
         None => {
             super::replay::record(world, &mut scene, origin);
-            super::net::spectate(world, &scene);
             let learns = world.resource::<MenuState>().settings.learning;
             let taught = |s: &retzar::simulation::Simulation| s.gameplay.ai.mimic.is_some();
             if learns && scene.mission.simulation.as_ref().is_some_and(taught) {
@@ -1075,7 +1074,7 @@ fn action(world: &mut World, a: Action) -> Result<()> {
             // The program that runs was renamed: Linux tells its new name.
             let name = program.to_string_lossy();
             let name = name.trim_end_matches(" (deleted)");
-            let name = name.trim_end_matches(".retzar-anterior");
+            let name = retzar::downloads::update::first_name(name);
             std::process::Command::new(name).args(std::env::args_os().skip(1)).spawn()?;
             world.write_message(AppExit::Success);
         }
@@ -1136,7 +1135,7 @@ fn action(world: &mut World, a: Action) -> Result<()> {
         }
         Effect::Disconnect => {
             if world.resource::<Loaded>().scene.is_some() {
-                super::net::stop_watching(world);
+                super::net::leave_lost(world);
                 world.resource_mut::<NextState<Mode>>().set(Mode::Mission);
             }
         }

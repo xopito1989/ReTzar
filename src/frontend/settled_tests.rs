@@ -33,7 +33,7 @@ fn over_minimap(app: &mut App, cell: [u16; 2]) -> Vec2 {
     let r = retzar::hud::map_rect(
         layout.size.x as i32,
         layout.size.y as i32,
-        settings.layout == 1,
+        settings.layout.into(),
         world.resource::<MissionUi>().hud.frame(),
     );
     let to = Vec2::new(
@@ -67,7 +67,9 @@ fn click(app: &mut App, button: MouseButton) {
     app.update();
     release(app, button);
     app.update();
-    app.world_mut().resource_mut::<ButtonInput<MouseButton>>().clear();
+    app.world_mut()
+        .resource_mut::<ButtonInput<MouseButton>>()
+        .clear();
     app.world_mut().resource_mut::<MissionUi>().last_click = None;
 }
 fn pointer(app: &App) -> (&'static str, bool) {
@@ -84,12 +86,14 @@ fn shift(app: &mut App, on: bool) {
 }
 /// The points the minimap shows for the selection.
 fn points(app: &mut App) -> Vec<[u16; 2]> {
-    app.world_mut().resource_scope(|world, mut state: Mut<MinimapState>| {
-        let loaded = world.resource::<Loaded>();
-        state
-            .routes
-            .points(loaded.scene.as_ref().unwrap(), world.resource::<MissionUi>())
-    })
+    app.world_mut()
+        .resource_scope(|world, mut state: Mut<MinimapState>| {
+            let loaded = world.resource::<Loaded>();
+            state.routes.points(
+                loaded.scene.as_ref().unwrap(),
+                world.resource::<MissionUi>(),
+            )
+        })
 }
 /// White dots on the minimap as it is on the screen: round ones, for the
 /// mark of a selected unit is a white square.
@@ -132,7 +136,16 @@ fn stops(app: &mut App, from: [u16; 2]) -> Vec<[u16; 2]> {
     with(app, |_, scene, _, _| {
         let mut out: Vec<[u16; 2]> = Vec::new();
         for r in 5..30i32 {
-            for (dx, dy) in [(r, 0), (r, r), (0, r), (-r, r), (-r, 0), (-r, -r), (0, -r), (r, -r)] {
+            for (dx, dy) in [
+                (r, 0),
+                (r, r),
+                (0, r),
+                (-r, r),
+                (-r, 0),
+                (-r, -r),
+                (0, -r),
+                (r, -r),
+            ] {
                 let p = [from[0] as i32 + dx, from[1] as i32 + dy];
                 let free = (-1..=1).all(|x| {
                     (-1..=1).all(|y| {
@@ -146,9 +159,9 @@ fn stops(app: &mut App, from: [u16; 2]) -> Vec<[u16; 2]> {
                 });
                 if p.iter().all(|&n| n > 2 && n < scene.side as i32 - 2)
                     && free
-                    && out.iter().all(|q| {
-                        (q[0] as i32 - p[0]).abs().max((q[1] as i32 - p[1]).abs()) >= 5
-                    })
+                    && out
+                        .iter()
+                        .all(|q| (q[0] as i32 - p[0]).abs().max((q[1] as i32 - p[1]).abs()) >= 5)
                 {
                     out.push(p.map(|n| n as u16));
                 }
@@ -352,7 +365,9 @@ fn the_pointer_of_a_spell_is_red_over_the_fog() {
         let side = scene.side;
         let dark = (0..side * side)
             .map(|i| [(i % side) as u16, (i / side) as u16])
-            .find(|p| p.iter().all(|&n| n > 20 && n < 80) && !sim.fog.at(p[0] as usize, p[1] as usize).1)
+            .find(|p| {
+                p.iter().all(|&n| n > 20 && n < 80) && !sim.fog.at(p[0] as usize, p[1] as usize).1
+            })
             .unwrap();
         let foe = (scene.mission.objects.iter())
             .position(|o| o.class == class::PEON && o.owner != player && o.owner > 0)
@@ -459,10 +474,18 @@ fn the_labels_of_the_potions_say_what_they_give() {
     let me = with(&mut app, |_, _, _, player| player);
     let market = spawn(&mut app, [home[0] + 8, home[1] + 8], class::MARKET, me);
     let soldier = spawn(&mut app, [home[0] + 6, home[1] - 6], class::FOOTMAN, me);
-    let kinds = [("health3", 0x12, 57), ("exp3", 0x1c, 31), ("manna3", 0x24, 43), ("defence3", 0x18, 19), ("attack3", 0x16, 9)];
+    let kinds = [
+        ("health3", 0x12, 57),
+        ("exp3", 0x1c, 31),
+        ("manna3", 0x24, 43),
+        ("defence3", 0x18, 19),
+        ("attack3", 0x16, 9),
+    ];
     with(&mut app, |sim, scene, _, _| {
         let rules = &mut scene.mission.rules[me as usize - 1];
-        rules.initial_researches.extend(["te_jewelry".into(), "te_learning".into()]);
+        rules
+            .initial_researches
+            .extend(["te_jewelry".into(), "te_learning".into()]);
         scene.mission.kingdoms[me as usize - 1].resources = [90_000; 4];
         sim.gameplay.jewels.entry(me).or_default().offers = (kinds.iter().enumerate())
             .map(|(k, &(_, field, n))| Jewel {
@@ -477,27 +500,47 @@ fn the_labels_of_the_potions_say_what_they_give() {
     });
     let window = window_of(&mut app);
     for (k, (name, _, n)) in kinds.into_iter().enumerate() {
-        let says = format!("{} +{n}", app.world().resource::<Game>().skin.locale.label("misc", name));
+        let says = format!(
+            "{} +{n}",
+            app.world()
+                .resource::<Game>()
+                .skin
+                .locale
+                .label("misc", name)
+        );
         select(&mut app, &[market]);
         app.world_mut().resource_mut::<MissionUi>().hud.command_menu = Some("market_items".into());
         let labels = |app: &App| -> Vec<String> {
-            super::buttons::shown(app, window).into_iter().map(|b| b.label).collect()
+            super::buttons::shown(app, window)
+                .into_iter()
+                .map(|b| b.label)
+                .collect()
         };
         let offered = labels(&app);
         println!("{:?}", offered.iter().find(|l| l.contains(&says)));
-        assert!(offered.iter().any(|l| l.contains(&says)), "{says}: {offered:?}");
+        assert!(
+            offered.iter().any(|l| l.contains(&says)),
+            "{says}: {offered:?}"
+        );
         // Bought, it lies by the market.
         let before = with(&mut app, |_, scene, _, _| scene.mission.objects.len());
         with(&mut app, |sim, scene, catalog, _| {
             let request = Request::command(&format!("buy:{}", 7000 + k), vec![market]);
             retzar::gameplay::issue(
-                sim, &mut scene.mission, &scene.grid, &scene.library, catalog, &request,
+                sim,
+                &mut scene.mission,
+                &scene.grid,
+                &scene.library,
+                catalog,
+                &request,
             )
             .unwrap();
         });
         run(&mut app, 30);
         let item = with(&mut app, |_, scene, _, _| {
-            (before..scene.mission.objects.len()).find(|&i| scene.mission.objects[i].class == class::ITEM_HEALTH).unwrap()
+            (before..scene.mission.objects.len())
+                .find(|&i| scene.mission.objects[i].class == class::ITEM_HEALTH)
+                .unwrap()
         });
         app.world_mut().resource_mut::<MissionUi>().hud.command_menu = None;
         select(&mut app, &[item]);
@@ -505,10 +548,24 @@ fn the_labels_of_the_potions_say_what_they_give() {
         assert!(lying.iter().any(|l| l.contains(&says)), "{says}: {lying:?}");
     }
     select(&mut app, &[soldier]);
-    let exp = app.world().resource::<Game>().skin.locale.label("misc", "exp3");
-    let labels: Vec<String> = super::buttons::shown(&app, window).into_iter().map(|b| b.label).collect();
-    println!("{:?}", labels.iter().find(|l| l.contains(&format!("{exp} 0/"))));
-    assert!(labels.iter().any(|l| l.contains(&format!("{exp} 0/"))), "{labels:?}");
+    let exp = app
+        .world()
+        .resource::<Game>()
+        .skin
+        .locale
+        .label("misc", "exp3");
+    let labels: Vec<String> = super::buttons::shown(&app, window)
+        .into_iter()
+        .map(|b| b.label)
+        .collect();
+    println!(
+        "{:?}",
+        labels.iter().find(|l| l.contains(&format!("{exp} 0/")))
+    );
+    assert!(
+        labels.iter().any(|l| l.contains(&format!("{exp} 0/"))),
+        "{labels:?}"
+    );
     let _ = std::fs::remove_dir_all(root);
 }
 
@@ -517,15 +574,31 @@ fn frame_shown(app: &App) -> Option<([u8; 3], [i32; 4])> {
     let w = app.world();
     let mut out: Option<([u8; 3], [i32; 4])> = None;
     for &e in w.resource::<orders::Indicators>().entities() {
-        let (Some(s), Some(t)) = (w.get::<Sprite>(e), w.get::<Transform>(e)) else { continue };
-        let Some(size) = s.custom_size.filter(|v| v.x.min(v.y) < 4. && v.x.max(v.y) > 60.) else {
+        let (Some(s), Some(t)) = (w.get::<Sprite>(e), w.get::<Transform>(e)) else {
             continue;
         };
-        let (a, b) = (t.translation.truncate() - size / 2., t.translation.truncate() + size / 2.);
+        let Some(size) = s
+            .custom_size
+            .filter(|v| v.x.min(v.y) < 4. && v.x.max(v.y) > 60.)
+        else {
+            continue;
+        };
+        let (a, b) = (
+            t.translation.truncate() - size / 2.,
+            t.translation.truncate() + size / 2.,
+        );
         let r = [a.x, -b.y, b.x, -a.y].map(|n| n.round() as i32);
         let c = s.color.to_srgba().to_u8_array_no_alpha();
         out = Some(match out {
-            Some((_, o)) => (c, [o[0].min(r[0]), o[1].min(r[1]), o[2].max(r[2]), o[3].max(r[3])]),
+            Some((_, o)) => (
+                c,
+                [
+                    o[0].min(r[0]),
+                    o[1].min(r[1]),
+                    o[2].max(r[2]),
+                    o[3].max(r[3]),
+                ],
+            ),
             None => (c, r),
         });
     }
@@ -574,8 +647,21 @@ fn a_bridge_being_built_answers_the_peasants_on_all_its_cells() {
                         ..Default::default()
                     };
                     let m = &mut scene.mission;
-                    if retzar::gameplay::issue(sim, m, &scene.grid, &scene.library, catalog, &request).is_ok() {
-                        return m.objects.iter().position(|o| o.class == class::BRIDGE).unwrap();
+                    if retzar::gameplay::issue(
+                        sim,
+                        m,
+                        &scene.grid,
+                        &scene.library,
+                        catalog,
+                        &request,
+                    )
+                    .is_ok()
+                    {
+                        return m
+                            .objects
+                            .iter()
+                            .position(|o| o.class == class::BRIDGE)
+                            .unwrap();
                     }
                 }
             }
@@ -584,14 +670,25 @@ fn a_bridge_being_built_answers_the_peasants_on_all_its_cells() {
         let stop = |app: &mut App| {
             with(app, |sim, scene, catalog, _| {
                 let r = retzar::gameplay::Request::command("stop", vec![man, mate]);
-                retzar::gameplay::issue(sim, &mut scene.mission, &scene.grid, &scene.library, catalog, &r).unwrap();
+                retzar::gameplay::issue(
+                    sim,
+                    &mut scene.mission,
+                    &scene.grid,
+                    &scene.library,
+                    catalog,
+                    &r,
+                )
+                .unwrap();
             });
         };
         stop(&mut app);
         run(&mut app, 2);
         let (at, [w, h]) = with(&mut app, |_, scene, _, _| {
             let o = &scene.mission.objects[bridge];
-            ([o.x, o.y], scene.library.cell_footprint(o).map(|n| n as u16))
+            (
+                [o.x, o.y],
+                scene.library.cell_footprint(o).map(|n| n as u16),
+            )
         });
         assert!(if way == 0 { w > h } else { h > w }, "{w}x{h}");
         let whole = {
@@ -619,12 +716,23 @@ fn a_bridge_being_built_answers_the_peasants_on_all_its_cells() {
                 assert_eq!(pointer(&app).0, "cs_harvest", "{what}");
                 select(&mut app, &[mate]);
                 click(&mut app, MouseButton::Right);
-                let (color, frame) = frame_shown(&app).unwrap_or_else(|| panic!("{what}: no frame"));
+                let (color, frame) =
+                    frame_shown(&app).unwrap_or_else(|| panic!("{what}: no frame"));
                 assert_eq!((color, frame), (orders::GREEN, whole), "{what}");
-                let f = app.world().resource::<MissionUi>().order_feedback.as_ref().unwrap();
+                let f = app
+                    .world()
+                    .resource::<MissionUi>()
+                    .order_feedback
+                    .as_ref()
+                    .unwrap();
                 assert!(f.cross.is_none() && f.target == Some(bridge), "{what}");
-                let does = with(&mut app, |sim, _, _, _| sim.gameplay.actors[mate].intent.clone());
-                assert!(format!("{does:?}").contains(&format!("({bridge}")), "{what}: {does:?}");
+                let does = with(&mut app, |sim, _, _, _| {
+                    sim.gameplay.actors[mate].intent.clone()
+                });
+                assert!(
+                    format!("{does:?}").contains(&format!("({bridge}")),
+                    "{what}: {does:?}"
+                );
                 // Deselected, the frame goes with the peasant.
                 select(&mut app, &[]);
                 app.update();

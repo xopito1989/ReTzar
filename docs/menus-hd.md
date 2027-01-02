@@ -12,11 +12,25 @@ originales.
 Opciones > Pantalla > Menús > Originales. El cambio se nota al momento y se puede
 deshacer igual, con «Definitive Edition».
 
+Los originales miden 800x600. Con «Menús originales a tamaño de pantalla», justo
+debajo, crecen hasta el alto de la pantalla sin deformarse. Sin esa opción solo
+crecen de un factor entero: a 1920x1080 se quedan en 800x600.
+
 Las opciones, las estadísticas y las ventanas de guardar y cargar que se abren
 dentro de una partida siguen el mismo ajuste. También las de **rendirse**,
 **salir**, **has ganado**, **has sido derrotado**, **diplomacia**, **tributos** y
 **mensaje**, que salen de la carpeta `Interfaz DE/ventanas`. Si falta esa
-carpeta, o en chino, esas ventanas son las originales. El resto de la interfaz de
+carpeta, o en chino, esas ventanas son las originales.
+
+Las de las misiones y la espera de una partida en red también: el **relato**, un
+libro que llena la pantalla, los **objetivos**, el **mensaje**, las
+**conversaciones** (una ventana en lugar de los bocadillos, con lo último que se
+dijo encima de las respuestas) y **esperar a los jugadores**. Necesitan `libro`,
+`misiones`, `nota`, `dialogo` y `espera` (`.jpg`), con `boton_misiones`,
+`flecha_izquierda`, `flecha_derecha`, `boton_nota` y `boton_espera` (`.png`), en
+esa misma carpeta. Si falta alguno, solo esas cinco son las originales.
+
+El resto de la interfaz de
 la partida es siempre la original.
 
 ## Pantalla completa y ventana

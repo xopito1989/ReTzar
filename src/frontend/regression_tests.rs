@@ -121,11 +121,11 @@ fn regression_systemic_technology_catalog_and_group_production_hud_all_civilizat
         let image = hud::render(
             &menu,
             &skin,
-            skin.background(800, 600, true, false),
+            skin.background(800, 600, retzar::hud::PanelSide::Left, false),
             hud::HudView {
                 width: 800,
                 height: 600,
-                left: true,
+                panel: retzar::hud::PanelSide::Left,
                 title: "",
                 description: "",
                 state: &state,
@@ -136,6 +136,7 @@ fn regression_systemic_technology_catalog_and_group_production_hud_all_civilizat
                 side: 64,
                 pixels: [800., 600.],
                 messages: &[],
+                bulletins: Vec::new(),
                 status: "",
                 player_name: "Test",
                 selection: [255, 255, 255],
@@ -269,8 +270,9 @@ fn regression_hands_idle_peasants_and_the_players_keys() {
     state.selected = vec![peasant];
     state.command_menu = Some("e_build".into());
     let captured = hud::captured_commands(&skin, &menu.locale, &state, &mission, &library);
-    let key = |list: &[hud::Command], order: &str| {
+    let key = |list: &[hud::Captured], order: &str| {
         list.iter()
+            .map(|c| &c.command)
             .find(|c| c.order == order)
             .unwrap()
             .hotkey
@@ -702,7 +704,7 @@ pub(super) fn regression_hud_click(app: &mut App, window: Entity, action: hud::H
         let layout = hud::Layout {
             width: h.size.x as i32,
             height: h.size.y as i32,
-            left: menu.settings.layout == 1,
+            panel: menu.settings.layout.into(),
         };
         hud::widgets(
             &game.classic,
@@ -1097,7 +1099,7 @@ fn regression_hud_right_click(app: &mut App, window: Entity, action: hud::HudAct
         let layout = hud::Layout {
             width: h.size.x as i32,
             height: h.size.y as i32,
-            left: settings.layout == 1,
+            panel: settings.layout.into(),
         };
         hud::widgets(
             &game.classic,
@@ -1326,18 +1328,18 @@ fn regression_a_hero_of_the_list_shows_under_the_pointer() {
     let layout = hud::Layout {
         width: 800,
         height: 600,
-        left: true,
+        panel: retzar::hud::PanelSide::Left,
     };
     let panel = |state: &hud::HudState| {
         let view = layout.selection();
         hud::render(
             &menu,
             &skin,
-            skin.background(800, 600, true, false),
+            skin.background(800, 600, retzar::hud::PanelSide::Left, false),
             hud::HudView {
                 width: 800,
                 height: 600,
-                left: true,
+                panel: retzar::hud::PanelSide::Left,
                 title: "",
                 description: "",
                 state,
@@ -1348,6 +1350,7 @@ fn regression_a_hero_of_the_list_shows_under_the_pointer() {
                 side: 64,
                 pixels: [1.; 2],
                 messages: &[],
+                bulletins: Vec::new(),
                 status: "",
                 player_name: "Carlo",
                 selection: [255, 255, 255],
@@ -1671,11 +1674,11 @@ fn regression_selection_portraits_use_all_eight_kingdom_palettes() {
         let image = hud::render(
             &menu,
             &skin,
-            skin.background(800, 600, true, false),
+            skin.background(800, 600, retzar::hud::PanelSide::Left, false),
             hud::HudView {
                 width: 800,
                 height: 600,
-                left: true,
+                panel: retzar::hud::PanelSide::Left,
                 title: "",
                 description: "",
                 state: &state,
@@ -1686,6 +1689,7 @@ fn regression_selection_portraits_use_all_eight_kingdom_palettes() {
                 side: 64,
                 pixels: [1.; 2],
                 messages: &[],
+                bulletins: Vec::new(),
                 status: "",
                 player_name: "Carlo",
                 selection: [255, 255, 255],
@@ -1756,11 +1760,11 @@ fn regression_rgb555_hero_portrait_keeps_its_original_artwork() {
         let image = hud::render(
             &menu,
             &skin,
-            skin.background(800, 600, true, false),
+            skin.background(800, 600, retzar::hud::PanelSide::Left, false),
             hud::HudView {
                 width: 800,
                 height: 600,
-                left: true,
+                panel: retzar::hud::PanelSide::Left,
                 title: "",
                 description: "",
                 state: &state,
@@ -1771,6 +1775,7 @@ fn regression_rgb555_hero_portrait_keeps_its_original_artwork() {
                 side: 64,
                 pixels: [1.; 2],
                 messages: &[],
+                bulletins: Vec::new(),
                 status: "",
                 player_name: "Carlo",
                 selection: [255, 255, 255],
@@ -1915,7 +1920,7 @@ fn regression_map_selection_double_click_box_tab_escape_and_group_shortcuts() {
         o.civilization = 1;
         o.x = 32;
         o.y = 32;
-        let mut body = *s.visuals.iter().find(|v| v.layer == Layer::Body).unwrap();
+        let mut body = *s.figures().iter().find(|v| v.layer == Layer::Body).unwrap();
         body.animation = None;
         s.mission.objects = (0..6)
             .map(|i| {
@@ -1944,6 +1949,7 @@ fn regression_map_selection_double_click_box_tab_escape_and_group_shortcuts() {
                 unit
             })
             .collect();
+        s.fixed = 0;
         s.visuals = s
             .mission
             .objects
@@ -2123,7 +2129,7 @@ fn original_click_reaches_units_trees_and_a_box_empties_the_selection() {
         o.class = class::PEON;
         o.civilization = 1;
         o.y = 32;
-        let mut body = *s.visuals.iter().find(|v| v.layer == Layer::Body).unwrap();
+        let mut body = *s.figures().iter().find(|v| v.layer == Layer::Body).unwrap();
         body.animation = None;
         s.mission.objects = [32u16, 34]
             .iter()
@@ -2136,6 +2142,7 @@ fn original_click_reaches_units_trees_and_a_box_empties_the_selection() {
             })
             .collect();
         // Each picture's box over its own cell.
+        s.fixed = 0;
         s.visuals = s
             .mission
             .objects
@@ -2254,7 +2261,7 @@ fn regression_command_dialogs_take_the_place_of_the_grid() {
     let layout = hud::Layout {
         width: 800,
         height: 600,
-        left: true,
+        panel: retzar::hud::PanelSide::Left,
     };
     let portraits = std::collections::HashMap::new();
     for (folder, dialog, hint) in [
@@ -2296,11 +2303,11 @@ fn regression_command_dialogs_take_the_place_of_the_grid() {
         let image = hud::render(
             &menu,
             &skin,
-            skin.background(800, 600, true, false),
+            skin.background(800, 600, retzar::hud::PanelSide::Left, false),
             hud::HudView {
                 width: 800,
                 height: 600,
-                left: true,
+                panel: retzar::hud::PanelSide::Left,
                 title: "",
                 description: "",
                 state: &state,
@@ -2311,6 +2318,7 @@ fn regression_command_dialogs_take_the_place_of_the_grid() {
                 side: 64,
                 pixels: [1.; 2],
                 messages: &[],
+                bulletins: Vec::new(),
                 status: "",
                 player_name: "Carlo",
                 selection: [255, 255, 255],
@@ -2479,7 +2487,7 @@ fn regression_the_cheat_panel_opens_from_its_button_with_nothing_selected() {
             hud::Layout {
                 width: h.size.x as i32,
                 height: h.size.y as i32,
-                left: menu.settings.layout == 1,
+                panel: menu.settings.layout.into(),
             },
             &scene.mission,
             &scene.library,
@@ -2776,7 +2784,12 @@ fn regression_the_message_list_keeps_five_lines_and_lets_one_go_every_seven_and_
 fn regression_texts_over_the_map_keep_a_shadow_and_take_the_optional_styles() {
     let (_, menu, skin, library, mission) = selection_fixture();
     let state = hud::HudState::default();
-    let play = hud::play_rect(800, 600, true, hud::MapFrame::Panels);
+    let play = hud::play_rect(
+        800,
+        600,
+        retzar::hud::PanelSide::Left,
+        hud::MapFrame::Panels,
+    );
     // The bottom line of the map view, over snow-white ground.
     let line = retzar::menu::Rect {
         x: play.x,
@@ -2786,7 +2799,7 @@ fn regression_texts_over_the_map_keep_a_shadow_and_take_the_optional_styles() {
     };
     // Pixels of the line at most `level` in every channel, for each style.
     let dark = |map_text: usize, level: u8| {
-        let mut base = skin.background(800, 600, true, false);
+        let mut base = skin.background(800, 600, retzar::hud::PanelSide::Left, false);
         for y in play.y..play.y + play.h {
             for x in play.x..play.x + play.w {
                 let k = (y as usize * 800 + x as usize) * 4;
@@ -2800,7 +2813,7 @@ fn regression_texts_over_the_map_keep_a_shadow_and_take_the_optional_styles() {
             hud::HudView {
                 width: 800,
                 height: 600,
-                left: true,
+                panel: retzar::hud::PanelSide::Left,
                 title: "",
                 description: "",
                 state: &state,
@@ -2811,6 +2824,7 @@ fn regression_texts_over_the_map_keep_a_shadow_and_take_the_optional_styles() {
                 side: 64,
                 pixels: [800., 600.],
                 messages: &[],
+                bulletins: Vec::new(),
                 status: "Costruisci una segheria",
                 player_name: "Test",
                 selection: [255, 255, 255],

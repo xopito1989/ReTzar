@@ -9,6 +9,7 @@ use bevy::{
     asset::RenderAssetUsages,
     prelude::*,
     render::render_resource::{Extent3d, TextureDimension, TextureFormat},
+    window::PrimaryWindow,
 };
 use retzar::{bitmap::Bitmap, world::Layer};
 use std::collections::HashMap;
@@ -76,6 +77,9 @@ fn water_mask(grid: &retzar::map::MapGrid, coast: impl Iterator<Item = [usize; 2
     )
 }
 
+/// How far outside the view a tree still shows: its picture is 96 × 128.
+const TREE: Vec2 = Vec2::splat(160.);
+
 pub fn update(world: &mut World) {
     if !world.contains_resource::<Living>() {
         world.init_resource::<Living>();
@@ -133,6 +137,15 @@ pub fn update(world: &mut World) {
         // The trees: which picture each shows now.
         let mut wanted: Vec<(Entity, usize, usize)> = Vec::new();
         {
+            // Only the trees in view: the wind blows for who looks.
+            let (lo, hi) = world.resource_scope(|world, view: Mut<super::view::MapView>| {
+                let mut q = world.query_filtered::<&Window, With<PrimaryWindow>>();
+                let whole = Vec2::splat(f32::MAX);
+                q.iter(world).next().map_or((-whole, whole), |w| {
+                    let [lo, hi] = view.seen(w);
+                    (lo - TREE, hi + TREE)
+                })
+            });
             let loaded = world.resource::<Loaded>();
             let s = loaded.scene.as_ref().unwrap();
             let Some(sim) = s.mission.simulation.as_ref() else {
@@ -144,6 +157,13 @@ pub fn update(world: &mut World) {
                 if !v.tree || v.layer != Layer::Body || v.object != usize::MAX {
                     continue;
                 }
+                if v.footprint[0] < lo.x
+                    || v.footprint[0] > hi.x
+                    || v.footprint[1] < lo.y
+                    || v.footprint[1] > hi.y
+                {
+                    continue;
+                }
                 let x = (v.footprint[0] / 32.).floor().max(0.) as usize;
                 let y = (-(v.footprint[1] + v.footprint[3]) / 32.).floor().max(0.) as usize;
                 let c = y * s.side + x;
@@ -151,6 +171,8 @@ pub fn update(world: &mut World) {
                     || sim.gameplay.depleted_trees.contains(&c)
                     || sim.gameplay.stumps.contains(&c)
                 {
+                    // A felled tree keeps the trunk its scene gives it.
+                    living.base.remove(&e);
                     continue;
                 }
                 let value = (s.grid.cells[c] >> 11) as usize;
@@ -159,10 +181,6 @@ pub fn update(world: &mut World) {
                 wanted.push((e, value, (k + 2) as usize));
             }
         }
-        // A felled tree keeps the trunk its scene gives it.
-        let standing: std::collections::HashSet<Entity> =
-            wanted.iter().map(|&(e, _, _)| e).collect();
-        living.base.retain(|e, _| standing.contains(e));
         for (e, value, k) in wanted {
             if !living.sway.contains_key(&value) {
                 let pictures = {

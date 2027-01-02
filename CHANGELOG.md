@@ -5,6 +5,159 @@ más antiguo. La base es [ReTzar](https://github.com/ColCarlo/ReTzar), de
 ColCarlo, una recreación libre de *Tzar: El poder de la Corona*; aquí solo
 aparece lo que se ha añadido o cambiado sobre ella.
 
+## 31 de diciembre de 2026: panel inferior, avisos, atajos y asiáticos
+
+- **Panel inferior** del original (`SCREEN 800.BMP` y `SCREEN 1024.BMP`), que
+  faltaba: Opciones, *Panel de mando*, **Abajo**. Vale para todas las
+  resoluciones y para la interfaz clásica.
+- **F12** quita solo la piedra de los paneles: los botones, el minimapa, los
+  recursos y la población siguen en su sitio y funcionando.
+- **Avisos del juego original** abajo a la izquierda: unidades creadas, edificios
+  construidos, tecnologías descubiertas, mejoras, hechizos aprendidos y ataques.
+  Si llegan muchos, se turnan y ninguno desaparece antes de poder leerlo.
+- **Ctrl + clic derecho en pociones y libros**: la unidad se queda en la casilla de
+  al lado y los usa desde ahí. Si desaparecen o no hay por dónde llegar, la orden
+  se cancela.
+- **Atajos de los edificios desde cualquier categoría** del menú de construir.
+- **Las vacas se quedan quietas mientras las ordeñan**, aunque se les mande moverse;
+  después cumplen la orden.
+- **Esclavitud**: el campesino árabe cuesta 32 de comida y el botón lo dice (antes
+  mostraba 40, aunque se cobraban 32). Ya no abarata a los campesinos de otras
+  civilizaciones.
+- **Texturas HD**: desaparece el borde cuadrado del fuego y de los demás efectos de
+  luz.
+- **Asiáticos en 1.13b**: la población llega a 300, de 10 en 10 desde 21. Sus dos
+  tecnologías de población ya no se pueden pagar ni contar dos veces.
+- **Almacén de provisiones** en la granja y en la Cámara de Comercio de los asiáticos
+  en 1.13b: es la misma tecnología en los dos.
+- En las partidas 1.13b los botones enseñan los menús, precios y requisitos de esa
+  versión; antes enseñaban los de 1.11.
+- Cambia el protocolo de red (25): todos los jugadores y el servidor deben actualizar.
+  Las partidas guardadas y repeticiones anteriores siguen con sus reglas.
+
+## 31 de diciembre de 2026: volver a una partida en red tras un cierre
+
+- Si el juego se cerró durante una partida en red, al abrirlo **pregunta si
+  quieres volver**. Con *Más tarde* sigue en VARIOS JUGADORES, VOLVER A LA PARTIDA.
+- Se puede volver también si se cerró **mientras cargaba el mapa**.
+- Si se cierra el juego que hacía de servidor (*SERVIDOR EN ESTE PC*), la partida ya
+  no se pierde: a los demás se les queda parada, y sigue donde estaba cuando ese
+  juego se abre otra vez. Lo mismo hace `retzar-server`.
+- Los demás intentan volver durante 15 minutos; antes, 5.
+- No cambia el protocolo de red.
+
+## 31 de diciembre de 2026: aviso de versión nueva
+
+- Al abrir el juego se mira si hay una versión nueva. Si la hay, un texto lo dice
+  encima de **Buscar actualizaciones**. No se descarga nada hasta pulsar el botón.
+
+## 31 de diciembre de 2026: menos memoria y aviso cuando falta
+
+- El juego gasta **mucha menos memoria** en los mapas grandes: un mapa con cuatro
+  jugadores y muchas unidades baja de 2,7 a 1,4 GB. Cada dibujo va una sola vez a
+  la tarjeta gráfica, y el agua de las costas se dibuja debajo de la orilla en
+  vez de repetirse dentro de cada casilla.
+- Elegir un mapa en el menú ya no prepara todo su suelo para hacer la miniatura.
+- Con el paquete HD, los dibujos se comprimen según se cargan.
+- **Aviso cuando queda poca memoria**, en el menú y durante la partida, para
+  poder cerrar otros programas a tiempo.
+- Si no hay memoria para abrir un mapa, el juego lo dice y se queda en el menú.
+- Si la memoria se acaba del todo, el juego espera un momento por si vuelve; si
+  no, explica por qué se cierra y lo deja escrito en `retzar.log`. Lo mismo con
+  los errores de la tarjeta gráfica, que antes cerraban el juego sin decir nada.
+
+## 31 de diciembre de 2026: «Acceso denegado» al actualizar
+
+- Si el juego está en una carpeta protegida, como *Archivos de programa*, **Buscar
+  actualizaciones** pide permiso de administrador a Windows y se instala igual.
+- Si aun así no se puede, una ventana explica qué hacer.
+- Actualizar ya no falla cuando otra copia del juego o el servidor siguen abiertos
+  desde la actualización anterior.
+
+## 30 de diciembre de 2026: 18 correcciones y rendimiento
+
+*Para jugar en red, todos los jugadores y el servidor necesitan esta versión
+(protocolo 24). Las repeticiones y las partidas guardadas anteriores siguen con
+las reglas con las que se jugaron.*
+
+**Red**
+
+- Se quita el **modo espectador**. Las repeticiones y mirar la partida después de
+  rendirse siguen igual.
+- **Victoria del equipo**: en red y en las partidas sin guion propio, cuando no
+  queda ningún enemigo ganan a la vez todos los aliados que siguen en pie.
+- **Órdenes durante un corte**: van numeradas y se guardan hasta que el servidor
+  las tiene. Al volver la conexión salen en su orden, sin perderse ni repetirse.
+  El aviso de espera sale solo si el corte dura y no tapa el centro del mapa.
+- **Chat**: los escudos escriben al propio equipo; las espadas, a los enemigos,
+  también en los mapas que no dicen nada de la relación entre dos reinos.
+
+**Campesinos y construcción**
+
+- Quien termina un almacén junto a una mina de oro o de piedra se pone a
+  trabajarla a los 10 segundos sin órdenes.
+- Los leñadores siguen con otro árbol al que puedan llegar, aunque quede más
+  lejos, repartidos entre los árboles.
+- Quien construye cualquier edificio y pasa 2 minutos sin órdenes busca una tarea
+  cerca: vacas, minas, campos o árboles.
+- Al soltar **Mayús** desaparece la vista previa verde de la construcción en
+  serie, y **Esc** ya no cierra el menú de construcción de los campesinos.
+
+**Partida**
+
+- **Alertas en el minimapa** donde atacan a tus unidades o edificios.
+- **Visión Mágica**: 10 casillas durante 10 segundos; después vuelve la niebla.
+- **Bendecir** y **Curar** usan su puntero original.
+- **Objetos**: uno por casilla. Con el botón derecho se arrastran desde el
+  inventario al suelo o a otra unidad propia o aliada que pueda llevarlos.
+- **Gengis Khan, segundo mapa**: los héroes con los que empieza se eligen bien.
+
+**Menús**
+
+- **Opciones** se abre en la configuración del juego, y después va la de música.
+- En el menú de la partida, **Salir** va justo debajo de **Estadísticas**.
+- Los menús originales llenan la pantalla en resoluciones altas (Opciones >
+  Pantalla > «Menús originales a tamaño de pantalla»).
+
+**Rendimiento**
+
+- **Tirones al mover el mapa**: el agua de las costas de todo el mapa se volvía a
+  mandar a la tarjeta gráfica cuatro veces por segundo. Ahora solo la que se ve.
+- **Tirones a velocidad alta**: el panel de la partida se redibujaba y se mandaba
+  entero con cada paso del reloj. Ahora solo los trozos que cambian, y como mucho
+  cinco veces por segundo por lo que hace el reloj; lo que hace el jugador se ve
+  al momento.
+- El dibujado de la partida ya no vuelve a ordenar los árboles de todo el mapa
+  cada vez que se mueve una unidad, ni lee otra vez el terreno por cada árbol
+  talado.
+- **Ejércitos grandes**: buscar camino cuesta mucho menos, y quien no puede
+  llegar lo sabe enseguida en lugar de recorrer medio mapa.
+
+## 30 de diciembre de 2026: las pantallas que faltaban en HD
+
+- **Relato**: el libro de la historia llena la pantalla, y su texto sube por la
+  página a la vez que la voz. Sin tiempo, la letra se ajusta para que quepa todo.
+- **Objetivos**, **mensajes** y **conversaciones** usan los nuevos dibujos. En las
+  conversaciones una ventana sustituye a los bocadillos: arriba, quien habla y lo
+  que dice; abajo, las respuestas. El altavoz calla las voces y un clic en el
+  retrato lleva la vista a quien habla.
+- **Esperar a los jugadores**: en una partida en red, una ventana dice a quién se
+  espera, y cuántos segundos quedan si perdió la conexión, con *Desconectar*.
+- Sin las imágenes nuevas en `Interfaz DE/ventanas`, esas pantallas son las
+  originales.
+
+## 30 de diciembre de 2026: secciones de Descargas
+
+- Ya no están los botones **Todo** y **Mods de reglas**. La pantalla se abre en la
+  primera sección que tenga algo.
+- **Buscar actualizaciones** pasa al menú principal, abajo a la derecha, junto a
+  la versión.
+
+## 30 de diciembre de 2026: aviso de reinicio
+
+- Al terminar de instalarse una actualización, una ventana avisa de que hay que
+  **reiniciar el juego**, con *Reiniciar ahora* y *Más tarde*.
+
 ## 30 de diciembre de 2026: captura original y puentes de piedra
 
 *Para jugar en red, todos los jugadores y el servidor necesitan esta versión
@@ -37,6 +190,12 @@ las reglas con las que se jugaron.*
   últimos solo cambian lo que se ve: valen también en red.
 - **Buscar actualizaciones**: el juego baja su versión nueva y la pone al
   reiniciar, sin tocar `ReTzar.dat`, las partidas ni las opciones.
+- Las descargas y las actualizaciones pueden **cambiar de sitio** sin repartir el
+  juego otra vez: prueba varias direcciones y recuerda las nuevas que lea.
+- Las descargas pasan a GitLab, y la pantalla avisa si el sitio no responde o está
+  ocupado.
+- El botón del menú principal dice **VARIOS JUGADORES**, y en la sala la
+  civilización se escribe **ASIÁTICO**.
 
 ## 30 de diciembre de 2026: demos del Tzar original
 

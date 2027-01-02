@@ -217,7 +217,7 @@ pub fn install(world: &mut World, scene: &mut super::scene::Scene, art: Art) {
         fog_tiles: Vec::new(),
         fog_drawn: None,
         revision: u64::MAX,
-        hour: 600,
+        hour: 10,
         diplomacy: vec![],
         rain,
         drops,
@@ -256,7 +256,16 @@ pub fn update(
         let [r, g, b] = sim.lighting(settings.day_night);
         // The fourth value keeps the original's RGB555 steps; 0 is the true
         // colour of the «GRAFICA» page.
-        color.light = Vec4::new(r, g, b, if settings.true_color || retzar::hd::active() { 0. } else { 1. });
+        color.light = Vec4::new(
+            r,
+            g,
+            b,
+            if settings.true_color || retzar::hd::active() {
+                0.
+            } else {
+                1.
+            },
+        );
     }
     let d = ui
         .hud
@@ -276,7 +285,9 @@ pub fn update(
         // units walk, fall and change their pictures, and a new picture is
         // born in view.
         let mut last = (usize::MAX, true);
-        for (v, &entity) in scene.visuals.iter().zip(&scene.visual_entities) {
+        for (v, &entity) in
+            (scene.visuals[scene.fixed..].iter()).zip(&scene.visual_entities[scene.fixed..])
+        {
             if v.object >= scene.mission.objects.len() {
                 continue;
             }
@@ -309,7 +320,8 @@ pub fn update(
                 menu.dirty = true;
             }
         }
-        let hour = sim.clock_minutes();
+        // The clock's hands show the hours.
+        let hour = sim.clock_minutes() / 60;
         if hour != env.hour {
             env.hour = hour;
             menu.dirty = true;
@@ -319,7 +331,7 @@ pub fn update(
         let rect = hud::play_rect(
             layout.size.x as i32,
             layout.size.y as i32,
-            settings.layout == 1,
+            settings.layout.into(),
             view.frame,
         );
         let factor = layout.factor / surface.dpi;

@@ -6,6 +6,33 @@
 //! block of 4×4 pixels.
 use crate::bitmap::Bitmap;
 
+use std::sync::atomic::{AtomicBool, Ordering::Relaxed};
+
+/// Whether the graphics card reads BC7, once the game knows it.
+static READABLE: AtomicBool = AtomicBool::new(false);
+pub fn set_readable(yes: bool) {
+    READABLE.store(yes, Relaxed);
+}
+pub fn readable() -> bool {
+    READABLE.load(Relaxed)
+}
+/// A picture already compressed.
+#[derive(Clone)]
+pub struct Blocks {
+    pub width: u32,
+    pub height: u32,
+    pub data: Vec<u8>,
+}
+impl Blocks {
+    pub fn of(b: &Bitmap) -> Option<Self> {
+        Some(Self {
+            width: b.width,
+            height: b.height,
+            data: encode(b)?,
+        })
+    }
+}
+
 const WEIGHTS: [i32; 16] = [0, 4, 9, 13, 17, 21, 26, 30, 34, 38, 43, 47, 51, 55, 60, 64];
 
 /// The picture's blocks, row by row; its sides must be multiples of 4.
@@ -53,9 +80,7 @@ fn quantize(v: [f32; 4]) -> ([u8; 4], u8) {
     let mut best = ([0; 4], 0, f32::MAX);
     for p in 0..2u8 {
         let q = v.map(|c| (((c - p as f32) / 2.).round()).clamp(0., 127.) as u8);
-        let error: f32 = (0..4)
-            .map(|k| (v[k] - (q[k] * 2 + p) as f32).powi(2))
-            .sum();
+        let error: f32 = (0..4).map(|k| (v[k] - (q[k] * 2 + p) as f32).powi(2)).sum();
         if error < best.2 {
             best = (q, p, error);
         }
@@ -65,7 +90,11 @@ fn quantize(v: [f32; 4]) -> ([u8; 4], u8) {
 
 fn encode_block(pixels: &[[u8; 4]; 16]) -> u128 {
     if pixels.iter().all(|p| p[3] == 0) && pixels.iter().all(|p| *p == pixels[0]) {
-        return pack(quantize(pixels[0].map(f32::from)), quantize(pixels[0].map(f32::from)), &[0; 16]);
+        return pack(
+            quantize(pixels[0].map(f32::from)),
+            quantize(pixels[0].map(f32::from)),
+            &[0; 16],
+        );
     }
     // What cannot be seen weighs little.
     let weight = pixels.map(|p| if p[3] == 0 { 0.05f32 } else { 1. });
@@ -86,7 +115,9 @@ fn encode_block(pixels: &[[u8; 4]; 16]) -> u128 {
         }
     }
     // The direction in which the block's colours vary the most.
-    let widest = (0..4).max_by(|&a, &b| cov[a][a].total_cmp(&cov[b][b])).unwrap_or(0);
+    let widest = (0..4)
+        .max_by(|&a, &b| cov[a][a].total_cmp(&cov[b][b]))
+        .unwrap_or(0);
     let mut axis = cov[widest];
     for _ in 0..6 {
         let next: [f32; 4] =
@@ -98,18 +129,25 @@ fn encode_block(pixels: &[[u8; 4]; 16]) -> u128 {
         axis = next.map(|v| v / length);
     }
     let length = axis.iter().map(|v| v * v).sum::<f32>().sqrt();
-    let axis = if length < 1e-6 { [0.; 4] } else { axis.map(|v| v / length) };
+    let axis = if length < 1e-6 {
+        [0.; 4]
+    } else {
+        axis.map(|v| v / length)
+    };
     let (mut low, mut high) = (0f32, 0f32);
     for p in pixels {
         let t: f32 = (0..4).map(|k| (p[k] as f32 - mean[k]) * axis[k]).sum();
         low = low.min(t);
         high = high.max(t);
     }
-    let end = |t: f32| -> [f32; 4] { std::array::from_fn(|k| (mean[k] + axis[k] * t).clamp(0., 255.)) };
+    let end =
+        |t: f32| -> [f32; 4] { std::array::from_fn(|k| (mean[k] + axis[k] * t).clamp(0., 255.)) };
     let (a, b) = (quantize(end(low)), quantize(end(high)));
     let value = |e: ([u8; 4], u8), k: usize| (e.0[k] * 2 + e.1) as i32;
     let shades: [[i32; 4]; 16] = std::array::from_fn(|i| {
-        std::array::from_fn(|k| ((64 - WEIGHTS[i]) * value(a, k) + WEIGHTS[i] * value(b, k) + 32) >> 6)
+        std::array::from_fn(|k| {
+            ((64 - WEIGHTS[i]) * value(a, k) + WEIGHTS[i] * value(b, k) + 32) >> 6
+        })
     });
     let mut indices = [0u8; 16];
     for (p, index) in pixels.iter().zip(&mut indices) {
@@ -154,7 +192,11 @@ mod tests {
         let get = |at: u32, n: u32| ((bits >> at) & ((1 << n) - 1)) as i32;
         let (pa, pb) = (get(63, 1), get(64, 1));
         std::array::from_fn(|i| {
-            let index = if i == 0 { get(65, 3) } else { get(68 + (i as u32 - 1) * 4, 4) };
+            let index = if i == 0 {
+                get(65, 3)
+            } else {
+                get(68 + (i as u32 - 1) * 4, 4)
+            };
             let w = WEIGHTS[index as usize];
             std::array::from_fn(|k| {
                 let k = k as u32;
@@ -166,7 +208,11 @@ mod tests {
     #[test]
     fn a_block_keeps_its_colours_and_its_transparency() {
         // A shade from brown to sand, half of it fading out.
-        let mut b = Bitmap { width: 8, height: 4, rgba: Vec::new() };
+        let mut b = Bitmap {
+            width: 8,
+            height: 4,
+            rgba: Vec::new(),
+        };
         for y in 0..4u32 {
             for x in 0..8u32 {
                 let t = (x % 4 * 4 + y) as u8;
@@ -187,8 +233,19 @@ mod tests {
                 }
             }
         }
-        let empty = Bitmap { width: 4, height: 4, rgba: vec![0; 64] };
+        let empty = Bitmap {
+            width: 4,
+            height: 4,
+            rgba: vec![0; 64],
+        };
         assert!(decode(&encode(&empty).unwrap()).iter().all(|p| p[3] == 0));
-        assert!(encode(&Bitmap { width: 6, height: 4, rgba: vec![0; 96] }).is_none());
+        assert!(
+            encode(&Bitmap {
+                width: 6,
+                height: 4,
+                rgba: vec![0; 96]
+            })
+            .is_none()
+        );
     }
 }

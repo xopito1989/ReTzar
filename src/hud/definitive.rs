@@ -5,8 +5,11 @@
 use super::*;
 use crate::menu::definitive::{
     Definitive,
-    paint::{Align, Ink, LIGHT, Light, Painter, Type, measure},
+    paint::{Align, Ink, LIGHT, Light, Painter, Type, measure, wrap},
 };
+
+pub mod pages;
+use pages::Told;
 
 /// The colours of the texts of the designs, from above to below.
 const STONE: Ink = Ink::Fade([222, 192, 140], [190, 156, 108]);
@@ -24,23 +27,69 @@ fn pane(panel: Panel) -> Option<(&'static str, [i32; 2])> {
         Panel::Tribute => ("recursos", [1269, 800]),
         Panel::Chat(false) => ("mensaje", [1868, 544]),
         Panel::Chat(true) => ("mensaje_grande", [1868, 1196]),
+        Panel::Quests => ("misiones", pages::QUESTS),
+        Panel::Story => ("nota", pages::NOTE),
+        Panel::Say => ("dialogo", pages::TALK),
+        Panel::Narration => ("libro", pages::BOOK),
         _ => return None,
     })
+}
+/// How much the windows grow on an interface with room to spare.
+fn room(layout: Layout) -> f32 {
+    (layout.width as f32 / 640.)
+        .min(layout.height as f32 / HEIGHT)
+        .max(1.)
 }
 /// The size of a window on the interface, a little under the original's: what
 /// is on it goes with it, all of its places being parts of its picture.
 pub(super) fn size(layout: Layout, panel: Panel) -> Option<(i32, i32)> {
     let (_, [w, h]) = pane(panel)?;
-    let width = if panel == Panel::Tribute { 516. } else { 430. };
-    let room = (layout.width as f32 / 640.).min(layout.height as f32 / HEIGHT);
-    let wide = width * room.max(1.);
+    let width = match panel {
+        // They take the whole screen.
+        Panel::Say | Panel::Narration => return None,
+        Panel::Tribute => 516.,
+        Panel::Quests | Panel::Story => 500.,
+        _ => 430.,
+    };
+    let wide = width * room(layout);
     let size = (wide.round(), wide * h as f32 / w as f32);
     Some((size.0 as i32, size.1.round() as i32))
 }
 /// Where the windows stand in the place of the original's.
 pub(super) fn on(state: &HudState, panel: Panel) -> bool {
-    state.definitive && pane(panel).is_some()
+    state.definitive && pane(panel).is_some() && (state.stories || !pages::is(panel))
 }
+/// Where the picture of a window lies on the interface: that of the story
+/// and that of a conversation are not the whole of theirs.
+fn place(state: &HudState, layout: Layout, panel: Panel) -> Rect {
+    pages::whole(state, layout, panel).unwrap_or_else(|| state.window(layout, panel))
+}
+/// A place of a picture `wide` pixels wide that lies at `w`.
+fn placed(a: Rect, w: Rect, wide: i32) -> Rect {
+    let v = |v: i32| (v as f32 * w.w as f32 / wide as f32).round() as i32;
+    Rect {
+        x: w.x + v(a.x),
+        y: w.y + v(a.y),
+        w: v(a.x + a.w) - v(a.x),
+        h: v(a.y + a.h) - v(a.y),
+    }
+}
+/// How far the message window scrolls, and where its bar lies.
+pub(super) fn note_scroll(state: &HudState, text: &str) -> Option<usize> {
+    on(state, Panel::Story).then(|| pages::note_limit(text))
+}
+pub(super) fn note_track(state: &HudState, layout: Layout) -> Option<Rect> {
+    on(state, Panel::Story).then(|| pages::note_track(state.window(layout, Panel::Story)))
+}
+/// The thumb of a scroll bar `high` pixels high: its place in it and its
+/// height.
+pub(super) fn thumb(high: i32, at: usize, most: usize) -> (i32, i32) {
+    let h = (high as f32 * 12. / (most + 12) as f32).round() as i32;
+    let y = (high - h) as f32 * at as f32 / most.max(1) as f32;
+    (y.round() as i32, h)
+}
+/// The wait for the players: its window and its button, over all the rest.
+pub(super) use pages::{wait_button, waiting};
 
 const fn at(x: i32, y: i32, w: i32, h: i32) -> Rect {
     Rect { x, y, w, h }
@@ -166,23 +215,29 @@ fn controls(state: &HudState, mission: &MissionWorld, panel: Panel) -> Vec<Contr
 /// The same as controls of the interface.
 pub(super) fn widgets(
     skin: &HudSkin,
+    locale: &Ini,
     state: &HudState,
     layout: Layout,
     mission: &MissionWorld,
     panel: Panel,
 ) -> Vec<HudButton> {
-    let w = state.window(layout, panel);
-    let wide = pane(panel).map_or(w.w, |(_, [w, _])| w) as f32;
-    let v = |v: i32| (v as f32 * w.w as f32 / wide).round() as i32;
+    let w = place(state, layout, panel);
+    let wide = pane(panel).map_or(w.w, |(_, [w, _])| w);
+    if pages::is(panel) {
+        return pages::controls(locale, state, panel)
+            .into_iter()
+            .map(|(a, label, action, active)| HudButton {
+                rect: placed(a, w, wide),
+                label,
+                action,
+                active,
+            })
+            .collect();
+    }
     controls(state, mission, panel)
         .into_iter()
         .map(|(a, hint, action, active)| HudButton {
-            rect: Rect {
-                x: w.x + v(a.x),
-                y: w.y + v(a.y),
-                w: v(a.x + a.w) - v(a.x),
-                h: v(a.y + a.h) - v(a.y),
-            },
+            rect: placed(a, w, wide),
             label: if hint.is_empty() {
                 String::new()
             } else {
@@ -204,20 +259,27 @@ pub fn render(
     state: &HudState,
     mission: &MissionWorld,
     library: &ObjectLibrary,
+    told: &Told,
     layout: Layout,
     factor: f32,
 ) -> Option<(Bitmap, [f32; 2])> {
-    let panel = state.panel.filter(|&p| on(state, p))?;
-    hd.windows()?;
-    let window = state.window(layout, panel);
+    let panel = state.panel.filter(|&p| on(state, p));
+    let (art, cache) = hd.windows()?;
+    let wait = waiting(state, layout).filter(|_| art.stories());
+    if panel.is_none() && wait.is_none() {
+        return None;
+    }
     // The diplomacy lies under the tributes, its buttons up.
-    let mut open = vec![(panel, window, true)];
-    if panel == Panel::Tribute {
+    let mut open = Vec::new();
+    if let Some(panel) = panel {
+        open.push((panel, place(state, layout, panel), true));
+    }
+    if panel == Some(Panel::Tribute) {
         let under = Panel::Diplomacy;
         open.insert(0, (under, state.window(layout, under), false));
     }
     let buttons = super::widgets(classic, &skin.locale, state, layout, mission, library);
-    let hint = helped(state, window, &buttons);
+    let hint = panel.and_then(|p| helped(state, state.window(layout, p), &buttons));
     let hint = hint.map(|(text, [x, y])| {
         // As the original's, 20 pixels below the pointer, its width that of
         // the text, pushed left by the pointer's place on the screen.
@@ -226,7 +288,11 @@ pub fn render(
         (text, at(x, (y + 20).min(layout.height - 20), w, 20))
     });
     // All of them in one picture.
-    let all = open.iter().map(|o| o.1).chain(hint.iter().map(|h| h.1));
+    let screen = (panel == Some(Panel::Narration)).then(|| at(0, 0, layout.width, layout.height));
+    let all = (open.iter().map(|o| o.1))
+        .chain(hint.iter().map(|h| h.1))
+        .chain(wait)
+        .chain(screen);
     let edges = all.fold([i32::MAX, i32::MAX, 0, 0], |[l, t, r, b], a| {
         let (right, foot) = (
             (a.x + a.w).min(layout.width),
@@ -243,20 +309,32 @@ pub fn render(
     if right <= left || foot <= top {
         return None;
     }
-    let (_, cache) = hd.windows()?;
     let mut out = Bitmap {
         width: (right - left) as u32,
         height: (foot - top) as u32,
         rgba: vec![0; ((right - left) * (foot - top)) as usize * 4],
     };
+    if screen.is_some() {
+        // Behind the book, black.
+        for p in out.rgba.chunks_exact_mut(4) {
+            p[3] = 255;
+        }
+    }
     let origin = |x: i32, y: i32| [x as f32 * factor - left, y as f32 * factor - top];
     for (panel, w, live) in open {
         let (_, [wide, _]) = pane(panel)?;
         let f = w.w as f32 * factor / wide as f32;
         let mut p = Painter::onto(out, f, origin(w.x, w.y), cache);
         draw(
-            &mut p, skin, classic, hd, state, mission, panel, live, &buttons,
+            &mut p, skin, classic, hd, state, mission, library, told, panel, live, &buttons,
         );
+        out = p.out;
+    }
+    if let Some(w) = wait {
+        let f = w.w as f32 * factor / pages::WAIT[0] as f32;
+        let mut p = Painter::onto(out, f, origin(w.x, w.y), cache);
+        let light = lights(state, &buttons, true)(HudAction::LeaveGame);
+        pages::draw_wait(&mut p, skin, classic, art, state, mission, light);
         out = p.out;
     }
     if let Some((text, a)) = hint {
@@ -267,6 +345,20 @@ pub fn render(
         out = p.out;
     }
     Some((out, [left, top]))
+}
+/// The light of each control of a window, by what it does.
+fn lights<'a>(
+    state: &'a HudState,
+    buttons: &'a [HudButton],
+    live: bool,
+) -> impl Fn(HudAction) -> Light + 'a {
+    let under = state.hover.and_then(|i| buttons.get(i)).map(|b| b.action);
+    let under = under.filter(|_| live && state.help.is_none());
+    move |action| match (live && state.press == Some(action), under == Some(action)) {
+        (true, true) => Light::Down,
+        (_, true) => Light::Lit,
+        _ => Light::Plain,
+    }
 }
 /// The hint of the control under the pointer, with the help ball on.
 fn helped<'a>(
@@ -290,6 +382,8 @@ fn draw(
     hd: &Definitive,
     state: &HudState,
     mission: &MissionWorld,
+    library: &ObjectLibrary,
+    told: &Told,
     panel: Panel,
     live: bool,
     buttons: &[HudButton],
@@ -302,18 +396,13 @@ fn draw(
     p.file(&format!("ventana {name}"), at(0, 0, w, h), || {
         art.pane(name)
     });
-    let hovered = |action: HudAction| {
-        live && state.help.is_none()
-            && state
-                .hover
-                .and_then(|i| buttons.get(i))
-                .is_some_and(|b| b.action == action)
-    };
-    let light = |action: HudAction| match (live && state.press == Some(action), hovered(action)) {
-        (true, true) => Light::Down,
-        (_, true) => Light::Lit,
-        _ => Light::Plain,
-    };
+    let light = lights(state, buttons, live);
+    if pages::is(panel) {
+        pages::draw(
+            p, skin, classic, art, state, mission, library, told, panel, &light,
+        );
+        return;
+    }
     // One of the two states of a piece, side by side: on and off.
     let half = |p: &mut Painter, name: &str, on: bool, a: Rect, light: Light| {
         let b = art.piece(name);
@@ -510,7 +599,7 @@ fn tint(b: &Bitmap, c: [u8; 3]) -> Bitmap {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::watching::tests::open;
+    use crate::test_game::open;
 
     /// Every control of the original's windows is there with the same order,
     /// whole, within the window and apart from the others, on every screen.
@@ -531,6 +620,12 @@ mod tests {
         w.m.simulation = Some(w.sim);
         w.m.kingdoms[2].name = "Un nombre bastante largo".into();
         let mut state = HudState::default();
+        let portraits = HashMap::new();
+        let told = Told {
+            title: "",
+            description: "",
+            portraits: &portraits,
+        };
         state.tribute[1] = [100, 25_000, 0, 1500];
         state.chat.text = "¿Atacamos juntos? ".repeat(8);
         state.chat.to = Recipients::Custom;
@@ -538,11 +633,14 @@ mod tests {
         for shared in [true, false] {
             w.m.game_rules.share_resources = shared;
             for (width, height) in [(800, 600), (1067, 600), (1600, 900), (1920, 1080)] {
-                let left = width != 1067;
                 let layout = Layout {
                     width,
                     height,
-                    left,
+                    panel: match width {
+                        1067 => PanelSide::Right,
+                        1600 => PanelSide::Bottom,
+                        _ => PanelSide::Left,
+                    },
                 };
                 for panel in [
                     Panel::Diplomacy,
@@ -552,7 +650,7 @@ mod tests {
                 ] {
                     state.panel = Some(panel);
                     let list = |state: &HudState| {
-                        let all = widgets(&classic, state, layout, &w.m, panel);
+                        let all = widgets(&classic, &skin.locale, state, layout, &w.m, panel);
                         let frame = state.window(layout, panel);
                         assert!(all.iter().all(|b| inside(b.rect, frame)), "{panel:?}");
                         all
@@ -591,7 +689,8 @@ mod tests {
                         continue;
                     };
                     let (b, _) =
-                        render(&skin, &classic, hd, &state, &w.m, &w.lib, layout, 1.).unwrap();
+                        render(&skin, &classic, hd, &state, &w.m, &w.lib, &told, layout, 1.)
+                            .unwrap();
                     if width == 1920 {
                         let name = format!("juego-{panel:?}-{shared}.png");
                         std::fs::write(std::path::Path::new(&to).join(name), b.to_png().unwrap())
@@ -600,50 +699,5 @@ mod tests {
                 }
             }
         }
-    }
-
-    /// A spectator changes how they see the players and gives no order.
-    #[test]
-    fn a_spectator_only_changes_their_own_view() {
-        let mut state = HudState {
-            watch: Some(Watch {
-                live: true,
-                ..Default::default()
-            }),
-            ..Default::default()
-        };
-        for action in [
-            HudAction::WatchFog(2, true),
-            HudAction::WatchExplored(2, false),
-        ] {
-            assert!(!state.blocked(action));
-        }
-        for action in [
-            HudAction::Relation(2, diplomacy::ALLY),
-            HudAction::Share(2, diplomacy::VISION),
-            HudAction::SharedVictory,
-            HudAction::Accept,
-            HudAction::Tribute,
-            HudAction::Amount(2, 0),
-            HudAction::Send,
-            HudAction::Chat,
-            HudAction::Recipients(Recipients::All),
-            HudAction::ChatTo(2),
-            HudAction::Command(0),
-            HudAction::ReplayStop,
-            HudAction::ReplaySkip(30),
-            HudAction::ReplaySeek,
-            HudAction::ReplayExplore(true),
-            HudAction::ReplayFog(false),
-        ] {
-            assert!(state.blocked(action), "{action:?}");
-        }
-        // Each player has their own choice, whoever is being looked at.
-        let w = state.watch.as_mut().unwrap();
-        w.looks.entry(2).or_default().fog = true;
-        w.looks.entry(3).or_default().explored = true;
-        assert!(w.look(2).fog && !w.look(2).explored);
-        assert!(!w.look(3).fog && w.look(3).explored);
-        assert!(w.look(1).whole());
     }
 }

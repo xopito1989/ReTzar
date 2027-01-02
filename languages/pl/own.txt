@@ -126,6 +126,12 @@ pl: Żywy świat
 it: Zoom fluido
 pl: Płynny zoom
 
+it: Menu originali grandi quanto lo schermo
+pl: Oryginalne menu na cały ekran
+
+it: I menu originali ingranditi fino all'altezza dello schermo, senza deformarli. Se no, solo di un fattore intero: a 1920x1080 restano di 800x600.
+pl: Oryginalne menu powiększone do wysokości ekranu, bez zniekształceń. W przeciwnym razie tylko o całkowity mnożnik: przy 1920x1080 zostają w 800x600.
+
 it: Interfaccia classica di Tzar (1024x768)
 pl: Klasyczny interfejs Tzara (1024x768)
 
@@ -149,6 +155,9 @@ pl: Po prawej
 
 it: A sinistra
 pl: Po lewej
+
+it: In basso
+pl: Na dole
 
 it: Del gioco
 pl: Z gry
@@ -2343,6 +2352,12 @@ pl: Sieć lokalna, Hamachi, Radmin VPN lub znany adres: jeden uruchamia serwer, 
 it: Hai una partita interrotta: «{}». Puoi tornarci finché gli altri giocano.
 pl: Masz przerwaną grę: „{}”. Możesz wrócić, dopóki inni grają.
 
+it: Nuova versione disponibile: {}. Premi il pulsante per aggiornare.
+pl: Dostępna nowa wersja: {}. Naciśnij przycisk, aby zaktualizować.
+
+it: PARTITA INTERROTTA
+pl: PRZERWANA GRA
+
 it: Codice d'invito
 pl: Kod zaproszenia
 
@@ -2745,101 +2760,14 @@ pl: Księga czarów
 it: MVP: {}
 pl: MVP: {}
 
-it: Le partite online non ammettono spettatori
-pl: Gry online nie przyjmują widzów
-
-it: Questa partita non ammette spettatori
-pl: Ta gra nie przyjmuje widzów
-
-it: Questa partita ha già tutti gli spettatori che ammette
-pl: Ta gra ma już wszystkich widzów, których przyjmuje
-
-it: Questo computer non riesce a seguire la partita
-pl: Ten komputer nie nadąża za grą
-
-it: OSSERVA
-pl: OGLĄDAJ
-
-it: NON OSSERVARE
-pl: NIE OGLĄDAJ
-
-it: in corso, ammette spettatori
-pl: trwa, przyjmuje widzów
-
 it: Si cercano partite nella rete locale…
 pl: Szukanie gier w sieci lokalnej…
 
 it: Partita disponibile per giocare
 pl: Gra dostępna dla graczy
 
-it: Partita in corso: ammette spettatori
-pl: Gra w toku: przyjmuje widzów
-
-it: Partita in corso: non ammette spettatori
-pl: Gra w toku: nie przyjmuje widzów
-
-it: Spettatori: {}
-pl: Widzowie: {}
-
 it: Trovata nella rete locale: {}
 pl: Znaleziona w sieci lokalnej: {}
-
-it: Ammetti spettatori
-pl: Przyjmuj widzów
-
-it: AMMETTI SPETTATORI. Verde: altri possono guardare la partita, anche già cominciata, senza parteciparvi. Rosso: solo chi gioca
-pl: PRZYJMUJ WIDZÓW. Zielony: inni mogą oglądać grę, nawet już rozpoczętą, bez udziału w niej. Czerwony: tylko gracze
-
-it: SPETTATORE: {}
-pl: WIDZ: {}
-
-it: Entri come spettatore in «{}»…
-pl: Wchodzisz jako widz do „{}”…
-
-it: Spettatore di «{}»: si aspetta che {} cominci la partita
-pl: Widz gry „{}”: czekanie, aż {} rozpocznie grę
-
-it: Stai guardando la partita come spettatore
-pl: Oglądasz grę jako widz
-
-it: Non guardi più la partita: {}
-pl: Nie oglądasz już gry: {}
-
-it: Vince {}
-pl: Wygrywa {}
-
-it: Sei uno spettatore: scegli il giocatore da guardare, e se vederlo con la sua nebbia e la sua esplorazione
-pl: Jesteś widzem: wybierz gracza, którego chcesz oglądać, i czy z jego mgłą i odkrytym terenem
-
-it: Nebbia di guerra di {}: sì. {}
-pl: Mgła wojny gracza {}: włączona. {}
-
-it: Nebbia di guerra di {}: no. {}
-pl: Mgła wojny gracza {}: wyłączona. {}
-
-it: Esplorazione di {}: sì. {}
-pl: Odkryty teren gracza {}: włączony. {}
-
-it: Esplorazione di {}: no. {}
-pl: Odkryty teren gracza {}: wyłączony. {}
-
-it: Si vede quello che vede adesso e, sotto la nebbia, quello che ha esplorato
-pl: Widać to, co widzi teraz, a pod mgłą to, co odkrył
-
-it: Si vede senza nebbia tutto quello che ha esplorato
-pl: Widać bez mgły wszystko, co odkrył
-
-it: Si vede solo quello che vede adesso
-pl: Widać tylko to, co widzi teraz
-
-it: Si vede tutta la mappa
-pl: Widać całą mapę
-
-it: NEBBIA
-pl: MGŁA
-
-it: ESPLORAZIONE
-pl: ODKRYCIA
 
 it: La torre sta venendo migliorata
 pl: Wieża jest w trakcie ulepszania
@@ -3041,3 +2969,48 @@ pl: Serwer zamknął połączenie
 
 it: «{}» esiste già e non viene da qui: spostalo o cambiagli nome
 pl: „{}” już istnieje i nie pochodzi stąd: przenieś lub zmień nazwę
+
+it: Il server è occupato: riprova più tardi
+pl: Serwer jest zajęty: spróbuj później
+
+it: Il sito dei download non risponde: riprova più tardi
+pl: Strona pobierania nie odpowiada: spróbuj później
+
+it: AGGIORNAMENTO INSTALLATO
+pl: AKTUALIZACJA ZAINSTALOWANA
+
+it: La nuova versione è pronta. Per usarla bisogna riavviare il gioco: riavviarlo ora?
+pl: Nowa wersja jest gotowa. Aby z niej skorzystać, trzeba uruchomić grę ponownie. Uruchomić teraz?
+
+it: RIAVVIA ORA
+pl: URUCHOM PONOWNIE
+
+it: PIÙ TARDI
+pl: PÓŹNIEJ
+
+it: AGGIORNAMENTO NON INSTALLATO
+pl: AKTUALIZACJA NIEZAINSTALOWANA
+
+it: Windows non permette di cambiare i file del gioco in {}. Chiudi le altre copie del gioco e il server. Se non basta, sposta la cartella del gioco in un altro posto, per esempio C:\\Giochi, e riprova.
+pl: Windows nie pozwala zmienić plików gry w {}. Zamknij inne kopie gry i serwer. Jeśli to nie pomoże, przenieś folder gry w inne miejsce, na przykład do C:\\Gry, i spróbuj ponownie.
+
+it: {} non può essere modificata
+pl: Nie można zmienić {}
+
+it: Windows non lo permette
+pl: Windows na to nie pozwala
+
+it: Non c'è abbastanza memoria libera per aprire questa mappa: servono altri {} MB. Chiudi altri programmi, come il browser, e riprova.
+pl: Za mało wolnej pamięci, aby otworzyć tę mapę: potrzeba jeszcze {} MB. Zamknij inne programy, na przykład przeglądarkę, i spróbuj ponownie.
+
+it: Attenzione: al computer restano solo {} MB di memoria. Chiudi altri programmi o il gioco potrebbe chiudersi.
+pl: Uwaga: komputerowi zostało tylko {} MB pamięci. Zamknij inne programy, bo gra może się zamknąć.
+
+it: ReTzar si è chiuso perché il computer ha finito la memoria.\n\nChiudi altri programmi, come il browser, e riapri il gioco. In Windows conviene che il file di paging sia gestito dal sistema.
+pl: ReTzar zamknął się, ponieważ komputerowi zabrakło pamięci.\n\nZamknij inne programy, na przykład przeglądarkę, i otwórz grę ponownie. W systemie Windows najlepiej, aby plikiem stronicowania zarządzał system.
+
+it: La scheda video o il computer ha finito la memoria. Chiudi altri programmi, come il browser, e riapri il gioco.
+pl: Karcie graficznej lub komputerowi zabrakło pamięci. Zamknij inne programy, na przykład przeglądarkę, i otwórz grę ponownie.
+
+it: La scheda video ha dato un errore. I dettagli sono in retzar.log.
+pl: Karta graficzna zgłosiła błąd. Szczegóły są w retzar.log.

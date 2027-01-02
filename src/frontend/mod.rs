@@ -30,6 +30,7 @@ mod placement;
 mod replay;
 mod scene;
 mod soft_fog;
+mod tiles;
 mod view;
 mod vintage;
 
@@ -41,6 +42,7 @@ use bevy::{
     prelude::*,
     render::{
         RenderPlugin,
+        error_handler::{ErrorType, RenderError, RenderErrorHandler, RenderErrorPolicy},
         render_resource::{Extent3d, TextureDimension, TextureFormat},
         settings::{
             Backends, InstanceFlags, MemoryHints, PowerPreference, RenderCreation, WgpuSettings,
@@ -96,7 +98,11 @@ impl Game {
     pub fn play(&mut self, edition: retzar::assets::Edition) -> Result<()> {
         if self.assets.edition() != edition {
             let assets = self.assets.of_edition(edition)?;
-            self.gameplay = retzar::gameplay::Catalog::load(&assets)?;
+            let gameplay = retzar::gameplay::Catalog::load(&assets)?;
+            // The buttons, prices and requirements the player sees are those
+            // of the same version the game is played by.
+            self.classic.play(&assets)?;
+            self.gameplay = gameplay;
             self.assets = Arc::new(assets);
         }
         Ok(())
@@ -238,7 +244,8 @@ impl Default for WindowFit {
 struct Presented {
     menu_key: Option<(Vec2, bool, bool)>,
     hud_key: Option<(Vec2, bool)>,
-    hud_background: Option<(((i32, i32, bool), bool), Bitmap)>,
+    hud_background: Option<(((i32, i32, hud::PanelSide), bool), Bitmap)>,
+    hud: tiles::Tiles,
     /// A window is open on the pictures of the new menus.
     windows: bool,
 }
@@ -311,11 +318,11 @@ pub fn gpu_image(b: Bitmap) -> Image {
     image
 }
 /// Whether the graphics card reads BC7 textures, known once it is chosen.
-static BC7: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
 fn find_bc7(device: Option<Res<bevy::render::renderer::RenderDevice>>) {
     if let Some(device) = device {
-        let _ = BC7.set(
-            (device.features()).contains(bevy::render::settings::WgpuFeatures::TEXTURE_COMPRESSION_BC),
+        retzar::bc7::set_readable(
+            (device.features())
+                .contains(bevy::render::settings::WgpuFeatures::TEXTURE_COMPRESSION_BC),
         );
     }
 }
@@ -323,27 +330,31 @@ fn find_bc7(device: Option<Res<bevy::render::renderer::RenderDevice>>) {
 /// quarter of the memory, as much as the original takes) and its sides are
 /// whole blocks, as all the ground's are.
 pub fn hd_image(b: Bitmap) -> Image {
-    let mut image = if BC7.get().copied().unwrap_or(false) {
-        match retzar::bc7::encode(&b) {
-            Some(blocks) => {
-                let mut image = Image::new_uninit(
-                    Extent3d {
-                        width: b.width,
-                        height: b.height,
-                        depth_or_array_layers: 1,
-                    },
-                    TextureDimension::D2,
-                    TextureFormat::Bc7RgbaUnormSrgb,
-                    RenderAssetUsages::RENDER_WORLD,
-                );
-                image.data = Some(blocks);
-                image
-            }
-            None => gpu_image(b),
+    let blocks = (retzar::bc7::readable())
+        .then(|| retzar::bc7::Blocks::of(&b))
+        .flatten();
+    match blocks {
+        Some(blocks) => packed_image(blocks),
+        None => {
+            let mut image = gpu_image(b);
+            image.sampler = ImageSampler::linear();
+            image
         }
-    } else {
-        gpu_image(b)
-    };
+    }
+}
+/// The texture of a picture of an HD pack compressed beforehand.
+pub fn packed_image(b: retzar::bc7::Blocks) -> Image {
+    let mut image = Image::new_uninit(
+        Extent3d {
+            width: b.width,
+            height: b.height,
+            depth_or_array_layers: 1,
+        },
+        TextureDimension::D2,
+        TextureFormat::Bc7RgbaUnormSrgb,
+        RenderAssetUsages::RENDER_WORLD,
+    );
+    image.data = Some(b.data);
     image.sampler = ImageSampler::linear();
     image
 }
@@ -356,18 +367,42 @@ pub fn picture_image(original: Bitmap, hd: Option<Bitmap>) -> Image {
         None => gpu_image(original),
     }
 }
-/// The textures of a scene's pictures, in their order.
+/// The textures of a map's pictures by their names. An army is hundreds of
+/// objects in many poses which all show the same few sheets: each frame goes
+/// to the graphics card once, however many objects show it.
+#[derive(Default)]
+pub struct Pictures(std::collections::HashMap<retzar::world::PictureName, Handle<Image>>);
+/// The textures of a scene's pictures, in their order, and those of them
+/// which were not in `known` yet. `own` are pictures drawn over after they
+/// were built, which are like no other.
 pub fn picture_images(
     world: &mut World,
-    originals: Vec<Bitmap>,
-    mut hd: std::collections::HashMap<usize, Bitmap>,
-) -> Vec<Handle<Image>> {
+    built: &mut retzar::world::VisualScene,
+    known: &mut Pictures,
+    own: &std::collections::BTreeSet<usize>,
+) -> (Vec<Handle<Image>>, Vec<Handle<Image>>) {
     let mut images = world.resource_mut::<Assets<Image>>();
-    originals
+    let mut fresh = Vec::new();
+    let all = std::mem::take(&mut built.images)
         .into_iter()
         .enumerate()
-        .map(|(i, b)| images.add(picture_image(b, hd.remove(&i))))
-        .collect()
+        .map(|(i, b)| {
+            let name = built.names.remove(&i).filter(|_| !own.contains(&i));
+            if let Some(h) = name.as_ref().and_then(|n| known.0.get(n)) {
+                return h.clone();
+            }
+            let h = images.add(match built.packed.remove(&i) {
+                Some(blocks) => packed_image(blocks),
+                None => picture_image(b, built.hd.remove(&i)),
+            });
+            fresh.push(h.clone());
+            if let Some(name) = name {
+                known.0.insert(name, h.clone());
+            }
+            h
+        })
+        .collect();
+    (all, fresh)
 }
 /// Puts a new picture on a sprite. Bevy draws a sprite through a material
 /// made once from its image, size and texture, so a picture drawn in place
@@ -436,7 +471,9 @@ fn graphics_settings() -> Result<WgpuSettings> {
         backends: Some(backends),
         power_preference: PowerPreference::HighPerformance,
         instance_flags: flags,
-        memory_hints: MemoryHints::Performance,
+        // Blocks of graphics memory of the size of what is asked: the others
+        // take hundreds of MB more, which on Windows the whole computer lends.
+        memory_hints: MemoryHints::MemoryUsage,
         ..default()
     })
 }
@@ -477,6 +514,7 @@ pub fn run(locations: &Locations, launch: Launch) -> Result<()> {
     skin.definitive = definitive_menus(locations, &assets);
     menu.definitive = skin.definitive.is_some();
     menu.windows = skin.definitive.as_ref().is_some_and(|hd| hd.has_windows());
+    menu.stories = skin.definitive.as_ref().is_some_and(|hd| hd.has_stories());
     let mut window = Window {
         title: window_title(),
         #[cfg(all(unix, not(target_os = "macos")))]
@@ -544,7 +582,9 @@ pub fn run(locations: &Locations, launch: Launch) -> Result<()> {
     .add_plugins(depth::plugin)
     .add_systems(PreStartup, find_bc7)
     .add_systems(Startup, journal::device)
+    .insert_resource(RenderErrorHandler(graphics_failed))
     .add_systems(First, journal::beat)
+    .add_systems(Update, journal::warn)
     .add_systems(Last, pace_frame);
     #[cfg(windows)]
     app.add_systems(Update, window_icon);
@@ -608,9 +648,36 @@ pub fn run(locations: &Locations, launch: Launch) -> Result<()> {
         }
         _ => {}
     }
-    app.run();
-    journal::note("closed by the player");
+    let exit = app.run();
+    if let Some(error) = FAILED.get() {
+        return Err(retzar::lang::t(error).into());
+    }
+    journal::note(&match exit {
+        AppExit::Success => "closed by the player".into(),
+        AppExit::Error(code) => format!("closed with an error, {code}"),
+    });
     Ok(())
+}
+
+/// Why the graphics card ended the game, for the player.
+static FAILED: std::sync::OnceLock<&'static str> = std::sync::OnceLock::new();
+/// An error of the graphics card. Bevy's own answer closes the window with
+/// no word; here the journal keeps what happened and the player is told.
+fn graphics_failed(error: &RenderError, main: &mut World, _: &mut World) -> RenderErrorPolicy {
+    let first = FAILED.set(match error.ty {
+        ErrorType::OutOfMemory => {
+            "La scheda video o il computer ha finito la memoria. Chiudi altri programmi, come il browser, e riapri il gioco."
+        }
+        _ => "La scheda video ha dato un errore. I dettagli sono in retzar.log.",
+    });
+    if first.is_ok() {
+        journal::note(&format!(
+            "closed: graphics error {:?}: {}",
+            error.ty, error.description
+        ));
+        main.write_message(AppExit::error());
+    }
+    RenderErrorPolicy::StopRendering
 }
 
 /// Every system of the front end. Hosts provide `Game`, `MenuState`, the
@@ -860,19 +927,25 @@ fn animate(
     window: Single<&Window, With<PrimaryWindow>>,
     background: Option<Res<RunInBackground>>,
     ui: Res<MissionUi>,
+    view: Res<MapView>,
     mut loaded: ResMut<Loaded>,
     mut materials: ResMut<Assets<ColorMaterial>>,
     mut meshes: ResMut<Assets<Mesh>>,
     mut sprites: Query<(&mut Sprite, &mut Transform)>,
 ) {
     // Like the original, the scene stands still while the game is in the background.
-    if (!window.focused && background.is_none())
-        || ui.hud.still()
-    {
+    if (!window.focused && background.is_none()) || ui.hud.still() {
         return;
     }
     if let Some(scene) = loaded.scene.as_mut() {
-        scene::animate(&time, scene, &mut materials, &mut meshes, &mut sprites);
+        scene::animate(
+            &time,
+            scene,
+            view.seen(&window),
+            &mut materials,
+            &mut meshes,
+            &mut sprites,
+        );
     }
 }
 
@@ -990,6 +1063,7 @@ fn pace_frame(menu: Res<MenuState>, mut pacer: ResMut<FramePacer>) {
 
 #[allow(clippy::too_many_arguments)]
 fn present(
+    mut commands: Commands,
     game: Res<Game>,
     mut menu: ResMut<MenuState>,
     mode: Res<State<Mode>>,
@@ -1033,6 +1107,15 @@ fn present(
     }
     if menu.downloads.fresh() {
         menu.follow_downloads();
+    }
+    if !cfg!(test) {
+        menu.seek_update();
+    }
+    if menu.update_to_tell() {
+        menu.tell_update();
+    }
+    if menu.return_to_ask() {
+        menu.ask_return();
     }
     let layout = if mission {
         hud_layout(surface, &shown)
@@ -1149,8 +1232,8 @@ fn present(
     }
     if !mission {
     } else if let Some(s) = &loaded.scene {
-        let left = shown.layout == 1;
-        let size = (layout.size.x as i32, layout.size.y as i32, left);
+        let panel = retzar::hud::PanelSide::from(shown.layout);
+        let size = (layout.size.x as i32, layout.size.y as i32, panel);
         let art = (size, layout.classic);
         if dirty || presented.hud_key != key {
             if presented
@@ -1158,7 +1241,7 @@ fn present(
                 .as_ref()
                 .is_none_or(|(k, _)| *k != art)
             {
-                let base = (game.classic).background(size.0, size.1, left, layout.classic);
+                let base = (game.classic).background(size.0, size.1, panel, layout.classic);
                 presented.hud_background = Some((art, base));
             }
             let base = presented.hud_background.as_ref().unwrap().1.clone();
@@ -1179,7 +1262,7 @@ fn present(
                     hud::HudView {
                         width: size.0,
                         height: size.1,
-                        left,
+                        panel,
                         title: &s.title,
                         description: &s.description,
                         state: &ui.hud,
@@ -1190,6 +1273,7 @@ fn present(
                         pixels: [surface.physical.x, surface.physical.y],
                         portraits: &s.portraits,
                         messages: &ui.messages,
+                        bulletins: ui.bulletins.lines(),
                         status: ui
                             .status
                             .as_ref()
@@ -1210,13 +1294,18 @@ fn present(
                 hd.hud.ops.clear();
                 draw(base)
             };
-            if let Ok((_, _, mut sprite)) = items.get_mut(entities.hud) {
-                renew_image(&mut images, &mut sprite, ui_image(bitmap, layout.crisp));
-            }
+            presented.hud.show(
+                &mut commands,
+                &mut images,
+                &mut items,
+                entities.hud,
+                bitmap,
+                layout.crisp,
+            );
             let layout_of = hud::Layout {
                 width: size.0,
                 height: size.1,
-                left,
+                panel,
             };
             let windows = game.skin.definitive.as_deref().and_then(|hd| {
                 hud::definitive::render(
@@ -1226,6 +1315,11 @@ fn present(
                     &ui.hud,
                     &s.mission,
                     &s.library,
+                    &hud::definitive::pages::Told {
+                        title: &s.title,
+                        description: &s.description,
+                        portraits: &s.portraits,
+                    },
                     layout_of,
                     layout.factor,
                 )

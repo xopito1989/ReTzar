@@ -126,6 +126,12 @@ pt: Mundo vivo
 it: Zoom fluido
 pt: Zoom suave
 
+it: Menu originali grandi quanto lo schermo
+pt: Menus originais do tamanho do ecrã
+
+it: I menu originali ingranditi fino all'altezza dello schermo, senza deformarli. Se no, solo di un fattore intero: a 1920x1080 restano di 800x600.
+pt: Os menus originais ampliados até à altura do ecrã, sem os deformar. Caso contrário, só por um fator inteiro: a 1920x1080 ficam em 800x600.
+
 it: Interfaccia classica di Tzar (1024x768)
 pt: Interface clássica de Tzar (1024x768)
 
@@ -149,6 +155,9 @@ pt: À direita
 
 it: A sinistra
 pt: À esquerda
+
+it: In basso
+pt: Em baixo
 
 it: Del gioco
 pt: Do jogo
@@ -2343,6 +2352,12 @@ pt: Rede local, Hamachi, Radmin VPN ou um endereço conhecido: um inicia o servi
 it: Hai una partita interrotta: «{}». Puoi tornarci finché gli altri giocano.
 pt: Tens um jogo interrompido: «{}». Podes voltar enquanto os outros jogarem.
 
+it: Nuova versione disponibile: {}. Premi il pulsante per aggiornare.
+pt: Há uma versão nova: a {}. Carrega no botão para atualizar.
+
+it: PARTITA INTERROTTA
+pt: PARTIDA INTERROMPIDA
+
 it: Codice d'invito
 pt: Código de convite
 
@@ -2745,101 +2760,14 @@ pt: Livro de feitiços
 it: MVP: {}
 pt: MVP: {}
 
-it: Le partite online non ammettono spettatori
-pt: As partidas online não aceitam espectadores
-
-it: Questa partita non ammette spettatori
-pt: Esta partida não aceita espectadores
-
-it: Questa partita ha già tutti gli spettatori che ammette
-pt: Esta partida já tem todos os espectadores que aceita
-
-it: Questo computer non riesce a seguire la partita
-pt: Este computador não consegue acompanhar a partida
-
-it: OSSERVA
-pt: OBSERVAR
-
-it: NON OSSERVARE
-pt: DEIXAR DE OBSERVAR
-
-it: in corso, ammette spettatori
-pt: em curso, aceita espectadores
-
 it: Si cercano partite nella rete locale…
 pt: A procurar partidas na rede local…
 
 it: Partita disponibile per giocare
 pt: Partida disponível para jogar
 
-it: Partita in corso: ammette spettatori
-pt: Partida em curso: aceita espectadores
-
-it: Partita in corso: non ammette spettatori
-pt: Partida em curso: não aceita espectadores
-
-it: Spettatori: {}
-pt: Espectadores: {}
-
 it: Trovata nella rete locale: {}
 pt: Encontrada na rede local: {}
-
-it: Ammetti spettatori
-pt: Aceitar espectadores
-
-it: AMMETTI SPETTATORI. Verde: altri possono guardare la partita, anche già cominciata, senza parteciparvi. Rosso: solo chi gioca
-pt: ACEITAR ESPECTADORES. Verde: outros podem ver a partida, mesmo já começada, sem participar. Vermelho: só quem joga
-
-it: SPETTATORE: {}
-pt: ESPECTADOR: {}
-
-it: Entri come spettatore in «{}»…
-pt: A entrar como espectador em «{}»…
-
-it: Spettatore di «{}»: si aspetta che {} cominci la partita
-pt: Espectador de «{}»: à espera que {} comece a partida
-
-it: Stai guardando la partita come spettatore
-pt: Estás a ver a partida como espectador
-
-it: Non guardi più la partita: {}
-pt: Já não estás a ver a partida: {}
-
-it: Vince {}
-pt: Ganha {}
-
-it: Sei uno spettatore: scegli il giocatore da guardare, e se vederlo con la sua nebbia e la sua esplorazione
-pt: É espectador: escolha o jogador que quer ver, e se o vê com o nevoeiro e a exploração dele
-
-it: Nebbia di guerra di {}: sì. {}
-pt: Névoa de guerra de {}: ligada. {}
-
-it: Nebbia di guerra di {}: no. {}
-pt: Névoa de guerra de {}: desligada. {}
-
-it: Esplorazione di {}: sì. {}
-pt: Exploração de {}: ligada. {}
-
-it: Esplorazione di {}: no. {}
-pt: Exploração de {}: desligada. {}
-
-it: Si vede quello che vede adesso e, sotto la nebbia, quello che ha esplorato
-pt: Vê-se o que ele vê agora e, sob a névoa, o que explorou
-
-it: Si vede senza nebbia tutto quello che ha esplorato
-pt: Vê-se sem névoa tudo o que explorou
-
-it: Si vede solo quello che vede adesso
-pt: Vê-se só o que ele vê agora
-
-it: Si vede tutta la mappa
-pt: Vê-se o mapa todo
-
-it: NEBBIA
-pt: NÉVOA
-
-it: ESPLORAZIONE
-pt: EXPLORAÇÃO
 
 it: La torre sta venendo migliorata
 pt: A torre está a ser melhorada
@@ -3041,3 +2969,48 @@ pt: O servidor fechou a ligação
 
 it: «{}» esiste già e non viene da qui: spostalo o cambiagli nome
 pt: «{}» já existe e não vem daqui: move-o ou muda-lhe o nome
+
+it: Il server è occupato: riprova più tardi
+pt: O servidor está ocupado: tenta mais tarde
+
+it: Il sito dei download non risponde: riprova più tardi
+pt: O sítio das transferências não responde: tenta mais tarde
+
+it: AGGIORNAMENTO INSTALLATO
+pt: ATUALIZAÇÃO INSTALADA
+
+it: La nuova versione è pronta. Per usarla bisogna riavviare il gioco: riavviarlo ora?
+pt: A nova versão está pronta. Para a usar é preciso reiniciar o jogo. Reiniciar agora?
+
+it: RIAVVIA ORA
+pt: REINICIAR AGORA
+
+it: PIÙ TARDI
+pt: MAIS TARDE
+
+it: AGGIORNAMENTO NON INSTALLATO
+pt: ATUALIZAÇÃO NÃO INSTALADA
+
+it: Windows non permette di cambiare i file del gioco in {}. Chiudi le altre copie del gioco e il server. Se non basta, sposta la cartella del gioco in un altro posto, per esempio C:\\Giochi, e riprova.
+pt: O Windows não deixa alterar os ficheiros do jogo em {}. Fecha as outras cópias do jogo e o servidor. Se não bastar, muda a pasta do jogo para outro sítio, por exemplo C:\\Jogos, e tenta outra vez.
+
+it: {} non può essere modificata
+pt: Não é possível alterar {}
+
+it: Windows non lo permette
+pt: O Windows não o permite
+
+it: Non c'è abbastanza memoria libera per aprire questa mappa: servono altri {} MB. Chiudi altri programmi, come il browser, e riprova.
+pt: Não há memória livre suficiente para abrir este mapa: são precisos mais {} MB. Fecha outros programas, como o navegador, e tenta de novo.
+
+it: Attenzione: al computer restano solo {} MB di memoria. Chiudi altri programmi o il gioco potrebbe chiudersi.
+pt: Atenção: o computador só tem {} MB de memória livre. Fecha outros programas ou o jogo pode fechar-se.
+
+it: ReTzar si è chiuso perché il computer ha finito la memoria.\n\nChiudi altri programmi, come il browser, e riapri il gioco. In Windows conviene che il file di paging sia gestito dal sistema.
+pt: O ReTzar fechou-se porque o computador ficou sem memória.\n\nFecha outros programas, como o navegador, e volta a abrir o jogo. No Windows convém que o sistema faça a gestão do ficheiro de paginação.
+
+it: La scheda video o il computer ha finito la memoria. Chiudi altri programmi, come il browser, e riapri il gioco.
+pt: A placa gráfica ou o computador ficou sem memória. Fecha outros programas, como o navegador, e volta a abrir o jogo.
+
+it: La scheda video ha dato un errore. I dettagli sono in retzar.log.
+pt: A placa gráfica deu um erro. Os detalhes estão em retzar.log.

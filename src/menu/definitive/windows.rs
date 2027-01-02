@@ -49,10 +49,23 @@ const PIECES: [&str; 29] = [
     "ayuda_mensaje",
 ];
 
+/// The windows of a mission and the wait for the players
+/// (`hud::definitive::pages`), and their buttons: a folder from before them
+/// has none, and leaves the original's.
+const STORY_PANES: [&str; 5] = ["misiones", "nota", "dialogo", "libro", "espera"];
+const STORY_PIECES: [&str; 5] = [
+    "boton_misiones",
+    "flecha_izquierda",
+    "flecha_derecha",
+    "boton_nota",
+    "boton_espera",
+];
+
 pub struct Art {
     /// The windows whole, as their files hold them.
     panes: BTreeMap<&'static str, Vec<u8>>,
     pieces: BTreeMap<&'static str, Bitmap>,
+    stories: bool,
 }
 impl Art {
     pub(super) fn load(folder: &Path) -> Result<Self> {
@@ -60,18 +73,39 @@ impl Art {
             let path = folder.join(name);
             std::fs::read(&path).map_err(|e| invalid(format!("{}: {e}", path.display())))
         };
-        let mut panes = BTreeMap::new();
-        for name in PANES {
+        let pane = |name: &'static str| {
             let data = file(format!("{name}.jpg"))?;
             // A damaged one is known now, and not when its window opens.
             Bitmap::decode_picture(&data)?;
-            panes.insert(name, data);
+            Ok((name, data))
+        };
+        let piece = |name: &'static str| {
+            let data = file(format!("{name}.png"))?;
+            Ok((name, Bitmap::decode_picture(&data)?))
+        };
+        let mut panes: BTreeMap<_, _> = PANES.into_iter().map(pane).collect::<Result<_>>()?;
+        let mut pieces: BTreeMap<_, _> = PIECES.into_iter().map(piece).collect::<Result<_>>()?;
+        let more = || -> Result<(Vec<_>, Vec<_>)> {
+            Ok((
+                STORY_PANES.into_iter().map(pane).collect::<Result<_>>()?,
+                STORY_PIECES.into_iter().map(piece).collect::<Result<_>>()?,
+            ))
+        };
+        let more = more().ok();
+        let stories = more.is_some();
+        if let Some((a, b)) = more {
+            panes.extend(a);
+            pieces.extend(b);
         }
-        let mut pieces = BTreeMap::new();
-        for name in PIECES {
-            pieces.insert(name, Bitmap::decode_picture(&file(format!("{name}.png"))?)?);
-        }
-        Ok(Self { panes, pieces })
+        Ok(Self {
+            panes,
+            pieces,
+            stories,
+        })
+    }
+    /// Whether the windows of a mission are here too.
+    pub fn stories(&self) -> bool {
+        self.stories
     }
     pub fn pane(&self, name: &str) -> Bitmap {
         Bitmap::decode_picture(&self.panes[name]).unwrap_or_else(|_| Bitmap {

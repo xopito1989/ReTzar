@@ -39,8 +39,6 @@ pub enum NetAction {
     Refresh,
     /// «UNIRSE»: into the room chosen in the list.
     Join,
-    /// «OBSERVAR»: see its game as a spectator, or no longer.
-    Watch,
     Pick(usize),
     /// Start or stop a server on this computer.
     LocalServer,
@@ -88,8 +86,6 @@ pub enum NetRequest {
     /// The server the next request is for: that of a game found nearby.
     At(String),
     Join(u32),
-    /// As a spectator (TCP/IP).
-    Watch(u32),
     JoinCode(String),
     /// Back to the game of [`NetMenu::kept_ticket`].
     Return,
@@ -121,8 +117,6 @@ pub struct NetMenu {
     pub searching: bool,
     /// The one picked of [`NetMenu::listed`].
     pub picked: Option<usize>,
-    /// The room this player waits to see, or sees, as a spectator.
-    pub watching: Option<String>,
     pub room: Option<RoomState>,
     /// This player's number on the server.
     pub me: u32,
@@ -148,6 +142,8 @@ pub struct NetMenu {
     pub max_players: usize,
     /// A game this player was in when the program closed.
     pub kept_ticket: Option<KeptTicket>,
+    /// The player was already asked whether to go back to it.
+    asked: bool,
     pub ranking: super::ranking::RankingMenu,
     /// What the last game that counted gave.
     pub counted: Option<Change>,
@@ -183,6 +179,8 @@ impl KeptTicket {
     const FILE: &str = "partida-en-curso.json";
     /// Nobody plays on for longer than this.
     const LIFE: u64 = 12 * 3600;
+    /// Nor is it likely that somebody still plays after this.
+    const LIKELY: u64 = 3 * 3600;
     fn now() -> u64 {
         std::time::SystemTime::now()
             .duration_since(std::time::UNIX_EPOCH)
@@ -323,7 +321,46 @@ const SEARCH_BUTTONS: [i32; 4] = [361, 426, 490, 554];
 /// Rows of the room list.
 const ROOM_ROWS: usize = 11;
 
+impl NetMenu {
+    /// What the window says that asks whether to go back.
+    pub(super) fn return_words(&self) -> (String, String) {
+        let title = self.kept_ticket.as_ref().map_or("", |k| &k.title);
+        (
+            crate::lang::t("PARTITA INTERROTTA").into(),
+            crate::lang::fill(
+                "Hai una partita interrotta: «{}». Puoi tornarci finché gli altri giocano.",
+                &[&title],
+            ),
+        )
+    }
+}
+
 impl Menu {
+    /// Whether to ask now, once, if the player goes back to the game that
+    /// was being played when the program closed.
+    pub fn return_to_ask(&self) -> bool {
+        let likely = |k: &KeptTicket| KeptTicket::now().saturating_sub(k.at) < KeptTicket::LIKELY;
+        !self.net.asked
+            && self.screen == Screen::Main
+            && self.selection.is_none()
+            && !self.net.playing
+            && self.net.kept_ticket.as_ref().is_some_and(likely)
+    }
+    pub fn ask_return(&mut self) {
+        self.net.asked = true;
+        self.open(Screen::Return);
+    }
+    pub(super) fn return_widgets(&self, c: &mut Controls) {
+        let (x, y) = self.dialog_at();
+        for (at, words, action) in [
+            (50, "TORNA ALLA PARTITA", Action::Net(NetAction::Return)),
+            (261, "PIÙ TARDI", Action::Back),
+        ] {
+            let style = Style::Button("D_MSGWND/BTN");
+            let words = crate::lang::t(words).into();
+            c.add(r(x + at, y + 258, 189, 27), words, action, style);
+        }
+    }
     pub(super) fn net_action(&mut self, a: NetAction) -> Result<()> {
         self.net.editing = None;
         match a {
@@ -333,21 +370,14 @@ impl Menu {
             }
             NetAction::Create => self.net.requests.push(NetRequest::Create),
             NetAction::Refresh => self.net.requests.push(NetRequest::Refresh),
-            NetAction::Watch if self.net.watching.is_some() => {
-                self.net.requests.push(NetRequest::Leave)
-            }
-            NetAction::Join | NetAction::Watch => {
+            NetAction::Join => {
                 let picked = self.net.picked.and_then(|i| {
                     let (at, room) = *self.net.listed().get(i)?;
                     Some((at.map(str::to_owned), room.id))
                 });
                 if let Some((at, room)) = picked {
                     self.net.requests.extend(at.map(NetRequest::At));
-                    self.net.requests.push(if a == NetAction::Join {
-                        NetRequest::Join(room)
-                    } else {
-                        NetRequest::Watch(room)
-                    });
+                    self.net.requests.push(NetRequest::Join(room));
                 } else {
                     self.net.status = crate::lang::t("Scegli una partita dell'elenco").into();
                 }
@@ -365,7 +395,13 @@ impl Menu {
                     self.net.requests.push(NetRequest::Refresh);
                 }
             }
-            NetAction::Return => self.net.requests.push(NetRequest::Return),
+            NetAction::Return => {
+                // How it goes shows there.
+                if self.screen == Screen::Return {
+                    self.open(Screen::Connection);
+                }
+                self.net.requests.push(NetRequest::Return);
+            }
             NetAction::NewOnline => {
                 if self.net.game_name.trim().is_empty() {
                     self.net.game_name =
@@ -449,22 +485,8 @@ impl Menu {
                         w.enabled = net.picked_room().is_some_and(|r| !r.playing);
                     }
                 }
-                let w = c.add(
-                    r(575, 279, 210, 27),
-                    crate::lang::t(if net.watching.is_some() {
-                        "NON OSSERVARE"
-                    } else {
-                        "OSSERVA"
-                    })
-                    .into(),
-                    Action::Net(NetAction::Watch),
-                    Style::Button("S_MULTISETUP/BTN"),
-                );
-                w.enabled = net.watching.is_some() || net.picked_room().is_some_and(|r| r.watch);
                 for (i, (_, room)) in net.listed().into_iter().take(ROOM_ROWS).enumerate() {
-                    let state = if room.playing && room.watch {
-                        crate::lang::t("in corso, ammette spettatori")
-                    } else if room.playing {
+                    let state = if room.playing {
                         crate::lang::t("in corso")
                     } else if room.locked {
                         crate::lang::t("privata")
@@ -586,10 +608,10 @@ impl Menu {
                 );
                 let mut y = 324;
                 if let Some(&(address, room)) = net.picked.and_then(|i| listed.get(i)) {
-                    let state = match (room.playing, room.watch) {
-                        (false, _) => "Partita disponibile per giocare",
-                        (true, true) => "Partita in corso: ammette spettatori",
-                        (true, false) => "Partita in corso: non ammette spettatori",
+                    let state = if room.playing {
+                        "La partita di questa stanza è già cominciata"
+                    } else {
+                        "Partita disponibile per giocare"
                     };
                     text(
                         r(430, y, 310, 16),
@@ -611,12 +633,6 @@ impl Menu {
                             crate::lang::t("Senza password").into()
                         },
                     ];
-                    if room.watchers > 0 || room.watch {
-                        let most = crate::net::MAX_WATCHERS;
-                        let count = format!("{}/{most}", room.watchers);
-                        lines[2] += " · ";
-                        lines[2] += &crate::lang::fill("Spettatori: {}", &[&count]);
-                    }
                     lines.extend(address.map(|a| {
                         crate::lang::fill("Trovata nella rete locale: {}", &[&a])
                     }));

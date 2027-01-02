@@ -145,7 +145,13 @@ fn picture<'a>(
             // The HD pack's frames in their place, drawn at the same size.
             let hd = p.hd.take();
             let is_hd = hd.is_some();
-            if let Some(hd) = hd {
+            if let Some(mut hd) = hd {
+                // Added to the map, they must be black round their light.
+                if key.1 > 0 {
+                    for (b, original) in hd.iter_mut().zip(&p.frames) {
+                        retzar::hd::keep_dark(b, original);
+                    }
+                }
                 p.frames = hd;
             }
             if key.1 > 0 {
@@ -376,7 +382,7 @@ pub fn update(world: &mut World) {
         // Fires of damaged buildings: two small, then a big one (0x4200c0);
         // a ship's burn on the centre of its picture as it sails (0x4e8b60,
         // 0x4e8c10).
-        let visuals = &scene.visuals;
+        let visuals = &scene.visuals[scene.fixed..];
         let objects = &scene.mission.objects;
         let fires: Vec<(&'static str, [i32; 2])> = sim
             .gameplay

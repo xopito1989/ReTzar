@@ -154,6 +154,11 @@ impl Definitive {
     pub fn has_windows(&self) -> bool {
         self.windows.is_some()
     }
+    /// Whether it has those of a mission too: the book, the objectives, the
+    /// message, the conversations and the wait for the players.
+    pub fn has_stories(&self) -> bool {
+        self.windows.as_ref().is_some_and(|art| art.stories())
+    }
     /// Whether a picture asked for has arrived since the last call.
     pub fn fresh(&self) -> bool {
         self.fresh.swap(false, Ordering::Relaxed)
@@ -173,8 +178,9 @@ impl Definitive {
             let draw = || -> Result<Bitmap> {
                 let c = m.container()?;
                 let grid = MapGrid::read(&c, &m.header)?;
-                let mut terrain = Terrain::load(&assets, &biome_of(&c.get(&m.header)?)?)?;
-                terrain.prepare(&grid)?;
+                // Its colours alone: the coasts composed for the screen would
+                // take hundreds of MB for a picture of the size of a stamp.
+                let terrain = Terrain::load(&assets, &biome_of(&c.get(&m.header)?)?)?;
                 terrain.minimap(&grid)
             };
             let shot = draw().map_or(Shot::Missing, |b| Shot::Ready(Arc::new(b)));
@@ -493,7 +499,7 @@ impl MenuSkin {
     fn screen_page(&self, menu: &Menu) -> Page {
         let widgets = menu.screen_widgets(menu.screen, &self.locale);
         let mut p = match menu.screen {
-            Screen::Main | Screen::Quit => self.main_page(menu, widgets),
+            Screen::Main | Screen::Quit | Screen::Updated | Screen::Return => self.main_page(menu, widgets),
             Screen::Single => Self::single_page(widgets),
             Screen::Campaign => self.campaign_page(menu, widgets),
             Screen::Missions => self.missions_page(menu, widgets),
@@ -569,18 +575,24 @@ impl MenuSkin {
         p
     }
     fn main_page(&self, menu: &Menu, widgets: Vec<Widget>) -> Page {
-        if menu.screen == Screen::Quit && menu.windows {
+        let asks = matches!(menu.screen, Screen::Quit | Screen::Updated | Screen::Return);
+        if asks && menu.windows {
             return self.question_page(menu, widgets, menu.texts(&self.locale));
         }
         let mut p = Page::new("principal", widgets);
-        if menu.screen == Screen::Quit {
-            let title = self.locale.label("q", "quit_title");
-            p.ask(title, &self.locale.label("q", "quit"));
+        if asks {
+            let texts = menu.texts(&self.locale);
+            p.ask(texts[0].text.clone(), &texts[1].text);
             return p;
         }
         let buttons = [485, 593, 700, 809, 916];
         for w in &mut p.widgets {
-            let Action::Open(to) = w.action else { continue };
+            let Action::Open(to) = w.action else {
+                if w.style == Style::Round {
+                    w.rect = r(1540, 962, 330, 52);
+                }
+                continue;
+            };
             let row = match to {
                 Screen::Single => 0,
                 Screen::Connection | Screen::Multiplayer => 1,
@@ -588,7 +600,7 @@ impl MenuSkin {
                 Screen::Options => 3,
                 Screen::Quit => 4,
                 _ => {
-                    w.rect = r(1610, 1000, 240, 34);
+                    w.rect = r(1610, 920, 240, 34);
                     continue;
                 }
             };
@@ -600,11 +612,19 @@ impl MenuSkin {
             }
         }
         let version = format!(
-            "{} {}",
+            "{} {} ({})",
             self.locale.label("general", "version"),
-            env!("CARGO_PKG_VERSION")
+            env!("CARGO_PKG_VERSION"),
+            crate::downloads::update::build()
         );
-        p.label(r(1450, 1036, 400, 26), version, 20., SOFT, Right);
+        let state = menu.downloads.state();
+        let (words, ink) = downloads::update_words(&state).unwrap_or((version, SOFT));
+        p.lines(r(1604, 1016, 290, 52), &words, 20., 25, ink);
+        if let Some(words) = downloads::newer_words(&state) {
+            // Right above the button; the credits make room for it.
+            p.place(r(1610, 848, 240, 34), |a| *a == Action::Open(Screen::Credits));
+            p.lines(r(1540, 894, 350, 60), &words, 24., 29, GREEN);
+        }
         p
     }
     fn single_page(widgets: Vec<Widget>) -> Page {
@@ -879,9 +899,6 @@ impl MenuSkin {
         for w in &mut p.widgets {
             let at = place(w.rect);
             w.rect = match w.style {
-                Style::Button(_) if w.action == Action::Net(NetAction::Watch) => {
-                    r(1470, 972, 370, 60)
-                }
                 Style::Button(_) => r(130, at.y - 14, 500, 72),
                 Style::Field => r(130, at.y + 2, 640, 50),
                 Style::Name => r(130, at.y - 8, 640, 50),
@@ -1168,7 +1185,6 @@ impl MenuSkin {
             K::TowersPop,
             K::AiAssist,
             K::AiResign,
-            K::Spectators,
         ];
         if mission {
             rules.insert(0, K::Standard);
@@ -1937,6 +1953,8 @@ pub(super) mod tests {
         for screen in [
             Screen::Main,
             Screen::Quit,
+            Screen::Updated,
+            Screen::Return,
             Screen::Single,
             Screen::Campaign,
             Screen::Missions,

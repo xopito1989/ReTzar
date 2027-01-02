@@ -4,9 +4,11 @@
 //! nothing but pictures in `hd-packs/<pack>` and `mods/<mod>`, and maps in
 //! `Maps`.
 //!
-//! The address of the list is this version's own ([`LIST`]), or that of
-//! `descargas.json` beside the game: `{"catalogo": "https://…"}`; a path there
-//! names a list on this computer. See `docs/descargas.md`.
+//! The list is looked for at several addresses, in order: that of
+//! `descargas.json` beside the game (`{"catalogo": "https://…"}`; a path there
+//! names a list on this computer), those a list read before told of
+//! ([`MOVED`]) and this version's own ([`LISTS`]). So it can move without a new
+//! game. See `docs/descargas.md`.
 use crate::{
     Result,
     bitmap::Bitmap,
@@ -34,9 +36,15 @@ use update::{GAME, Update};
 #[cfg(test)]
 mod tests;
 
-/// Where the list is, unless [`FILE`] names another.
-pub const LIST: &str =
-    "https://github.com/xopito1989/retzar/releases/download/descargas/catalogo.json";
+/// Where the list is, after what [`FILE`] and [`MOVED`] name.
+pub const LISTS: &[&str] = &[
+    "https://gitlab.com/xopiko/tzar-descargas/-/raw/main/catalogo.json",
+    "https://github.com/xopito1989/retzar/releases/download/descargas/catalogo.json",
+];
+/// The addresses the last list gave for itself (`direcciones`).
+pub const MOVED: &str = "descargas-direcciones.json";
+/// The most addresses taken from a list.
+const MOVED_LIMIT: usize = 8;
 pub const FILE: &str = "descargas.json";
 /// What has been installed from here.
 pub const RECORD: &str = "descargas-instaladas.json";
@@ -286,6 +294,8 @@ pub struct State {
     pub errors: BTreeMap<String, String>,
     pub pictures: BTreeMap<String, Arc<Bitmap>>,
     /// The game's own new version.
+    /// The number of a newer version of the game, seen in the list.
+    pub newer: Option<u32>,
     pub update: Update,
     loaded: Option<Instant>,
     busy: bool,
@@ -308,7 +318,8 @@ enum Source {
 /// An open file: its bytes, and where they start.
 type Open = (u64, Box<dyn Read>);
 impl Source {
-    fn choose(root: &Path) -> Result<Self> {
+    /// Where the list may be, the likeliest first.
+    fn all(root: &Path) -> Result<Vec<Self>> {
         #[derive(Deserialize, Default)]
         #[serde(default)]
         struct Service {
@@ -320,19 +331,26 @@ impl Source {
             Ok(b) => serde_json::from_slice(&b).map_err(|e| invalid(format!("{FILE}: {e}")))?,
             Err(_) => Service::default(),
         };
-        let list = match service.catalogo.trim() {
-            "" => LIST,
-            other => other,
-        };
-        if !list.contains("://") {
-            return Ok(Self::Disk(root.join(list)));
+        let own = service.catalogo.trim();
+        if !own.is_empty() && !own.contains("://") {
+            return Ok(vec![Self::Disk(root.join(own))]);
         }
         let pem = match service.autoridad.trim() {
             "" => None,
             file => Some(std::fs::read_to_string(root.join(file))?),
         };
         let tls = crate::net::wire::client_config(pem.as_deref())?;
-        Ok(Self::Web(list.into(), tls))
+        let mut lists: Vec<String> = Vec::new();
+        let moved = moved_to(root);
+        // A list being tried on this computer stands for the real one.
+        let trial = own.starts_with("http://");
+        let ours = LISTS.iter().filter(|_| !trial).map(|l| l.to_string());
+        for list in [own.to_owned()].into_iter().chain(moved).chain(ours) {
+            if !list.is_empty() && !lists.contains(&list) {
+                lists.push(list);
+            }
+        }
+        Ok(lists.into_iter().map(|l| Self::Web(l, tls.clone())).collect())
     }
     /// The file `to` of the list, or the list itself.
     fn open(&self, to: Option<&str>, from: u64) -> std::result::Result<Open, fetch::Failure> {
@@ -371,7 +389,7 @@ impl Source {
     fn whole(&self, to: Option<&str>, limit: u64) -> Result<Vec<u8>> {
         let (_, body) = self.open(to, 0).map_err(|e| match e {
             fetch::Failure::Refused(404, _) if to.is_none() => {
-                invalid(t("Non c'è ancora niente da scaricare"))
+                invalid(t("Il sito dei download non risponde: riprova più tardi"))
             }
             e => invalid(e.text()),
         })?;
@@ -382,6 +400,16 @@ impl Source {
         }
         Ok(data)
     }
+}
+/// The addresses of [`MOVED`].
+fn moved_to(root: &Path) -> Vec<String> {
+    let told = std::fs::read(root.join(MOVED)).unwrap_or_default();
+    addresses(serde_json::from_slice(&told).unwrap_or_default())
+}
+/// Those that may be used: whole and safe.
+fn addresses(told: Vec<String>) -> Vec<String> {
+    let usable = |a: &String| a.len() < 500 && a.contains("://") && fetch::join(a, a).is_ok();
+    told.into_iter().filter(usable).take(MOVED_LIMIT).collect()
 }
 fn bad_file() -> Box<dyn std::error::Error + Send + Sync> {
     invalid(t("Il file scaricato è danneggiato"))
@@ -438,6 +466,17 @@ impl Downloads {
     pub fn fresh(&self) -> bool {
         self.fresh.swap(false, Ordering::Relaxed)
     }
+    /// The folder an update could not change.
+    pub fn denied(&self) -> Option<PathBuf> {
+        match &self.lock().update {
+            update::Update::Denied(folder) => Some(folder.clone()),
+            _ => None,
+        }
+    }
+    /// Whether an update is in place, waiting for the next start.
+    pub fn updated(&self) -> bool {
+        self.lock().update == update::Update::Installed
+    }
     pub fn maps_changed(&self) -> bool {
         self.maps_changed.swap(false, Ordering::Relaxed)
     }
@@ -487,6 +526,39 @@ impl Downloads {
         self.change(|s| s.standing = standing);
     }
 
+    /// The list from the first address that has a good one, and that address.
+    fn list(&self) -> Result<(Vec<u8>, Source)> {
+        let mut first = None;
+        for (n, source) in Source::all(&self.root)?.into_iter().enumerate() {
+            let read = source.whole(None, LIST_LIMIT);
+            match read.and_then(|data| read_list(&data).map(|_| data)) {
+                Ok(data) => {
+                    self.follow(&data, n == 0);
+                    return Ok((data, source));
+                }
+                Err(e) => first = first.or(Some(e)),
+            }
+        }
+        Err(first.unwrap_or_else(bad_file))
+    }
+    /// Remembers where the list says it will be. One read elsewhere because
+    /// the first address failed may be old, and does not replace what is known.
+    fn follow(&self, list: &[u8], first: bool) {
+        #[derive(Deserialize, Default)]
+        #[serde(default)]
+        struct Told {
+            direcciones: Vec<String>,
+        }
+        let told: Told = serde_json::from_slice(list).unwrap_or_default();
+        let new = addresses(told.direcciones);
+        let known = moved_to(&self.root);
+        if !new.is_empty() && new != known && (first || known.is_empty()) {
+            if let Ok(text) = serde_json::to_vec_pretty(&new) {
+                let _ = crate::write_atomic(&self.root.join(MOVED), &text);
+            }
+        }
+    }
+
     /// Reads the list, unless it was read a moment ago.
     pub fn refresh(self: &Arc<Self>) {
         {
@@ -505,8 +577,7 @@ impl Downloads {
         std::thread::spawn(move || {
             let kept = me.root.join(KEPT);
             let read = || {
-                let source = Source::choose(&me.root)?;
-                let data = source.whole(None, LIST_LIMIT)?;
+                let (data, source) = me.list()?;
                 let items = read_list(&data)?;
                 let _ = crate::write_atomic(&kept, &data);
                 Ok((items, source))
@@ -682,7 +753,8 @@ impl Downloads {
         }
     }
     fn obtain(&self, item: &Item) -> Result<()> {
-        let source = Source::choose(&self.root)?;
+        // Its files are beside the list, wherever that is now.
+        let (_, source) = self.list()?;
         std::fs::create_dir_all(self.root.join(PARTS))?;
         let mut before = 0;
         for part in &item.files {
@@ -744,7 +816,7 @@ impl Downloads {
                         }
                     }
                 }
-                Err(e @ fetch::Failure::Refused(code, _)) if code < 500 && code != 429 => {
+                Err(e @ fetch::Failure::Refused(code, _)) if code < 500 => {
                     return Err(invalid(e.text()));
                 }
                 Err(e) => e.text(),

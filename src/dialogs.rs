@@ -157,8 +157,48 @@ impl Dialog {
         }
     }
     /// The controls with their hint keys, side layouts.
-    pub fn controls(&self) -> Vec<(Control, Rect, &'static str)> {
+    /// `across`: in the bottom panel, on the pictures `back_h`, where the
+    /// original has places of its own for them (0x4a1ee8, 0x4a2573,
+    /// 0x4a3694, 0x4a4bf6, 0x4a58f6, 0x4a5de7).
+    pub fn controls(&self, across: bool) -> Vec<(Control, Rect, &'static str)> {
         use Control::*;
+        if across {
+            return match self.kind {
+                Kind::Gamble => vec![
+                    (Resource, at(13, 9, 48, 48), "gm_res"),
+                    (Amount, at(13, 65, 48, 48), "gm_amount"),
+                    (Odds, at(71, 9, 99, 48), "gm_prop"),
+                    (Cancel, at(180, 65, 48, 48), "gm_cancel"),
+                    (Accept, at(180, 9, 48, 48), "gm_gamble"),
+                ],
+                Kind::Exchange => vec![
+                    (Resource, at(70, 9, 48, 48), "tr1_srcres"),
+                    (Amount, at(125, 9, 48, 48), "tr1_amount1"),
+                    (Resource2, at(70, 65, 48, 48), "tr1_dstres"),
+                    (Received, at(125, 65, 48, 48), "tr1_amount2"),
+                    (Cancel, at(181, 65, 48, 48), "tr1_cancel"),
+                    (Accept, at(181, 9, 48, 48), "tr1_trade"),
+                ],
+                Kind::Route => vec![
+                    (Market(0), at(13, 9, 48, 48), "tr_srcobj"),
+                    (Resource, at(70, 9, 48, 48), "tr_srcres"),
+                    (Market(1), at(13, 65, 48, 48), "tr_dstobj"),
+                    (Resource2, at(70, 65, 48, 48), "tr_dstres"),
+                    (Amount, at(127, 9, 99, 48), "tr_amount"),
+                    (Cancel, at(125, 65, 48, 48), "tr_cancel"),
+                    (Accept, at(181, 65, 48, 48), "tr_trade"),
+                ],
+                Kind::Workshop => vec![
+                    (Category(0), at(15, 13, 28, 28), "book_itm"),
+                    (Category(1), at(15, 49, 28, 28), "potion_itm"),
+                    (Category(2), at(15, 85, 28, 28), "power_itm"),
+                    (Item, at(70, 9, 48, 48), "bu_item"),
+                    (Amount, at(125, 9, 48, 48), "bu_amount"),
+                    (Cancel, at(70, 65, 48, 48), "bu_cancel"),
+                    (Accept, at(125, 65, 48, 48), "bu_build"),
+                ],
+            };
+        }
         match self.kind {
             Kind::Gamble => vec![
                 (Resource, at(8, 8, 48, 48), "gm_res"),

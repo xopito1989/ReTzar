@@ -1210,8 +1210,15 @@ impl Ctx<'_> {
                 self.st.kingdoms[p as usize].defeated = true;
             }
         } else if kind == 3 {
+            // The score of an ally one wins with defeats the others only.
+            let team = teams_win(self.sim.gameplay.united(), self.m, self.script);
+            let friend = |q: u8| team && wins_with(self.m, p, q, team);
             for q in 1..=8u8 {
-                if q != p && self.active(q) && shown_score(self.sim, q, bonus) > limit {
+                if q != p
+                    && self.active(q)
+                    && !friend(q)
+                    && shown_score(self.sim, q, bonus) > limit
+                {
                     self.st.kingdoms[p as usize].defeated = true;
                     return;
                 }
@@ -1247,6 +1254,7 @@ impl Ctx<'_> {
             }
         };
         let local = self.m.player();
+        let team = teams_win(self.sim.gameplay.united(), self.m, self.script);
         for p in 1..=8u8 {
             if !self.active(p) || standing(self.st, p).defeated {
                 continue;
@@ -1263,7 +1271,7 @@ impl Ctx<'_> {
                 self.st.outbox.push(Show::Notice("player_defeated", name));
             }
         }
-        let winner = decide(self.st, self.m);
+        let winner = decide(self.st, self.m, team);
         if self.m.network {
             // Each computer of a network game ends it for its own kingdom
             // ([`network_outcome`]); the simulation goes on for the others.
@@ -1275,9 +1283,23 @@ impl Ctx<'_> {
     }
 }
 
+/// Whether allies win together in this game: in network games and in those
+/// without a script of their own. The missions keep the original's rule.
+fn teams_win(united: bool, m: &MissionWorld, script: &Script) -> bool {
+    united && (m.network || !m.campaign && script.rules.is_empty())
+}
+/// Whether `p` and `q` win together. In the original two allies do only when
+/// the map gave both the shared victory ([`shared_victory`]), which the teams
+/// of the setup screen never write: a team stayed in play for ever once its
+/// enemies were gone. With `team` an alliance that both hold is enough.
+fn wins_with(m: &MissionWorld, p: u8, q: u8, team: bool) -> bool {
+    let ally = |a, b| relation(m, a, b) & 0x40 != 0;
+    ally(p, q) && (team && ally(q, p) || shared_victory(m, p) && shared_victory(m, q))
+}
+
 /// Who has lost and who wins as the kingdoms stand: a kingdom wins once
 /// every other one is defeated or shares its victory. Whether anybody does.
-fn decide(st: &mut ScriptState, m: &MissionWorld) -> bool {
+fn decide(st: &mut ScriptState, m: &MissionWorld, team: bool) -> bool {
     let active = |p: u8| m.kingdoms.get(p as usize - 1).is_some_and(|k| k.active);
     let mut losers = 0u16;
     for p in 1..=8u8 {
@@ -1289,14 +1311,13 @@ fn decide(st: &mut ScriptState, m: &MissionWorld) -> bool {
             losers |= 1 << p;
             continue;
         }
-        for q in 1..=8u8 {
-            if q != p
-                && active(q)
-                && !standing(st, q).defeated
-                && !(relation(m, p, q) & 0x40 != 0 && shared_victory(m, p) && shared_victory(m, q))
-            {
-                losers |= 1 << p;
-            }
+        let others = || (1..=8u8).filter(|&q| q != p && active(q));
+        // Allies who never had an enemy have beaten nobody: a game among
+        // friends alone goes on.
+        let team = team
+            && others().any(|q| standing(st, q).defeated && !wins_with(m, p, q, true));
+        if others().any(|q| !standing(st, q).defeated && !wins_with(m, p, q, team)) {
+            losers |= 1 << p;
         }
     }
     let winner = (1..=8u8).any(|p| active(p) && losers & 1 << p == 0);
@@ -1311,6 +1332,7 @@ fn decide(st: &mut ScriptState, m: &MissionWorld) -> bool {
 /// with no step left to wait for.
 pub fn resign(sim: &mut Simulation, m: &MissionWorld, p: u8) {
     let now = sim.ticks * TICK_MS;
+    let united = sim.gameplay.united();
     let st = &mut sim.gameplay.script;
     let Some(k) = st.kingdoms.get_mut(p as usize) else {
         return;
@@ -1326,7 +1348,7 @@ pub fn resign(sim: &mut Simulation, m: &MissionWorld, p: u8) {
             .push(Show::Notice("player_resigned", kingdom.name.clone()));
     }
     if m.network {
-        decide(st, m);
+        decide(st, m, teams_win(united, m, &m.script));
     } else {
         st.over = Some((false, now.saturating_sub(END_DELAY_MS)));
     }
